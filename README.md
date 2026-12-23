@@ -6,6 +6,20 @@ A modal terminal editor written in [Blood](https://blood-lang.org/). Browse a pr
 
 ![Neoblood welcome screen with the split drop and hand-cut lettering](docs/welcome.png)
 
+## Five-minute tour
+
+Run `make demo` in Ubuntu. A 120 × 28 terminal gives the editing and review panes room to sit together. In a small window, the dock moves below the code. Use `./neoblood` for the animated startup and press `d` to enter the same demo.
+
+1. Press `W` to run [repair.braki](examples/repair.braki) in a temporary Blood project. This needs the Braki CLI on PATH. The initial sample runs entirely offline.
+2. Read each request and type `:yes` or `:no`. Braki runs the approved steps, inspects the sample, asks about the change and tests the fix. Try `:log`, `:tasks` and `:cancel`. Typing still edits the buffer while work proceeds.
+3. Review the red and green lines. Use `:accept` to apply, `u` to undo or `:reject` to discard. Any intervening edit invalidates the proposal.
+4. Press `f` to explore the project, `v` to open a split and `\` for commands. Try `:extension`, `:lsp` on a Blood package and `:git` inside a repository.
+5. Try `:opencode` or `:acp codex` to check a provider connection. A prompt is a separate, explicit action. See the [provider setup](#opencode-and-acp).
+
+![Braki run after two passing tests with inline review](docs/workbench.png)
+
+Use `:plan` to inspect [the milestone delivery graph](workflows/deliver.braki) without dispatching agents. `:plan path/to/file.braki` previews another trusted graph. `:flow` (or `W`) only runs the bundled repair graph on the original demo. The adapter recognizes its exact prompts and verifies the expected two-test result. Braki may retain logs in its own state directory. The [stack guide](docs/demo-stack.md) covers scope, limitations, review order, updating dependent PRs and a proposed upstream permission API.
+
 ## Start on Linux or Ubuntu in WSL
 
 Use Linux 5.6+ with procfs (for directory-relative file saves). Keep the checkout on the Linux filesystem, for example in `~/repos/neoblood`. Install [Blood 0.0.19 for Linux x86-64](https://github.com/anomalyco/blood/releases/tag/v0.0.19), Clang 16 or newer, Git and Make. The first build may need GitHub access to fetch the dependencies in [package.lock](package.lock).
@@ -57,6 +71,8 @@ Run `./neoblood` for the welcome screen. Press `n` for a memory-only scratch buf
 
 ## Explore a project
 
+![Native browser with Blood syntax preview](docs/project.png)
+
 Press `f` to browse the current directory. The editor keeps your changes and cursor in a tab. Press `\` for commands. Use `:tab` to cycle, `:other` to return to the previous view and `:split` to toggle a second read-only view. Quitting closes one tab. Narrow windows collapse the split automatically.
 
 | In Files | Action |
@@ -89,6 +105,8 @@ Run `:extension audit` to choose a configured command. Language tools start on r
 
 ## OpenCode and ACP
 
+On Linux x86-64, run `make demo-clients` once with Linux Node.js 22+ and npm, then `make demo`. This installs optional clients in `~/.local/share/neoblood/clients-v1`. It leaves shell startup files untouched. Already installed clients take priority. A direct launch uses your existing PATH.
+
 Run `:opencode` or `:acp codex` to verify the provider and list advertised models without sending a prompt. Install `opencode` or `codex-acp` on PATH and sign in through the provider CLI. In `tools.json`, optional `"agents": {"local": ["/path/to/client", "acp"]}` entries add named providers. Use trusted executables only. Each one runs as you, in a fresh temporary directory. This isolates session state and staged edits, but is not an OS sandbox.
 
 - `:opencode Explain incremental parsing` starts a new turn with just that text. Select a model with `:acp opencode@MODEL prompt`.
@@ -99,7 +117,7 @@ Run `:opencode` or `:acp codex` to verify the provider and list advertised model
 
 ## Try the review layout
 
-Run `./neoblood --demo` to skip the welcome screen. The demo uses a scratch buffer and never saves to disk. Start with a wide terminal, then resize it to see the outline collapse and the activity pane move below the code.
+Run `./neoblood --demo` to skip the welcome screen. The demo edits an in-memory scratch buffer. The guided Braki run uses a temporary project. Start with a wide terminal, then resize it to see the outline collapse and the activity pane move below the code.
 
 The Braki diagram uses the cell size reported by your terminal. If the diagram looks stretched and your terminal bridge omits pixel sizes, you can set the width and height explicitly. For example, use `RENDER_CELL=13x29 ./neoblood --demo` for 13 by 29 pixel cells.
 
@@ -123,7 +141,8 @@ The sample extension is compiled in. The activity pane replays two local Agent C
 | [Workspace](src/workspace/) | File snapshots, save safeguards and command handling |
 | [Terminal](src/terminal/) | Input decoding, responsive layout, syntax highlighting and frame rendering |
 | [Extensions](src/extensions/) | Example Blood command that proposes a guarded edit |
-| [Agents](src/agents/) | ACP session notification decoding |
+| [Agents](src/agents/) | Task queue, revision checks, visible decisions and ACP replay |
+| [Adapters](adapters/) | Optional stdio protocols, isolated snapshots and Braki event relay |
 | [Demo](src/demo/) | Scratch buffer, recorded activity and measurement probe |
 
 The [deferred Neovim compatibility layer](docs/feasibility.md#deferred-neovim-compatibility) would run selected plugin commands in headless Neovim and return proposed edits for review. The editor runs independently of Neovim.
@@ -136,6 +155,7 @@ The [deferred Neovim compatibility layer](docs/feasibility.md#deferred-neovim-co
 | `make dev` or `make run` | Build a development binary or build and open the welcome screen |
 | `make test` | Run Blood tests |
 | `make check` | Run tests, type checks and lint |
+| `make workflow-test` | Run the offline repair fixture with the Braki CLI on PATH |
 | `make smoke` | Exercise files, the review demo and welcome screen in isolated terminals |
 | `make ci` | Run all editor checks and three terminal suites |
 | `make measure` | Measure terminal frame sizes and document edit costs |
