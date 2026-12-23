@@ -1,0 +1,7 @@
+namespace neoblood
+
+pub extern service Linux {
+    fn reserve(path: [u8], mut out: [u8]) -> i32 = "nb_reserve";
+    fn release(fd: i32) = "nb_release";
+    fn replaceable(path: [u8]) -> i32 = "nb_replaceable";
+}

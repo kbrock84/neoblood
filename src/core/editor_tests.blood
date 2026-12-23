@@ -6,7 +6,7 @@ test "undo to baseline restores clean state and permits quit" {
     assert press(mut e, 'q') && e.note.contains("Unsaved")
     assert press(mut e, 'u') && !e.dirty && e.doc.to_str() == "abc"
     assert !press(mut e, 'q')
-    assert press(mut e, 'r') && e.dirty
+    assert press(mut e, 18) && e.dirty
 }
 
 test "multiline paste stays text and undoes as one edit" {
@@ -34,4 +34,34 @@ test "horizontal scroll clips on a cluster boundary in an actual file view" {
     paint(mut grid, e)
     assert terminal.verify_invariants(grid)
     assert grid.cursor_col < 36 && terminal.cell_text(grid, grid.cursor_col, grid.cursor_row) == "z"
+}
+
+test "one insert one undo, counted delete, register, replace and redo" {
+    let e = file_editor(.{path:"trace",baseline:"one two three"})
+    for key in "iABC".chars() { assert press(mut e,key) }
+    assert press(mut e,ESC) && press(mut e,'u') && !e.dirty
+    assert press(mut e,18) && e.doc.to_str() == "ABCone two three"
+    for key in "02dw".chars() { assert press(mut e,key) }
+    assert e.doc.to_str() == "three"
+    for key in "PrZ".chars() { assert press(mut e,key) }
+    assert e.doc.to_str() == "ZBCone two three"
+}
+
+test "visual, word objects, combining characters and search" {
+    let e = file_editor(.{path:"trace",baseline:"hi éyo\nworld"})
+    for key in "wdiw".chars() { assert press(mut e,key) }
+    assert e.doc.to_str() == "hi \nworld"
+    search(mut e,"world",false)
+    assert e.row == 1 && e.byte == 0
+    for key in "vld".chars() { assert press(mut e,key) }
+    assert e.doc.to_str() == "hi \nrld"
+}
+
+test "missing search and changing a visual anchor cannot split UTF-8" {
+    let e = file_editor(.{path:"trace",baseline:"界abc"})
+    search(mut e,"z",false)
+    assert e.note == "No match"
+    for key in "vll0r界".chars() { assert press(mut e,key) }
+    assert press(mut e,ESC) && press(mut e,'r') && press(mut e,BACKSPACE)
+    assert is_text(e.doc.to_str())
 }

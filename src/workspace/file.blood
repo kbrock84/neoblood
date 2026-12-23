@@ -10,6 +10,7 @@ pub struct FileBuffer {
     crlf: bool = false
     bom: bool = false
     exists: bool = true
+    conflict: bool = false
 }
 
 pub struct FileError { message: str }
@@ -49,7 +50,7 @@ pub fn open_file(path: str) -> FileBuffer needs { std.sys.Fs } fails { FileError
 
 // A hard link publishes the complete temporary file only if the name is
 // still free. The deferred unlink removes just the staging name.
-priv fn publish_new(path: str, raw: str) needs { std.sys.Fs, std.os.Libc } fails { FileError } {
+priv fn publish_new(path: str, raw: str) needs { std.sys.Fs, std.os.Libc, Linux } fails { FileError } {
     let tmp = std.sys.AtomicFile.create(path, 0o600) ?? fail FileError { message: "Cannot create file" }
     let (name, fd) = std.sys.AtomicFile.into_parts(move tmp)
     defer { let _ = try std.sys.Fs.remove_os(name) }
@@ -60,7 +61,8 @@ priv fn publish_new(path: str, raw: str) needs { std.sys.Fs, std.os.Libc } fails
     std.os.sync_dir(std.path.parent(path) ?? ".") ?? fail FileError { message: "Created, sync failed. Check disk" }
 }
 
-pub fn save_file(mut f: FileBuffer, text: str) needs { std.sys.Fs, std.os.Libc } fails { FileError } {
+pub fn save_file(mut f: FileBuffer, text: str) needs { std.sys.Fs, std.os.Libc, Linux } fails { FileError } {
+    if f.conflict { fail FileError { message: "Disk changed / :w NEW or :e!" } }
     let raw = encode_file(f, text)
     if raw.len() > MAX_FILE_BYTES { fail FileError { message: "Save exceeds 1 MiB limit" } }
     if f.exists {
@@ -75,6 +77,7 @@ pub fn save_file(mut f: FileBuffer, text: str) needs { std.sys.Fs, std.os.Libc }
             fail FileError { message: "File changed on disk" }
         }
         if text == f.baseline { return }
+        if Linux.replaceable(f.path) == 0 { fail FileError { message: "Metadata at risk / :w NEW" } }
         std.os.save_atomic(f.path, raw) ?? fail FileError { message: "Save failed. Check disk contents" }
     } else {
         publish_new(f.path, raw)?

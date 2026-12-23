@@ -1,0 +1,242 @@
+namespace neoblood
+
+// Keep group boundaries alongside ui.doc's bounded splice history. We never
+// retain a second copy of a document for undo.
+pub struct Modal {
+    prefix: str = ""
+    count: u64 = 0
+    factor: u64 = 1
+    serial: u64 = 0
+    undo: Vec<u64> = []
+    redo: Vec<u64> = []
+    visual: bool = false
+    anchor: u64 = 0
+    find: str = ""
+    mark: u64 = 0
+    jump: u64 = 0
+    slot: u32 = 0
+    named: u32 = 0
+    register: str = ""
+    saved: str = ""
+    last: str = ""
+    inserted: str = ""
+    mapping: str = ""
+}
+
+pub fn record_change(mut e: Editor) {
+    e.modal.redo.clear()
+    e.modal.undo.push(e.modal.serial)
+    while e.modal.undo.len() > e.doc.undo_len() {
+        let _ = e.modal.undo.remove(0) ?? break
+    }
+}
+
+priv fn top(stack: Vec<u64>) -> Option<u64> {
+    if stack.is_empty() { .None } else { .Some(stack[stack.len()-1]) }
+}
+
+priv fn history(mut e: Editor, redo: bool) {
+    let group = if redo { top(e.modal.redo) ?? return } else { top(e.modal.undo) ?? return }
+    loop {
+        let next = if redo { top(e.modal.redo) ?? break } else { top(e.modal.undo) ?? break }
+        if next != group { break }
+        if redo {
+            let _ = e.modal.redo.pop() ?? break
+            e.modal.undo.push(group)
+            update(mut e,.Redo,false)
+        } else {
+            let _ = e.modal.undo.pop() ?? break
+            e.modal.redo.push(group)
+            update(mut e,.Undo,false)
+        }
+    }
+}
+
+pub fn cursor_at(e: Editor) -> u64 { offset(e.doc.to_str().split("\n"),e.row,e.byte) }
+
+pub fn seek(mut e: Editor, s: str, at: u64) {
+    let pos = ui.doc.boundary(s,std.num.min(s.len(),at),.Before)
+    let lines = s[0..pos].clone().split("\n")
+    e.row = lines.len()-1
+    e.byte = lines[e.row].len()
+}
+
+pub fn search(mut e: Editor, term: str, back: bool) {
+    if term.is_empty() { return }
+    e.modal.find = term.clone()
+    let text = e.doc.to_str()
+    let bytes = std.bytes.of_str(text)
+    let from = cursor_at(e)
+    let pos = from
+    loop {
+        if back { pos = if pos == 0 { text.len() } else { std.text.prev_grapheme(text,pos) } }
+        else { pos = if pos == text.len() { 0u64 } else { std.text.next_grapheme(text,pos) } }
+        if pos+term.len() <= text.len() && std.bytes.eq(bytes.view_of()[pos..pos+term.len()],term) {
+            e.modal.jump = from
+            seek(mut e,text,pos)
+            e.note = "/$term"
+            return
+        }
+        if pos == from { break }
+    }
+    e.note = "No match"
+}
+
+priv fn word(s: str, i: u64) -> bool {
+    if i >= s.len() { return false }
+    let b = s.byte(i)
+    b >= 128 || b == '_' || (b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+}
+
+priv fn motion(s: str, at: u64, key: u32) -> u64 {
+    let i = at
+    if key == '0' {
+        while i > 0 && s.byte(i-1) != 10 { i = std.text.prev_grapheme(s,i) }
+    } else if key == '$' {
+        while i < s.len() && s.byte(i) != 10 { i = std.text.next_grapheme(s,i) }
+    } else if key == 'b' {
+        while i > 0 && !word(s,std.text.prev_grapheme(s,i)) { i = std.text.prev_grapheme(s,i) }
+        while i > 0 && word(s,std.text.prev_grapheme(s,i)) { i = std.text.prev_grapheme(s,i) }
+    } else if key == 'w' || key == 'e' {
+        if key == 'e' && i < s.len() { i = std.text.next_grapheme(s,i) }
+        if key == 'w' { while word(s,i) { i = std.text.next_grapheme(s,i) } }
+        while i < s.len() && !word(s,i) { i = std.text.next_grapheme(s,i) }
+        if key == 'e' {
+            while word(s,i) { i = std.text.next_grapheme(s,i) }
+            if i > at { i = std.text.prev_grapheme(s,i) }
+        }
+    } else if key == 'h' && i > 0 && s.byte(i-1) != 10 { i = std.text.prev_grapheme(s,i) }
+    else if key == 'l' && i < s.len() && s.byte(i) != 10 { i = std.text.next_grapheme(s,i) }
+    i
+}
+
+priv fn splice(mut e: Editor, lo: u64, hi: u64, value: str) {
+    if e.doc.len()-(hi-lo)+value.len() > MAX_FILE_BYTES { e.note = "1 MiB limit"; return }
+    update(mut e,.Replace { selection: .{anchor:lo,caret:hi}, text:value.clone() },false)
+}
+
+pub fn normal(mut e: Editor, key: u32) {
+    let c = key
+    let k = std.text.from_scalar(c)
+    let s = e.doc.to_str()
+    let at = cursor_at(e)
+    let op = std.mem.take(mut e.modal.prefix)
+    if op == "r" {
+        if at < s.len() && s.byte(at) != 10 && c >= 32 && is_text(k) && !(c >= 0xe000 && c <= 0xf8ff) {
+            splice(mut e,at,std.text.next_grapheme(s,at),k)
+            e.modal.last = "r$k"
+        }
+        return
+    }
+    if op == "\"" { e.modal.slot = c; return }
+    if op == "m" { e.modal.mark = at; e.note = "Mark $k"; return }
+    if op == "'" || c == 15 {
+        let dest = if c == 15 { e.modal.jump } else { e.modal.mark }
+        e.modal.jump = at
+        seek(mut e,s,dest)
+        return
+    }
+    if c >= '0' && c <= '9' && (c != '0' || e.modal.count > 0) {
+        e.modal.prefix = op.clone()
+        e.modal.count = std.num.min(999u64,e.modal.count*10+c.to_u64()-48)
+        return
+    }
+    let number = e.modal.count
+    let count = std.num.min(999u64,e.modal.factor*std.num.max(number,1u64))
+    let action = c == 'd' || c == 'c' || c == 'y'
+    if op.is_empty() && ((action && !e.modal.visual) || "gmr'\"".contains(k)) {
+        if action { e.modal.factor = count; e.modal.count = 0 }
+        e.modal.prefix = k.clone()
+        return
+    }
+    if (op == "d" || op == "c" || op == "y") && (c == 'i' || c == 'a') {
+        e.modal.prefix = "$op$k"
+        return
+    }
+    e.modal.count = 0
+    e.modal.factor = 1
+    if op.is_empty() && (c == 'u' || c == 18) {
+        for _ in 0..count { history(mut e,c==18) }
+        return
+    }
+    if c == 'v' { e.modal.visual = !e.modal.visual; e.modal.anchor = at; return }
+    if c == 'n' || c == 'N' {
+        let find = e.modal.find.clone()
+        search(mut e,find,c=='N')
+        return
+    }
+    if op == "g" && c == 'g' || c == 'G' {
+        e.modal.jump = at
+        e.row = if number > 0 { std.num.min(number-1,e.doc.line_count()-1) }
+            else if c == 'G' { e.doc.line_count()-1 } else { 0u64 }
+        e.byte = 0
+        return
+    }
+    if c == 'k' || c == 'j' {
+        e.row = if c == 'k' { e.row-std.num.min(count,e.row) } else { std.num.min(e.row+count,e.doc.line_count()-1) }
+        return
+    }
+    if c == 'p' || c == 'P' {
+        let clip = if e.modal.slot != 0 && e.modal.slot == e.modal.named { e.modal.saved.clone() } else { e.modal.register.clone() }
+        e.modal.slot = 0
+        let pos = if clip.ends_with("\n") {
+            if c == 'P' { motion(s,at,'0') } else { std.num.min(s.len(),motion(s,at,'$')+1) }
+        } else if c == 'P' { at } else { motion(s,at,'l') }
+        let value = ""
+        for _ in 0..count {
+            if value.len()+clip.len() > MAX_FILE_BYTES { e.note = "1 MiB limit"; return }
+            value.push(clip)
+        }
+        if pos == s.len() && pos > 0 && !s.ends_with("\n") && clip.ends_with("\n") {
+            let body = value[0..value.len()-1].clone()
+            value = "\n$body"
+        }
+        splice(mut e,pos,pos,value)
+        return
+    }
+    if c == 'I' || c == 'A' || c == 'o' || c == 'O' {
+        let pos = motion(s,at,if c == 'I' || c == 'O' { '0' } else { '$' })
+        seek(mut e,s,pos)
+        e.insert = true
+        if c == 'o' { insert_text(mut e,"\n") }
+        if c == 'O' { splice(mut e,pos,pos,"\n") }
+        return
+    }
+    let verb = if op.is_empty() { k.clone() } else { op[0..1].clone() }
+    let lo = at
+    let hi = at
+    let whole = false
+    if e.modal.visual && (action || c == 'x') {
+        lo = std.num.min(at,e.modal.anchor)
+        hi = std.num.min(std.num.max(at,e.modal.anchor),s.len())
+        if hi < s.len() { hi = std.text.next_grapheme(s,hi) }
+        e.modal.visual = false
+    } else if op.len() == 2 && c == 'w' {
+        while lo > 0 && word(s,std.text.prev_grapheme(s,lo)) { lo = std.text.prev_grapheme(s,lo) }
+        while word(s,hi) { hi = std.text.next_grapheme(s,hi) }
+        if op.ends_with("a") { while hi < s.len() && s.byte(hi) == 32 { hi += 1 } }
+    } else if op == k && action {
+        whole = true
+        lo = motion(s,at,'0')
+        for _ in 0..count { hi = std.num.min(s.len(),motion(s,hi,'$')+1) }
+    } else if "hlweb0$$x".contains(k) {
+        for _ in 0..count { hi = motion(s,hi,if c == 'x' { 'l' } else { c }) }
+        if op.is_empty() && c != 'x' { seek(mut e,s,hi); return }
+        if c == 'e' && hi < s.len() { hi = std.text.next_grapheme(s,hi) }
+        if hi < lo { lo = hi; hi = at }
+    } else { return }
+    if !(verb == "d" || verb == "x" || verb == "y" || verb == "c") { return }
+    e.modal.register = s[lo..hi].clone()
+    if whole && !e.modal.register.ends_with("\n") { e.modal.register.push("\n") }
+    if e.modal.slot != 0 {
+        e.modal.named = e.modal.slot
+        e.modal.saved = e.modal.register.clone()
+        e.modal.slot = 0
+    }
+    if verb == "y" { seek(mut e,s,lo); e.note = "Yanked"; return }
+    if whole && hi == s.len() && lo > 0 && !s.ends_with("\n") && verb == "d" { lo -= 1 }
+    if whole && verb == "c" && hi > lo && s.byte(hi-1) == 10 { hi -= 1 }
+    splice(mut e,lo,hi,"")
+    e.insert = verb == "c"
+    if !e.insert { e.modal.last = "$op$k" }
+}

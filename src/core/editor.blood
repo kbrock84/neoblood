@@ -13,6 +13,8 @@ pub struct Editor {
     file: FileBuffer = FileBuffer { path: "", baseline: "" }
     command: str = ""
     dirty: bool = false
+    modal: Modal = Modal {}
+    recovery: Recovery = Recovery {}
 }
 
 // Commands operate on Unicode scalar values. The host translates terminal keys.
@@ -21,7 +23,7 @@ pub const ESC: u32 = 27
 pub const BACKSPACE: u32 = 127
 
 pub fn file_editor(move file: FileBuffer) -> Editor {
-    let doc = ui.doc.Document.new(file.baseline.clone(), .{})
+    let doc = ui.doc.Document.new(file.baseline.clone(), .{ edits: 4096, bytes: 4194304 })
     let note = if file.exists { "Ready" } else { "New file" }
     Editor { doc: move doc, file: move file, focus: true, note }
 }
@@ -30,10 +32,13 @@ pub fn is_demo(e: Editor) -> bool { e.sample }
 
 pub fn is_scratch(e: Editor) -> bool { e.file.path.is_empty() }
 
-priv fn update(mut e: Editor, edit: ui.doc.Edit, advance: bool) {
+pub fn update(mut e: Editor, edit: ui.doc.Edit, advance: bool) {
     let rev = e.doc.rev()
+    let replace = edit is .Replace { .. }
     let .Some(d) = e.doc.apply(rev, edit) else { return }
     let s = e.doc.to_str()
+    e.modal.visual = false
+    if replace { record_change(mut e); e.modal.last.clear() }
     let pos = ui.doc.boundary(s, d.at + if advance { d.inserted_len } else { 0u64 }, .After)
     let prefix = s[0..pos].clone().split("\n")
     e.row = prefix.len() - 1
@@ -42,7 +47,7 @@ priv fn update(mut e: Editor, edit: ui.doc.Edit, advance: bool) {
     e.note = if is_scratch(e) { "Scratch only" } else if e.dirty { "Modified" } else { "Unchanged" }
 }
 
-priv fn offset(lines: Vec<str>, row: u64, byte: u64) -> u64 {
+pub fn offset(lines: Vec<str>, row: u64, byte: u64) -> u64 {
     let at = byte
     for i in 0..row { at += lines[i].len() + 1 }
     at
@@ -56,6 +61,7 @@ pub fn insert_text(mut e: Editor, text: str) {
     }
     let lines = e.doc.to_str().split("\n")
     let at = offset(lines, e.row, e.byte)
+    e.modal.inserted.push(text)
     update(mut e, .Replace { selection: .{ anchor: at, caret: at }, text: text.clone() }, true)
 }
 
@@ -79,11 +85,17 @@ pub fn press(mut e: Editor, c: u32) -> bool {
     let lines = s.split("\n")
     let line = lines[e.row]
     if c == ESC {
+        if e.insert && !e.modal.inserted.is_empty() { e.modal.last = "i" }
+        e.modal.visual = false
+        e.modal.prefix.clear()
+        e.modal.count = 0
+        e.modal.factor = 1
         if e.insert && e.byte > 0 { e.byte = std.text.prev_grapheme(line, e.byte) }
         e.insert = false
         return true
     }
     if e.insert && c == BACKSPACE {
+        e.modal.inserted.clear()
         let at = offset(lines, e.row, e.byte)
         if at > 0 {
             let prev = std.text.prev_grapheme(s, at)
@@ -91,41 +103,40 @@ pub fn press(mut e: Editor, c: u32) -> bool {
         }
         return true
     }
-    if c == 'q' { return request_quit(mut e) }
-    if c == ' ' { e.focus = !e.focus }
-    if c == 'i' || c == 'a' {
+    e.modal.serial += 1
+    if e.modal.prefix.is_empty() && c == 'q'  { return request_quit(mut e) }
+    if e.modal.prefix.is_empty() && c == ' ' { e.focus = !e.focus }
+    if e.modal.prefix.is_empty() && (c == 'i' || c == 'a') {
         if c == 'a' && e.byte < line.len() { e.byte = std.text.next_grapheme(line, e.byte) }
+        e.modal.visual = false
+        e.modal.inserted.clear()
         e.insert = true
         return true
     }
-    if c == 'h' {
-        if e.byte > 0 { e.byte = std.text.prev_grapheme(line, e.byte) }
-    }
-    if c == 'l' {
-        if e.byte < line.len() { e.byte = std.text.next_grapheme(line, e.byte) }
-    }
-    if c == '0' { e.byte = 0 }
-    if c == '$' { e.byte = line.len() }
-    if c == 'G' { e.row = lines.len() - 1 }
-    if c == 'j' && e.row + 1 < lines.len() { e.row += 1 }
-    if c == 'k' && e.row > 0 { e.row -= 1 }
-    if c == 'x' && e.byte < line.len() {
-        let at = offset(lines, e.row, e.byte)
-        let end = std.text.next_grapheme(s, at)
-        update(mut e, .Replace { selection: .{ anchor: at, caret: end }, text: "" }, false)
-    }
-    if c == 'u' { update(mut e, .Undo, false) }
-    if c == 'r' { update(mut e, .Redo, false) }
-    if e.patch.is_some() && !e.focus && c == 'n' { e.patch = .None; e.note = "Dismissed" }
+    if e.patch.is_some() && !e.focus && c == 'n' { e.patch = .None; e.note = "Dismissed"; return true }
     if !e.focus && c == 'y' && e.patch is .Some(p) {
         if approve(mut e.doc, p) {
+            e.modal.visual = false
+            seek(mut e,e.doc.to_str(),p.start)
             e.dirty = !is_scratch(e) && e.doc.to_str() != e.file.baseline
+            record_change(mut e)
             e.note = "Applied in memory"
             e.patch = .None
         } else { e.note = "Stale · p refresh" }
-    }
+    } else if c == '.' && e.modal.prefix.is_empty() {
+        let keys = e.modal.last.clone()
+        if keys == "i" {
+            let at = cursor_at(e)
+            let value = e.modal.inserted.clone()
+            if value.len()+s.len() <= MAX_FILE_BYTES {
+                update(mut e,.Replace { selection:.{anchor:at,caret:at}, text:move value },false)
+                e.modal.last = "i"
+            }
+        } else { for k in keys.chars() { normal(mut e,k) } }
+    } else { normal(mut e,c); if e.insert { e.modal.inserted.clear() } }
     let current = e.doc.to_str().split("\n")[e.row]
     let last = if current.is_empty() { 0u64 } else { std.text.prev_grapheme(current, current.len()) }
+    if e.insert { return true }
     e.byte = ui.doc.boundary(current, std.num.min(e.byte, last), .Before)
     true
 }

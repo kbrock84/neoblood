@@ -1,11 +1,50 @@
 namespace neoblood
 
 // The workspace owns effects. A failed write must never complete a :wq.
-pub fn execute(mut e: Editor, command: str) -> bool needs { std.sys.Fs, std.os.Libc } {
-    if command == ":q!" { return false }
+pub fn execute(mut e: Editor, command: str) -> bool needs { std.sys.Fs, std.os.Libc, Linux } {
+    if command.starts_with("/") || command.starts_with("?") {
+        let term = if command.len() == 1 { e.modal.find.clone() } else { command[1..command.len()].clone() }
+        search(mut e,term,command.starts_with("?"))
+        return true
+    }
+    if command == ":recover" { recover(mut e); return true }
+    if command == ":forget!" { forget(mut e); return true }
+    if command == ":undo" || command == ":redo" { return press(mut e, if command == ":undo" { 'u' } else { 18u32 }) }
+    if command.starts_with(":map ") && command.len() == 8 && command.byte(6) == 32 {
+        e.modal.mapping = command.clone()
+        e.note = "Normal mapping set"
+        return true
+    }
+    if e.recovery.pending && (command == ":e!" || command == ":w" || command == ":wq" || command == ":x") {
+        e.note = "Use :recover or :forget!"
+        return true
+    }
+    if command == ":e!" && !is_scratch(e) {
+        let disk = open_file(e.file.path) ?? { e.note = "Reload failed"; return true }
+        if !disk.exists { e.note = "Disk file missing"; return true }
+        forget(mut e)
+        unlock(mut e)
+        e = file_editor(move disk)
+        reserve(mut e)
+        return true
+    }
+    if command.starts_with(":w ") && command.len() > 3 {
+        let copy = FileBuffer { path: command[3..command.len()].clone(), baseline: "", exists:false }
+        save_file(mut copy,e.doc.to_str()) ?? { e.note = "Cannot create copy"; return true }
+        e.note = "Wrote copy / buffer unchanged"
+        return true
+    }
+    if command == ":q!" { if !e.recovery.pending { forget(mut e) }; return false }
     if command == ":q" { return request_quit(mut e) }
-    if command != ":w" && command != ":wq" {
-        e.note = "Use :w :q :wq :q!"
+    let line = std.num.parse_u64(command[1..command.len()].clone()) ?? 0u64
+    if line > 0 {
+        e.modal.jump = cursor_at(e)
+        e.row = std.num.min(line,e.doc.line_count())-1
+        e.byte = 0
+        return true
+    }
+    if command != ":w" && command != ":wq" && command != ":x" {
+        e.note = "Unknown command / :w :q :e!"
         return true
     }
     if is_scratch(e) {
@@ -21,10 +60,11 @@ pub fn execute(mut e: Editor, command: str) -> bool needs { std.sys.Fs, std.os.L
     }
     e.dirty = false
     e.note = "Saved"
-    command != ":wq"
+    forget(mut e)
+    command == ":w"
 }
 
-pub fn dispatch(mut e: Editor, key: u32) -> bool needs { std.sys.Fs, std.os.Libc } {
+pub fn dispatch(mut e: Editor, key: u32) -> bool needs { std.sys.Fs, std.os.Libc, Linux } {
     if !e.command.is_empty() {
         if key == ENTER {
             let command = std.mem.take(mut e.command)
@@ -32,13 +72,19 @@ pub fn dispatch(mut e: Editor, key: u32) -> bool needs { std.sys.Fs, std.os.Libc
         }
         if key == ESC { e.command.clear() }
         else if key == BACKSPACE {
-            e.command = e.command[0..e.command.len() - 1].clone()
-        } else if key >= 32 && key < 127 && e.command.len() < 24 {
+            e.command = e.command[0..std.text.prev_grapheme(e.command,e.command.len())].clone()
+        } else if key >= 32 && key <= 0x10ffff && !(key >= 0xe000 && key <= 0xf8ff) && e.command.len() < 4096 {
             e.command.push(std.text.from_scalar(key))
         }
         return true
     }
-    if !e.insert && key == ':' { e.command = ":"; return true }
+    if !e.insert && e.modal.prefix.is_empty() && (key == ':' || key == '/' || key == '?') {
+        e.command = std.text.from_scalar(key)
+        return true
+    }
+    if !e.insert && e.modal.mapping.len() == 8 && key == e.modal.mapping.byte(5).to_u32() {
+        return press(mut e,e.modal.mapping.byte(7).to_u32())
+    }
     if is_demo(e) && !e.insert && key == 'p' { return propose_sample(mut e) }
     press(mut e, key)
 }

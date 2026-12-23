@@ -62,8 +62,15 @@ priv fn code(mut g: terminal.Grid, e: Editor, a: Layout) {
     let gutter = std.num.max<u64>(2, digits.len())
     let spans: Vec<syntax.Span> = []
     let outline = 4u64
+    let visual = e.modal.visual
+    let caret = if visual { cursor_at(e) } else { 0u64 }
+    let low = std.num.min(e.modal.anchor,caret)
+    let high = std.num.max(e.modal.anchor,caret)
+    let next = 0u64
     for i in 0..lines.len() {
         if i >= first + a.body && a.rail == 0 { break }
+        let base = next
+        next += lines[i].len()+1
         let s = lines[i].replace("\t", "    ")
         if a.rail > 0 && (s.starts_with("pub fn ") || s.starts_with("fn ") || s.starts_with("test ")) && outline < g.rows - 2 {
             let name = if s.starts_with("pub fn ") { s.split("(")[0].replace("pub fn ", "") } else { s.replace("test ", "").replace("\"", "").replace(" {", "") }
@@ -88,6 +95,17 @@ priv fn code(mut g: terminal.Grid, e: Editor, a: Layout) {
             if span.end <= left || col >= start + width { continue }
             col = terminal.put_str_range(mut g, col, y, start + width - col, s,
                 std.num.max(span.start, left), span.end, ink(color(span.tone), bg))
+        }
+        if visual && high >= base && low < next {
+            let a0 = std.num.max(base,low)-base
+            let b0 = std.num.min(lines[i].len(),high-base)
+            let b1 = if b0 < lines[i].len() { std.text.next_grapheme(lines[i],b0) } else { b0 }
+            let a1 = std.num.max(left,a0+3*std.bytes.count_byte(lines[i][0..a0],9))
+            let end = b1+3*std.bytes.count_byte(lines[i][0..b1],9)
+            let cells = ui.tokens.str_width_range_with(s,left,a1,g.width_method,4)
+            if cells < width && end > a1 {
+                let _ = terminal.put_str_range(mut g,start+cells,y,width-cells,s,a1,end,ink(BASE,GOLD))
+            }
         }
         if active {
             let cells = ui.tokens.str_width_range_with(s, left, cursor, g.width_method, 4)
@@ -195,22 +213,22 @@ pub fn paint(mut g: terminal.Grid, e: Editor, pixels: bool = false) {
         label(mut g, x + 1, y + 3, a.code - 1, "y apply   n dismiss   p refresh", SOFT, BASE)
     }
     fill(mut g, 0, h - 2, w, 1, LINE)
-    label(mut g, 0, h - 2, 10, if e.insert { "  INSERT  " } else { "  NORMAL  " }, BASE, MINT)
+    label(mut g, 0, h - 2, 10, if e.insert { "  INSERT  " } else if e.modal.visual { "  VISUAL  " } else { "  NORMAL  " }, BASE, if e.modal.visual { GOLD } else { MINT })
     label(mut g, 12, h - 2, w - 12, "${e.row + 1}:${e.byte + 1}   ${e.note}", TEXT, LINE)
     if w >= 68 { label(mut g, w - 17, h - 2, 16, "rev ${e.doc.rev()}   ${w}x${h}", SOFT, LINE) }
     if !e.command.is_empty() {
         label(mut g, 0, h - 1, w, e.command, GOLD, BASE)
-        terminal.set_cursor(mut g, e.command.len(), h - 1, true)
+        terminal.set_cursor(mut g, std.num.min(w-1,e.command.len()), h - 1, true)
         return
     }
     let help = if e.insert && is_scratch(e) { " Esc normal   Scratch only" }
         else if e.insert { " Esc normal   Ctrl-S save" }
         else if is_scratch(e) && !is_demo(e) { " i insert   u undo   :q! discard" }
         else if !is_demo(e) && w < 60 { " i insert   :w save   :q quit" }
-        else if !is_demo(e) { " i insert   :w save   :q quit   u undo   r redo   Space info" }
+        else if !is_demo(e) { " i insert   :w save   :q quit   u undo   ^R redo   Space info" }
         else if w < 62 { " q quit   Space focus   i insert" }
-        else if w < 86 { " q quit   Space focus   i insert   u undo   r redo   p propose" }
-        else { " q quit   Space focus   i insert   hjkl move   x delete   u undo   r redo   p propose" }
+        else if w < 86 { " q quit   Space focus   i insert   u undo   ^R redo   p propose" }
+        else { " q quit   Space focus   i insert   hjkl move   x delete   u undo   ^R redo   p propose" }
     label(mut g, 0, h - 1, w, help, SOFT, BASE)
 }
 
