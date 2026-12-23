@@ -53,7 +53,10 @@ priv fn grit(mut state: u64) -> f64 {
     state.to_f64()/2147483647.0
 }
 
-pub fn draw_welcome_mark(mut c: render.blood.Canvas, still: bool, target: bool) {
+@derive(Copy, Eq)
+pub enum Motion { Still, Animate }
+
+pub fn draw_welcome_mark(mut c: render.blood.Canvas, motion: Motion, target: bool) {
     let paper = BASE
     let ink = CRIMSON
     let bone = TEXT
@@ -69,7 +72,7 @@ pub fn draw_welcome_mark(mut c: render.blood.Canvas, still: bool, target: bool) 
         c.disc(point(x,y),0.42+3.7*k*k*k*k*k*k*k,ink,0.85*grit(mut seed)+0.12)
     }
     c.label(f,point(55.0,40.0),"!",248.0,ink)
-    if still || target { c.label(f,point(55.0,40.0),"/",248.0,paper) }
+    if motion == .Still || target { c.label(f,point(55.0,40.0),"/",248.0,paper) }
     let h = 269.7
     let start = 251.0
     c.label(f,point(start,74.0),"NEO",h,bone)

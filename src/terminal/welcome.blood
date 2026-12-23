@@ -5,7 +5,7 @@ priv fn half_color(c: render.blood.Canvas, x: u64, y: u64) -> u32 {
     (c.rgb[i].to_u32()<<16) | (c.rgb[i+1].to_u32()<<8) | c.rgb[i+2].to_u32()
 }
 
-pub fn welcome(mut g: terminal.Grid, page: Page, box: Placement, pixels: bool, plain: bool) {
+pub fn welcome(mut g: terminal.Grid, page: Page, box: Placement, display: Display) {
     let w = g.cols
     let h = g.rows
     terminal.clear(mut g)
@@ -26,11 +26,11 @@ pub fn welcome(mut g: terminal.Grid, page: Page, box: Placement, pixels: bool, p
         label(mut g,x,y+8,32,"Esc    Back to start",SOFT,BASE)
         return
     }
-    if box.art == .Mark && !plain {
-        if !pixels {
+    if box.art == .Mark && display != .Plain {
+        if display == .Cells {
             // The same artwork sampled at two pixels per terminal cell.
             let c = render.blood.Canvas.create(box.w,box.h*2,960.0)
-            draw_welcome_mark(mut c,true,true)
+            draw_welcome_mark(mut c,.Still,true)
             for row in 0..box.h {
                 for col in 0..box.w {
                     label(mut g,box.x+col,box.y+row,1,"▀",half_color(c,col,row*2),half_color(c,col,row*2+1))

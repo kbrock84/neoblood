@@ -29,12 +29,16 @@ pub fn placement(page: Page, e: Editor, w: u64, h: u64) -> Placement {
     .{}
 }
 
-pub fn use_pixels(caps: terminal.Caps) -> bool needs { std.sys.Env } {
-    if caps.color == .Mono || caps.mux != .None || caps.in_screen { return false }
+@derive(Copy, Eq)
+pub enum Display { Plain, Cells, Pixels }
+
+pub fn display_mode(caps: terminal.Caps) -> Display needs { std.sys.Env } {
+    if caps.color == .Mono || caps.glyphs == .Ascii { return .Plain }
+    if caps.mux != .None || caps.in_screen { return .Cells }
     let mode = std.sys.Env.var("NEOBLOOD_GRAPHICS") ?? "auto"
-    if mode != "auto" { return mode == "1" }
-    !caps.remote && (caps.kind == .Kitty || caps.kind == .Ghostty ||
+    let direct = !caps.remote && (caps.kind == .Kitty || caps.kind == .Ghostty ||
         (std.sys.Env.var("TERM") ?? "") == "xterm-kitty")
+    if mode == "1" || (mode == "auto" && direct) { .Pixels } else { .Cells }
 }
 
 // Three stops in the example workflow. The middle diamond is a question.
@@ -66,7 +70,7 @@ pub struct Pictures {
     canvas: render.blood.Canvas
     start: u64 = 0
     due: u64 = 0
-    motion: bool
+    motion: Motion
 }
 
 // Present independently of typing. Retire the previous image on layout changes.
@@ -86,8 +90,8 @@ pub fn Pictures.present(mut layer: Pictures, p: Placement) needs { std.sys.Stdio
     if p.art == .Mark {
         layer.canvas.frame_ns = now
         layer.canvas.animate = false
-        let t = if layer.motion { layer.canvas.tween(layer.start,240) } else { 1.0 }
-        layer.canvas.cached(!layer.motion,draw_welcome_mark,fresh,t)
+        let t = if layer.motion == .Animate { layer.canvas.tween(layer.start,240) } else { 1.0 }
+        layer.canvas.cached(layer.motion,draw_welcome_mark,fresh,t)
     } else { draw_flow(mut layer.canvas) }
     layer.due = now + 33000000
     layer.stream.present(layer.canvas, .{ left: p.x, top: p.y, cols: p.w, rows: p.h })
