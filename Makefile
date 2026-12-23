@@ -1,7 +1,7 @@
 # Blood writes its local incremental store in .blood/. Keep it on Linux storage.
 .DEFAULT_GOAL := build
 .NOTPARALLEL:
-.PHONY: deps build dev run test check smoke ci measure diagrams
+.PHONY: deps build dev run test check smoke ci measure diagrams delivery-plan delivery-test
 
 BLOOD ?= blood
 BRAKI ?= braki
@@ -39,3 +39,10 @@ measure: build
 diagrams:
 	$(BRAKI) check - --safe < docs/architecture.braki
 	$(BRAKI) check - --safe < examples/review.braki
+	$(BRAKI) check - --safe < workflows/deliver.braki
+
+delivery-plan:
+	$(BRAKI) run workflows/deliver.braki --plan --agent gpt
+
+delivery-test:
+	$(PYTHON) tools/test_delivery.py

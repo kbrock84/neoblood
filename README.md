@@ -2,6 +2,8 @@
 
 A modal terminal editor written in [Blood](https://blood-lang.org/). This early build edits one local file at a time. It also has an in-memory demo for trying responsive layouts and reviewing a change from a Blood extension.
 
+[Product roadmap](docs/roadmap.md) · [Deliver a GitHub ticket with Braki](docs/delivery.md) · [Runnable graph](workflows/deliver.braki)
+
 ## Start on Linux or Ubuntu in WSL
 
 Keep the checkout on the Linux filesystem, for example in `~/repos/neoblood`. Install [Blood 0.0.19 for Linux x86-64](https://github.com/anomalyco/blood/releases/tag/v0.0.19), Clang 16 or newer, Git and Make. The first build may need GitHub access to fetch the dependencies in [package.lock](package.lock).
@@ -75,7 +77,9 @@ The [deferred Neovim compatibility layer](docs/feasibility.md#deferred-neovim-co
 | `make smoke` | Build and exercise file editing and the demo in isolated tmux sessions |
 | `make ci` | Run all checks and both terminal suites |
 | `make measure` | Measure terminal frame sizes and document edit costs |
-| `make diagrams` | Validate both Braki files without running a workflow |
+| `make diagrams` | Validate the architecture, example and delivery workflow |
+| `make delivery-plan` | Inspect the Braki workflow without contacting agents |
+| `make delivery-test` | Exercise the graph offline with real Braki and fake GitHub and agent commands |
 
 The terminal tests need Python 3, tmux and Neovim. [The file suite](tools/files.py) uses temporary files. [The demo suite](tools/smoke.py) compares an edit with clean Neovim and tests resizing. For an optional column comparison run `nvim --clean -n -i NONE --headless +'luafile tools/columns.lua' +qa!`.
 
