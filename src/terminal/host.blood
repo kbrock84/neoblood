@@ -12,7 +12,7 @@ priv fn partial_size(scr: terminal.Screen) -> bool {
 
 // Linux host. An external Blood 0.0.19 package cannot provide the
 // terminal.HostSys service. Retain Screen's decoder, grid and diff encoder.
-pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc, std.sys.Stdio, std.sys.Env, std.sys.Fs, Linux } fails { std.sys.IoError } {
+pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc, std.sys.Stdio, std.sys.Env, std.sys.Fs, Linux, Adapter } fails { std.sys.IoError } {
     let fd = std.os.from_raw(0i32)
     defer { let _ = std.os.into_raw(move fd) }
     let saved = std.sys.Tty.raw_mode(fd)?
@@ -21,7 +21,7 @@ pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc
     std.sys.Stdio.write_out("\x1b[?1049h\x1b[?25l\x1b[?2004h")?
     let caps = terminal.caps_from_env()
     let display = display_mode(caps)
-    let pixels = (start || is_demo(e)) && display == .Pixels
+    let pixels = display == .Pixels
     let manual = if pixels { cell_pixels(std.sys.Env.var("RENDER_CELL") ?? "") } else { CellPixels {} }
     let reported = CellPixels {}
     let querying = false
@@ -32,6 +32,7 @@ pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc
     defer { if layer.stream.current != 0 { std.sys.Stdio.write_out(layer.stream.erase()) ?? () } }
     let scr = terminal.Screen.from_caps(caps, .Dark, 80, 24)
     let ws = Workspace {}
+    defer { Adapter.stop() }
     defer { for i in 0..ws.tabs.len() { unlock(mut ws.tabs[i]) } }
     reserve(mut e)
     defer { unlock(mut e) }
@@ -39,18 +40,22 @@ pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc
     let frame = 0u64
     let dirty = true
     loop {
+        if poll_desk(mut ws.desk) { dirty = true }
         if dirty { checkpoint(mut e) }
         let size = std.sys.Tty.winsize(fd)?
         let w = std.num.clamp<u16>(size.cols, 1, 500)
         let h = std.num.clamp<u16>(size.rows, 1, 200)
         if ws.refresh { preview(mut ws.viewer); ws.refresh = false }
-        let overlay = ws.viewer.open || ws.palette || (ws.split && w >= 96 && !e.patch.is_some())
+        let overlay = ws.desk.show || ws.viewer.open || ws.palette || (ws.split && w >= 96 && !e.patch.is_some())
         let box = placement(page,e,w.to_u64(),h.to_u64())
         let art = if !overlay && (pixels || (display == .Cells && box.art == .Mark)) { box } else { Placement {} }
-        if art.art == .Flow {
+        if pixels && !ws.palette && !ws.viewer.open && ws.desk.show {
+            art = pulse(ws.desk,w.to_u64(),h.to_u64())
+        }
+        if art.art == .Flow || art.art == .Pulse {
             let cell = if manual.w > 0 { manual } else { tty_pixels(size) }
             // WSL can relay Kitty graphics while omitting pixel sizes from winsize.
-            if cell.w == 0 && (layer.place.art != .Flow || scr.cols != w || scr.rows != h) {
+            if cell.w == 0 && (layer.place.art != art.art || scr.cols != w || scr.rows != h) {
                 std.sys.Stdio.write_out("\x1b[16t")?
                 querying = true
             }
@@ -63,6 +68,11 @@ pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc
             else { welcome(mut scr.grid,page,layer,display) }
             frame += 1
             if scr.present(frame) > 0 { std.sys.Stdio.write_out(scr.out)? }
+            ws.desk.visible = 0
+            ws.desk.visible_ask = 0
+            if !ws.viewer.open && !ws.palette && ws.desk.show && !ws.desk.tasks.is_empty() && w >= 36 && h >= 10 {
+                presented(mut ws.desk,scr.grid,pixels)
+            }
             dirty = false
         }
         if pixels && changed { layer.present()? }
@@ -71,7 +81,7 @@ pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc
         } else if layer.canvas.animate {
             let now = std.perf.now_ns()
             ((std.num.max(now,layer.due) - now + 999999)/1000000).to_i32()
-        } else { 100i32 }
+        } else if ws.desk.alive && running(ws.desk) > 0 { 25i32 } else { 100i32 }
         let ready = std.os.term_poll(0i32, 1i16, wait)
         if ready == -4i32 { continue }
         if ready < 0 { break }

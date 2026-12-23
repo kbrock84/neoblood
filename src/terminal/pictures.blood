@@ -4,7 +4,7 @@ namespace neoblood
 pub enum Page { Welcome, Guide, Edit }
 
 @derive(Copy, Eq)
-pub enum Artwork { None, Mark, Flow }
+pub enum Artwork { None, Mark, Flow, Pulse }
 
 // A zero size means the terminal has not supplied a usable measurement.
 @derive(Copy, Eq)
@@ -44,6 +44,7 @@ pub fn cell_pixels(value: str, report: bool = false) -> CellPixels {
 @derive(Copy, Eq)
 pub struct Placement {
     art: Artwork = Artwork.None
+    tone: u32 = 0
     cell: CellPixels = CellPixels {}
     x: u64 = 0
     y: u64 = 0
@@ -122,11 +123,12 @@ pub fn Pictures.advance(mut layer: Pictures, p: Placement, display: Display, now
     if fresh {
         layer.place = p
         layer.start = now
-        if p.art == .Flow {
+        if p.art == .Flow || p.art == .Pulse {
             // Oversample when a terminal cannot report its pixel dimensions.
             let cell = if p.cell.w == 0 { CellPixels { w: 20, h: 40 } } else { p.cell }
             layer.canvas = render.blood.Canvas.create(p.w*cell.w,p.h*cell.h,(p.w*10).to_f64())
-            draw_flow(mut layer.canvas,p.w)
+            if p.art == .Pulse { draw_pulse(mut layer.canvas,p.w,p.tone) }
+            else { draw_flow(mut layer.canvas,p.w) }
             return true
         }
         let density = if display == .Cells { 1u64 } else { 10u64 }
@@ -153,4 +155,38 @@ pub fn Pictures.present(mut layer: Pictures) needs { std.sys.Stdio } fails { std
     layer.stream.present(layer.canvas, .{ left: p.x, top: p.y, cols: p.w, rows: p.h })
     // Kitty placement moves the cursor. Preserve the grid encoder's cursor state.
     std.sys.Stdio.write_out("\x1b7${layer.stream.packet}\x1b8")?
+}
+
+// A single heartbeat on task transitions. No timer or redraw while idle.
+pub fn pulse(d: Desk,w: u64,h: u64) -> Placement {
+    if !d.show || d.tasks.is_empty() || w < 112 || h < 24 { return .{} }
+    let t = d.tasks[d.selected]
+    let tone = if !t.ask.is_empty() || !t.edits.is_empty() { GOLD }
+        else if t.state == "error" { ROSE } else if t.done { MINT } else { CRIMSON }
+    let panel = std.num.min(66u64,w/2)
+    .{ art:.Pulse,x:w-panel+2,y:3,w:panel-4,h:3,tone }
+}
+
+priv fn draw_pulse(mut c: render.blood.Canvas,cols: u64,color: u32) {
+    c.background(PANEL)
+    let length = cols.to_f64()*10.0
+    let y = c.height.to_f64()*0.5/c.scale
+    for i in 1..cols {
+        let x = i.to_f64()*10.0
+        for sign in [-1.0f64,1.0f64] {
+            let dy = if i%5 == 0 { 6.0 } else { 2.0 }
+            let py = y+sign*(y-3.0)
+            c.stroke(point(x,py),point(x,py-sign*dy),1.0,SOFT,0.5)
+        }
+    }
+    let p = length*0.31
+    let amp = (y-5.0).min(24.0)
+    let trace = [point(6.0,y),point(p-50.0,y),point(p-40.0,y-5.0),point(p-32.0,y),
+        point(p-14.0,y),point(p-8.0,y+6.0),point(p,y-amp),point(p+8.0,y+amp*0.75),
+        point(p+17.0,y),point(p+35.0,y),point(p+49.0,y-7.0),point(p+61.0,y),point(length-12.0,y)]
+    for i in 1..13u64 {
+        c.stroke(trace[i-1],trace[i],2.0,color,1.0)
+    }
+    c.disc(point(length-9.0,y),4.0,color,1.0)
+    c.ring(point(length-9.0,y),8.0,1.2,color,0.6)
 }

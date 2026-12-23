@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[1]
 with TemporaryDirectory(prefix="neoblood-", dir="/tmp") as build:
-    for name in ("package.blood", "package.lock", "Makefile", "linux.c"):
+    for name in ("package.blood", "package.lock", "Makefile", "linux.c", "channel.c"):
         copy2(root / name, build)
     copytree(root / "src", Path(build) / "src")
     run(["make", "check", "build"], cwd=build, check=True)

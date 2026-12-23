@@ -2,7 +2,7 @@ Package {
     name: "neoblood"
     entry: "neoblood.main"
     toolchain: "0.0.19"
-    ffi: .Some { value: Ffi { symbols: ["nb_*"], linux: Link { c_sources: ["linux.c"] } } }
+    ffi: .Some { value: Ffi { symbols: ["nb_*"], linux: Link { c_sources: ["linux.c", "channel.c"] } } }
     deps: [
         Dep { name: "terminal", source: .Blood, caps: [.Env], allow_ffi: true }
         Dep { name: "ui.tokens", source: .Blood }

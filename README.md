@@ -70,6 +70,23 @@ Press `f` to browse the current directory. The editor keeps your changes and cur
 
 Trash moves a file to a hidden `.trash-` sibling. Show hidden files and move it back to restore. Close a file before moving it. Destinations are relative to the displayed directory. Operations refuse existing targets and symlink parents. Preview reads at most 8 KiB, binary mode shows up to 512 bytes, and copies are limited to 8 MiB. The workspace holds up to 25 editors.
 
+## Work with snapshots
+
+Open a Blood package, position the cursor, then use `:lsp` for diagnostics, `:hover`, `:definition`, `:symbols` or `:folds`. The dock shows results with their source. Each request starts a fresh server with the in-memory snapshot. Editing or changing tabs marks old results stale. Use `:git` for project status. Press `[` and `]` to scroll, `:tasks` to fold the dock, `:next` to switch tasks, `:cancel` to stop one and `:restart` to stop the worker before reconnecting. Up to eight tasks can be pending.
+
+Try `:extension` in `--demo` to run the [Blood width guard](examples/guard.blood) in a temporary working directory. Review the patch and use `:accept` or `:reject`. Acceptance requires the entire diff to fit on screen, the original buffer and an unchanged revision. Press `u` to undo. The ordinary demo keys work with the dock hidden.
+
+The optional adapters need Python 3.11+ at `/usr/bin/python3` and the `adapters` and `examples` directories beside the binary. Offline editing has no Python dependency. In `~/.config/neoblood/tools.json`, configure trusted tools with argument arrays. A process has the user's filesystem privileges. The protocol limits editor operations, not OS access. The bundled guard uses the snapshot and response types in its source. External extensions have 12 seconds to return a UTF-8 JSON line. Their messages remain text and edits require approval.
+
+```json
+{
+  "servers": {"typescript": ["typescript-language-server", "--stdio"]},
+  "extensions": {"audit": ["/absolute/path/to/my-blood-extension"]}
+}
+```
+
+Run `:extension audit` to choose a configured command. Language tools start on request. They never automatically load project-supplied commands.
+
 ## Try the review layout
 
 Run `./neoblood --demo` to skip the welcome screen. The demo uses a scratch buffer and never saves to disk. Start with a wide terminal, then resize it to see the outline collapse and the activity pane move below the code.

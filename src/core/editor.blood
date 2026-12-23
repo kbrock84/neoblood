@@ -13,6 +13,7 @@ pub struct Editor {
     file: FileBuffer = FileBuffer { path: "", baseline: "" }
     command: str = ""
     dirty: bool = false
+    identity: u64 = 0
     modal: Modal = Modal {}
     recovery: Recovery = Recovery {}
 }

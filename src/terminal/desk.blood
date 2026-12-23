@@ -1,0 +1,152 @@
+namespace neoblood
+
+priv fn log_line(mut g: terminal.Grid, x: u64, y: u64, w: u64, text: str, tone: u32) {
+    label(mut g,x+1,y,w-2,text,tone,PANEL)
+}
+
+// Keep the input cursor with the editor. Background events only update
+// their own task and an unobtrusive count when the dock is folded.
+pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
+    let w = g.cols
+    let h = g.rows
+    let n = running(d)
+    let tasks = d.tasks.len()
+    let waiting = false
+    for t in d.tasks { if !t.ask.is_empty() { waiting = true } }
+    if !d.show {
+        if waiting { label(mut g,w-18,0,18," ?  :tasks   ",BASE,GOLD) }
+        else if n > 0 { label(mut g,w-15,0,15,"  $n ACTIVE   ",BASE,MINT) }
+        return
+    }
+    let wide = w >= 94
+    let width = if wide { std.num.min(66u64,w/2) } else { w }
+    let x = w-width
+    let y = if wide { 1u64 } else { std.num.max(4u64,h/2-2) }
+    let bottom = h-2
+    fill(mut g,0,1,w,h-3,BASE)
+    code(mut g,e,.{code:if wide { x } else { w },body:if wide { h-3 } else { y-1 }})
+    fill(mut g,x,y,width,bottom-y,PANEL)
+    if tasks == 0 {
+        log_line(mut g,x,y,width,"TASKS    /    ready",ROSE)
+        log_line(mut g,x,y+2,width,"\\ commands    :lsp    :extension",TEXT)
+        return
+    }
+    let task = d.tasks[d.selected]
+    let title = task.title.clone()
+    let stale = task.owner != e.identity || task.rev != e.doc.rev()
+    let state = if stale { "${task.state} STALE" } else { task.state.clone() }
+    let name = task.path.clone()
+    let count = d.selected+1
+    let ready = !task.edits.is_empty()
+    let question = !task.ask.is_empty()
+    let tone = if question || ready { GOLD } else if task.state == "error" { ROSE } else { MINT }
+    fill(mut g,x,y,width,1,LINE)
+    label(mut g,x,y,10,"  $count / $tasks   ",BASE,tone)
+    label(mut g,x+11,y,width-12,"$title  /  $state   $name",TEXT,LINE)
+    let room = bottom-y
+    if room < 4 { return }
+    let footer = if question { ":yes allow once   :no deny" }
+        else if ready { ":accept    :reject    :next" }
+        else if task.done { ":next    [ ] scroll    :tasks hide" }
+        else { ":cancel    :next    :tasks hide" }
+    log_line(mut g,x,bottom-1,width,footer,tone)
+    let end = bottom-2
+    if question {
+        log_line(mut g,x,end,width,task.ask,GOLD)
+        end -= 1
+    }
+    let top = if pixels && pulse(d,w,h).art == .Pulse { y+5 } else { y }
+    if ready && end > top+1 {
+        let lines = diff_rows(task.edits[0],width,g.width_method)
+        let count_rows = std.num.min(lines.len(),end-top-1)
+        for j in 0..count_rows {
+            let minus = lines[j].starts_with("-")
+            let line = lines[j]
+            label(mut g,x,end-count_rows+j+1,width,line,if minus { ROSE } else { MINT },if minus { 0x361f2d } else { 0x16302e })
+        }
+        end -= count_rows
+        let note = if lines.len() > count_rows { "Expand to review   /   :reject" }
+            else if stale { "STALE  /  check buffer" } else { "PATCH   /   review" }
+        log_line(mut g,x,end,width,note,GOLD)
+        end -= 1
+    }
+    let rows: Vec<str> = []
+    for line in task.log {
+        let start = 0u64
+        let used = 0u64
+        let i = 0u64
+        while i < line.len() {
+            let next = std.text.next_grapheme(line,i)
+            let size = ui.tokens.str_width_range_with(line,i,next,g.width_method,4)
+            if used+size > width-4 {
+                rows.push(line[start..i].clone())
+                used = 0
+                start = i
+            }
+            used += size
+            i = next
+        }
+        rows.push(line[start..line.len()].clone())
+    }
+    let height = end-top
+    let skip = std.num.min(d.scroll,rows.len()-std.num.min(rows.len(),height))
+    let stop = rows.len()-skip
+    let first = stop-std.num.min(stop,height)
+    for i in first..stop {
+        let line = rows[i]
+        let fg = if line.starts_with("!") { ROSE } else if line.starts_with("+") { MINT }
+            else if line.starts_with("/") { GOLD } else { TEXT }
+        log_line(mut g,x,top+1+i-first,width,line,fg)
+    }
+    if !e.insert && e.command.is_empty() {
+        fill(mut g,0,h-1,w,1,BASE)
+        label(mut g,1,h-1,w-2,"\\ commands    :tasks hide    :next queue    [ ] scroll    :cancel stop",SOFT,BASE)
+    }
+    if waiting && !question { label(mut g,x+width-11,y,11," ? :next  ",BASE,GOLD) }
+    if !e.command.is_empty() { terminal.set_cursor(mut g,std.num.min(w-1,e.command.len()),h-1,true) }
+}
+
+priv fn diff_rows(p: Proposal,w: u64,m: ui.tokens.WidthMethod) -> Vec<str> {
+    let rows: Vec<str> = []
+    for sign in ["-","+"] {
+        let text = if sign == "-" { p.before.replace("\t","    ") } else { p.after.replace("\t","    ") }
+        for line in text.split("\n") {
+            let start = 0u64
+            let i = 0u64
+            let cells = 0u64
+            while i < line.len() {
+                let j = std.text.next_grapheme(line,i)
+                let step = ui.tokens.str_width_range_with(line,i,j,m,4)
+                if cells+step > w-4 {
+                    let part = line[start..i].clone()
+                    rows.push("$sign  $part")
+                    cells = 0
+                    start = i
+                }
+                cells += step
+                i = j
+            }
+            let part = line[start..line.len()].clone()
+            rows.push("$sign  $part")
+        }
+    }
+    rows
+}
+
+// Bind an approval to the actual visible task, never the command buffer.
+pub fn presented(mut d: Desk,g: terminal.Grid,pixels: bool) {
+    let w = if g.cols >= 94 { std.num.min(66u64,g.cols/2) } else { g.cols }
+    let y = if g.cols >= 94 { 1u64 } else { std.num.max(4u64,g.rows/2-2) }
+    let top = if pixels && pulse(d,g.cols,g.rows).art == .Pulse { y+5 } else { y }
+    let t = d.tasks[d.selected]
+    if g.rows < top+6 { return }
+    if !t.ask.is_empty() {
+        if !t.ask.contains("\n") && ui.tokens.str_width_range_with(t.ask,0,t.ask.len(),g.width_method,4) <= w-2 {
+            d.visible_ask = t.id
+        }
+        return
+    }
+    if !t.edits.is_empty() && diff_rows(t.edits[0],w,g.width_method).len() <= g.rows-top-5 {
+        d.visible = t.id
+    }
+}
