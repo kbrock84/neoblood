@@ -1,23 +1,24 @@
 namespace neoblood
 
-priv const BASE: u32 = 0x13151e
-priv const PANEL: u32 = 0x1a1d29
-priv const LINE: u32 = 0x262938
-priv const TEXT: u32 = 0xe1e5f4
-priv const SOFT: u32 = 0x9aa4bf
-priv const ROSE: u32 = 0xff849c
-priv const MINT: u32 = 0x78dfc5
-priv const GOLD: u32 = 0xf6c988
+pub const CRIMSON: u32 = 0xff263b
+pub const BASE: u32 = 0x0e0d0f
+pub const PANEL: u32 = 0x1b1519
+priv const LINE: u32 = 0x2b1c21
+pub const TEXT: u32 = 0xf4e9d7
+pub const SOFT: u32 = 0xb29fa2
+pub const ROSE: u32 = 0xff5e69
+priv const MINT: u32 = 0x9ad9bc
+pub const GOLD: u32 = 0xffb575
 
 priv fn ink(fg: u32, bg: u32) -> terminal.Style {
     terminal.style_fg_bg(terminal.hex_color(fg), terminal.hex_color(bg))
 }
 
-priv fn fill(mut g: terminal.Grid, x: u64, y: u64, w: u64, h: u64, bg: u32) {
+pub fn fill(mut g: terminal.Grid, x: u64, y: u64, w: u64, h: u64, bg: u32) {
     terminal.clear_rect(mut g, terminal.rect(x, y, w, h), ink(TEXT, bg))
 }
 
-priv fn label(mut g: terminal.Grid, x: u64, y: u64, w: u64, s: str, fg: u32, bg: u32) {
+pub fn label(mut g: terminal.Grid, x: u64, y: u64, w: u64, s: str, fg: u32, bg: u32) {
     let _ = terminal.put_str_clipped(mut g, x, y, w, s, ink(fg, bg))
 }
 
@@ -26,9 +27,9 @@ priv fn color(t: syntax.Tone) -> u32 {
         .Keyword => ROSE
         .Type => MINT
         .StringLit => GOLD
-        .Number => 0xb7adff
+        .Number => 0xff976b
         .Comment => SOFT
-        .Function => 0x85c7ff
+        .Function => 0xffcfa0
         _ => TEXT
     }
 }
@@ -95,7 +96,7 @@ priv fn code(mut g: terminal.Grid, e: Editor, a: Layout) {
     }
 }
 
-priv fn activity(mut g: terminal.Grid, e: Editor, x: u64, y: u64, w: u64, h: u64) {
+priv fn activity(mut g: terminal.Grid, e: Editor, x: u64, y: u64, w: u64, h: u64, pixels: bool = false) {
     fill(mut g, x, y, w, h, PANEL)
     if !is_demo(e) {
         let ending = if e.file.crlf { "CRLF" } else { "LF" }
@@ -110,10 +111,12 @@ priv fn activity(mut g: terminal.Grid, e: Editor, x: u64, y: u64, w: u64, h: u64
         return
     }
     label(mut g, x + 2, y, w - 4, "ACP   /   replay", MINT, PANEL)
+    let diagram = h + 3 >= FLOW_HEIGHT && w >= 36
+    let limit = if diagram { 9u64 } else { y+h }
     let row = y + 2
     let text = ""
     for word in e.message.split(" ") {
-        if row >= y + h { break }
+        if row >= limit { break }
         if text.len() + word.len() + 1 > w - 4 {
             label(mut g, x + 2, row, w - 4, text, TEXT, PANEL)
             row += 1
@@ -122,7 +125,25 @@ priv fn activity(mut g: terminal.Grid, e: Editor, x: u64, y: u64, w: u64, h: u64
         if !text.is_empty() { text.push(" ") }
         text.push(word)
     }
-    if row < y + h { label(mut g, x + 2, row, w - 4, text, TEXT, PANEL) }
+    if row < limit { label(mut g, x + 2, row, w - 4, text, TEXT, PANEL) }
+    if diagram {
+        label(mut g,x+2,9,w-4,"BRAKI   /   example",GOLD,PANEL)
+        if !pixels {
+            let mid = x+w/2
+            label(mut g,x+4,12,3,"[#]",ROSE,PANEL)
+            label(mut g,mid-1,12,3,"<?>",GOLD,PANEL)
+            label(mut g,x+w-7,12,3,"[ ]",SOFT,PANEL)
+            for i in (x+8)..(mid-3) { label(mut g,i,12,1,"-",ROSE,PANEL) }
+            for i in (mid+3)..(x+w-9) { label(mut g,i,12,1,"-",SOFT,PANEL) }
+            label(mut g,mid-3,12,1,">",ROSE,PANEL)
+            label(mut g,x+w-9,12,1,">",SOFT,PANEL)
+        }
+        label(mut g,x+2,15,w-4,"Inspect",TEXT,PANEL)
+        label(mut g,x+w/2-1,15,3,"Ask",GOLD,PANEL)
+        label(mut g,x+w-8,15,6,"Test",SOFT,PANEL)
+        label(mut g,x+2,18,w-4,"Preview only / no agent running",SOFT,PANEL)
+        return
+    }
     if row + 8 >= y + h { return }
     // Summary of examples/review.braki, deliberately not an execution feed.
     label(mut g, x + 2, row + 3, w - 4, "BRAKI   /   example", GOLD, PANEL)
@@ -131,7 +152,7 @@ priv fn activity(mut g: terminal.Grid, e: Editor, x: u64, y: u64, w: u64, h: u64
     label(mut g, x + 2, row + 7, w - 4, "03   blood test", TEXT, PANEL)
 }
 
-pub fn paint(mut g: terminal.Grid, e: Editor) {
+pub fn paint(mut g: terminal.Grid, e: Editor, pixels: bool = false) {
     let w = g.cols
     let h = g.rows
     let mode: View = if e.focus { .Focus } else if e.patch.is_some() { .Review } else { .Edit }
@@ -144,12 +165,13 @@ pub fn paint(mut g: terminal.Grid, e: Editor) {
     terminal.hide_cursor(mut g)
     fill(mut g, 0, 0, w, h, BASE)
     if a.body == 0 {
-        label(mut g, 0, 0, w, if e.dirty { "Unsaved! Resize to 36x10" } else { "Resize to 36x10   q quit" }, TEXT, BASE)
+        label(mut g, 0, 0, w, if e.dirty { "Unsaved! Resize to 36x10" } else { "Resize to 36x10" }, TEXT, BASE)
         return
     }
     fill(mut g, 0, 0, w, 1, PANEL)
-    label(mut g, 0, 0, 12, "  neoblood  ", BASE, ROSE)
+    label(mut g, 0, 0, 12, "  NEOBLOOD  ", BASE, CRIMSON)
     let title = if is_demo(e) { "viewport.blood   /   scratch" }
+        else if is_scratch(e) { "scratch   /   memory only" }
         else { std.path.OsPath.from_str(e.file.path).display_safe() }
     if e.dirty { label(mut g, 13, 0, 1, "+", ROSE, PANEL) }
     label(mut g, 14, 0, w - 14, title, TEXT, PANEL)
@@ -158,7 +180,7 @@ pub fn paint(mut g: terminal.Grid, e: Editor) {
         label(mut g, 2, 2, a.rail - 2, "OUTLINE", ROSE, PANEL)
     }
     code(mut g, e, a)
-    if a.right > 0 { activity(mut g, e, w - a.right, 1, a.right, h - 3) }
+    if a.right > 0 { activity(mut g, e, w - a.right, 1, a.right, h - 3, pixels) }
     if a.below > 0 { activity(mut g, e, 0, h - 2 - a.below, w, a.below) }
     if a.review > 0 && e.patch is .Some(p) {
         let y = a.body + 1
@@ -181,8 +203,9 @@ pub fn paint(mut g: terminal.Grid, e: Editor) {
         terminal.set_cursor(mut g, e.command.len(), h - 1, true)
         return
     }
-    let help = if e.insert && is_demo(e) { " Esc normal   Scratch only" }
+    let help = if e.insert && is_scratch(e) { " Esc normal   Scratch only" }
         else if e.insert { " Esc normal   Ctrl-S save" }
+        else if is_scratch(e) && !is_demo(e) { " i insert   u undo   :q! discard" }
         else if !is_demo(e) && w < 60 { " i insert   :w save   :q quit" }
         else if !is_demo(e) { " i insert   :w save   :q quit   u undo   r redo   Space info" }
         else if w < 62 { " q quit   Space focus   i insert" }

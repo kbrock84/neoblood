@@ -33,7 +33,7 @@ with TemporaryDirectory(prefix="nb-term-", dir="/tmp") as tmp:
         raise AssertionError((parts, screen))
 
     tmux("new-session", "-d", "-x", "150", "-y", "28",
-         "./neoblood && echo RESTORED && sleep 5")
+         "./neoblood --demo && echo RESTORED && sleep 5")
     try:
         expect("OUTLINE", "ACP   /   replay", "Review pending")
         tmux("send-keys", trace, "Escape")

@@ -29,6 +29,7 @@ check: test
 smoke: build
 	$(PYTHON) tools/files.py
 	$(PYTHON) tools/smoke.py
+	$(PYTHON) tools/welcome.py
 
 ci: check smoke
 

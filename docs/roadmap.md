@@ -6,7 +6,7 @@ The [current build](../README.md) edits one UTF-8 file and has a review demo. Th
 
 ## 1. Reliable editor
 
-- **First ticket.** Give no-argument startup a compact Blood-themed welcome screen. Show an original drop mark and “Built with Blood · inspired by the Blood team”. Offer a scratch document, the review demo, help and quit with visible keys. Direct file opens bypass it. Keep `--demo` explicit, update its tests, and cover 36 × 10, 80 × 24, wide, no-color and resize. Never launch agents on startup. Advertise only working actions.
+- **Welcome screen.** The [split drop and hand-cut wordmark](welcome.png) use [render.blood](https://github.com/kbrock84/render.blood). Keep the mark free of slogans. Preserve direct file opens, visible keyboard actions, reduced motion, small layouts and a text-only fallback. No agents launch at startup.
 - **Trust the buffer.** Add recovery after an interrupted session, conflict resolution, grouped undo, large-file safeguards and accurate grapheme navigation. Preserve file metadata or ask before changing it. Publish edit and save regression cases.
 - **Learn once.** Prioritize counts, operators and motions, text objects, visual selections, search, repeat, registers, marks, jumps and everyday Ex commands. Replay representative traces against clean Neovim. Document deliberate differences and configurable mappings. In particular, migrate the prototype’s `r` redo toward Vim’s replace and `Ctrl-R` redo.
 

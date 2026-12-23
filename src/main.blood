@@ -4,7 +4,8 @@ priv const USAGE: str = """
     Usage: neoblood [FILE | --demo | --measure | --help | --version]
 
     FILE opens or creates a small UTF-8 file. Use -- before a leading dash.
-    With no arguments, open the in-memory demo. No agent is started.
+    With no arguments, open the welcome screen. No agent is started.
+    NEOBLOOD_GRAPHICS=auto|1|0 selects Kitty graphics. NEOBLOOD_MOTION=0 skips animation.
     i insert   Esc normal   :w save   :q quit   :q! discard   :wq save and quit
     """
 
@@ -29,7 +30,9 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Tty, std.sys.Fs,
         std.sys.Stdio.eprintln(USAGE)
         return 2
     }
-    let editor = if scratch { demo() } else {
+    let editor = if args.is_empty() {
+        Editor { doc: ui.doc.Document.new("", .{}), focus: true, note: "Scratch only" }
+    } else if scratch { demo() } else {
         let path = if escaped { args[1].clone() } else { arg.clone() }
         if path.is_empty() || path.ends_with("/") {
             std.sys.Stdio.eprintln("Expected a filename")
@@ -43,7 +46,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Tty, std.sys.Fs,
         }
         file_editor(move file)
     }
-    if (try interactive(move editor)).is_err() {
+    if (try interactive(move editor, args.is_empty())).is_err() {
         std.sys.Stdio.eprintln("Could not open or update the terminal")
         return 1
     }

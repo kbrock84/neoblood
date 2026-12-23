@@ -1,6 +1,6 @@
 ## Outcome
 
-On bare startup, show a keyboard-first welcome screen with an original drop mark and a short acknowledgment of the Blood language team. Give each action a visible key. Opening a file directly should stay instant.
+On bare startup, show a keyboard-first welcome screen with a split droplet and distressed, angular NEOBLOOD lettering. Let the artwork carry the nod to Blood without a tagline. Give each action a visible key. Opening a file directly should stay instant.
 
 ## Acceptance
 

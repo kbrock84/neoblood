@@ -1,0 +1,96 @@
+namespace neoblood
+
+@derive(Copy, Eq)
+pub enum Page { Welcome, Guide, Edit }
+
+@derive(Copy, Eq)
+pub enum Artwork { None, Mark, Flow }
+
+@derive(Copy, Eq)
+pub struct Placement {
+    art: Artwork = Artwork.None
+    x: u64 = 0
+    y: u64 = 0
+    w: u64 = 0
+    h: u64 = 0
+}
+
+// Only these rectangles hold images. Actions and messages stay in the grid.
+pub const FLOW_HEIGHT: u64 = 23
+pub fn placement(page: Page, e: Editor, w: u64, h: u64) -> Placement {
+    if page == .Welcome && w >= 64 && h >= 18 {
+        let rows = std.num.min(16u64, std.num.min((w-4)/6, h-9))
+        return .{ art: .Mark, x: (w-rows*6)/2, y: (h-rows-7)/2, w: rows*6, h: rows }
+    }
+    if page == .Edit && is_demo(e) && !e.focus && h >= FLOW_HEIGHT {
+        let side = arrange(w,h,.Edit).right
+        if side > 0 { return .{ art: .Flow, x: w-side+2, y: 11, w: side-4, h: 4 } }
+    }
+    .{}
+}
+
+pub fn use_pixels(caps: terminal.Caps) -> bool needs { std.sys.Env } {
+    if caps.color == .Mono || caps.mux != .None || caps.in_screen { return false }
+    let mode = std.sys.Env.var("NEOBLOOD_GRAPHICS") ?? "auto"
+    if mode != "auto" { return mode == "1" }
+    !caps.remote && (caps.kind == .Kitty || caps.kind == .Ghostty ||
+        (std.sys.Env.var("TERM") ?? "") == "xterm-kitty")
+}
+
+// Three stops in the example workflow. The middle diamond is a question.
+priv fn draw_flow(mut c: render.blood.Canvas) {
+    c.background(PANEL)
+    let mid = c.width.to_f64()*0.5
+    let end = mid*2.0-38.0
+    for i in 0..2u64 {
+        let x0 = if i == 0 { 56.0 } else { mid+24.0 }
+        let x1 = if i == 0 { mid-24.0 } else { end-18.0 }
+        let color = if i == 0 { CRIMSON } else { SOFT }
+        c.stroke(point(x0,40.0),point(x1,40.0),2.0,color,0.7)
+        c.arrowhead(point(x1,40.0),point(1.0,0.0),11.0,10.0,color)
+    }
+    c.disc(point(38.0,40.0),14.0,CRIMSON,1.0)
+    c.stroke(point(28.0,48.0),point(48.0,32.0),3.0,PANEL,1.0)
+    for sign in [-1.0f64,1.0f64] {
+        let tip = point(mid,40.0+sign*18.0)
+        c.stroke(point(mid-18.0,40.0),tip,3.0,GOLD,1.0)
+        c.stroke(tip,point(mid+18.0,40.0),3.0,GOLD,1.0)
+    }
+    c.disc(point(mid,40.0),4.0,GOLD,1.0)
+    c.ring(point(end,40.0),12.0,2.0,SOFT,1.0)
+}
+
+pub struct Pictures {
+    stream: render.blood.PixelStream
+    place: Placement = Placement {}
+    canvas: render.blood.Canvas
+    start: u64 = 0
+    due: u64 = 0
+    motion: bool
+}
+
+// Present independently of typing. Retire the previous image on layout changes.
+pub fn Pictures.present(mut layer: Pictures, p: Placement) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let fresh = layer.place != p
+    if !fresh && !layer.canvas.animate { return }
+    let now = std.perf.now_ns()
+    if !fresh && now < layer.due { return }
+    if fresh {
+        if layer.stream.current != 0 { std.sys.Stdio.write_out(layer.stream.erase())? }
+        layer.place = p
+        layer.start = now
+        let width = if p.art == .Mark { 960.0 } else { (p.w*10).to_f64() }
+        layer.canvas = render.blood.Canvas.create(p.w*10,p.h*20,width.max(1.0))
+    }
+    if p.art == .None { return }
+    if p.art == .Mark {
+        layer.canvas.frame_ns = now
+        layer.canvas.animate = false
+        let t = if layer.motion { layer.canvas.tween(layer.start,240) } else { 1.0 }
+        layer.canvas.cached(!layer.motion,draw_welcome_mark,fresh,t)
+    } else { draw_flow(mut layer.canvas) }
+    layer.due = now + 33000000
+    layer.stream.present(layer.canvas, .{ left: p.x, top: p.y, cols: p.w, rows: p.h })
+    // Kitty placement moves the cursor. Preserve the grid encoder's cursor state.
+    std.sys.Stdio.write_out("\x1b7${layer.stream.packet}\x1b8")?
+}

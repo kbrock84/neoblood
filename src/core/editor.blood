@@ -7,6 +7,7 @@ pub struct Editor {
     insert: bool = false
     focus: bool = false
     patch: Option<Proposal> = .None
+    sample: bool = false
     message: str = ""
     note: str = ""
     file: FileBuffer = FileBuffer { path: "", baseline: "" }
@@ -25,7 +26,9 @@ pub fn file_editor(move file: FileBuffer) -> Editor {
     Editor { doc: move doc, file: move file, focus: true, note }
 }
 
-pub fn is_demo(e: Editor) -> bool { e.file.path.is_empty() }
+pub fn is_demo(e: Editor) -> bool { e.sample }
+
+pub fn is_scratch(e: Editor) -> bool { e.file.path.is_empty() }
 
 priv fn update(mut e: Editor, edit: ui.doc.Edit, advance: bool) {
     let rev = e.doc.rev()
@@ -36,7 +39,7 @@ priv fn update(mut e: Editor, edit: ui.doc.Edit, advance: bool) {
     e.row = prefix.len() - 1
     e.byte = prefix[e.row].len()
     e.dirty = !is_demo(e) && s != e.file.baseline
-    e.note = if is_demo(e) { "Scratch only" } else if e.dirty { "Modified" } else { "Unchanged" }
+    e.note = if is_scratch(e) { "Scratch only" } else if e.dirty { "Modified" } else { "Unchanged" }
 }
 
 priv fn offset(lines: Vec<str>, row: u64, byte: u64) -> u64 {
@@ -58,7 +61,7 @@ pub fn insert_text(mut e: Editor, text: str) {
 
 pub fn request_quit(mut e: Editor) -> bool {
     if !e.dirty { return false }
-    e.note = "Unsaved! :w or :q!"
+    e.note = if is_scratch(e) { "Unsaved! :q! discard" } else { "Unsaved! :w or :q!" }
     true
 }
 
@@ -116,7 +119,7 @@ pub fn press(mut e: Editor, c: u32) -> bool {
     if e.patch.is_some() && !e.focus && c == 'n' { e.patch = .None; e.note = "Dismissed" }
     if !e.focus && c == 'y' && e.patch is .Some(p) {
         if approve(mut e.doc, p) {
-            e.dirty = !is_demo(e) && e.doc.to_str() != e.file.baseline
+            e.dirty = !is_scratch(e) && e.doc.to_str() != e.file.baseline
             e.note = "Applied in memory"
             e.patch = .None
         } else { e.note = "Stale · p refresh" }
