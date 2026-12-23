@@ -1,0 +1,48 @@
+namespace neoblood
+
+// All coordinates are zero-based terminal cells. Keep one document and change
+// placement, never duplicate buffer state to move a view between docks.
+@derive(Copy)
+pub struct Layout {
+    rail: u64 = 0
+    code: u64
+    right: u64 = 0
+    below: u64 = 0
+    body: u64
+    review: u64 = 0
+}
+
+@derive(Copy)
+pub enum View { Focus, Edit, Review }
+
+pub fn arrange(cols: u64, rows: u64, mode: View) -> Layout {
+    if rows < 10 || cols < 36 { return .{ code: cols, body: 0 } }
+    let focus = mode is .Focus
+    let height = rows - 3
+    let side = if !focus && cols >= 104 { std.num.clamp(cols / 3, 36, 50) } else { 0u64 }
+    let rail = if !focus && cols >= 144 { 22u64 } else { 0u64 }
+    let diff = if mode is .Review { 4u64 } else { 0u64 }
+    let below = if !focus && side == 0 && height >= 12 + diff { 5u64 } else { 0u64 }
+    .{ rail, code: cols - side - rail, right: side, below, body: height - below - diff, review: diff }
+}
+
+test "every supported view tiles the viewport and leaves code visible" {
+    for w in 36..241u64 {
+        for h in 10..66u64 {
+            let a = arrange(w, h, .Review)
+            assert a.rail + a.code + a.right == w
+            assert 3 + a.body + a.review + a.below == h
+            assert a.body >= 3 && a.code >= 36
+            assert a.right == 0 || a.below == 0
+            let f = arrange(w, h, .Focus)
+            assert f.code == w && f.body == h - 3
+        }
+    }
+}
+
+test "compact, standard, wide and too small" {
+    assert arrange(80, 24, .Review).below == 5
+    assert arrange(120, 30, .Edit).right == 40
+    assert arrange(160, 40, .Review).rail > 0
+    assert arrange(1, 1, .Review).body == 0
+}

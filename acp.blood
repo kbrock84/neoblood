@@ -1,0 +1,32 @@
+namespace neoblood
+
+// Replay only one ACP notification type. Messages are observations, never edits.
+pub fn message_chunk(line: str, session: str) -> str fails { jsonrpc.Error, std.json.Bad } {
+    let .Notification { notification } = jsonrpc.parse_message(line)? else { return "" }
+    if notification.method != "session/update" { return "" }
+    let .Some(params) = notification.params else { return "" }
+    let root = std.json.Cursor.new(params)
+    if root.field("sessionId")?.as_str()? != session { return "" }
+    let update = root.field("update")?
+    if update.field("sessionUpdate")?.as_str()? != "agent_message_chunk" { return "" }
+    let content = update.field("content")?
+    if content.field("type")?.as_str()? != "text" { return "" }
+    content.field("text")?.as_str()?
+}
+
+priv const CHUNK_1: str = "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"review\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"At 4 columns, a 6-cell gutter \"}}}}"
+priv const CHUNK_2: str = "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"review\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"underflows. Clamp the available width to zero before painting.\"}}}}"
+
+pub fn replay() -> str {
+    let text = message_chunk(CHUNK_1, "review") ?? ""
+    text.push(message_chunk(CHUNK_2, "review") ?? "")
+    text
+}
+
+test "replay validates the envelope and routes by session" {
+    assert replay().contains("gutter underflows")
+    assert message_chunk(CHUNK_1, "other")? == ""
+    let malformed: Option<str> = try message_chunk("oops", "review")
+    assert malformed.is_none()
+    assert message_chunk("{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"session/request_permission\"}", "review")? == ""
+}

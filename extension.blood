@@ -1,0 +1,28 @@
+namespace neoblood
+
+// A trusted, statically linked Blood command. The example only matches
+// the exact sample line. It has no effects and no mutable editor handle.
+pub struct Proposal {
+    base: u64
+    start: u64
+    before: str
+    after: str
+}
+
+pub fn suggest(text: str, rev: u64) -> Option<Proposal> {
+    let before = "    cols - gutter"
+    let at = text.find("\n${before}\n") ?? return .None
+    .Some(Proposal {
+        base: rev, start: at + 1, before,
+        after: "    cols - std.num.min(cols, gutter)"
+    })
+}
+
+pub fn approve(mut doc: ui.doc.Document, p: Proposal) -> bool {
+    let text = doc.to_str()
+    if doc.rev() != p.base || p.start > text.len() || p.before.len() > text.len() - p.start { return false }
+    let end = p.start + p.before.len()
+    if ui.doc.boundary(text, p.start, .Before) != p.start || ui.doc.boundary(text, end, .After) != end { return false }
+    if text[p.start..end] != p.before { return false }
+    doc.apply(p.base, .Replace { selection: .{ anchor: p.start, caret: end }, text: p.after.clone() }).is_some()
+}

@@ -1,0 +1,12 @@
+// Plan with "braki run examples/review.braki --plan". Execution uses an agent.
+diagram[Review the viewport](down)
+
+inspect = prompt("Inspect layout", "Review layout.blood for narrow terminal and resize failures. Cite the branch and give a reproducer. Do not change files.")
+approve = ask("Run tests?", "${inspect}")
+verify  = run("Check the layout", "blood test")
+
+{inspect} > {approve}
+{approve:yes} > {verify}
+{approve:no} > [Keep notes]
+{verify:ok} > [Checks passed]
+{verify:failed} > [Inspect failure]

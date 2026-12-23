@@ -1,0 +1,13 @@
+Package {
+    name: "neoblood"
+    entry: "neoblood.main"
+    toolchain: "0.0.19"
+    ffi: .Some { value: Ffi {} }
+    deps: [
+        Dep { name: "terminal", source: .Blood, caps: [.Env], allow_ffi: true }
+        Dep { name: "ui.tokens", source: .Blood }
+        Dep { name: "ui.doc", source: .Blood }
+        Dep { name: "syntax", source: .Blood }
+        Dep { name: "jsonrpc", source: .Blood }
+    ]
+}

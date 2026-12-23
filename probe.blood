@@ -1,0 +1,51 @@
+namespace neoblood
+
+// Only time Document.apply. No redraw, string export or file I/O in the sample.
+priv fn splice_sample(size: u64) -> str {
+    let text = ""
+    while text.len() < size { text.push("123456789abcdef\n") }
+    let doc = ui.doc.Document.new(move text, .{})
+    let mid = size / 2
+    let times: Vec<u64> = []
+    for i in 0..110u64 {
+        let edit = ui.doc.Edit.Replace {
+            selection: .{ anchor: mid, caret: mid + 1 }
+            text: if i % 2 == 0 { "A" } else { "B" }
+        }
+        let start = std.perf.now_ns()
+        let delta = doc.apply(i, edit)
+        let elapsed = std.perf.now_ns() - start
+        if delta.is_none() { return "edit failed" }
+        if i >= 10 { times.push(elapsed) }
+    }
+    times.sort()
+    "bytes=${size} median_ns=${times[49]} p95_ns=${times[94]} edits=${doc.rev()}"
+}
+
+pub fn measure() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let e = demo()
+    let scr = terminal.Screen.new(.{ theme: .Dark, depth: .Truecolor }, 120, 30)
+    paint(mut scr.grid, e)
+    let full = scr.present(1)
+    paint(mut scr.grid, e)
+    let same = scr.present(2)
+    let _ = press(mut e, 'j')
+    paint(mut scr.grid, e)
+    let down = scr.present(3)
+    std.sys.Stdio.write_out("120x30 bytes: initial=$full unchanged=$same down=$down\n")?
+    let sizes: Vec<u64> = [65536, 1048576, 8388608, 33554432]
+    for size in sizes {
+        std.sys.Stdio.write_out("${splice_sample(size)}\n")?
+    }
+}
+
+test "the document refuses stale suggestions, including after undo" {
+    let doc = ui.doc.Document.new("code", .{})
+    let edit = ui.doc.Edit.Replace { selection: .{ caret: 4 }, text: "test" }
+    assert doc.apply(0, edit).is_some()
+    assert doc.apply(1, .Undo).is_some()
+    assert doc.to_str() == "code"
+    assert doc.apply(0, edit).is_none()
+    assert doc.apply(2, .Redo).is_some()
+    assert doc.to_str() == "test"
+}

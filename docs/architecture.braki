@@ -1,0 +1,101 @@
+// Compare corresponding rows across the two panels. Each panel stands alone.
+// Current Neovim references: https://neovim.io/doc/user/tui/
+// https://neovim.io/doc/user/dev_arch/ and https://neovim.io/doc/user/api-ui-events/
+// Proposed design in docs/feasibility.md. Only the optional plugin adapter needs Neovim.
+// Draw only. All nodes are descriptive, including ACP and Braki.
+diagram[Editor architecture   /   From input to redraw](light)
+
+surface = (round teal 356x78)
+engine  = (round blue 356x78)
+state   = (round purple 356x78)
+bridge  = (round 356x78)
+tool    = (round gray 156x90)
+
+current = group[Neovim 0.12   /   Current architecture](blue column gap 48) {
+  n_tui    = terminal[Terminal UI client | Starts the nvim --embed server](surface)
+  n_grid   = monitor[UI protocol | Grid updates and flush](surface)
+  n_loop   = event[Editor server in C | libuv event loop](engine)
+  n_views  = desktop[Windows and tabs | Splits and floating windows](surface)
+  n_edit   = edit[Modal editing | Motions, operators and Ex](engine)
+  n_docs   = file[Buffers | File I/O, extmarks and undo](state)
+
+  grid(gap 100x50) {
+    {n_tui},  {n_grid}
+    {n_loop}, {n_views}
+    {n_edit}, {n_docs}
+    {n_runtime}, {n_api}
+  }
+
+  n_runtime = code[Plugin runtime | Lua, Vimscript and autocommands](bridge blue)
+  n_api     = network[Nvim API | Buffer edits and change events](bridge blue)
+
+  row(gap 100) {
+    n_script = group[Plugin integrations](gray row gap 12) {
+      n_agents = [Agent plugins | Chat and | suggested edits](tool)
+      n_jobs   = [Job control | Channels and | child processes](tool)
+    }
+    n_clients = group[API clients](gray row gap 12) {
+      n_remote = [Remote plugins | Hosts over | MessagePack-RPC](tool)
+      n_tools  = [Language tools | LSP client and | Tree-sitter](tool)
+    }
+  }
+
+  {n_tui} -MessagePack-RPC input> {n_loop} -commands> {n_edit}
+  {n_edit} -edits> {n_docs} -text> {n_views} -grids> {n_grid} -redraw> {n_tui}
+  {n_loop} -layout> {n_views}
+  {n_runtime} <commands and events> {n_edit}
+  {n_runtime} <calls> {n_api}
+  {n_api} <reads and edits> {n_docs}
+  {n_script} <jobs and callbacks> {n_runtime}
+  {n_clients} <requests and events> {n_api}
+}
+
+proposed = group[Neoblood   /   Proposed architecture](pink column gap 48) {
+  b_tui    = terminal[Terminal host | Keys, paste and resize](surface green)
+  b_grid   = monitor[Cell compositor | Layer views and diff frames](surface)
+  b_loop   = event[Editor loop in Blood | Single writer for editor state](engine)
+  b_views  = desktop[Adaptive workspace | Reflow panes and preserve focus](surface)
+  b_edit   = edit[Edit transactions | Vim motions and operators](engine)
+  b_docs   = file[Versioned documents | File I/O, snapshots and undo](state)
+
+  grid(gap 100x50) {
+    {b_tui},  {b_grid}
+    {b_loop}, {b_views}
+    {b_edit}, {b_docs}
+    {b_review}, {b_api}
+  }
+
+  b_review = shield[Change review | Check permissions and revisions](bridge pink)
+  b_api    = network[Typed service API | Commands, events and snapshots](bridge pink)
+
+  row(gap 100) {
+    b_runs = group[Agent integrations](orange row gap 12) {
+      b_acp    = [ACP client | Live sessions | and tool calls](tool orange)
+      b_braki  = [Braki runner | Workflow steps | and approvals](tool orange)
+    }
+    b_clients = group[Extensions and tools](gray row gap 12) {
+      b_ext    = [Blood extensions | Versioned SDK | and configuration](tool)
+      b_tools  = [Developer tools | LSP, Git and | test tasks](tool)
+    }
+  }
+
+  // Future opt-in extension. Native editing and rendering never wait for this worker.
+  b_compat = group[Neovim compatibility   /   Deferred, off by default](purple dashed row gap 140) {
+    b_nvim = code[Headless Neovim | Selected Lua and Vimscript plugins](round purple 320x78)
+    b_adapter = package[Blood compatibility adapter | Send a snapshot and propose a diff](round purple 320x78)
+    {b_nvim} <MessagePack-RPC> {b_adapter}
+  }
+
+  {b_adapter} <snapshot / patch>(purple dashed) {b_api}
+  {b_tui} -typed input events> {b_loop} -commands> {b_edit}
+  {b_edit} -commit> {b_docs} -snapshots> {b_views} -regions> {b_grid} -cell diff> {b_tui}
+  {b_loop} -layout> {b_views}
+  {b_review} -accepted edits> {b_edit}
+  {b_api} -proposals> {b_review}
+  {b_docs} -revisions> {b_api}
+  {b_clients} <typed messages> {b_api}
+  {b_runs} <diffs and decisions> {b_review}
+}
+
+row(top gap 32) { {current}, {proposed} }
+// @studio {"open":["current","proposed"],"nested":{"[null]":["n_script","n_clients","b_runs","b_clients","b_compat"]},"layouts":{"[null,\"b_clients\",\"b_runs\",\"current\",\"n_clients\",\"n_script\",\"proposed\"]":{"n_agents":{"x":0,"y":0},"n_jobs":{"x":240,"y":0},"n_remote":{"x":0,"y":0},"n_tools":{"x":240,"y":0},"n_tui":{"x":524,"y":945},"n_grid":{"x":524,"y":813},"n_loop":{"x":0,"y":42},"n_views":{"x":524,"y":681},"n_edit":{"x":404,"y":402},"n_docs":{"x":524,"y":549},"n_runtime":{"x":524,"y":255},"n_api":{"x":644,"y":402},"n_script":{"x":240,"y":0},"n_clients":{"x":764,"y":0},"b_acp":{"x":0,"y":0},"b_braki":{"x":240,"y":0},"b_ext":{"x":0,"y":0},"b_tools":{"x":240,"y":0},"b_tui":{"x":659,"y":592},"b_grid":{"x":659,"y":460},"b_loop":{"x":0,"y":42},"b_views":{"x":659,"y":328},"b_edit":{"x":899,"y":592},"b_docs":{"x":240,"y":42},"b_review":{"x":899,"y":460},"b_api":{"x":899,"y":328},"b_runs":{"x":480,"y":0},"b_clients":{"x":1004,"y":0},"b_compat":{"x":1383,"y":314},"current":{"x":-1556,"y":0},"proposed":{"x":-224,"y":162}},"[null,\"b_clients\",\"b_compat\",\"b_runs\",\"current\",\"n_clients\",\"n_script\",\"proposed\"]":{"n_agents":{"x":0,"y":0},"n_jobs":{"x":240,"y":0},"n_remote":{"x":0,"y":0},"n_tools":{"x":240,"y":0},"n_tui":{"x":524,"y":945},"n_grid":{"x":524,"y":813},"n_loop":{"x":-55,"y":527},"n_views":{"x":524,"y":681},"n_edit":{"x":404,"y":402},"n_docs":{"x":524,"y":549},"n_runtime":{"x":524,"y":255},"n_api":{"x":644,"y":402},"n_script":{"x":240,"y":0},"n_clients":{"x":764,"y":0},"b_acp":{"x":0,"y":0},"b_braki":{"x":240,"y":0},"b_ext":{"x":0,"y":0},"b_tools":{"x":240,"y":0},"b_nvim":{"x":0,"y":0},"b_adapter":{"x":0,"y":170},"b_tui":{"x":690,"y":790},"b_grid":{"x":690,"y":658},"b_loop":{"x":0,"y":141},"b_views":{"x":690,"y":526},"b_edit":{"x":930,"y":790},"b_docs":{"x":240,"y":141},"b_review":{"x":930,"y":658},"b_api":{"x":970,"y":526},"b_runs":{"x":480,"y":99},"b_clients":{"x":1004,"y":99},"b_compat":{"x":1378,"y":285},"current":{"x":-1587,"y":0},"proposed":{"x":-255,"y":93}}},"wires":{"b_edit>b_docs":{"end":["bottom",0.45]},"b_docs>b_api":{"start":["bottom",0.75]},"b_clients>b_api":{"end":["top",0.25],"start":["bottom",0.65]},"n_tui>n_loop":{"end":["bottom",0.55]},"b_tui>b_loop":{"end":["bottom",0.8]}},"bends":{"[null,\"b_clients\",\"b_compat\",\"b_runs\",\"current\",\"n_clients\",\"n_script\",\"proposed\"]":{"b_docs>b_api":[[140.5,327],[140.5,447.5],[767,447.5],[767,670]]}}}

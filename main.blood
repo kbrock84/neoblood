@@ -1,0 +1,58 @@
+namespace neoblood
+
+// Linux probe host. An external Blood 0.0.19 package cannot provide the
+// terminal.HostSys service. Retain Screen's decoder, grid and diff encoder.
+priv fn interactive() needs { std.sys.Tty, std.os.Libc, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let fd = std.os.from_raw(0i32)
+    defer { let _ = std.os.into_raw(move fd) }
+    let saved = std.sys.Tty.raw_mode(fd)?
+    defer { std.sys.Tty.restore(fd, saved) ?? () }
+    defer { std.sys.Stdio.write_out("\x1b[0m\x1b[?2004l\x1b[?25h\x1b[?1049l") ?? () }
+    std.sys.Stdio.write_out("\x1b[?1049h\x1b[?25l\x1b[?2004h")?
+    let scr = terminal.Screen.from_caps(terminal.caps_from_env(), .Dark, 80, 24)
+    let input = std.bytes.Bytes.new()
+    let e = demo()
+    let frame = 0u64
+    let dirty = true
+    loop {
+        let size = std.sys.Tty.winsize(fd)?
+        let w = std.num.clamp<u16>(size.cols, 1, 500)
+        let h = std.num.clamp<u16>(size.rows, 1, 200)
+        if dirty || scr.cols != w || scr.rows != h {
+            scr.fit(w, h)
+            paint(mut scr.grid, e)
+            frame += 1
+            if scr.present(frame) > 0 { std.sys.Stdio.write_out(scr.out)? }
+            dirty = false
+        }
+        let ready = std.os.term_poll(0i32, 1i16, if scr.esc_due == 0 { 100i32 } else { 26i32 })
+        if ready == -4i32 { continue }
+        if ready < 0 { break }
+        if ready == 0 && scr.esc_due == 0 { continue }
+        input.clear()
+        if ready > 0 && std.sys.Stdio.read_in(mut input)? == 0 { break }
+        scr.keys_from_start()
+        loop {
+            let ev = scr.read_event(input.view_of())
+            if ev is .None { break }
+            if ev is .Key { code, kind, mods, .. } && kind != terminal.KEY_RELEASE {
+                if mods & terminal.MOD_CTRL != 0 && code == 'c' { return }
+                if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) == 0 {
+                    if w < 36 || h < 10 {
+                        if code == 'q' { return }
+                        continue
+                    }
+                    if !press(mut e, code) { return }
+                }
+            }
+            dirty = true
+        }
+    }
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Tty, std.os.Libc } fails { std.sys.IoError } {
+    let args = std.os.args()
+    if args.is_empty() { interactive()? }
+    else if args[0] == "--measure" { measure()? }
+    else { std.sys.Stdio.eprintln("Usage: neoblood [--measure]") }
+}

@@ -1,0 +1,170 @@
+namespace neoblood
+
+priv const BASE: u32 = 0x13151e
+priv const PANEL: u32 = 0x1a1d29
+priv const LINE: u32 = 0x262938
+priv const TEXT: u32 = 0xe1e5f4
+priv const SOFT: u32 = 0x9aa4bf
+priv const ROSE: u32 = 0xff849c
+priv const MINT: u32 = 0x78dfc5
+priv const GOLD: u32 = 0xf6c988
+
+priv fn ink(fg: u32, bg: u32) -> terminal.Style {
+    terminal.style_fg_bg(terminal.hex_color(fg), terminal.hex_color(bg))
+}
+
+priv fn fill(mut g: terminal.Grid, x: u64, y: u64, w: u64, h: u64, bg: u32) {
+    terminal.clear_rect(mut g, terminal.rect(x, y, w, h), ink(TEXT, bg))
+}
+
+priv fn label(mut g: terminal.Grid, x: u64, y: u64, w: u64, s: str, fg: u32, bg: u32) {
+    let _ = terminal.put_str_clipped(mut g, x, y, w, s, ink(fg, bg))
+}
+
+priv fn color(t: syntax.Tone) -> u32 {
+    match t {
+        .Keyword => ROSE
+        .Type => MINT
+        .StringLit => GOLD
+        .Number => 0xb7adff
+        .Comment => SOFT
+        .Function => 0x85c7ff
+        _ => TEXT
+    }
+}
+
+priv fn code(mut g: terminal.Grid, e: Editor, a: Layout) {
+    let x = a.rail
+    let lines = e.doc.to_str().split("\n")
+    let first = if e.row >= a.body { e.row - a.body + 1 } else { 0u64 }
+    let lexer = syntax.start("blood")
+    let spans: Vec<syntax.Span> = []
+    let outline = 4u64
+    for i in 0..lines.len() {
+        let s = lines[i]
+        if a.rail > 0 && (s.starts_with("pub fn ") || s.starts_with("test ")) && outline < g.rows - 2 {
+            let name = if s.starts_with("pub fn ") { s.split("(")[0].replace("pub fn ", "") } else { s.replace("test ", "").replace("\"", "").replace(" {", "") }
+            label(mut g, 2, outline, x - 3, name, if i == e.row { MINT } else { TEXT }, PANEL)
+            outline += 2
+        }
+        if i >= first + a.body { continue }
+        syntax.lex_line(mut lexer, s, mut spans)
+        if i < first { continue }
+        let y = 1 + i - first
+        let active = i == e.row
+        let bg = if active { LINE } else { BASE }
+        if active { fill(mut g, x, y, a.code, 1, bg) }
+        let number = if i < 9 { " ${i + 1}" } else { "${i + 1}" }
+        label(mut g, x + 1, y, 3, number, if active { ROSE } else { SOFT }, bg)
+        let start = x + 5
+        let width = a.code - 6
+        // Only the sample and printable ASCII can enter the scratch buffer.
+        let left = if active && e.byte >= width { e.byte + 1 - width } else { 0u64 }
+        let col = start
+        for span in spans {
+            if span.end <= left || col >= start + width { continue }
+            col = terminal.put_str_range(mut g, col, y, start + width - col, s,
+                std.num.max(span.start, left), span.end, ink(color(span.tone), bg))
+        }
+        if active {
+            let cells = ui.tokens.str_width_range_with(s, left, e.byte, g.width_method, 4)
+            terminal.set_cursor(mut g, start + cells, y, true)
+        }
+    }
+}
+
+priv fn activity(mut g: terminal.Grid, e: Editor, x: u64, y: u64, w: u64, h: u64) {
+    fill(mut g, x, y, w, h, PANEL)
+    label(mut g, x + 2, y, w - 4, "ACP   /   replay", MINT, PANEL)
+    let row = y + 2
+    let text = ""
+    for word in e.message.split(" ") {
+        if row >= y + h { break }
+        if text.len() + word.len() + 1 > w - 4 {
+            label(mut g, x + 2, row, w - 4, text, TEXT, PANEL)
+            row += 1
+            text.clear()
+        }
+        if !text.is_empty() { text.push(" ") }
+        text.push(word)
+    }
+    if row < y + h { label(mut g, x + 2, row, w - 4, text, TEXT, PANEL) }
+    if row + 8 >= y + h { return }
+    // Summary of examples/review.braki, deliberately not an execution feed.
+    label(mut g, x + 2, row + 3, w - 4, "BRAKI   /   example", GOLD, PANEL)
+    label(mut g, x + 2, row + 5, w - 4, "01   Inspect layout", TEXT, PANEL)
+    label(mut g, x + 2, row + 6, w - 4, "02   Ask before testing", TEXT, PANEL)
+    label(mut g, x + 2, row + 7, w - 4, "03   blood test", TEXT, PANEL)
+}
+
+pub fn paint(mut g: terminal.Grid, e: Editor) {
+    let w = g.cols
+    let h = g.rows
+    let mode: View = if e.focus { .Focus } else if e.patch.is_some() { .Review } else { .Edit }
+    let a = arrange(w, h, mode)
+    terminal.clear(mut g)
+    terminal.hide_cursor(mut g)
+    fill(mut g, 0, 0, w, h, BASE)
+    if a.body == 0 {
+        label(mut g, 0, 0, w, "Resize to 36x10   q quit", TEXT, BASE)
+        return
+    }
+    fill(mut g, 0, 0, w, 1, PANEL)
+    label(mut g, 0, 0, 12, "  neoblood  ", BASE, ROSE)
+    label(mut g, 14, 0, w - 14, "viewport.blood   /   scratch", TEXT, PANEL)
+    if a.rail > 0 {
+        fill(mut g, 0, 1, a.rail, h - 3, PANEL)
+        label(mut g, 2, 2, a.rail - 2, "OUTLINE", ROSE, PANEL)
+    }
+    code(mut g, e, a)
+    if a.right > 0 { activity(mut g, e, w - a.right, 1, a.right, h - 3) }
+    if a.below > 0 { activity(mut g, e, 0, h - 2 - a.below, w, a.below) }
+    if a.review > 0 && e.patch is .Some(p) {
+        let y = a.body + 1
+        let x = a.rail
+        let title = if e.doc.rev() == p.base { "Blood extension   /   width guard" } else { "STALE   /   p refresh" }
+        fill(mut g, x, y, a.code, 1, LINE)
+        label(mut g, x + 1, y, a.code - 2, title, GOLD, LINE)
+        fill(mut g, x, y + 1, a.code, 1, 0x361f2d)
+        fill(mut g, x, y + 2, a.code, 1, 0x16302e)
+        label(mut g, x + 1, y + 1, a.code - 1, "- ${p.before.trim()}", ROSE, 0x361f2d)
+        label(mut g, x + 1, y + 2, a.code - 1, "+ ${p.after.trim()}", MINT, 0x16302e)
+        label(mut g, x + 1, y + 3, a.code - 1, "y apply   n dismiss   p refresh", SOFT, BASE)
+    }
+    fill(mut g, 0, h - 2, w, 1, LINE)
+    label(mut g, 0, h - 2, 10, if e.insert { "  INSERT  " } else { "  NORMAL  " }, BASE, MINT)
+    label(mut g, 12, h - 2, w - 12, "${e.row + 1}:${e.byte + 1}   ${e.note}", TEXT, LINE)
+    if w >= 68 { label(mut g, w - 17, h - 2, 16, "rev ${e.doc.rev()}   ${w}x${h}", SOFT, LINE) }
+    let help = if e.insert { " Esc normal   ASCII input only" }
+        else if w < 62 { " q quit   Space focus   i insert" }
+        else if w < 86 { " q quit   Space focus   i insert   u undo   r redo   p propose" }
+        else { " q quit   Space focus   i insert   hjkl move   x delete   u undo   r redo   p propose" }
+    label(mut g, 0, h - 1, w, help, SOFT, BASE)
+}
+
+test "terminal delta and responsive redraw" {
+    let e = demo()
+    let scr = terminal.Screen.new(.{ theme: .Dark, depth: .Truecolor }, 120, 30)
+    paint(mut scr.grid, e)
+    let full = scr.present(1)
+    assert full > 0 && terminal.verify_invariants(scr.grid)
+    paint(mut scr.grid, e)
+    assert scr.present(2) == 0
+    assert press(mut e, 'j')
+    paint(mut scr.grid, e)
+    let delta = scr.present(3)
+    assert delta > 0 && delta < full
+    scr.fit(80, 24)
+    paint(mut scr.grid, e)
+    assert scr.present(4) > 0 && terminal.verify_invariants(scr.grid)
+    assert e.row == 5 && e.doc.rev() == 0
+}
+
+test "a full-width glyph and a combining sequence each survive cell clipping" {
+    let g = terminal.new_grid(8, 1)
+    let used = terminal.put_str_clipped(mut g, 0, 0, 4, "界é界", ink(TEXT, BASE))
+    assert used == 3
+    assert terminal.cell_text(g, 0, 0) == "界"
+    assert terminal.cell_text(g, 2, 0) == "é"
+    assert terminal.verify_invariants(g)
+}
