@@ -1,0 +1,199 @@
+"""One ACP stdio process and isolated scratch directory per explicit turn."""
+import asyncio
+import json
+import os
+import stat
+import time
+from pathlib import Path
+import tempfile
+
+PRESETS = {"opencode": ["opencode", "acp"], "codex": ["codex-acp"]}
+
+
+class Session:
+    def __init__(self, job, directory):
+        self.job = job
+        self.sid = None
+        self.procid = 0
+        self.directory = Path(directory)
+        self.file = self.directory / "buffer.txt"
+        self.context = False
+        self.streaming = ""
+        self.updated = 0
+
+    def flush(self):
+        while self.streaming:
+            self.job.emit(self.streaming[:1800], "stream")
+            self.streaming = self.streaming[1800:]
+        self.updated = time.monotonic()
+
+    def stage(self, text):
+        if len(text.encode()) > 65536:
+            raise ValueError("Staged file exceeds 64 KiB")
+        with tempfile.NamedTemporaryFile(dir=self.directory, delete=False) as f:
+            f.write(text.encode())
+        os.replace(f.name, self.file)
+
+    def snapshot(self):
+        fd = os.open(self.file, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as f:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+                raise ValueError("Invalid staged file")
+            data = f.read(65537)
+            if len(data) > 65536:
+                raise ValueError("Staged file exceeds 64 KiB")
+            return data.decode()
+
+    async def send(self, **payload):
+        raw = json.dumps(dict(jsonrpc="2.0", **payload), ensure_ascii=False).encode()
+        self.job.proc.stdin.write(raw+b"\n")
+        await self.job.proc.stdin.drain()
+
+    async def call(self, method, **params):
+        self.procid += 1
+        await self.send(method=method, params=params, id=self.procid)
+        while True:
+            raw = await self.job.proc.stdout.readline()
+            if not raw:
+                raise EOFError
+            msg = json.loads(raw)
+            if "method" in msg:
+                await self.update(msg)
+            elif msg.get("id") == self.procid:
+                if "error" in msg:
+                    if msg["error"].get("code") == -32000:
+                        raise ValueError("Authenticate in the provider CLI, then reconnect")
+                    raise ValueError(f"{method} failed / RPC {msg['error'].get('code')}")
+                return msg["result"]
+
+    async def update(self, msg):
+        p = msg.get("params", {})
+        method = msg["method"]
+        valid = self.sid and p.get("sessionId") == self.sid
+        if "id" not in msg:
+            if not valid or method != "session/update":
+                return
+            update = p["update"]
+            kind = update.get("sessionUpdate")
+            if kind == "agent_message_chunk" and update["content"]["type"] == "text":
+                self.streaming += update["content"]["text"]
+                if len(self.streaming) >= 1800 or time.monotonic()-self.updated > .05:
+                    self.flush()
+            elif kind in ("tool_call", "tool_call_update"):
+                self.flush()
+                self.job.emit("/ Tool  " + update.get("title", update.get("status", "update")))
+            return
+        if valid and method == "session/request_permission":
+            # Never turn a one-time answer into a persistent permission.
+            option = next((x for x in p["options"] if x["kind"] == "allow_once"), None)
+            ids = [o.get("optionId") for o in p["options"]]
+            if not all(isinstance(i, str) and i for i in ids) or len(set(ids)) != len(ids):
+                option = None
+            self.flush()
+            call = p["toolCall"]
+            title = call.get("title", "")
+            if call.get("rawInput") or call.get("locations"):
+                detail = json.dumps([call.get("rawInput"), call.get("locations")], separators=(",", ":"))
+                title += " " + detail
+            elif call.get("kind") in ("execute", "delete", "move", "edit"):
+                title = ""
+            outcome = {"outcome": "cancelled"}
+            if option and title and title.isprintable() and len(title) <= 48:
+                if await self.job.ask("Allow once? "+title):
+                    outcome = {"outcome": "selected", "optionId": option["optionId"]}
+            else:
+                self.job.emit("! Denied / details incomplete or too long for review")
+            await self.send(id=msg["id"], result={"outcome": outcome})
+        elif valid and self.context and p.get("path") == str(self.file) and method == "fs/read_text_file":
+            await self.send(id=msg["id"], result={"content": self.snapshot()})
+        elif valid and self.context and p.get("path") == str(self.file) and method == "fs/write_text_file":
+            # Stage in memory. No adapter call writes into a user's project.
+            self.stage(p["content"])
+            await self.send(id=msg["id"], result={})
+        else:
+            await self.send(id=msg["id"], error={"code": -32601, "message": "Not granted"})
+
+    async def connect(self, name, model):
+        info = await self.call("initialize", protocolVersion=1,
+                               clientInfo={"name": "neoblood", "version": "0.1.0"},
+                               clientCapabilities={"fs": {"readTextFile": self.context,
+                                                          "writeTextFile": self.context}})
+        if info["protocolVersion"] != 1:
+            raise ValueError("Unsupported ACP version")
+        self.job.emit(f"+ {name}   /   ACP v1")
+        session = await self.call("session/new", cwd=str(self.directory), mcpServers=[])
+        self.sid = session["sessionId"]
+        if not self.sid:
+            raise ValueError("No session")
+        self.job.emit("+ Session ready")
+        option = next((o for o in session.get("configOptions", [])
+                       if o.get("category") == "model" and o["type"] == "select"), None)
+        if option:
+            ids = [v["value"] for group in option["options"]
+                   for v in group.get("options", [group]) if "value" in v]
+        else:
+            ids = [m["modelId"] for m in session.get("models", {}).get("availableModels", [])]
+        if model:
+            if model not in ids:
+                raise ValueError("Model not advertised")
+            if option:
+                await self.call("session/set_config_option", sessionId=self.sid,
+                                configId=option["id"], value=model)
+            else:
+                await self.call("session/set_model", sessionId=self.sid, modelId=model)
+            self.job.emit("+ Model  "+model)
+        elif ids:
+            self.job.emit("/ Models")
+            for identifier in ids[:18]:
+                self.job.emit(identifier)
+
+    async def prompt(self, text):
+        before = self.job.req["source"]
+        if self.context:
+            text += f"\n\nSelected snapshot: {self.file}\n{before}"
+        try:
+            stop = await self.call("session/prompt", sessionId=self.sid,
+                                   prompt=[{"type": "text", "text": text}])
+        except asyncio.CancelledError:
+            try:
+                await asyncio.wait_for(self.send(method="session/cancel", params={"sessionId": self.sid}), .025)
+            except (OSError, asyncio.TimeoutError):
+                pass
+            raise
+        self.flush()
+        if stop.get("stopReason") != "end_turn":
+            raise ValueError("Turn incomplete / changes discarded")
+        if self.context:
+            after = self.snapshot()
+            if after != before:
+                # Trim matching complete lines, preserving exact UTF-8 boundaries.
+                a, b = before.splitlines(True), after.splitlines(True)
+                first = 0
+                while first < min(len(a), len(b)) and a[first] == b[first]:
+                    first += 1
+                while min(len(a), len(b)) > first and a[-1] == b[-1]:
+                    a.pop()
+                    b.pop()
+                self.job.propose(len("".join(a[:first]).encode()), "".join(a[first:]), "".join(b[first:]))
+        self.job.emit("/ "+stop["stopReason"])
+
+
+async def agent(job):
+    r = job.req
+    if r["op"] == ":opencode":
+        target, text = "opencode", r["arg"]
+    else:
+        target, _, text = r["arg"].partition(" ")
+    name, _, model = (target or "opencode").partition("@")
+    args = job.argv("agents", name, PRESETS.get(name))
+    with tempfile.TemporaryDirectory(prefix="nb-acp-") as directory:
+        session = Session(job, directory)
+        session.context = text.startswith("@buffer ")
+        if session.context:
+            text = text[len("@buffer "):]
+            session.stage(r["source"])
+        await job.start(args, cwd=directory)
+        await session.connect(name, model)
+        if text:
+            await session.prompt(text)

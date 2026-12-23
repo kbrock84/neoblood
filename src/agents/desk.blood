@@ -37,6 +37,7 @@ pub struct Task {
     state: str = "running"
     log: Vec<str> = []
     ask: str = ""
+    stream: str = ""
     edits: Vec<Proposal> = []
     done: bool = false
 }
@@ -88,6 +89,20 @@ priv fn event(mut d: Desk, r: Reply) {
             is_text(r.after) && is_text(r.before) && r.before != r.after {
             let rev = d.tasks[i].rev
             d.tasks[i].edits.push(.{base:rev,start:r.at,before:r.before.clone(),after:r.after.clone()})
+        }
+        if r.tag == "stream" {
+            if d.tasks[i].stream.len()+r.text.len() > 65536 {
+                d.tasks[i].stream = "[earlier output trimmed]\n"
+            }
+            d.tasks[i].stream.push(r.text)
+            return
+        }
+        if !d.tasks[i].stream.is_empty() {
+            let chunk = std.mem.take(mut d.tasks[i].stream)
+            for line in chunk.split("\n") {
+                if d.tasks[i].log.len() >= 96 { let _ = d.tasks[i].log.remove(0) ?? break }
+                d.tasks[i].log.push(line.clone())
+            }
         }
         if !r.text.is_empty() && is_text(r.text) {
             for line in r.text.split("\n") {
@@ -152,7 +167,11 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str) needs { Adapter } {
     d.show = true
     d.scroll = 0
     let path = if is_demo(e) { "viewport.blood" } else { e.file.path.clone() }
-    d.tasks.push(.{id,owner:e.identity,rev:e.doc.rev(),title:op.clone(),path:path.clone()})
+    let title = if op == ":acp" {
+        let target = arg.split(" ")[0].clone()
+        "ACP $target"
+    } else { op.clone() }
+    d.tasks.push(.{id,owner:e.identity,rev:e.doc.rev(),title,path:path.clone()})
     enqueue(mut d,.{id,op:op.clone(),arg:arg.clone(),path,source:e.doc.to_str(),rev:e.doc.rev(),at:cursor_at(e)})
 }
 
@@ -178,7 +197,7 @@ priv fn decide(mut t: Task,mut e: Editor,accept: bool) {
 pub fn task_command(mut d: Desk,mut e: Editor,cmd: str) -> bool needs { Adapter } {
     let op = cmd.split(" ")[0].clone()
     let arg = if cmd.len() > op.len() { cmd[op.len()+1..cmd.len()].clone() } else { "" }
-    if op == ":lsp" || op == ":hover" || op == ":definition" || op == ":symbols" ||
+    if op == ":opencode" || op == ":acp" || op == ":lsp" || op == ":hover" || op == ":definition" || op == ":symbols" ||
         op == ":folds" || op == ":extension" || op == ":git" {
         launch(mut d,mut e,op,arg)
         return true

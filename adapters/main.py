@@ -8,10 +8,11 @@ import socket
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from providers import agent
 from language import check, extension, git_status
 
 HANDLERS = {name: check for name in (":lsp", ":symbols", ":hover", ":definition", ":folds")}
-HANDLERS.update({":extension": extension, ":git": git_status})
+HANDLERS.update({":opencode": agent, ":acp": agent, ":extension": extension, ":git": git_status})
 LIMIT = 4 << 20
 
 
@@ -39,7 +40,7 @@ class Job:
         packet = json.dumps(dict(id=self.req["id"], text=clean, tag=tag, at=at,
                                  before=before, after=after), ensure_ascii=False).encode() + b"\n"
         self.sent += len(packet)
-        if tag in ("patch", "log", "ask") and (self.sent > 524288 or
+        if tag in ("patch", "log", "ask", "stream") and (self.sent > 524288 or
                 self.writer.transport.get_write_buffer_size() > LIMIT):
             raise ValueError("Task output limit")
         self.writer.write(packet)

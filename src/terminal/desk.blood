@@ -88,6 +88,11 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
         }
         rows.push(line[start..line.len()].clone())
     }
+    if !task.stream.is_empty() {
+        let last = task.stream.len()
+        let from = ui.doc.boundary(task.stream,last-std.num.min(last,width-6),.After)
+        rows.push(task.stream[from..last].clone().replace("\n"," "))
+    }
     let height = end-top
     let skip = std.num.min(d.scroll,rows.len()-std.num.min(rows.len(),height))
     let stop = rows.len()-skip

@@ -190,7 +190,7 @@ priv fn viewer_key(mut ws: Workspace,mut e: Editor,k: u32) needs { std.sys.Fs, L
     ws.refresh = ws.viewer.open
 }
 
-pub fn actions() -> Vec<str> { [":files",":tab",":split",":other",":tasks",":lsp",":hover",":symbols",":definition",":folds",":extension",":git",":recover",":undo",":redo"] }
+pub fn actions() -> Vec<str> { [":files",":tab",":split",":other",":tasks",":opencode",":acp codex",":lsp",":hover",":symbols",":definition",":folds",":extension",":git",":recover",":undo",":redo"] }
 
 pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sys.Fs, std.os.Libc, Linux, Adapter } {
     if ws.viewer.open { viewer_key(mut ws,mut e,k); return true }

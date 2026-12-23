@@ -87,6 +87,16 @@ The optional adapters need Python 3.11+ at `/usr/bin/python3` and the `adapters`
 
 Run `:extension audit` to choose a configured command. Language tools start on request. They never automatically load project-supplied commands.
 
+## OpenCode and ACP
+
+Run `:opencode` or `:acp codex` to verify the provider and list advertised models without sending a prompt. Install `opencode` or `codex-acp` on PATH and sign in through the provider CLI. In `tools.json`, optional `"agents": {"local": ["/path/to/client", "acp"]}` entries add named providers. Use trusted executables only. Each one runs as you, in a fresh temporary directory. This isolates session state and staged edits, but is not an OS sandbox.
+
+- `:opencode Explain incremental parsing` starts a new turn with just that text. Select a model with `:acp opencode@MODEL prompt`.
+- `:acp local @buffer Review this code` includes up to 64 KiB of the active buffer. Omit `@buffer` to send no file. Check for sensitive data first.
+- Follow streamed text and tool activity. Answer a visible request with `:yes` for one use or `:no` to deny. Ambiguous options, oversized prompts and persistent grants are refused.
+- A completed turn can offer a change to the staged file. Review it with `:tasks`, then `:accept` or `:reject`. The provider cannot commit edits through this interface. The original document must still match and the entire diff must fit.
+- Start another task to work concurrently, switch with `:next`, or `:cancel`. Run the command again for a fresh connection. Sessions end after one turn. Use `python3 tools/live_acp.py` for an opt-in handshake with both presets and no model prompt.
+
 ## Try the review layout
 
 Run `./neoblood --demo` to skip the welcome screen. The demo uses a scratch buffer and never saves to disk. Start with a wide terminal, then resize it to see the outline collapse and the activity pane move below the code.
@@ -99,7 +109,7 @@ The Braki diagram uses the cell size reported by your terminal. If the diagram l
 
 The sample code subtracts a six-cell gutter from a four-column viewport. Press `y` to accept the suggested fix, then `u` to undo. Press `p` to propose it again, `x` to change the line and `y` to try the old suggestion. The editor rejects the stale change. Use `n` to dismiss a proposal.
 
-The sample extension is compiled in. The activity pane replays two local Agent Client Protocol (ACP) messages and a static summary of [a Braki workflow](examples/review.braki). Live agent sessions, workflow execution and loading third-party extensions are future work.
+The sample extension is compiled in. The activity pane replays two local Agent Client Protocol (ACP) messages and a static summary of [a Braki workflow](examples/review.braki). Use the explicit commands above for live tools. The replay stays offline.
 
 ## Architecture
 
