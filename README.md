@@ -1,6 +1,6 @@
 # Neoblood
 
-A modal terminal editor written in [Blood](https://blood-lang.org/). This early build edits one local file at a time. It also has an in-memory demo for trying responsive layouts and reviewing a change from a Blood extension.
+A modal terminal editor written in [Blood](https://blood-lang.org/). Browse a project, keep edits in tabs and review changes in a split. It also has an in-memory demo for trying responsive layouts and reviewing a change from a Blood extension.
 
 [Product roadmap](docs/roadmap.md) · [Deliver a GitHub ticket with Braki](docs/delivery.md) · [Runnable graph](workflows/deliver.braki)
 
@@ -54,6 +54,21 @@ Run `./neoblood` for the welcome screen. Press `n` for a memory-only scratch buf
 - Use a direct Kitty or Ghostty terminal for automatic graphics. Detection uses the terminal environment. For another compatible terminal, try `NEOBLOOD_GRAPHICS=1 ./neoblood`.
 - `NEOBLOOD_GRAPHICS=0 ./neoblood` uses the [half-block version](docs/cells.png). Multiplexers also use the cell layout. Small screens and `NO_COLOR=1` get plain text.
 - `NEOBLOOD_MOTION=0 ./neoblood` displays the final mark immediately.
+
+## Explore a project
+
+Press `f` to browse the current directory. The editor keeps your changes and cursor in a tab. Press `\` for commands. Use `:tab` to cycle, `:other` to return to the previous view and `:split` to toggle a second read-only view. Quitting closes one tab. Narrow windows collapse the split automatically.
+
+| In Files | Action |
+| --- | --- |
+| `j k`, `Enter`, `h`, `v` | Move, open, go up or open beside the current buffer |
+| `/`, `.`, `s`, `-` | Fuzzy filter, toggle hidden entries, reverse sort or set an ignore substring |
+| `Space`, `o`, `b`, `B` | Mark entries, open marked files, bookmark a directory or return |
+| `J K`, `R`, `Esc` | Scroll the read-only preview, refresh disk state or cancel |
+| `a m c D` | Create, move or rename, copy, or trash a regular file. Confirm the target with `y`. |
+| `L i t S` | Cycle layouts, toggle icons, switch accent or save workspace preferences |
+
+Trash moves a file to a hidden `.trash-` sibling. Show hidden files and move it back to restore. Close a file before moving it. Destinations are relative to the displayed directory. Operations refuse existing targets and symlink parents. Preview reads at most 8 KiB, binary mode shows up to 512 bytes, and copies are limited to 8 MiB. The workspace holds up to 25 editors.
 
 ## Try the review layout
 

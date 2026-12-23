@@ -1,0 +1,125 @@
+namespace neoblood
+
+priv fn draw_files(mut g: terminal.Grid,v: Viewer) {
+    let w = g.cols
+    let h = g.rows
+    let left = if w < 76 || v.layout == 2 { w } else if v.layout == 1 { w/2 } else { std.num.min(w/3,46u64) }
+    fill(mut g,0,0,w,h,BASE)
+    fill(mut g,0,0,left,h-2,PANEL)
+    let n = v.matches.len()
+    let dir = v.path.clone()
+    label(mut g,0,0,12,"  FILES  // ",BASE,v.accent)
+    label(mut g,13,0,left-14,"$dir  /  $n",TEXT,PANEL)
+    let slots = h-4
+    let first = if v.index >= slots { v.index+1-slots } else { 0u64 }
+    for i in first..std.num.min(n,first+slots) {
+        let item = v.files[v.matches[i]]
+        let row = 2+i-first
+        let active = i == v.index
+        let bg = if active { 0x43212a } else { PANEL }
+        let fg = if item.link { GOLD } else if item.dir { MINT } else { TEXT }
+        let icon = if item.selected { "*" } else if !v.icons { " " } else if item.link { "@" } else if item.dir { "/" } else { "-" }
+        if active { fill(mut g,0,row,left,1,bg); label(mut g,0,row,1,">",v.accent,bg) }
+        label(mut g,2,row,1,icon,if item.selected { GOLD } else { fg },bg)
+        label(mut g,4,row,left-5,item.name,fg,bg)
+    }
+    if left < w {
+        fill(mut g,left,0,w-left,1,LINE)
+        label(mut g,left+2,0,w-left-3,"PREVIEW   /   ${v.info}",SOFT,LINE)
+        let file = selected(v)
+        let lexer = syntax.start(if file.ends_with(".blood") { "blood" } else { "txt" })
+        let spans: Vec<syntax.Span> = []
+        for j in 0..slots {
+            if j+v.skip >= v.preview.len() { break }
+            let number = j+v.skip+1
+            label(mut g,left+2,2+j,4,"$number",SOFT,BASE)
+            let line = v.preview[j+v.skip]
+            if file.ends_with(".blood") {
+                syntax.lex_line(mut lexer,line,mut spans)
+                let col = left+7
+                for span in spans {
+                    if col >= w-1 { break }
+                    col = terminal.put_str_range(mut g,col,2+j,w-1-col,line,span.start,span.end,ink(color(span.tone),BASE))
+                }
+            } else { label(mut g,left+7,2+j,w-left-8,line,TEXT,BASE) }
+        }
+    }
+    let name = selected(v)
+    let info = v.info.clone()
+    let hint = if v.status.is_empty() { "$name  /  $info" } else { v.status.clone() }
+    fill(mut g,0,h-2,w,1,LINE)
+    label(mut g,1,h-2,w-2,hint,TEXT,LINE)
+    if v.confirm {
+        let op = v.prompt.clone()
+        let dst = child_path(v)
+        fill(mut g,0,h-2,w,1,LINE)
+        label(mut g,1,h-2,w-2,"$op  $name",GOLD,LINE)
+        label(mut g,1,h-1,w-2,"y confirm  /  n cancel    -> $dst",GOLD,BASE)
+    } else if !v.prompt.is_empty() {
+        let prompt = v.prompt.clone()
+        let t = v.query.clone()
+        label(mut g,1,h-1,w-2,"$prompt  /  ${t}_",v.accent,BASE)
+    } else {
+        label(mut g,1,h-1,w-2,"/ find   Enter open   v split   h up   . hidden   L layout   a new   m move   c copy   D trash   Esc close",SOFT,BASE)
+    }
+}
+
+priv fn child_path(v: Viewer) -> str {
+    let d = v.path.clone()
+    let q = v.query.clone()
+    "$d/$q"
+}
+
+pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,pixels: bool) {
+    let w = g.cols
+    let h = g.rows
+    if w < 36 || h < 10 { paint(mut g,e,false); return }
+    if ws.viewer.open {
+        terminal.hide_cursor(mut g)
+        draw_files(mut g,ws.viewer)
+        return
+    }
+    let divide = ws.split && w >= 96 && !e.patch.is_some()
+    if divide {
+        let side = w/2
+        let a = Layout { code:side, body:h-3 }
+        terminal.hide_cursor(mut g)
+        fill(mut g,0,0,w,h,BASE)
+        code(mut g,e,a)
+        label(mut g,1,0,side-1,"EDIT   /   ${e.file.path}",TEXT,LINE)
+        let peer = ws.alt
+        let lines = if peer < ws.tabs.len() { ws.tabs[peer].doc.to_str().split("\n") } else { e.doc.to_str().split("\n") }
+        let top = if peer < ws.tabs.len() { ws.tabs[peer].row } else { 0u64 }
+        let path = if peer < ws.tabs.len() { ws.tabs[peer].file.path.clone() } else { e.file.path.clone() }
+        let y0 = if top >= h-3 { top+4-h } else { 0u64 }
+        fill(mut g,side,0,w-side,h-2,PANEL)
+        label(mut g,side+2,0,w-side-3,"VIEW   /   $path",GOLD,PANEL)
+        for i in 0..std.num.min(h-3,lines.len()-y0) {
+            label(mut g,side+2,i+1,w-side-3,lines[y0+i].replace("\t","    "),TEXT,PANEL)
+        }
+        let mode = if e.insert { "INSERT" } else { "NORMAL" }
+        let note = e.note.clone()
+        label(mut g,0,h-2,w," $mode    $note",BASE,MINT)
+        label(mut g,0,h-1,w,if e.command.is_empty() { " :other swap    :split fold    f files" } else { e.command.clone() },TEXT,BASE)
+    } else { paint(mut g,e,pixels) }
+    if !ws.tabs.is_empty() {
+        let n = ws.tabs.len()+1
+        label(mut g,w-13,0,13,"  $n TABS   ",GOLD,PANEL)
+    }
+    if ws.palette {
+        terminal.hide_cursor(mut g)
+        let opts = actions()
+        let x = (w-34)/2
+        let rows = std.num.min(h-2,opts.len())
+        let y = (h-rows-2)/2
+        let first = if ws.index >= rows { ws.index+1-rows } else { 0u64 }
+        fill(mut g,x,y,34,rows+2,LINE)
+        label(mut g,x+1,y,32,"COMMANDS    /    j k    Enter",ROSE,LINE)
+        for i in 0..rows {
+            let active = ws.index == i+first
+            let bg = if active { CRIMSON } else { PANEL }
+            fill(mut g,x,y+i+1,34,1,bg)
+            label(mut g,x+2,y+i+1,30,opts[i+first],if active { BASE } else { TEXT },bg)
+        }
+    }
+}
