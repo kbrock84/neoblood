@@ -82,11 +82,18 @@ with session() as fd:
     for _ in range(36):
         os.write(fd, b"j")
         data += read(fd, 0.008)
-    if data.count(b"f=24,") == 1:
-        data += wait_for(fd, b"f=24,")
+    # Full frames at startup, after the split, and once the drips settle.
+    remaining = 3 - data.count(b"f=24,")
+    if remaining > 0:
+        data += wait_for(fd, b"f=24,", remaining)
     data += read(fd, 0.12)
     images = list(frames(data))
-    assert 2 <= len(images) <= 9
+    # At most one initial frame, 19 fast intervals, then 58 slow intervals.
+    assert 3 <= len(images) <= 78
+    # Check the lowest opaque row in the underline overlays as the drops grow.
+    depths = [raw[3::4].rfind(b"\xff") // int(meta["s"]) for meta, raw in images
+              if meta["f"] == "32" and meta["r"] == "5"]
+    assert depths and depths[-1] > depths[0] + 25, depths
     assert images[0][0]["s"] == "960" and images[-1][0]["v"] == "320"
     assert images[0][1] != images[-1][1] and images[-1][0]["f"] == "24"
     assert not read(fd, 0.15), "writes after animation"
@@ -105,6 +112,13 @@ with session() as fd:
     wait_for(fd, b"a=d,d=I")
 
 
+with session() as fd:
+    wait_for(fd, b"r=5,", 10)
+    os.write(fd, b"n")
+    data = wait_for(fd, b"Scratch only")
+    assert b"a=d,d=I" in data and not read(fd, 0.16), "animation continued in editor"
+
+
 with session(NEOBLOOD_MOTION="0") as fd:
     data = wait_for(fd, b"f=24,") + read(fd, 0.32)
     assert [rgb for _, rgb in frames(data)] == [images[-1][1]], "reduced motion must show the final mark"
@@ -113,6 +127,7 @@ with session(NEOBLOOD_MOTION="0") as fd:
 with session(80, 24, NEOBLOOD_GRAPHICS="0") as fd:
     data = wait_for(fd, b"Key guide")
     assert b"_G" not in data and "▀".encode() in data
+    assert "▀".encode() in read(fd, 0.75), "missing half-block animation"
 
 
 with session(NO_COLOR="1") as fd:

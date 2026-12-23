@@ -43,7 +43,7 @@ There is no crash recovery or file locking. Another writer can still race the fi
 
 Run `./neoblood` for the welcome screen. Press `n` for a memory-only scratch buffer, `d` for the review demo, `?` for the key guide or `q` to quit. Press Esc to leave the guide. A modified scratch buffer requires `:q!` to discard it. Start with a filename when you want to save your work.
 
-[render.blood](https://github.com/kbrock84/render.blood) draws the mark and the sample workflow diagram. Neoblood keeps the keyboard, caret, menus and messages in the terminal grid. The split in the drop appears over 240 ms, then the animation stops.
+[render.blood](https://github.com/kbrock84/render.blood) draws the mark and the sample workflow diagram. Neoblood keeps the keyboard, caret, menus and messages in the terminal grid. [Watch the startup animation](docs/neoblood-drip.png). A scratch cuts across the underside of the wordmark. Blood drips from the cut and settles after 4.4 seconds. You can press a key at any time.
 
 - Use a direct Kitty or Ghostty terminal for automatic graphics. Detection uses the terminal environment. For another compatible terminal, try `NEOBLOOD_GRAPHICS=1 ./neoblood`.
 - `NEOBLOOD_GRAPHICS=0 ./neoblood` uses the [half-block version](docs/cells.png). Multiplexers also use the cell layout. Small screens and `NO_COLOR=1` get plain text.

@@ -73,27 +73,37 @@ pub struct Pictures {
     motion: Motion
 }
 
-// Present independently of typing. Retire the previous image on layout changes.
-pub fn Pictures.present(mut layer: Pictures, p: Placement) needs { std.sys.Stdio } fails { std.sys.IoError } {
+// The cell and pixel presenters share one clock. Resize and page changes bypass
+// the frame deadline, so keys never have to wait for the animation to end.
+pub fn Pictures.advance(mut layer: Pictures, p: Placement, display: Display, now: u64) -> bool {
     let fresh = layer.place != p
-    if !fresh && !layer.canvas.animate { return }
-    let now = std.perf.now_ns()
-    if !fresh && now < layer.due { return }
+    if !fresh && (!layer.canvas.animate || now < layer.due) { return false }
     if fresh {
-        if layer.stream.current != 0 { std.sys.Stdio.write_out(layer.stream.erase())? }
         layer.place = p
         layer.start = now
+        let density = if display == .Cells { 1u64 } else { 10u64 }
         let width = if p.art == .Mark { 960.0 } else { (p.w*10).to_f64() }
-        layer.canvas = render.blood.Canvas.create(p.w*10,p.h*20,width.max(1.0))
+        layer.canvas = render.blood.Canvas.create(p.w*density,p.h*density*2,width.max(1.0))
     }
-    if p.art == .None { return }
-    if p.art == .Mark {
-        layer.canvas.frame_ns = now
-        layer.canvas.animate = false
-        let t = if layer.motion == .Animate { layer.canvas.tween(layer.start,240) } else { 1.0 }
-        layer.canvas.cached(layer.motion,draw_welcome_mark,fresh,t)
-    } else { draw_flow(mut layer.canvas) }
-    layer.due = now + 33000000
+    if p.art == .None { return true }
+    if p.art == .Flow { draw_flow(mut layer.canvas); return true }
+    let elapsed = if layer.motion == .Still { SPLASH_MS } else { (now-layer.start)/1000000 }
+    layer.canvas.frame_ns = now
+    layer.canvas.animate = false
+    let split = if layer.motion == .Animate { layer.canvas.tween(layer.start,240) } else { 1.0 }
+    layer.canvas.cached(layer.motion,draw_welcome_mark,fresh,split)
+    draw_underline(mut layer.canvas,elapsed)
+    layer.canvas.animate = elapsed < SPLASH_MS
+    layer.due = now + (if elapsed < 600 { 33000000u64 } else { 66000000u64 })
+    true
+}
+
+pub fn Pictures.present(mut layer: Pictures) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let p = layer.place
+    if p.art == .None {
+        std.sys.Stdio.write_out(layer.stream.erase())?
+        return
+    }
     layer.stream.present(layer.canvas, .{ left: p.x, top: p.y, cols: p.w, rows: p.h })
     // Kitty placement moves the cursor. Preserve the grid encoder's cursor state.
     std.sys.Stdio.write_out("\x1b7${layer.stream.packet}\x1b8")?
