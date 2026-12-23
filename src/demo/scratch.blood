@@ -1,0 +1,57 @@
+namespace neoblood
+
+priv const SAMPLE: str = """
+    namespace viewport
+
+    // Width available to the editor, in cells.
+    pub fn available(cols: u64, gutter: u64) -> u64 {
+        cols - gutter
+    }
+
+    test "standard terminal" {
+        assert available(80, 6) == 74
+    }
+
+    test "narrow terminal" {
+        assert available(4, 6) == 0
+    }
+    """
+
+pub fn demo() -> Editor {
+    Editor {
+        row: 4, byte: 4, note: "Review pending"
+        doc: ui.doc.Document.new(SAMPLE.clone(), .{})
+        patch: suggest(SAMPLE, 0)
+        message: replay()
+    }
+}
+
+pub fn propose_sample(mut e: Editor) -> bool {
+    e.patch = suggest(e.doc.to_str(), e.doc.rev())
+    e.focus = false
+    e.note = if e.patch.is_some() { "Review pending" } else { "No match" }
+    true
+}
+
+test "review, undo, edit across lines, reject a stale proposal, refresh" {
+    let e = demo()
+    assert e.patch.is_some()
+    assert press(mut e, 'y') && e.doc.to_str().contains("std.num.min")
+    assert press(mut e, 'u') && e.doc.to_str() == SAMPLE
+    assert propose_sample(mut e) && press(mut e, 'i')
+    assert press(mut e, ENTER) && e.row == 5
+    assert press(mut e, BACKSPACE) && e.row == 4
+    assert press(mut e, ESC)
+    assert press(mut e, 'y') && e.note.contains("Stale") && e.doc.to_str() == SAMPLE
+    assert propose_sample(mut e) && press(mut e, 'y')
+    assert e.doc.to_str().contains("std.num.min")
+    assert !press(mut e, 'q')
+}
+
+test "normal motion, deletion and insert match the reference trace" {
+    let e = demo()
+    for key in "llxiQ".chars() { assert press(mut e, key) }
+    assert press(mut e, ESC)
+    assert e.doc.to_str().split("\n")[4] == "    coQs - gutter"
+    assert e.row == 4 && e.byte == 6
+}

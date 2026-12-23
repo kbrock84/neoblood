@@ -28,15 +28,17 @@ Neovim already supports [per-window grids, external UI elements and coherent red
 
 **Defer** running existing Neovim plugins until the native extension contract is stable. Keep full Ex and regex semantics, arbitrary autocommand reentrancy, remote UI compatibility and a graphical host outside the initial scope. Document how to migrate mappings, themes and commands to Blood.
 
-## What was tested
+## Original feasibility measurements
+
+These measurements predate file editing. See the [current build instructions](../README.md) and [file tests](../tools/files.py) for the working editor.
 
 The Linux release build used [Blood 0.0.19](https://github.com/anomalyco/blood/releases/tag/v0.0.19), Clang 21.1.8, Ubuntu under WSL2 on a Ryzen 9 7945HX, tmux 3.6 and Neovim 0.12.7. [The lockfile](../package.lock) pins the packages to the release commit. Blood calls this release pre-alpha. The Windows build was excluded from this release, so native Windows remains a separate validation target.
 
-- Eight Blood tests cover layout invariants, resize and frame deltas, Unicode clipping, ACP session filtering, editing, stale proposals, undo and redo. The layout loop covers 11,480 width and height pairs in both review and focus modes.
+- Eight Blood tests covered layout invariants, resize and frame deltas, Unicode clipping, ACP session filtering, editing, stale proposals, undo and redo. The layout loop covers 11,480 width and height pairs in both review and focus modes.
 - [The terminal test](../tools/smoke.py) drives `llxiQ<Esc>` starting on the first letter of `cols`. Neovim and Neoblood produced `coQs - gutter` after indentation and landed on column 7. It also verifies rejection after a local edit, undo, refresh, accept, resize, focus and quit. One matched trace is a starting point for differential testing.
-- The terminal displayed syntax-highlighted Blood using [syntax](https://github.com/anomalyco/blood/tree/v0.0.19/pkg/syntax). The scratch editor handles ASCII. A separate grid test verifies a wide glyph and a combining sequence at a clipping edge. Full Unicode editing, input methods and paste still need work.
-- [The sample command](../extension.blood) runs inside the binary. Its proposal names a base revision and expected bytes. Acceptance verifies revision, bounds, grapheme edges and old text. Undo restores text under a new revision. A proposal stays stale even if undo makes the text look identical.
-- [The ACP decoder](../acp.blood) accepts two local JSON-RPC text notifications for one session, ignores a different session and a permission request, and rejects a malformed envelope. It has no live transport or authority to edit.
+- The terminal displayed syntax-highlighted Blood using [syntax](https://github.com/anomalyco/blood/tree/v0.0.19/pkg/syntax). The original scratch editor handled ASCII. A separate grid test verifies a wide glyph and a combining sequence at a clipping edge. The file editor now supports UTF-8 and bracketed paste. Input methods still need testing.
+- [The sample command](../src/extensions/width_guard.blood) runs inside the binary. Its proposal names a base revision and expected bytes. Acceptance verifies revision, bounds, grapheme edges and old text. Undo restores text under a new revision. A proposal stays stale even if undo makes the text look identical.
+- [The ACP decoder](../src/agents/acp.blood) accepts two local JSON-RPC text notifications for one session, ignores a different session and a permission request, and rejects a malformed envelope. It has no live transport or authority to edit.
 
 ### A measured layout difference
 
@@ -54,11 +56,11 @@ Those are pane widths including gutters. Neovim can be customized to reflow. The
 
 ![Same buffer after shrinking to 80 columns](compact.png)
 
-[The layout function](../layout.blood) hides the outline below 144 columns, docks activity below the editor under 104 when there is room, and hides it on short screens. The next version should compute these thresholds from pane minima and user priorities. Preserve split ratios, active view, scroll anchors and keyboard focus when panes collapse. A hidden run keeps running and shows a count in the status line. An approval gets an explicit focusable surface and can never take a normal-mode keystroke by surprise.
+[The layout function](../src/terminal/layout.blood) hides the outline below 144 columns, docks activity below the editor under 104 when there is room, and hides it on short screens. The next version should compute these thresholds from pane minima and user priorities. Preserve split ratios, active view, scroll anchors and keyboard focus when panes collapse. A hidden run keeps running and shows a count in the status line. An approval gets an explicit focusable surface and can never take a normal-mode keystroke by surprise.
 
 ### Rendering and editing costs
 
-[The release probe](../probe.blood) measured **3,563 bytes** to encode the initial 120 × 30 truecolor frame, **0** for a fresh repaint of the same content and **131** for one downward move. These are encoder bytes. They exclude terminal startup, input latency, emulator drawing and transport. The probe repaints the grid in memory and diffs output. A larger editor should also skip unchanged layout and painting work.
+[The release probe](../src/demo/probe.blood) measured **3,563 bytes** to encode the initial 120 × 30 truecolor frame, **0** for a fresh repaint of the same content and **131** for one downward move. These are encoder bytes. They exclude terminal startup, input latency, emulator drawing and transport. The probe repaints the grid in memory and diffs output. A larger editor should also skip unchanged layout and painting work.
 
 | Document size | Median replacement | p95 replacement |
 | --- | ---: | ---: |
@@ -74,7 +76,7 @@ Use [ui.doc](https://github.com/anomalyco/blood/tree/v0.0.19/pkg/ui/doc) behind 
 ### Two compiler and environment findings
 
 1. Blood rejected a dependency tree mounted on `/mnt/c` as differing from its lock. The same lock resolved on Linux storage. [The build helper](../tools/build.py) stages files in a temporary Linux directory. Use a Linux checkout for sustained development.
-2. Providing `terminal.HostSys` from this external package failed with a reserved `.Unsafe` capability diagnostic on 0.0.19. [The Linux host](../main.blood) instead uses `std.sys.Tty`, polling and structured restoration with [terminal.Screen](https://github.com/anomalyco/blood/tree/v0.0.19/pkg/terminal) for decoding and encoding. Idle resize can take about 100 ms to be noticed. Test a supported wake-driven host, signal handling, suspend, crashes, paste and terminal restoration before daily use. Check the higher-level [tui](https://github.com/anomalyco/blood/tree/v0.0.19/pkg/tui) host separately. Pin the working compiler and rerun these tests on every upgrade.
+2. Providing `terminal.HostSys` from this external package failed with a reserved `.Unsafe` capability diagnostic on 0.0.19. [The Linux host](../src/terminal/host.blood) instead uses `std.sys.Tty`, polling and structured restoration with [terminal.Screen](https://github.com/anomalyco/blood/tree/v0.0.19/pkg/terminal) for decoding and encoding. Idle resize can take about 100 ms to be noticed. Test a supported wake-driven host, signal handling, suspend, crashes, paste and terminal restoration before daily use. Check the higher-level [tui](https://github.com/anomalyco/blood/tree/v0.0.19/pkg/tui) host separately. Pin the working compiler and rerun these tests on every upgrade.
 
 ## Architecture for the first usable release
 

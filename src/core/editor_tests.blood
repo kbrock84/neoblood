@@ -1,0 +1,37 @@
+namespace neoblood
+
+test "undo to baseline restores clean state and permits quit" {
+    let e = file_editor(.{ path: "sample", baseline: "abc" })
+    assert press(mut e, 'x') && e.dirty && e.doc.to_str() == "bc"
+    assert press(mut e, 'q') && e.note.contains("Unsaved")
+    assert press(mut e, 'u') && !e.dirty && e.doc.to_str() == "abc"
+    assert !press(mut e, 'q')
+    assert press(mut e, 'r') && e.dirty
+}
+
+test "multiline paste stays text and undoes as one edit" {
+    let e = file_editor(.{ path: "sample", baseline: "" })
+    assert press(mut e, 'i')
+    insert_text(mut e, "one\n:q!\n界")
+    assert e.row == 2 && e.byte == 3 && e.doc.undo_len() == 1
+    assert press(mut e, ESC) && e.byte == 0
+    assert press(mut e, 'u') && e.doc.to_str().is_empty() && !e.dirty
+}
+
+test "a stale or malformed proposal never changes a document" {
+    let d = ui.doc.Document.new("界x", .{})
+    assert !approve(mut d, .{ base: 1, start: 0, before: "界", after: "hi" })
+    assert !approve(mut d, .{ base: 0, start: 1, before: "", after: "hi" })
+    assert !approve(mut d, .{ base: 0, start: 3, before: "y", after: "z" })
+    assert d.rev() == 0 && d.to_str() == "界x"
+}
+
+test "horizontal scroll clips on a cluster boundary in an actual file view" {
+    let file = FileBuffer { path: "unicode.txt", baseline: "0123456789012345678901234567890\t界éz" }
+    let e = file_editor(move file)
+    assert press(mut e, '$')
+    let grid = terminal.new_grid(36, 10)
+    paint(mut grid, e)
+    assert terminal.verify_invariants(grid)
+    assert grid.cursor_col < 36 && terminal.cell_text(grid, grid.cursor_col, grid.cursor_row) == "z"
+}

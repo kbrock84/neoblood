@@ -1,0 +1,44 @@
+namespace neoblood
+
+// The workspace owns effects. A failed write must never complete a :wq.
+pub fn execute(mut e: Editor, command: str) -> bool needs { std.sys.Fs, std.os.Libc } {
+    if command == ":q!" { return false }
+    if command == ":q" { return request_quit(mut e) }
+    if command != ":w" && command != ":wq" {
+        e.note = "Use :w :q :wq :q!"
+        return true
+    }
+    if is_demo(e) {
+        e.note = "Scratch only"
+        return true
+    }
+    let text = e.doc.to_str()
+    save_file(mut e.file, text) catch {
+        FileError { message } => {
+            e.note = message.clone()
+            return true
+        }
+    }
+    e.dirty = false
+    e.note = "Saved"
+    command != ":wq"
+}
+
+pub fn dispatch(mut e: Editor, key: u32) -> bool needs { std.sys.Fs, std.os.Libc } {
+    if !e.command.is_empty() {
+        if key == ENTER {
+            let command = std.mem.take(mut e.command)
+            return execute(mut e, command)
+        }
+        if key == ESC { e.command.clear() }
+        else if key == BACKSPACE {
+            e.command = e.command[0..e.command.len() - 1].clone()
+        } else if key >= 32 && key < 127 && e.command.len() < 24 {
+            e.command.push(std.text.from_scalar(key))
+        }
+        return true
+    }
+    if !e.insert && key == ':' { e.command = ":"; return true }
+    if is_demo(e) && !e.insert && key == 'p' { return propose_sample(mut e) }
+    press(mut e, key)
+}

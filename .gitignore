@@ -1,3 +1,4 @@
 /.blood/
 /neoblood
 __pycache__/
+*.pyc

@@ -1,0 +1,37 @@
+name: Linux
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install terminal test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang make neovim tmux
+
+      - name: Install Blood 0.0.19
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/anomalyco/blood/releases/download/v0.0.19/blood-0.0.19-linux-x86_64.tar.gz \
+            --output blood.tar.gz
+          echo '1ed9c1a22f26a5de04901a0cd2ac4e5dc86fc74dc1151231d30cc01f88a1b9c8  blood.tar.gz' | sha256sum --check
+          mkdir toolchain
+          tar -xzf blood.tar.gz -C toolchain
+          echo "$PWD/toolchain" >> "$GITHUB_PATH"
+
+      - name: Test, check, lint, build and exercise the terminal
+        run: |
+          blood --version
+          make ci
+          git diff --exit-code -- package.blood package.lock

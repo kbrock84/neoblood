@@ -33,16 +33,38 @@ priv fn color(t: syntax.Tone) -> u32 {
     }
 }
 
+priv fn language(e: Editor) -> str {
+    if is_demo(e) { return "blood" }
+    let parts = e.file.path.split(".")
+    parts[parts.len() - 1].clone()
+}
+
+// Find a visible slice ending at the cursor, always on a grapheme boundary.
+priv fn scroll_start(s: str, cursor: u64, width: u64, method: ui.tokens.WidthMethod) -> u64 {
+    let left = cursor
+    let used = 0u64
+    while left > 0 {
+        let prev = std.text.prev_grapheme(s, left)
+        used += ui.tokens.str_width_range_with(s, prev, left, method, 4)
+        if used + 2 > width { break }
+        left = prev
+    }
+    left
+}
+
 priv fn code(mut g: terminal.Grid, e: Editor, a: Layout) {
     let x = a.rail
     let lines = e.doc.to_str().split("\n")
     let first = if e.row >= a.body { e.row - a.body + 1 } else { 0u64 }
-    let lexer = syntax.start("blood")
+    let lexer = syntax.start(language(e))
+    let digits = "${lines.len()}"
+    let gutter = std.num.max<u64>(2, digits.len())
     let spans: Vec<syntax.Span> = []
     let outline = 4u64
     for i in 0..lines.len() {
-        let s = lines[i]
-        if a.rail > 0 && (s.starts_with("pub fn ") || s.starts_with("test ")) && outline < g.rows - 2 {
+        if i >= first + a.body && a.rail == 0 { break }
+        let s = lines[i].replace("\t", "    ")
+        if a.rail > 0 && (s.starts_with("pub fn ") || s.starts_with("fn ") || s.starts_with("test ")) && outline < g.rows - 2 {
             let name = if s.starts_with("pub fn ") { s.split("(")[0].replace("pub fn ", "") } else { s.replace("test ", "").replace("\"", "").replace(" {", "") }
             label(mut g, 2, outline, x - 3, name, if i == e.row { MINT } else { TEXT }, PANEL)
             outline += 2
@@ -54,12 +76,12 @@ priv fn code(mut g: terminal.Grid, e: Editor, a: Layout) {
         let active = i == e.row
         let bg = if active { LINE } else { BASE }
         if active { fill(mut g, x, y, a.code, 1, bg) }
-        let number = if i < 9 { " ${i + 1}" } else { "${i + 1}" }
-        label(mut g, x + 1, y, 3, number, if active { ROSE } else { SOFT }, bg)
-        let start = x + 5
-        let width = a.code - 6
-        // Only the sample and printable ASCII can enter the scratch buffer.
-        let left = if active && e.byte >= width { e.byte + 1 - width } else { 0u64 }
+        let number = "${i + 1}"
+        label(mut g, x + 1 + gutter - number.len(), y, gutter, number, if active { ROSE } else { SOFT }, bg)
+        let start = x + gutter + 3
+        let width = a.code - gutter - 4
+        let cursor = if active { e.byte + 3 * std.bytes.count_byte(lines[i][0..e.byte], 9) } else { 0u64 }
+        let left = scroll_start(s, cursor, width, g.width_method)
         let col = start
         for span in spans {
             if span.end <= left || col >= start + width { continue }
@@ -67,7 +89,7 @@ priv fn code(mut g: terminal.Grid, e: Editor, a: Layout) {
                 std.num.max(span.start, left), span.end, ink(color(span.tone), bg))
         }
         if active {
-            let cells = ui.tokens.str_width_range_with(s, left, e.byte, g.width_method, 4)
+            let cells = ui.tokens.str_width_range_with(s, left, cursor, g.width_method, 4)
             terminal.set_cursor(mut g, start + cells, y, true)
         }
     }
@@ -75,6 +97,18 @@ priv fn code(mut g: terminal.Grid, e: Editor, a: Layout) {
 
 priv fn activity(mut g: terminal.Grid, e: Editor, x: u64, y: u64, w: u64, h: u64) {
     fill(mut g, x, y, w, h, PANEL)
+    if !is_demo(e) {
+        let ending = if e.file.crlf { "CRLF" } else { "LF" }
+        let enc = if e.file.bom { "UTF-8 BOM" } else { "UTF-8" }
+        label(mut g, x + 2, y, w - 4, "DOCUMENT", MINT, PANEL)
+        label(mut g, x + 2, y + 2, w - 4, "$enc    $ending", TEXT, PANEL)
+        label(mut g, x + 2, y + 3, w - 4, "${e.doc.line_count()} lines", TEXT, PANEL)
+        if h > 9 {
+            label(mut g, x + 2, y + 6, w - 4, "HISTORY", GOLD, PANEL)
+            label(mut g, x + 2, y + 8, w - 4, "${e.doc.undo_len()} undo    ${e.doc.redo_len()} redo", TEXT, PANEL)
+        }
+        return
+    }
     label(mut g, x + 2, y, w - 4, "ACP   /   replay", MINT, PANEL)
     let row = y + 2
     let text = ""
@@ -102,16 +136,23 @@ pub fn paint(mut g: terminal.Grid, e: Editor) {
     let h = g.rows
     let mode: View = if e.focus { .Focus } else if e.patch.is_some() { .Review } else { .Edit }
     let a = arrange(w, h, mode)
+    if !is_demo(e) && syntax.lang_from_name(language(e)) != .Blood {
+        a.code += a.rail
+        a.rail = 0
+    }
     terminal.clear(mut g)
     terminal.hide_cursor(mut g)
     fill(mut g, 0, 0, w, h, BASE)
     if a.body == 0 {
-        label(mut g, 0, 0, w, "Resize to 36x10   q quit", TEXT, BASE)
+        label(mut g, 0, 0, w, if e.dirty { "Unsaved! Resize to 36x10" } else { "Resize to 36x10   q quit" }, TEXT, BASE)
         return
     }
     fill(mut g, 0, 0, w, 1, PANEL)
     label(mut g, 0, 0, 12, "  neoblood  ", BASE, ROSE)
-    label(mut g, 14, 0, w - 14, "viewport.blood   /   scratch", TEXT, PANEL)
+    let title = if is_demo(e) { "viewport.blood   /   scratch" }
+        else { std.path.OsPath.from_str(e.file.path).display_safe() }
+    if e.dirty { label(mut g, 13, 0, 1, "+", ROSE, PANEL) }
+    label(mut g, 14, 0, w - 14, title, TEXT, PANEL)
     if a.rail > 0 {
         fill(mut g, 0, 1, a.rail, h - 3, PANEL)
         label(mut g, 2, 2, a.rail - 2, "OUTLINE", ROSE, PANEL)
@@ -135,7 +176,15 @@ pub fn paint(mut g: terminal.Grid, e: Editor) {
     label(mut g, 0, h - 2, 10, if e.insert { "  INSERT  " } else { "  NORMAL  " }, BASE, MINT)
     label(mut g, 12, h - 2, w - 12, "${e.row + 1}:${e.byte + 1}   ${e.note}", TEXT, LINE)
     if w >= 68 { label(mut g, w - 17, h - 2, 16, "rev ${e.doc.rev()}   ${w}x${h}", SOFT, LINE) }
-    let help = if e.insert { " Esc normal   ASCII input only" }
+    if !e.command.is_empty() {
+        label(mut g, 0, h - 1, w, e.command, GOLD, BASE)
+        terminal.set_cursor(mut g, e.command.len(), h - 1, true)
+        return
+    }
+    let help = if e.insert && is_demo(e) { " Esc normal   Scratch only" }
+        else if e.insert { " Esc normal   Ctrl-S save" }
+        else if !is_demo(e) && w < 60 { " i insert   :w save   :q quit" }
+        else if !is_demo(e) { " i insert   :w save   :q quit   u undo   r redo   Space info" }
         else if w < 62 { " q quit   Space focus   i insert" }
         else if w < 86 { " q quit   Space focus   i insert   u undo   r redo   p propose" }
         else { " q quit   Space focus   i insert   hjkl move   x delete   u undo   r redo   p propose" }

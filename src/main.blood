@@ -1,0 +1,51 @@
+namespace neoblood
+
+priv const USAGE: str = """
+    Usage: neoblood [FILE | --demo | --measure | --help | --version]
+
+    FILE opens or creates a small UTF-8 file. Use -- before a leading dash.
+    With no arguments, open the in-memory demo. No agent is started.
+    i insert   Esc normal   :w save   :q quit   :q! discard   :wq save and quit
+    """
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Tty, std.sys.Fs, std.os.Libc } {
+    let args = std.os.args()
+    let arg = args.get(0) ?? ""
+    let escaped = args.len() == 2 && arg == "--"
+    if args.len() == 1 && (arg == "--help" || arg == "-h") {
+        std.sys.Stdio.write_out("$USAGE\n") ?? return 1
+        return 0
+    }
+    if args.len() == 1 && arg == "--version" {
+        std.sys.Stdio.write_out("neoblood 0.1.0-dev\n") ?? return 1
+        return 0
+    }
+    if args.len() == 1 && arg == "--measure" {
+        measure() ?? return 1
+        return 0
+    }
+    let scratch = args.is_empty() || (args.len() == 1 && arg == "--demo")
+    if !scratch && !escaped && (args.len() != 1 || arg.starts_with("-") || arg.is_empty()) {
+        std.sys.Stdio.eprintln(USAGE)
+        return 2
+    }
+    let editor = if scratch { demo() } else {
+        let path = if escaped { args[1].clone() } else { arg.clone() }
+        if path.is_empty() || path.ends_with("/") {
+            std.sys.Stdio.eprintln("Expected a filename")
+            return 2
+        }
+        let file = open_file(path) catch {
+            FileError { message } => {
+                std.sys.Stdio.eprintln(message)
+                return 1
+            }
+        }
+        file_editor(move file)
+    }
+    if (try interactive(move editor)).is_err() {
+        std.sys.Stdio.eprintln("Could not open or update the terminal")
+        return 1
+    }
+    0
+}

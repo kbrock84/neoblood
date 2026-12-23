@@ -1,58 +1,88 @@
 # Neoblood
 
-A feasibility prototype for a modal editor written in [Blood](https://blood-lang.org/). The [engineering report](docs/feasibility.md) covers the Neovim compatibility boundary, terminal design, Blood extensions, ACP, Braki and measured risks.
+A modal terminal editor written in [Blood](https://blood-lang.org/). This early build edits one local file at a time. It also has an in-memory demo for trying responsive layouts and reviewing a change from a Blood extension.
 
-![Neoblood at 148 by 25 with outline, code, a suggested edit, and activity](docs/wide.png)
+## Start on Linux or Ubuntu in WSL
 
-[See the same session at 80 × 24](docs/compact.png)
-
-## Architecture
-
-Compare [Neovim and the proposed Neoblood design](docs/architecture.svg) side by side. Follow input down to the edit, then follow the document back up to the terminal. The lower rows show how extensions, ACP sessions and Braki workflows interact with the editor.
-
-The dashed [Neovim compatibility layer](docs/feasibility.md#deferred-neovim-compatibility) is planned for a later release. It would run selected plugin commands in headless Neovim and return proposed edits for review. Native editing, layout and Blood extensions stay independent of Neovim.
-
-[Editable Braki source](docs/architecture.braki) · [PNG preview](docs/architecture.png)
-
-## Try the scratch buffer
-
-Use Ubuntu under WSL or Linux x86-64 with [Blood 0.0.19](https://github.com/anomalyco/blood/releases/tag/v0.0.19), Clang 16+ and Python 3. The first build may need GitHub access for the locked Blood packages. From the repository root in Ubuntu run
+Keep the checkout on the Linux filesystem, for example in `~/repos/neoblood`. Install [Blood 0.0.19 for Linux x86-64](https://github.com/anomalyco/blood/releases/tag/v0.0.19), Clang 16 or newer, Git and Make. The first build may need GitHub access to fetch the dependencies in [package.lock](package.lock).
 
 ```sh
-python3 tools/build.py
-./neoblood
+cd ~/repos/neoblood
+make
+./neoblood notes.txt
 ```
 
-The build helper stages the source and lockfile on the Linux filesystem, runs tests, checks, lint and a release build, then copies the executable back. This avoids a dependency verification failure observed on the Windows drive mount. From PowerShell in this checkout, use `wsl.exe -d Ubuntu -- bash -lc "python3 tools/build.py"` to build or `wsl.exe -d Ubuntu -- ./neoblood` to run the existing Linux binary.
-
-Start around 148 × 25. The sample subtracts a six-cell gutter from a four-column viewport. A compiled-in Blood command suggests a fix. Press `y`, then `u`. Press `p` to propose it again, edit the line with `x`, then press `y`. The old suggestion is stale. Undo, refresh the suggestion, then resize the terminal.
+Press `i`, type a line, press `Esc`, then type `:wq` and press Enter. A missing file is created only on save. Use `./neoblood -- -notes` for a filename starting with a dash.
 
 | Keys | Action |
 | --- | --- |
 | `h j k l` or arrows | Move in normal mode |
-| `i`, `a`, `Esc` | Insert before, append after, return to normal mode |
-| `x`, `u`, `r` | Delete, undo, redo one edit at a time |
-| `p`, `y`, `n` | Propose, accept, dismiss the example change |
-| `Space` | Toggle focused editing |
-| `q` in normal mode, or `Ctrl-C` | Quit and discard the scratch buffer |
+| `0`, `$`, `G` | Go to the start of the line, end of the line or last line |
+| `i`, `a`, `Esc` | Insert before the cursor, append after it or return to normal mode |
+| `x`, `u`, `r` | Delete a character, undo or redo one edit |
+| `Space` | Toggle focus mode and the side panels |
+| `:w` or `Ctrl-S` | Save |
+| `:q`, normal-mode `q` or `Ctrl-C` | Quit if there are no unsaved file changes |
+| `:wq`, `:q!` | Save and quit, or discard changes and quit |
 
-**Scope.** Input is printable ASCII, Enter and Backspace. Everything stays in memory. The activity pane replays two local Agent Client Protocol messages and shows a static summary of [an example Braki workflow](examples/review.braki). It never starts an agent, executes a workflow, loads external plugins or saves a file.
+Insert mode accepts UTF-8 text, Enter, Backspace, Tab and bracketed paste. A paste is one undo step. Tabs display as four cells. These bindings cover a small subset of Vim behavior.
 
-## Reproduce the evidence
+### File handling
 
-```sh
-./neoblood --measure
-python3 tools/smoke.py
-nvim --clean -n -i NONE --headless +'luafile tools/columns.lua' +qa!
-```
+Use regular UTF-8 files up to 1 MiB. The editor preserves a UTF-8 BOM, LF or CRLF style, and whether the text ends in a newline. It rejects mixed line endings, unsupported control characters and symlinks at the target filename.
 
-The smoke test requires tmux and Neovim. It compares an edit against clean Neovim and checks a real Neoblood terminal through two resizes. The column comparison uses normal editor startup before executing Lua.
+Saving an existing file checks its contents against the last load or save before replacing it atomically. A failed `:wq` leaves the editor open. A new file uses a private staging file and a hard link so a concurrent creator keeps the name. Use a filesystem with hard-link support.
 
-With the Braki CLI on PATH, these commands check the diagram and print the plan without running its steps. Substitute `braki.exe` in WSL when using the Windows installation.
+There is no crash recovery or file locking. Another writer can still race the final check and replacement. Replacement creates a new inode and can change ownership, ACLs and hard-link relationships. Keep backups of important work.
 
-```sh
-braki check - --safe < examples/review.braki
-braki run examples/review.braki --plan --agent gpt --json
-```
+## Try the review layout
 
-On Braki 0.1.0-beta.1 the second command prints the plan on stderr and emits no JSON on stdout. The workflow’s proposed `blood test` step assumes a Linux project environment with Blood on PATH. The example is here to test the planning boundary.
+Run `./neoblood --demo` or start without arguments. The demo uses a scratch buffer and never saves to disk. Start with a wide terminal, then resize it to see the outline collapse and the activity pane move below the code.
+
+![Demo showing the outline, code, suggested edit and activity at 148 × 25](docs/wide.png)
+
+[See the same session at 80 × 24](docs/compact.png)
+
+The sample code subtracts a six-cell gutter from a four-column viewport. Press `y` to accept the suggested fix, then `u` to undo. Press `p` to propose it again, `x` to change the line and `y` to try the old suggestion. The editor rejects the stale change. Use `n` to dismiss a proposal.
+
+The sample extension is compiled in. The activity pane replays two local Agent Client Protocol (ACP) messages and a static summary of [a Braki workflow](examples/review.braki). Live agent sessions, workflow execution and loading third-party extensions are future work.
+
+## Architecture
+
+[Compare Neovim and Neoblood](docs/architecture.svg) · [Editable Braki diagram](docs/architecture.braki) · [PNG preview](docs/architecture.png) · [Feasibility report](docs/feasibility.md)
+
+[The CLI](src/main.blood) selects a file or the demo. The rest of the code is organized by responsibility within the `neoblood` namespace.
+
+| Source | Responsibility |
+| --- | --- |
+| [Core](src/core/) | Cursor, modal edits, history and revision checks for proposals |
+| [Workspace](src/workspace/) | File snapshots, save safeguards and command handling |
+| [Terminal](src/terminal/) | Input decoding, responsive layout, syntax highlighting and frame rendering |
+| [Extensions](src/extensions/) | Example Blood command that proposes a guarded edit |
+| [Agents](src/agents/) | ACP session notification decoding |
+| [Demo](src/demo/) | Scratch buffer, recorded activity and measurement probe |
+
+The [deferred Neovim compatibility layer](docs/feasibility.md#deferred-neovim-compatibility) would run selected plugin commands in headless Neovim and return proposed edits for review. The editor runs independently of Neovim.
+
+## Development
+
+| Command | Purpose |
+| --- | --- |
+| `make` | Fetch locked dependencies and build the release binary |
+| `make dev` or `make run` | Build a development binary or build and start the demo |
+| `make test` | Run Blood tests |
+| `make check` | Run tests, type checks and lint |
+| `make smoke` | Build and exercise file editing and the demo in isolated tmux sessions |
+| `make ci` | Run all checks and both terminal suites |
+| `make measure` | Measure terminal frame sizes and document edit costs |
+| `make diagrams` | Validate both Braki files without running a workflow |
+
+The terminal tests need Python 3, tmux and Neovim. [The file suite](tools/files.py) uses temporary files. [The demo suite](tools/smoke.py) compares an edit with clean Neovim and tests resizing. For an optional column comparison run `nvim --clean -n -i NONE --headless +'luafile tools/columns.lua' +qa!`.
+
+If the sources are on `/mnt/c`, run `python3 tools/build.py` from Ubuntu. The helper stages a fresh Linux build to avoid a package verification failure on the Windows mount. It runs `make check build` and copies the Linux executable back. A native Linux checkout keeps the incremental cache between builds.
+
+Braki is optional. Use `make diagrams BRAKI=braki.exe` with the Windows CLI in WSL. To inspect the example plan without executing steps, run `braki run examples/review.braki --plan --agent gpt --json`. Braki 0.1.0-beta.1 printed the plan on stderr and left stdout empty in the original test.
+
+## License
+
+Neoblood is licensed under [Apache 2.0](LICENSE). See the [Blood license](third_party/blood/LICENSE) and [third-party notices](third_party/blood/THIRD-PARTY-NOTICES.md) for the toolchain and libraries.
