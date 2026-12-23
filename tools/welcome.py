@@ -15,8 +15,8 @@ import zlib
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def resize(fd, cols, rows):
-    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+def resize(fd, cols, rows, cell_w=0, cell_h=0):
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, cols * cell_w, rows * cell_h))
 
 
 def read(fd, seconds):
@@ -47,7 +47,7 @@ def frames(data):
 def session(cols=108, rows=28, args=(), quit_keys=b"q", **env):
     master, slave = os.openpty()
     resize(slave, cols, rows)
-    cfg = dict(os.environ, TERM="xterm-kitty", TERM_PROGRAM="kitty", NO_COLOR="",
+    cfg = dict(os.environ, RENDER_CELL="", TERM="xterm-kitty", TERM_PROGRAM="kitty", NO_COLOR="",
                COLORTERM="truecolor", NEOBLOOD_GRAPHICS="auto", NEOBLOOD_MOTION="1")
     for key in ("TMUX", "STY", "ZELLIJ", "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "MOSH_CONNECTION",
                 "BLOOD_TERM_GLYPHS", "OPENTUI_GLYPHS"):
@@ -117,6 +117,41 @@ with session() as fd:
     os.write(fd, b"n")
     data = wait_for(fd, b"Scratch only")
     assert b"a=d,d=I" in data and not read(fd, 0.16), "animation continued in editor"
+
+
+# Noctty's CSI 16 t response is height first. A 40x4 placement should map
+# one-to-one to pixels even when winsize only reports columns and rows.
+with session(132, 27, args=("--demo",)) as fd:
+    data = wait_for(fd, b"\x1b8")
+    assert b"\x1b[16t" in data
+    (flow, _), = frames(data)
+    assert (flow["s"], flow["v"]) == ("800", "160")
+    os.write(fd, b"\x1b[6;999;999t")
+    assert not read(fd, 0.08), "unbounded cell size"
+    os.write(fd, b"\x1b[6;29")
+    time.sleep(0.055)  # A WSL read can split the reply past the Escape timeout.
+    os.write(fd, b";13tj")
+    data = wait_for(fd, b"\x1b8")
+    assert b"6:" in data and b"a=d,d=I" in data
+    (flow, rgb), = frames(data)
+    assert (flow["s"], flow["v"]) == ("520", "116")
+    # The Inspect disc is round, and the arrow shaft occupies three solid rows.
+    red = bytes.fromhex("ff263b")
+    disc = [(x, y) for y in range(116) for x in range(66)
+            if rgb[(y*520+x)*3:(y*520+x+1)*3] == red]
+    xs, ys = zip(*disc)
+    assert max(xs) - min(xs) == max(ys) - min(ys)
+    assert rgb[100*3::520*3].count(255) == 3
+    resize(fd, 132, 27, 11, 23)
+    data = wait_for(fd, b"\x1b8")
+    (flow, _), = frames(data)
+    assert (flow["s"], flow["v"]) == ("440", "92") and b"\x1b[16t" not in data
+
+
+with session(132, 27, args=("--demo",), RENDER_CELL="13x29") as fd:
+    data = wait_for(fd, b"\x1b8")
+    (flow, manual), = frames(data)
+    assert b"\x1b[16t" not in data and manual == rgb
 
 
 with session(NEOBLOOD_MOTION="0") as fd:

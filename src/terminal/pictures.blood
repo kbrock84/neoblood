@@ -6,9 +6,45 @@ pub enum Page { Welcome, Guide, Edit }
 @derive(Copy, Eq)
 pub enum Artwork { None, Mark, Flow }
 
+// A zero size means the terminal has not supplied a usable measurement.
+@derive(Copy, Eq)
+pub struct CellPixels { w: u64 = 0, h: u64 = 0 }
+
+priv fn checked_cell(w: u64, h: u64) -> CellPixels {
+    if w < 2 || w > 64 || h < w || h > 4*w || h > 128 { return .{} }
+    .{ w, h }
+}
+
+pub fn tty_pixels(size: std.sys.Winsize) -> CellPixels {
+    let cols = size.cols.to_u64()
+    let rows = size.rows.to_u64()
+    if cols == 0 || rows == 0 { return .{} }
+    checked_cell((size.x_pixels.to_u64()+cols/2)/cols, (size.y_pixels.to_u64()+rows/2)/rows)
+}
+
+// RENDER_CELL uses width x height. CSI 16 t replies put height first.
+pub fn cell_pixels(value: str, report: bool = false) -> CellPixels {
+    let start = if report { 4u64 } else { 0u64 }
+    if report && (!value.starts_with("\x1b[6;") || !value.ends_with("t")) { return .{} }
+    let end = if report { value.len()-1 } else { value.len() }
+    if end < start+3 || end > start+7 { return .{} }
+    let a = 0u64
+    let b = 0u64
+    let second = false
+    for i in start..end {
+        let digit = value.byte(i)
+        if !second && digit == (if report { ';' } else { 'x' }) { second = true; continue }
+        if digit < 48 || digit > 57 { return .{} }
+        if second { b = b*10 + digit.to_u64()-48 }
+        else { a = a*10 + digit.to_u64()-48 }
+    }
+    if report { checked_cell(b,a) } else { checked_cell(a,b) }
+}
+
 @derive(Copy, Eq)
 pub struct Placement {
     art: Artwork = Artwork.None
+    cell: CellPixels = CellPixels {}
     x: u64 = 0
     y: u64 = 0
     w: u64 = 0
@@ -42,26 +78,31 @@ pub fn display_mode(caps: terminal.Caps) -> Display needs { std.sys.Env } {
 }
 
 // Three stops in the example workflow. The middle diamond is a question.
-priv fn draw_flow(mut c: render.blood.Canvas) {
+priv fn draw_flow(mut c: render.blood.Canvas, cols: u64) {
     c.background(PANEL)
-    let mid = c.width.to_f64()*0.5
-    let end = mid*2.0-38.0
+    // Center on the grid labels. Use the same scale on both axes so that a
+    // taller font adds breathing room instead of stretching circles into ovals.
+    let left = 35.0
+    let mid = (cols/2).to_f64()*10.0 + 5.0
+    let end = (cols-4).to_f64()*10.0
+    let line = (2.0*c.scale + 0.5).max(1.0).to_u64()
+    let y = ((c.height + line%2).to_f64()*0.5)/c.scale
     for i in 0..2u64 {
-        let x0 = if i == 0 { 56.0 } else { mid+24.0 }
+        let x0 = if i == 0 { left+18.0 } else { mid+24.0 }
         let x1 = if i == 0 { mid-24.0 } else { end-18.0 }
         let color = if i == 0 { CRIMSON } else { SOFT }
-        c.stroke(point(x0,40.0),point(x1,40.0),2.0,color,0.7)
-        c.arrowhead(point(x1,40.0),point(1.0,0.0),11.0,10.0,color)
+        c.stroke(point(x0,y),point(x1-5.0,y),line.to_f64()/c.scale,color,1.0)
+        c.arrowhead(point(x1,y),point(1.0,0.0),11.0,10.0,color)
     }
-    c.disc(point(38.0,40.0),14.0,CRIMSON,1.0)
-    c.stroke(point(28.0,48.0),point(48.0,32.0),3.0,PANEL,1.0)
+    c.disc(point(left,y),14.0,CRIMSON,1.0)
+    c.stroke(point(left-10.0,y+8.0),point(left+10.0,y-8.0),3.0,PANEL,1.0)
     for sign in [-1.0f64,1.0f64] {
-        let tip = point(mid,40.0+sign*18.0)
-        c.stroke(point(mid-18.0,40.0),tip,3.0,GOLD,1.0)
-        c.stroke(tip,point(mid+18.0,40.0),3.0,GOLD,1.0)
+        let tip = point(mid,y+sign*18.0)
+        c.stroke(point(mid-18.0,y),tip,3.0,GOLD,1.0)
+        c.stroke(tip,point(mid+18.0,y),3.0,GOLD,1.0)
     }
-    c.disc(point(mid,40.0),4.0,GOLD,1.0)
-    c.ring(point(end,40.0),12.0,2.0,SOFT,1.0)
+    c.disc(point(mid,y),4.0,GOLD,1.0)
+    c.ring(point(end,y),12.0,2.0,SOFT,1.0)
 }
 
 pub struct Pictures {
@@ -81,12 +122,17 @@ pub fn Pictures.advance(mut layer: Pictures, p: Placement, display: Display, now
     if fresh {
         layer.place = p
         layer.start = now
+        if p.art == .Flow {
+            // Oversample when a terminal cannot report its pixel dimensions.
+            let cell = if p.cell.w == 0 { CellPixels { w: 20, h: 40 } } else { p.cell }
+            layer.canvas = render.blood.Canvas.create(p.w*cell.w,p.h*cell.h,(p.w*10).to_f64())
+            draw_flow(mut layer.canvas,p.w)
+            return true
+        }
         let density = if display == .Cells { 1u64 } else { 10u64 }
-        let width = if p.art == .Mark { 960.0 } else { (p.w*10).to_f64() }
-        layer.canvas = render.blood.Canvas.create(p.w*density,p.h*density*2,width.max(1.0))
+        layer.canvas = render.blood.Canvas.create(p.w*density,p.h*density*2,960.0)
     }
     if p.art == .None { return true }
-    if p.art == .Flow { draw_flow(mut layer.canvas); return true }
     let elapsed = if layer.motion == .Still { SPLASH_MS } else { (now-layer.start)/1000000 }
     layer.canvas.frame_ns = now
     layer.canvas.animate = false

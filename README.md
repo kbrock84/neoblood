@@ -53,6 +53,8 @@ Run `./neoblood` for the welcome screen. Press `n` for a memory-only scratch buf
 
 Run `./neoblood --demo` to skip the welcome screen. The demo uses a scratch buffer and never saves to disk. Start with a wide terminal, then resize it to see the outline collapse and the activity pane move below the code.
 
+The Braki diagram uses the cell size reported by your terminal. If the diagram looks stretched and your terminal bridge omits pixel sizes, you can set the width and height explicitly. For example, use `RENDER_CELL=13x29 ./neoblood --demo` for 13 by 29 pixel cells.
+
 ![Demo showing the outline, code, suggested edit and activity at 148 × 25](docs/wide.png)
 
 [See the same session at 80 × 24](docs/compact.png)
