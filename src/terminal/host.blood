@@ -120,14 +120,15 @@ pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc
                     continue
                 }
                 if !ws.viewer.open && !ws.palette && mods & terminal.MOD_CTRL != 0 && code == 's' { let _ = execute(mut e, ":w") }
-                if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) == 0 || (mods == terminal.MOD_CTRL && (code == 'o' || code == 'r') && !e.insert) {
+                if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) == 0 || (mods == terminal.MOD_CTRL && (code == 'o' || code == 'r' || code == 'g') && !e.insert) {
                     if w < 36 || h < 10 {
                         if !ws.tabs.is_empty() { continue }
                         if code == ESC { e.command.clear(); let _ = press(mut e,ESC); dirty = true }
                         if code == 'q' && !e.insert && e.command.is_empty() && !e.dirty { return }
                         continue
                     }
-                    let key = if mods & terminal.MOD_CTRL != 0 && code == 'r' { 18u32 }
+                    let key = if mods == terminal.MOD_CTRL && code == 'g' { 7u32 }
+                        else if mods & terminal.MOD_CTRL != 0 && code == 'r' { 18u32 }
                         else if mods & terminal.MOD_CTRL != 0 && code == 'o' { 15u32 }
                         else if code == terminal.KEY_LEFT { 'h' }
                         else if code == terminal.KEY_RIGHT { 'l' }

@@ -99,7 +99,7 @@ with session() as fd:
     assert not read(fd, 0.15), "writes after animation"
     os.write(fd, b"d")
     data = wait_for(fd, b"f=24,") + read(fd, 0.06)
-    assert b"a=d,d=I" in data and b"replay" in data
+    assert b"a=d,d=I" in data and b":tasks" in data
     (flow, _), = frames(data)
     assert flow["r"] == "4"
     os.write(fd, b"j")
@@ -179,7 +179,7 @@ with session(36, 10, quit_keys=b":q!\r") as fd:
     wait_for(fd, b"Key guide")
     os.write(fd, b"n")
     data = wait_for(fd, b"Scratch only")
-    assert b"replay" not in data
+    assert b":tasks" not in data
     os.write(fd, b"ihello")
     wait_for(fd, b"hello")
     resize(fd, 30, 8)

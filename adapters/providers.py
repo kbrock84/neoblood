@@ -1,4 +1,4 @@
-"""One ACP stdio process and isolated scratch directory per explicit turn."""
+"""One ACP stdio process and isolated scratch directory per explicit conversation."""
 import asyncio
 import json
 import os
@@ -161,7 +161,7 @@ class Session:
             else:
                 await self.call("session/set_model", sessionId=self.sid, modelId=model)
             self.job.emit("+ Model  "+model)
-        elif ids:
+        elif ids and self.job.req["op"] != ":chat":
             self.job.emit("/ Models")
             for identifier in ids[:18]:
                 self.job.emit(identifier)
@@ -212,6 +212,25 @@ async def agent(job):
             text = text[len("@buffer "):]
             session.stage(r["source"])
         await job.start(args, cwd=directory)
-        await session.connect(name, model)
-        if text:
-            await session.prompt(text)
+        await asyncio.wait_for(session.connect(name, model), 60)
+        while True:
+            if text:
+                job.emit("> " + text)
+                await asyncio.wait_for(session.prompt(text), 120)
+            # A snapshot grants access for a single turn only.
+            if r["op"] != ":chat" or session.context:
+                return
+            job.followup = asyncio.get_running_loop().create_future()
+            job.emit("Ctrl-G  /  reply in this session", "ready")
+            try:
+                async with asyncio.timeout(300):
+                    while not job.followup.done():
+                        if job.proc.returncode is not None:
+                            raise EOFError
+                        await asyncio.wait([job.followup], timeout=1)
+                    text = job.followup.result()
+            except TimeoutError:
+                job.emit("/ Session closed after 5 minutes idle")
+                return
+            finally:
+                job.followup = None

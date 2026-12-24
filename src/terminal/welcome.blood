@@ -43,7 +43,7 @@ pub fn welcome(mut g: terminal.Grid, page: Page, layer: Pictures, display: Displ
         y += 1
     }
     label(mut g,x,y+1,32,"n    New scratch     in memory",TEXT,BASE)
-    label(mut g,x,y+2,32,"d    Review demo     ACP replay",ROSE,BASE)
+    label(mut g,x,y+2,32,"d    Review demo     ACP + Braki",ROSE,BASE)
     label(mut g,x,y+3,32,"?    Key guide",TEXT,BASE)
     label(mut g,x,y+4,32,"q    Quit",SOFT,BASE)
     label(mut g,x,y+5,32,"f    Browse files",MINT,BASE)

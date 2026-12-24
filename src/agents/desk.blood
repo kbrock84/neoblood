@@ -85,6 +85,7 @@ priv fn event(mut d: Desk, r: Reply) {
             d.tasks[i].done = true
             d.tasks[i].ask.clear()
         }
+        if r.tag == "ready" { d.tasks[i].state = "ready" }
         if r.tag == "ask" { d.tasks[i].ask = r.text.clone() }
         if r.tag == "patch" && d.tasks[i].edits.len() < 8 &&
             is_text(r.after) && is_text(r.before) && r.before != r.after {
@@ -169,7 +170,7 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str) needs { Adapter } {
     d.scroll = 0
     d.detail = false
     let path = if is_demo(e) { "viewport.blood" } else { e.file.path.clone() }
-    let title = if op == ":acp" {
+    let title = if op == ":acp" || op == ":chat" {
         let target = arg.split(" ")[0].clone()
         "ACP $target"
     } else { op.clone() }
@@ -200,6 +201,22 @@ priv fn decide(mut t: Task,mut e: Editor,accept: bool) {
 pub fn task_command(mut d: Desk,mut e: Editor,cmd: str) -> bool needs { Adapter } {
     let op = cmd.split(" ")[0].clone()
     let arg = if cmd.len() > op.len() { cmd[op.len()+1..cmd.len()].clone() } else { "" }
+    if op == ":say" {
+        if !d.show || d.tasks.is_empty() || d.tasks[d.selected].state != "ready" || arg.is_empty() {
+            e.note = "Select a ready chat to reply"
+            return true
+        }
+        if arg.starts_with("@buffer ") { e.note = "Start a new :acp turn to share a file"; return true }
+        let id = d.tasks[d.selected].id
+        d.tasks[d.selected].state = "running"
+        d.scroll = 0
+        enqueue(mut d,.{id,op:":say",arg:arg.clone(),path:"",source:"",rev:0,at:0})
+        return true
+    }
+    if op == ":chat" {
+        launch(mut d,mut e,op,if arg.is_empty() { "opencode" } else { arg.clone() })
+        return true
+    }
     if op == ":flow" {
         if !arg.is_empty() { e.note = ":flow only runs repair.braki"; return true }
         if !is_demo(e) || e.doc.to_str() != demo().doc.to_str() {
