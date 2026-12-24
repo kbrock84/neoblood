@@ -108,20 +108,5 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,pixels: bool
     }
     draw_desk(mut g,e,ws.desk,pixels)
     if !e.command.is_empty() { command_line(mut g,e) }
-    if ws.palette {
-        terminal.hide_cursor(mut g)
-        let opts = actions()
-        let x = (w-34)/2
-        let rows = std.num.min(h-2,opts.len())
-        let y = (h-rows-2)/2
-        let first = if ws.index >= rows { ws.index+1-rows } else { 0u64 }
-        fill(mut g,x,y,34,rows+2,LINE)
-        label(mut g,x+1,y,32,"COMMANDS    /    j k    Enter",ROSE,LINE)
-        for i in 0..rows {
-            let active = ws.index == i+first
-            let bg = if active { CRIMSON } else { PANEL }
-            fill(mut g,x,y+i+1,34,1,bg)
-            label(mut g,x+2,y+i+1,30,opts[i+first],if active { BASE } else { TEXT },bg)
-        }
-    }
+    if !ws.picker.mode.is_empty() { draw_picker(mut g,ws.picker) }
 }

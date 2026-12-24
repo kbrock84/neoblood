@@ -90,7 +90,7 @@ with TemporaryDirectory(prefix="nb-files-", dir="/tmp") as tmp:
     with editing(file):
         send("lx")
         expect("Modified", "界    end")
-        send("Space")
+        send("Space", "z")
         expect("UTF-8 BOM", "CRLF", "HISTORY", absent=("replay",))
         send(":wq", "Enter")
     assert file.read_bytes() == original.replace("e\u0301".encode(), b"")

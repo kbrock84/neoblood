@@ -44,7 +44,7 @@ with TemporaryDirectory(prefix="nb-term-", dir="/tmp") as tmp:
         expect("Applied in memory", "cols - std.num.min")
         tmux("resize-window", "-x", "80", "-y", "24")
         expect("80x24", "cols - std.num.min", "ACP", absent=("OUTLINE",))
-        tmux("send-keys", "Space")
+        tmux("send-keys", "Space", "z")
         expect("NORMAL", "80x24", "cols - std.num.min", absent=(":tasks",))
         tmux("resize-window", "-x", "32", "-y", "8")
         expect("Resize to")

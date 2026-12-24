@@ -20,7 +20,7 @@ priv const SAMPLE: str = """
 pub fn demo() -> Editor {
     Editor {
         sample: true, row: 4, byte: 4, note: "Review pending"
-        doc: ui.doc.Document.new(SAMPLE.clone(), .{})
+        doc: ui.doc.Document.new(SAMPLE.clone(), .{ edits: 4096, bytes: 4194304 })
         patch: suggest(SAMPLE, 0)
     }
 }

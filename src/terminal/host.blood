@@ -31,7 +31,13 @@ pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc
         motion: if (std.sys.Env.var("NEOBLOOD_MOTION") ?? "") == "0" { .Still } else { .Animate } }
     defer { if layer.stream.current != 0 { std.sys.Stdio.write_out(layer.stream.erase()) ?? () } }
     let scr = terminal.Screen.from_caps(caps, .Dark, 80, 24)
-    let ws = Workspace {}
+    let ws = Workspace { registry: defaults() }
+    let home = std.sys.Env.var("HOME") ?? ""
+    if home.starts_with("/") {
+        ws.registry.config = "$home/.config/neoblood/extensions.json"
+        reload_extensions(mut ws.registry)
+        if ws.registry.status.starts_with("Invalid") { e.note = ws.registry.status.clone() }
+    }
     defer { Adapter.stop() }
     defer { for i in 0..ws.tabs.len() { unlock(mut ws.tabs[i]) } }
     reserve(mut e)
@@ -46,10 +52,10 @@ pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc
         let w = std.num.clamp<u16>(size.cols, 1, 500)
         let h = std.num.clamp<u16>(size.rows, 1, 200)
         if ws.refresh { preview(mut ws.viewer); ws.refresh = false }
-        let overlay = ws.desk.show || ws.viewer.open || ws.palette || (ws.split && w >= 96 && !e.patch.is_some())
+        let overlay = ws.desk.show || ws.viewer.open || !ws.picker.mode.is_empty() || (ws.split && w >= 96 && !e.patch.is_some())
         let box = placement(page,e,w.to_u64(),h.to_u64())
         let art = if !overlay && (pixels || (display == .Cells && box.art == .Mark)) { box } else { Placement {} }
-        if pixels && !ws.palette && !ws.viewer.open && ws.desk.show {
+        if pixels && ws.picker.mode.is_empty() && !ws.viewer.open && ws.desk.show {
             art = pulse(ws.desk,w.to_u64(),h.to_u64())
         }
         if art.art == .Flow || art.art == .Pulse {
@@ -70,7 +76,7 @@ pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc
             if scr.present(frame) > 0 { std.sys.Stdio.write_out(scr.out)? }
             ws.desk.visible = 0
             ws.desk.visible_ask = 0
-            if !ws.viewer.open && !ws.palette && ws.desk.show && !ws.desk.tasks.is_empty() && w >= 36 && h >= 10 {
+            if !ws.viewer.open && ws.picker.mode.is_empty() && ws.desk.show && !ws.desk.tasks.is_empty() && w >= 36 && h >= 10 {
                 presented(mut ws.desk,scr.grid,pixels)
             }
             dirty = false
@@ -100,6 +106,19 @@ pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc
                 continue
             }
             if ev is .Key { code, kind, mods, .. } && kind != terminal.KEY_RELEASE {
+                if page == .Edit && !ws.picker.mode.is_empty() {
+                    if w >= 36 && h >= 10 {
+                        let key = if mods == terminal.MOD_CTRL && code == 'n' { 14u32 }
+                            else if mods == terminal.MOD_CTRL && code == 'p' { 16u32 }
+                            else if mods == terminal.MOD_CTRL && code == 'u' { 21u32 }
+                            else if mods == terminal.MOD_CTRL && code == 'c' { ESC }
+                            else if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) != 0 { continue }
+                            else { code }
+                        if !workspace_key(mut ws,mut e,key) { return }
+                    } else if code == ESC { ws.picker = Picker {} }
+                    dirty = true
+                    continue
+                }
                 if mods & terminal.MOD_CTRL != 0 && code == 'c' {
                     e.command.clear()
                     let _ = press(mut e, ESC)
@@ -113,13 +132,14 @@ pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc
                         if code == ESC || code == '?' { page = .Welcome }
                     } else if code == '?' { page = .Guide }
                     else if code == 'f' { page = .Edit; browse(mut ws) }
+                    else if code == ' ' { page = .Edit; command_picker(mut ws.picker,ws.registry,"SPACE") }
                     else if code == 'n' { page = .Edit }
                     else if code == 'd' { e = demo(); page = .Edit }
                     else { continue }
                     dirty = true
                     continue
                 }
-                if !ws.viewer.open && !ws.palette && mods & terminal.MOD_CTRL != 0 && code == 's' { let _ = execute(mut e, ":w") }
+                if !ws.viewer.open && ws.picker.mode.is_empty() && mods & terminal.MOD_CTRL != 0 && code == 's' { let _ = execute(mut e, ":w") }
                 if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) == 0 || (mods == terminal.MOD_CTRL && (code == 'o' || code == 'r' || code == 'g') && !e.insert) {
                     if w < 36 || h < 10 {
                         if !ws.tabs.is_empty() { continue }
@@ -148,7 +168,7 @@ pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc
                     }
                     if !workspace_key(mut ws,mut e,key) { return }
                 }
-            } else if ev is .Paste { span } && !ws.viewer.open && !ws.palette && e.insert {
+            } else if ev is .Paste { span } && !ws.viewer.open && ws.picker.mode.is_empty() && e.insert {
                 let pasted = std.text.from_utf8_slice(scr.rx.view_span(span)) ?? ""
                 insert_text(mut e, pasted.replace("\r\n", "\n").replace("\r", "\n"))
             }

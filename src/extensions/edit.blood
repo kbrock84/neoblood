@@ -1,0 +1,93 @@
+namespace neoblood
+
+pub fn edit_commands(mut r: Registry) {
+    register(mut r,"Edit","cc","Toggle line comment",":comment")
+    register(mut r,"Edit","ct","Trim trailing whitespace",":trim")
+}
+
+priv fn comment_token(path: str) -> str {
+    let parts = path.split(".")
+    let ext = parts[parts.len()-1]
+    if ext == "py" || ext == "rb" || ext == "sh" || ext == "yml" || ext == "yaml" || ext == "toml" || path.ends_with("Makefile") { "#" }
+    else if ext == "lua" || ext == "sql" { "--" }
+    else if path.is_empty() || " blood c h cc hh cpp hpp cxx rs go ts tsx js jsx jsonc java cs swift kt scala ".contains(" $ext ") { "//" }
+    else { "" }
+}
+
+priv fn indent(s: str) -> u64 {
+    let i = 0u64
+    while i < s.len() && (s.byte(i) == 32 || s.byte(i) == 9) { i += 1 }
+    i
+}
+
+priv fn toggle_comment(s: str, token: str, remove: bool) -> str {
+    let i = indent(s)
+    if i == s.len() { return s.clone() }
+    let out = s[0..i].clone()
+    if remove {
+        i += token.len()
+        if i < s.len() && s.byte(i) == 32 { i += 1 }
+    } else { out.push(token); out.push(" ") }
+    out.push(s[i..s.len()])
+    out
+}
+
+// A command produces one revision-checked replacement and one undo group.
+pub fn edit_extension(mut e: Editor,cmd: str) -> bool {
+    if cmd != ":comment" && cmd != ":trim" { return false }
+    let text = e.doc.to_str()
+    let lines = text.split("\n")
+    let start = if cmd == ":trim" { 0u64 } else { e.row }
+    let end = if cmd == ":trim" { lines.len()-1 } else { e.row }
+    let token = comment_token(e.file.path)
+    if cmd == ":comment" && token.is_empty() { e.note = "No line comment for this type"; return true }
+    if e.modal.visual {
+        let pos = std.num.min(text.len(),e.modal.anchor)
+        let anchor = std.bytes.count_byte(text[0..pos],10)
+        start = std.num.min(anchor,e.row)
+        end = std.num.max(anchor,e.row)
+    }
+    let remove = true
+    for row in start..(end+1) {
+        if cmd == ":trim" { break }
+        let s = lines[row]
+        let i = indent(s)
+        if i < s.len() && !s[i..s.len()].clone().starts_with(token) { remove = false; break }
+    }
+    let result = ""
+    for row in start..(end+1) {
+        let s = lines[row]
+        if row != start { result.push("\n") }
+        if cmd == ":trim" {
+            let n = s.len()
+            while n > 0 && (s.byte(n-1) == 32 || s.byte(n-1) == 9) { n -= 1 }
+            result.push(s[0..n])
+        } else { result.push(toggle_comment(s,token,remove)) }
+    }
+    let lo = offset(lines,start,0)
+    let hi = offset(lines,end,lines[end].len())
+    if text.len()-(hi-lo)+result.len() > MAX_FILE_BYTES { e.note = "1 MiB limit"; return true }
+    if text[lo..hi] == result { e.note = "No changes"; return true }
+    let row = e.row
+    let proposal = Proposal {base:e.doc.rev(),start:lo,before:text[lo..hi].clone(),after:move result}
+    if !approve(mut e.doc,proposal) { e.note = "Revision changed"; return true }
+    e.modal.serial += 1
+    record_change(mut e)
+    e.modal.visual = false
+    e.row = row
+    let line = e.doc.to_str().split("\n")[row]
+    let last = if line.is_empty() { 0u64 } else { std.text.prev_grapheme(line,line.len()) }
+    e.byte = ui.doc.boundary(line,std.num.min(last,e.byte),.Before)
+    e.dirty = !is_demo(e) && e.doc.to_str() != e.file.baseline
+    e.note = "Applied / u undo"
+    true
+}
+
+test "comments preserve indent and undo as a group" {
+    let e = Editor { doc:ui.doc.Document.new("  one\n  two",.{}) }
+    let _ = press(mut e,'v')
+    let _ = press(mut e,'j')
+    assert edit_extension(mut e,":comment")
+    assert e.doc.to_str() == "  // one\n  // two"
+    assert press(mut e,'u') && e.doc.to_str() == "  one\n  two"
+}

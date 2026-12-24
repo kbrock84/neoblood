@@ -1,0 +1,87 @@
+"""Drive the actual terminal in an isolated project and user configuration."""
+import json
+import os
+from pathlib import Path
+from shlex import quote
+from subprocess import check_output
+from tempfile import TemporaryDirectory
+from time import monotonic, sleep
+
+repo = Path(__file__).resolve().parents[1]
+
+
+def tm(*args):
+    return check_output(["tmux", "-S", str(root / "sock"), "-f", "/dev/null", *args],
+                        cwd=root, text=True, timeout=5)
+
+
+def send(*keys):
+    tm("send-keys", *keys)
+
+
+def expect(*parts, absent=""):
+    end = monotonic() + 6
+    while monotonic() < end:
+        grid = tm("capture-pane", "-p")
+        if all(s in grid for s in parts) and (not absent or absent not in grid):
+            return grid
+        sleep(.04)
+    raise AssertionError((parts, grid))
+
+
+def demo():
+    cfg = root / ".config/neoblood"
+    cfg.mkdir(parents=True)
+    settings = cfg / "extensions.json"
+    settings.write_text(json.dumps({"bindings": [{"command": ":files", "keys": "u"}],
+                                    "extensions": [{"name": "local", "keys": "xl", "title": "My guard"}]}))
+    (cfg / "tools.json").write_text(json.dumps({"extensions": {
+        "local": ["blood", "run", str(repo / "examples/guard.blood")]}}))
+    file = root / "sample.py"
+    file.write_text("first   \nsecond\n")
+    home = Path(os.environ.get("BLOOD_HOME", Path.home() / ".blood"))
+    tm("new-session", "-d", "-x", "120", "-y", "28",
+       f"export HOME={quote(str(root))} BLOOD_HOME={quote(str(home))}; "
+       f"{quote(str(repo / 'neoblood'))} sample.py; echo CLOSED; sleep 5")
+    try:
+        expect("NORMAL")
+        send("Space")
+        expect("SPACE", "Key guide")
+        send("?")
+        expect("KEY GUIDE", "Insert")
+        send("word")
+        expect("Next word")
+        send("Escape")
+        expect("NORMAL", "first", absent="KEY GUIDE")
+        send("vj", "Space", "cc")
+        expect("# first", "# second", "Applied")
+        send("u")
+        expect("Unchanged")
+        send("\\", "trim")
+        expect("COMMANDS", "Trim trailing")
+        send("Enter", "Space", "s")
+        expect("Saved")
+        assert file.read_text() == "first\nsecond\n"
+        send("Space", "x")
+        expect("My guard", "xl")
+        send("l")
+        expect("No unchecked gutter")
+        send(":tasks", "Enter")
+        settings.write_text('{"bindings":[{"command":":files","keys":"c"}],"extensions":[]}')
+        send(":reload", "Enter")
+        expect("Invalid extensions.json")
+        send("Space", "u")
+        expect("FILES", "sample.py")
+        send("Escape")
+        expect("NORMAL", "first")
+        send(":q", "Enter")
+        expect("CLOSED")
+    finally:
+        tm("kill-server")
+
+
+if __name__ == "__main__":
+    with TemporaryDirectory(prefix="nb-extensions-") as tmp:
+        root = Path(tmp)
+        demo()
+    print("Leader, search, comments, undo, trimming, external Blood command and reload passed.")
