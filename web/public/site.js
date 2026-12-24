@@ -17,9 +17,13 @@ motion.hidden = false;
 motion.onclick = () => toggle(!document.body.classList.contains('paused'));
 
 const previews = {
-  project:['File viewer and source preview',select('figcaption').textContent],
+  panes:[select('#shot').alt,select('figcaption').textContent],
+  tutor:['First Cut practice buffer','Press t at startup. Add your name, undo the edit and try a split. The lesson lives in memory.'],
+  project:['File viewer and source preview','Press Space then e to browse. Filter with / and open a split with v.'],
+  find:['File picker with a preview of the highlighted match','Press Ctrl-P and type part of a filename. Preview matches with Ctrl-N and Ctrl-P, then press Ctrl-V to open a split.'],
+  code:['Searchable extension commands and their key bindings','Type :extensions and press Enter. Search for code to see language commands and their shortcuts. Press Esc to return to your file. With a language server installed, try Space c h for hover help.'],
   agent:['ACP session in the editor','Connect OpenCode or Codex over ACP. Ask a question, watch the reply stream and decide when to share your buffer.'],
-  workbench:['Braki verifying a patch','Press W to run the sample Braki workflow in a temporary project. Inspect the test results. Accept the patch or walk away.']
+  workbench:['Braki verifying a patch','With Braki installed, press d at startup, then W. Approve each step in a temporary project. Inspect the tests and accept or reject the patch.']
 };
 for (const button of document.querySelectorAll('[data-id]')) {
   button.onclick = () => {
