@@ -1,0 +1,39 @@
+namespace neoblood
+
+test "dungeon rooms have valid spawns and solid borders" {
+    for level in 1..HUNTS+1 {
+        let d = dungeon(level)
+        assert d.tiles.len() == 135
+        assert tile(d,d.state.hero) == '@' && tile(d,d.state.foe) == 'M'
+        for p in 0..135 {
+            if p < 15 || p >= 120 || p%15 == 0 || p%15 == 14 { assert !ground(d,p) }
+        }
+    }
+}
+
+test "partial commands and blocked steps never cost a turn" {
+    let d = dungeon(3)
+    play(mut d,'f')
+    play(mut d,'q')
+    assert d.state.time == 0
+    play(mut d,'f')
+    play(mut d,'A')
+    play(mut d,'j')
+    assert d.state.time == 1 && shields(d.state) == 1
+    play(mut d,'u')
+    assert shields(d.state) == 2
+    play(mut d,'j')
+    play(mut d,18)
+    assert d.state.time == 1 && shields(d.state) == 2
+}
+
+test "a marked row damages a waiting hero but a dodge escapes" {
+    let d = dungeon(4)
+    for _ in 0..3 { play(mut d,ENTER) }
+    assert barrage(d)
+    play(mut d,ENTER)
+    assert d.state.life == 2
+    play(mut d,'u')
+    play(mut d,'j')
+    assert d.state.life == 3
+}

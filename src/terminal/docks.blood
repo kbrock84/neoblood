@@ -80,7 +80,8 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,layer: Pictu
         draw_files(mut g,ws.viewer)
         return
     }
-    if e.tutorial && !ws.desk.show { hunt_view(mut g,e,ws,layer,display) }
+    if e.hunt.game.level != 0 && !ws.desk.show && !ws.split { dungeon_view(mut g,e.hunt.game,layer,display) }
+    else if e.tutorial && e.hunt.game.level == 0 && !ws.desk.show { hunt_view(mut g,e,ws,layer,display) }
     else if divide_windows(ws,w,h) { draw_windows(mut g,ws,e) } else { paint(mut g,e,pixels) }
     if !ws.tabs.is_empty() && !e.tutorial {
         let n = ws.tabs.len()+1
@@ -93,7 +94,11 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,layer: Pictu
         label(mut g,0,h-2,10,"  TASKS  ",BASE,CRIMSON)
         label(mut g,12,h-2,w-12,"j/k scroll   n next   Esc edit",TEXT,LINE)
     }
-    if ws.win.prefix && !e.tutorial {
+    if e.hunt.game.level != 0 && (ws.desk.show || ws.split) && !ws.win.dock {
+        fill(mut g,0,h-1,w,1,PANEL)
+        label(mut g,1,h-1,w-1,"Hunt paused   :only resume",GOLD,PANEL)
+    }
+    if ws.win.prefix && (!e.tutorial || e.hunt.game.level != 0) {
         fill(mut g,0,h-1,w,1,LINE)
         label(mut g,1,h-1,w-2,"Ctrl-W   h j k l move   w cycle   v vertical   s horizontal   o only   c close",ROSE,LINE)
     }

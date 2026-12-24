@@ -170,9 +170,26 @@ with session(NO_COLOR="1") as fd:
     assert b"_G" not in data and "▀".encode() not in data
 
 
+for motion in ("0", "1"):
+    with session(100, 24, quit_keys=b":q!\r", NEOBLOOD_MOTION=motion) as fd:
+        wait_for(fd, b"Tutor")
+        os.write(fd, b"t")
+        wait_for(fd, b"Vesper Bat")
+        read(fd, .12)
+        os.write(fd, b"l")
+        move = read(fd, .12)
+        tail = read(fd, .28)
+        assert move and (bool(tail) == (motion == "1"))
+        assert not read(fd, .2)
+        os.write(fd, b"Rh3k2l2l3j3lx")
+        impact = read(fd, .48)
+        assert len(list(frames(impact))) >= (2 if motion == "1" else 1)
+        assert not read(fd, .16)
+
+
 with session(100, 26, quit_keys=b":q!\r") as fd:
     wait_for(fd, b"Tutor")
-    os.write(fd, b"t")
+    os.write(fd, b":Practice\r")
     first = wait_for(fd, b"FIRST CUT") + read(fd, .18)
     assert len(list(frames(first))) == 1
     os.write(fd, b"j")
@@ -187,7 +204,7 @@ with session(100, 26, quit_keys=b":q!\r") as fd:
 
 with session(NO_COLOR="1", quit_keys=b":q!\r") as fd:
     wait_for(fd, b"Tutor")
-    os.write(fd, b"t")
+    os.write(fd, b":Practice\r")
     wait_for(fd, b"FIRST CUT")
     os.write(fd, b"jjjA learner")
     wait_for(fd, b"learner")

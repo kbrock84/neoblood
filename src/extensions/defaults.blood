@@ -5,6 +5,7 @@ namespace neoblood
 pub fn defaults() -> Registry {
     let r = Registry {}
     register(mut r,"Guide","t","Blood Hunt / playable tutor",":Tutor")
+    register(mut r,"Guide","pt","Editor drills",":Practice")
     finder_commands(mut r)
     edit_commands(mut r)
     register(mut r,"Guide","?","Key guide",":help")
