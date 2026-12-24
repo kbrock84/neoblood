@@ -5,6 +5,38 @@ from pathlib import Path
 import tempfile
 
 
+TYPES = {
+    "c": "c h", "cpp": "cc cpp cxx hpp hh hxx", "markdown": "md markdown mdx",
+    "typescript": "ts mts cts", "typescriptreact": "tsx", "javascript": "js mjs cjs",
+    "javascriptreact": "jsx", "python": "py pyw pyi", "shellscript": "sh bash",
+    "json": "json", "jsonc": "jsonc", "yaml": "yaml yml", "html": "html htm",
+    "css": "css", "scss": "scss", "less": "less",
+}
+LANGUAGE = {ext: lang for lang, extensions in TYPES.items() for ext in extensions.split()}
+
+
+def preset(lang):
+    root = Path.home() / ".local/share/neoblood/languages-v1"
+    if lang == "blood":
+        return ["blood", "lsp"]
+    if lang in ("c", "cpp"):
+        return [str(root / "bin/clangd"), "--background-index=false", "--enable-config=false"]
+    if lang == "markdown":
+        return ["/usr/bin/env", "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1", str(root / "bin/marksman"), "server"]
+    servers = {
+        "typescript": "typescript-language-server", "typescriptreact": "typescript-language-server",
+        "javascript": "typescript-language-server", "javascriptreact": "typescript-language-server",
+        "python": "pyright-langserver", "shellscript": "bash-language-server",
+        "html": "vscode-html-language-server", "css": "vscode-css-language-server",
+        "scss": "vscode-css-language-server", "less": "vscode-css-language-server",
+        "json": "vscode-json-language-server", "jsonc": "vscode-json-language-server",
+        "yaml": "yaml-language-server",
+    }
+    if lang in servers and (root / "bin/node").is_file():
+        return [str(root / "bin/node"), str(root / "node_modules/.bin" / servers[lang]),
+                "start" if lang == "shellscript" else "--stdio"]
+
+
 def position(source, at):
     prefix = source.encode()[:at].decode()
     return {"line": prefix.count("\n"),
@@ -28,9 +60,11 @@ async def read_lsp(stream):
 
 async def check(job):
     r = job.req
-    path = Path(r["path"] or "untitled.blood").absolute()
-    lang = {".ts": "typescript", ".py": "python"}.get(path.suffix, path.suffix.lstrip(".") or "blood")
-    args = job.argv("servers", lang, ["blood", "lsp"] if lang == "blood" else None)
+    path = Path(r["path"] or "untitled.blood").resolve(strict=False)
+    ext = path.suffix.lstrip(".").lower() or "blood"
+    lang = LANGUAGE.get(ext, ext)
+    args = job.argv("servers", lang, preset(lang), path.suffix.lstrip("."))
+    root = Path.cwd() if path.is_relative_to(Path.cwd()) else path.parent
     p = await job.start(args)
     uri = path.as_uri()
 
@@ -58,7 +92,7 @@ async def check(job):
                     raise ValueError("Language server rejected request")
                 return msg["result"]
 
-    await send(id=1, method="initialize", params=dict(processId=None, rootUri=Path.cwd().as_uri(),
+    await send(id=1, method="initialize", params=dict(processId=None, rootUri=root.as_uri(),
                capabilities={"general": {"positionEncodings": ["utf-16"]}, "textDocument": {
                    "publishDiagnostics": {}, "hover": {}, "definition": {}, "documentSymbol": {},
                    "foldingRange": {}}}))
