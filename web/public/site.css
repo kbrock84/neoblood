@@ -48,11 +48,11 @@ em{display:inline-block;width:50px;height:1px;margin:0 15px;background:#8b1629}
 #motion{text-transform:uppercase;letter-spacing:1px;white-space:pre;min-height:40px}
 .inside,#run,footer{padding:110px 0;margin:0 var(--edge);border-top:1px solid #2e1b20}
 h2{font:bold clamp(38px,5vw,90px)/1.07 Arial,sans-serif;letter-spacing:-.055em;margin:32px 0 46px}
-.switch{display:flex;gap:30px}
+.switch{display:flex;flex-wrap:wrap;gap:2px clamp(12px,3vw,30px)}
 .switch button{padding:10px 4px;color:var(--dim);border-bottom:2px solid transparent}
 .switch button[aria-pressed=true],.switch button:hover{border-color:var(--red);color:white}
 figure{margin:20px 0 0}
-#shot{width:100%;height:auto;border:1px solid #342026;display:block}
+#shot{width:100%;height:auto;aspect-ratio:2/1;object-fit:contain;background:#090709;border:1px solid #342026;display:block}
 figcaption,#run p,footer{color:var(--dim);max-width:810px}
 figcaption{margin-top:22px}
 .snippet{background:#100b0e;border-left:2px solid var(--red);padding:22px 24px;display:flex;gap:20px;max-width:920px;justify-content:space-between}
