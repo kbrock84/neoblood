@@ -7,8 +7,8 @@ import extensions as editor
 from extensions import expect, send, tm, repo
 
 
-def compare(root, trace, *, ends_in_insert=False):
-    seed = "  alpha beta.alpha alpha\nnext line\nthird line\nfourth\nfifth\nsixth\n"
+def compare(root, trace, *, ends_in_insert=False, first_line="  alpha beta.alpha alpha"):
+    seed = first_line + "\nnext line\nthird line\nfourth\nfifth\nsixth\n"
     expected = root / "expected"
     actual = root / "actual"
     expected.write_text(seed)
@@ -51,6 +51,8 @@ with TemporaryDirectory(prefix="nb-vim-") as tmp:
     for trace in ["2fax", "fa;x", "$Fax", "t.x", "df.", "dt.", "Wx", "WD", "Vjd",
                   "dj", "jYp", "jdG", "2dG", "1dG", "dj.", "^ldTax", "$bdW", "999^x"]:
         compare(editor.root, trace)
+    for trace in ["dw", "wdw", "2dw", "2dd.", "2x.", "2df..", "d2f..", "wd2w", "wex", "wwbx"]:
+        compare(editor.root, trace, first_line="obj.method(a, b).c.d.e.f.g")
     for trace in ["Inew", "^cwnew", "^s!", "wCword"]:
         compare(editor.root, trace, ends_in_insert=True)
 print("Vim character, word, operator and visual-line traces passed.")

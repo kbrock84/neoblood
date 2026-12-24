@@ -93,10 +93,6 @@ priv fn word(s: str, i: u64) -> bool {
     b >= 128 || b == '_' || (b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
 }
 
-priv fn space_at(s: str,i: u64) -> bool {
-    i == s.len() || s.byte(i) == 32 || s.byte(i) == 9 || s.byte(i) == 10
-}
-
 priv fn motion(s: str, at: u64, key: u32) -> u64 {
     let i = at
     if key == 'W' || key == 'E' || key == 'B' { return big_word(s,at,key) }
@@ -106,24 +102,24 @@ priv fn motion(s: str, at: u64, key: u32) -> u64 {
     } else if key == '$' {
         while i < s.len() && s.byte(i) != 10 { i = std.text.next_grapheme(s,i) }
     } else if key == 'b' {
-        while i > 0 && space_at(s,std.text.prev_grapheme(s,i)) { i = std.text.prev_grapheme(s,i) }
+        while i > 0 && blank_at(s,std.text.prev_grapheme(s,i)) { i = std.text.prev_grapheme(s,i) }
         if i == 0 { return i }
         let kind = word(s,std.text.prev_grapheme(s,i))
         while i > 0 {
             let prev = std.text.prev_grapheme(s,i)
-            if space_at(s,prev) || word(s,prev) != kind { break }
+            if blank_at(s,prev) || word(s,prev) != kind { break }
             i = prev
         }
     } else if key == 'w' || key == 'e' {
         if key == 'e' && i < s.len() { i = std.text.next_grapheme(s,i) }
         if key == 'w' {
             let kind = word(s,i)
-            while !space_at(s,i) && word(s,i) == kind { i = std.text.next_grapheme(s,i) }
+            while !blank_at(s,i) && word(s,i) == kind { i = std.text.next_grapheme(s,i) }
         }
-        while i < s.len() && space_at(s,i) { i = std.text.next_grapheme(s,i) }
+        while i < s.len() && blank_at(s,i) { i = std.text.next_grapheme(s,i) }
         if key == 'e' {
             let kind = word(s,i)
-            while !space_at(s,i) && word(s,i) == kind { i = std.text.next_grapheme(s,i) }
+            while !blank_at(s,i) && word(s,i) == kind { i = std.text.next_grapheme(s,i) }
             if i > at { i = std.text.prev_grapheme(s,i) }
         }
     } else if key == 'h' && i > 0 && s.byte(i-1) != 10 { i = std.text.prev_grapheme(s,i) }
@@ -181,7 +177,9 @@ pub fn normal(mut e: Editor, key: u32) {
             e.modal.linewise = false
             seek(mut e,s,dest)
             normal(mut e,op.byte(0).to_u32())
-            if !e.insert && op.byte(0) == 'd' { e.modal.last = "$op$k" }
+            if !e.insert && op.byte(0) == 'd' {
+                e.modal.last = if count > 1 { "$count$op$k" } else { "$op$k" }
+            }
         } else { seek(mut e,s,dest) }
         return
     }

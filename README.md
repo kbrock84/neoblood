@@ -78,7 +78,7 @@ Insert mode accepts UTF-8 text, Enter, Backspace, Tab and bracketed paste. A pas
 
 ### File handling
 
-Use regular UTF-8 files up to 1 MiB. The editor preserves a UTF-8 BOM, LF or CRLF style, and whether the text ends in a newline. It rejects mixed line endings, unsupported control characters and symlinks at the target filename.
+Use regular UTF-8 files up to 1 MiB. The editor preserves a UTF-8 BOM, LF or CRLF style, and whether the text ends in a newline. It rejects mixed line endings, unsupported control characters and symlinks in the file path.
 
 Saving an existing file checks its contents against the last load or save before replacing it atomically. A failed `:wq` leaves the editor open. A new file uses a private staging file and a hard link so a concurrent creator keeps the name. Use a filesystem with hard-link support.
 
