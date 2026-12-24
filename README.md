@@ -4,6 +4,8 @@ A modal terminal editor written in [Blood](https://blood-lang.org/). This early 
 
 [Product roadmap](docs/roadmap.md) · [Deliver a GitHub ticket with Braki](docs/delivery.md) · [Runnable graph](workflows/deliver.braki)
 
+![Neoblood welcome screen with the split drop and hand-cut lettering](docs/welcome.png)
+
 ## Start on Linux or Ubuntu in WSL
 
 Keep the checkout on the Linux filesystem, for example in `~/repos/neoblood`. Install [Blood 0.0.19 for Linux x86-64](https://github.com/anomalyco/blood/releases/tag/v0.0.19), Clang 16 or newer, Git and Make. The first build may need GitHub access to fetch the dependencies in [package.lock](package.lock).
@@ -37,9 +39,21 @@ Saving an existing file checks its contents against the last load or save before
 
 There is no crash recovery or file locking. Another writer can still race the final check and replacement. Replacement creates a new inode and can change ownership, ACLs and hard-link relationships. Keep backups of important work.
 
+## Try the welcome screen
+
+Run `./neoblood` for the welcome screen. Press `n` for a memory-only scratch buffer, `d` for the review demo, `?` for the key guide or `q` to quit. Press Esc to leave the guide. A modified scratch buffer requires `:q!` to discard it. Start with a filename when you want to save your work.
+
+[render.blood](https://github.com/kbrock84/render.blood) draws the mark and the sample workflow diagram. Neoblood keeps the keyboard, caret, menus and messages in the terminal grid. [Watch the startup animation](docs/neoblood-drip.png). A scratch cuts across the underside of the wordmark. Blood drips from the cut and settles after 4.4 seconds. You can press a key at any time.
+
+- Use a direct Kitty or Ghostty terminal for automatic graphics. Detection uses the terminal environment. For another compatible terminal, try `NEOBLOOD_GRAPHICS=1 ./neoblood`.
+- `NEOBLOOD_GRAPHICS=0 ./neoblood` uses the [half-block version](docs/cells.png). Multiplexers also use the cell layout. Small screens and `NO_COLOR=1` get plain text.
+- `NEOBLOOD_MOTION=0 ./neoblood` displays the final mark immediately.
+
 ## Try the review layout
 
-Run `./neoblood --demo` or start without arguments. The demo uses a scratch buffer and never saves to disk. Start with a wide terminal, then resize it to see the outline collapse and the activity pane move below the code.
+Run `./neoblood --demo` to skip the welcome screen. The demo uses a scratch buffer and never saves to disk. Start with a wide terminal, then resize it to see the outline collapse and the activity pane move below the code.
+
+The Braki diagram uses the cell size reported by your terminal. If the diagram looks stretched and your terminal bridge omits pixel sizes, you can set the width and height explicitly. For example, use `RENDER_CELL=13x29 ./neoblood --demo` for 13 by 29 pixel cells.
 
 ![Demo showing the outline, code, suggested edit and activity at 148 × 25](docs/wide.png)
 
@@ -53,7 +67,7 @@ The sample extension is compiled in. The activity pane replays two local Agent C
 
 [Compare Neovim and Neoblood](docs/architecture.svg) · [Editable Braki diagram](docs/architecture.braki) · [PNG preview](docs/architecture.png) · [Feasibility report](docs/feasibility.md)
 
-[The CLI](src/main.blood) selects a file or the demo. The rest of the code is organized by responsibility within the `neoblood` namespace.
+[The CLI](src/main.blood) selects the welcome screen, a file or the demo. The rest of the code is organized by responsibility within the `neoblood` namespace.
 
 | Source | Responsibility |
 | --- | --- |
@@ -71,17 +85,17 @@ The [deferred Neovim compatibility layer](docs/feasibility.md#deferred-neovim-co
 | Command | Purpose |
 | --- | --- |
 | `make` | Fetch locked dependencies and build the release binary |
-| `make dev` or `make run` | Build a development binary or build and start the demo |
+| `make dev` or `make run` | Build a development binary or build and open the welcome screen |
 | `make test` | Run Blood tests |
 | `make check` | Run tests, type checks and lint |
-| `make smoke` | Build and exercise file editing and the demo in isolated tmux sessions |
-| `make ci` | Run all checks and both terminal suites |
+| `make smoke` | Exercise files, the review demo and welcome screen in isolated terminals |
+| `make ci` | Run all editor checks and three terminal suites |
 | `make measure` | Measure terminal frame sizes and document edit costs |
 | `make diagrams` | Validate the architecture, example and delivery workflow |
 | `make delivery-plan` | Inspect the Braki workflow without contacting agents |
 | `make delivery-test` | Exercise the graph offline with real Braki and fake GitHub and agent commands |
 
-The terminal tests need Python 3, tmux and Neovim. [The file suite](tools/files.py) uses temporary files. [The demo suite](tools/smoke.py) compares an edit with clean Neovim and tests resizing. For an optional column comparison run `nvim --clean -n -i NONE --headless +'luafile tools/columns.lua' +qa!`.
+The terminal tests need Python 3, tmux and Neovim. [The file suite](tools/files.py) uses temporary files. [The demo suite](tools/smoke.py) compares an edit with clean Neovim and tests resizing. [The welcome suite](tools/welcome.py) decodes Kitty packets from a pseudo-terminal, checks idle behavior and exercises fallbacks. For an optional column comparison run `nvim --clean -n -i NONE --headless +'luafile tools/columns.lua' +qa!`.
 
 If the sources are on `/mnt/c`, run `python3 tools/build.py` from Ubuntu. The helper stages a fresh Linux build to avoid a package verification failure on the Windows mount. It runs `make check build` and copies the Linux executable back. A native Linux checkout keeps the incremental cache between builds.
 

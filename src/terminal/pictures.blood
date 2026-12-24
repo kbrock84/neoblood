@@ -1,0 +1,156 @@
+namespace neoblood
+
+@derive(Copy, Eq)
+pub enum Page { Welcome, Guide, Edit }
+
+@derive(Copy, Eq)
+pub enum Artwork { None, Mark, Flow }
+
+// A zero size means the terminal has not supplied a usable measurement.
+@derive(Copy, Eq)
+pub struct CellPixels { w: u64 = 0, h: u64 = 0 }
+
+priv fn checked_cell(w: u64, h: u64) -> CellPixels {
+    if w < 2 || w > 64 || h < w || h > 4*w || h > 128 { return .{} }
+    .{ w, h }
+}
+
+pub fn tty_pixels(size: std.sys.Winsize) -> CellPixels {
+    let cols = size.cols.to_u64()
+    let rows = size.rows.to_u64()
+    if cols == 0 || rows == 0 { return .{} }
+    checked_cell((size.x_pixels.to_u64()+cols/2)/cols, (size.y_pixels.to_u64()+rows/2)/rows)
+}
+
+// RENDER_CELL uses width x height. CSI 16 t replies put height first.
+pub fn cell_pixels(value: str, report: bool = false) -> CellPixels {
+    let start = if report { 4u64 } else { 0u64 }
+    if report && (!value.starts_with("\x1b[6;") || !value.ends_with("t")) { return .{} }
+    let end = if report { value.len()-1 } else { value.len() }
+    if end < start+3 || end > start+7 { return .{} }
+    let a = 0u64
+    let b = 0u64
+    let second = false
+    for i in start..end {
+        let digit = value.byte(i)
+        if !second && digit == (if report { ';' } else { 'x' }) { second = true; continue }
+        if digit < 48 || digit > 57 { return .{} }
+        if second { b = b*10 + digit.to_u64()-48 }
+        else { a = a*10 + digit.to_u64()-48 }
+    }
+    if report { checked_cell(b,a) } else { checked_cell(a,b) }
+}
+
+@derive(Copy, Eq)
+pub struct Placement {
+    art: Artwork = Artwork.None
+    cell: CellPixels = CellPixels {}
+    x: u64 = 0
+    y: u64 = 0
+    w: u64 = 0
+    h: u64 = 0
+}
+
+// Only these rectangles hold images. Actions and messages stay in the grid.
+pub const FLOW_HEIGHT: u64 = 23
+pub fn placement(page: Page, e: Editor, w: u64, h: u64) -> Placement {
+    if page == .Welcome && w >= 64 && h >= 18 {
+        let rows = std.num.min(16u64, std.num.min((w-4)/6, h-9))
+        return .{ art: .Mark, x: (w-rows*6)/2, y: (h-rows-7)/2, w: rows*6, h: rows }
+    }
+    if page == .Edit && is_demo(e) && !e.focus && h >= FLOW_HEIGHT {
+        let side = arrange(w,h,.Edit).right
+        if side > 0 { return .{ art: .Flow, x: w-side+2, y: 11, w: side-4, h: 4 } }
+    }
+    .{}
+}
+
+@derive(Copy, Eq)
+pub enum Display { Plain, Cells, Pixels }
+
+pub fn display_mode(caps: terminal.Caps) -> Display needs { std.sys.Env } {
+    if caps.color == .Mono || caps.glyphs == .Ascii { return .Plain }
+    if caps.mux != .None || caps.in_screen { return .Cells }
+    let mode = std.sys.Env.var("NEOBLOOD_GRAPHICS") ?? "auto"
+    let direct = !caps.remote && (caps.kind == .Kitty || caps.kind == .Ghostty ||
+        (std.sys.Env.var("TERM") ?? "") == "xterm-kitty")
+    if mode == "1" || (mode == "auto" && direct) { .Pixels } else { .Cells }
+}
+
+// Three stops in the example workflow. The middle diamond is a question.
+priv fn draw_flow(mut c: render.blood.Canvas, cols: u64) {
+    c.background(PANEL)
+    // Center on the grid labels. Use the same scale on both axes so that a
+    // taller font adds breathing room instead of stretching circles into ovals.
+    let left = 35.0
+    let mid = (cols/2).to_f64()*10.0 + 5.0
+    let end = (cols-4).to_f64()*10.0
+    let line = (2.0*c.scale + 0.5).max(1.0).to_u64()
+    let y = ((c.height + line%2).to_f64()*0.5)/c.scale
+    for i in 0..2u64 {
+        let x0 = if i == 0 { left+18.0 } else { mid+24.0 }
+        let x1 = if i == 0 { mid-24.0 } else { end-18.0 }
+        let color = if i == 0 { CRIMSON } else { SOFT }
+        c.stroke(point(x0,y),point(x1-5.0,y),line.to_f64()/c.scale,color,1.0)
+        c.arrowhead(point(x1,y),point(1.0,0.0),11.0,10.0,color)
+    }
+    c.disc(point(left,y),14.0,CRIMSON,1.0)
+    c.stroke(point(left-10.0,y+8.0),point(left+10.0,y-8.0),3.0,PANEL,1.0)
+    for sign in [-1.0f64,1.0f64] {
+        let tip = point(mid,y+sign*18.0)
+        c.stroke(point(mid-18.0,y),tip,3.0,GOLD,1.0)
+        c.stroke(tip,point(mid+18.0,y),3.0,GOLD,1.0)
+    }
+    c.disc(point(mid,y),4.0,GOLD,1.0)
+    c.ring(point(end,y),12.0,2.0,SOFT,1.0)
+}
+
+pub struct Pictures {
+    stream: render.blood.PixelStream
+    place: Placement = Placement {}
+    canvas: render.blood.Canvas
+    start: u64 = 0
+    due: u64 = 0
+    motion: Motion
+}
+
+// The cell and pixel presenters share one clock. Resize and page changes bypass
+// the frame deadline, so keys never have to wait for the animation to end.
+pub fn Pictures.advance(mut layer: Pictures, p: Placement, display: Display, now: u64) -> bool {
+    let fresh = layer.place != p
+    if !fresh && (!layer.canvas.animate || now < layer.due) { return false }
+    if fresh {
+        layer.place = p
+        layer.start = now
+        if p.art == .Flow {
+            // Oversample when a terminal cannot report its pixel dimensions.
+            let cell = if p.cell.w == 0 { CellPixels { w: 20, h: 40 } } else { p.cell }
+            layer.canvas = render.blood.Canvas.create(p.w*cell.w,p.h*cell.h,(p.w*10).to_f64())
+            draw_flow(mut layer.canvas,p.w)
+            return true
+        }
+        let density = if display == .Cells { 1u64 } else { 10u64 }
+        layer.canvas = render.blood.Canvas.create(p.w*density,p.h*density*2,960.0)
+    }
+    if p.art == .None { return true }
+    let elapsed = if layer.motion == .Still { SPLASH_MS } else { (now-layer.start)/1000000 }
+    layer.canvas.frame_ns = now
+    layer.canvas.animate = false
+    let split = if layer.motion == .Animate { layer.canvas.tween(layer.start,240) } else { 1.0 }
+    layer.canvas.cached(layer.motion,draw_welcome_mark,fresh,split)
+    draw_underline(mut layer.canvas,elapsed)
+    layer.canvas.animate = elapsed < SPLASH_MS
+    layer.due = now + (if elapsed < 600 { 33000000u64 } else { 66000000u64 })
+    true
+}
+
+pub fn Pictures.present(mut layer: Pictures) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let p = layer.place
+    if p.art == .None {
+        std.sys.Stdio.write_out(layer.stream.erase())?
+        return
+    }
+    layer.stream.present(layer.canvas, .{ left: p.x, top: p.y, cols: p.w, rows: p.h })
+    // Kitty placement moves the cursor. Preserve the grid encoder's cursor state.
+    std.sys.Stdio.write_out("\x1b7${layer.stream.packet}\x1b8")?
+}

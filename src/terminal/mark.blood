@@ -1,0 +1,169 @@
+namespace neoblood
+
+// A hand-cut display alphabet. Logical canvas 960 x 320.
+// The ink wear uses a fixed seed so a cached mark never flickers.
+pub fn point(x: f64, y: f64) -> render.blood.V2 { render.blood.xy(x,y) }
+
+priv fn cut(mut g: render.blood.Glyph, coords: Vec<u64>, lean: f64 = 0.0) {
+    let count = coords.len()/2
+    let prev = point(0.0,0.0)
+    for k in 0..(count+1) {
+        let i = (k % count)*2
+        let y = coords[i+1].to_f64()
+        let p = point(coords[i].to_f64()+lean*(136.0-y), y)
+        if k != 0 { g.edges.push(render.blood.FontEdge { a: prev, b: p }) }
+        prev = p
+    }
+}
+
+priv fn block_font() -> render.blood.OutlineFont {
+    let f = render.blood.OutlineFont { height: 248.0 }
+    for i in 32..127u64 {
+        let g = render.blood.Glyph { advance: 77.0 }
+        if i == 'N' {
+            cut(mut g, [0,5, 26,20, 47,80, 46,20, 69,20, 69,136, 46,136, 22,72, 24,136, 0,149],0.19)
+        } else if i == 'E' {
+            g.advance = 66.0
+            cut(mut g,[0,20, 65,20, 53,42, 24,42, 24,66, 55,63, 45,86, 24,86, 24,114, 64,114, 52,136, 0,136],0.19)
+        } else if i == 'O' {
+            cut(mut g,[0,39, 19,20, 69,20, 69,116, 49,136, 0,136],0.19)
+            cut(mut g,[24,48, 31,41, 45,41, 45,108, 38,115, 24,115],0.19)
+        } else if i == 'B' {
+            cut(mut g,[0,20, 53,20, 69,35, 69,64, 53,78, 69,87, 69,119, 51,136, 0,136],0.19)
+            cut(mut g,[24,40, 41,40, 46,45, 46,58, 38,66, 24,69],0.19)
+            cut(mut g,[24,88, 40,85, 46,91, 46,108, 39,115, 24,115],0.19)
+        } else if i == 'L' {
+            g.advance = 63.0
+            cut(mut g,[0,20, 25,20, 25,114, 60,114, 52,136, 0,136],0.19)
+        } else if i == 'D' {
+            cut(mut g,[0,20, 51,20, 73,41, 73,112, 46,136, 0,151],0.19)
+            cut(mut g,[24,42, 39,42, 48,51, 48,103, 37,113, 24,116],0.19)
+        } else if i == '!' {
+            cut(mut g,[144,3, 133,60, 136,89, 142,107, 150,101, 146,118, 156,143, 159,166, 152,192, 132,217, 103,232, 75,236, 47,228, 26,209, 14,184, 14,163, 23,135, 46,104, 70,86, 60,101, 95,65])
+        } else if i == '/' {
+            cut(mut g,[0,209, 101,134, 85,163, 177,84, 67,207, 76,178])
+        }
+        f.glyphs.push(move g)
+    }
+    f
+}
+
+priv fn grit(mut state: u64) -> f64 {
+    state = (state*48271)%2147483647
+    state.to_f64()/2147483647.0
+}
+
+@derive(Copy, Eq)
+pub enum Motion { Still, Animate }
+
+pub fn draw_welcome_mark(mut c: render.blood.Canvas, motion: Motion, target: bool) {
+    let paper = BASE
+    let ink = CRIMSON
+    let bone = TEXT
+    c.background(paper)
+    let f = block_font()
+    let seed = 539u64
+    for i in 0..245u64 {
+        let a = grit(mut seed)*6.28318
+        let r = 64.0+76.0*grit(mut seed)
+        let x = 139.0+a.cos()*r
+        let y = 191.0+a.sin()*r*0.74
+        let k = grit(mut seed)
+        c.disc(point(x,y),0.42+3.7*k*k*k*k*k*k*k,ink,0.85*grit(mut seed)+0.12)
+    }
+    c.label(f,point(55.0,40.0),"!",248.0,ink)
+    if motion == .Still || target { c.label(f,point(55.0,40.0),"/",248.0,paper) }
+    let h = 269.7
+    let start = 251.0
+    c.label(f,point(start,74.0),"NEO",h,bone)
+    c.label(f,point(start+f.measure("NEO",h),74.0),"BLOOD",h,ink)
+    // Scratches narrower than a cell obscure the small half-block version.
+    if c.scale < 0.2 { return }
+    for i in 0..3950u64 {
+        let x = 32.0+890.0*grit(mut seed)
+        let y = 44.0+230.0*grit(mut seed)
+        let r = grit(mut seed)
+        let len = r*r*r*r
+        c.stroke(point(x,y),point(x+len*3.7,y-len*1.4),0.25+grit(mut seed)*1.45,paper,grit(mut seed))
+    }
+    for i in 0..96u64 {
+        let x = 15.0+855.0*grit(mut seed)
+        let y = 72.0+201.0*grit(mut seed)
+        let k = grit(mut seed)
+        let len = k*k*86.0
+        c.stroke(point(x,y),point(x+len,y-len*0.31),0.15+grit(mut seed)*1.2,paper,0.85)
+    }
+}
+
+// One dry brush stroke, torn along the grain. Anchor the drops to the same edge.
+priv fn edge(x: f64) -> f64 {
+    257.0 - (x-230.0)*0.021 + 1.5*((x-230.0)*0.018).sin()
+}
+
+priv fn scratch(mut c: render.blood.Canvas, reveal: f64) {
+    let low = c.scale < 0.2
+    let seed = 8357u64
+    let count = (reveal * 180.0).to_u64()
+    for i in 0..count {
+        let x = 217.0 + 4.0*i.to_f64()
+        let y = edge(x)
+        let t = i.to_f64()/180.0
+        let pressure = (t*12.0).min(1.0) * (1.0-t)
+        let width = if low { 6.0 + pressure*10.0 } else { 0.8 + pressure*(6.0+grit(mut seed)*5.0) }
+        c.stroke(point(x,y),point(x+4.0,edge(x+4.0)),width,CRIMSON,1.0)
+        if low { continue }
+        let off = 4.0 + pressure*4.0 + grit(mut seed)*1.6
+        if grit(mut seed) < 0.67-t*0.4 {
+            c.stroke(point(x,y+off),point(x+grit(mut seed)*30.0,y+off-1.4),pressure*2.7,CRIMSON,0.9)
+        }
+        if grit(mut seed) < 0.26 {
+            c.stroke(point(x,y-off),point(x+22.0,y-off-1.0),1.0,CRIMSON,0.7)
+        }
+    }
+}
+
+// Widen at the cut, narrow down the trail, then swell at the wet tip.
+// A heavy bead breaks free and falls, leaving a smaller bead on the trail.
+priv fn drip(mut c: render.blood.Canvas, x: f64, age: f64, length: f64, radius: f64, release: bool) {
+    if age <= 0.0 { return }
+    let t = render.blood.unit_value(age)
+    let y = edge(x)
+    let tip = y + length*t*(2.0-t)
+    let size = if c.scale < 0.2 { radius*1.7 } else { radius }
+    let r = size*t.sqrt()
+    let detach = if release { render.blood.unit_value((age-1.0)*5.0) } else { 0.0 }
+    let bulb = 1.0 - 0.58*detach
+    let trail = (tip-y).ceil().to_u64()
+    for i in 0..(trail+1) {
+        let d = i.to_f64()
+        let neck = render.blood.unit_value(1.0 - (tip-y-d)/(2.6*radius))
+        let pool = render.blood.unit_value(1.0 - d/(3.0*radius))
+        let w = r*(0.39 + 1.25*pool*pool*pool + 0.61*neck*neck*bulb)
+        let bend = 0.8*(d*0.14+x).sin()
+        let center = x + bend
+        c.stroke(point(center-w,y+d),point(center+w,y+d),1.1,CRIMSON,1.0)
+    }
+    let bead = point(x+0.8*((tip-y)*0.14+x).sin(),tip)
+    c.disc(bead,r*bulb,CRIMSON,1.0)
+    if detach > 0.0 && detach < 1.0 {
+        let fall = 88.0*detach*detach
+        c.stroke(point(bead.x,tip+fall),point(bead.x,tip+fall+3.0),r*1.7,CRIMSON,1.0)
+    }
+}
+
+pub const SPLASH_MS: u64 = 4400
+
+pub fn draw_underline(mut c: render.blood.Canvas, ms: u64) {
+    if ms <= 240 { return }
+    let time = ms.to_f64()
+    let reveal = render.blood.unit_value((time-240.0)/360.0)
+    scratch(mut c,1.0-(1.0-reveal)*(1.0-reveal))
+    drip(mut c,311.0,(time-430.0)/2000.0,32.0,5.4,true)
+    drip(mut c,328.0,(time-950.0)/2700.0,17.0,2.75,false)
+    drip(mut c,509.0,(time-570.0)/3400.0,54.0,6.1,false)
+    drip(mut c,539.0,(time-1150.0)/2000.0,14.0,3.4,false)
+    drip(mut c,642.0,(time-940.0)/1400.0,9.0,2.3,false)
+    drip(mut c,780.0,(time-740.0)/2900.0,39.0,4.8,true)
+    drip(mut c,815.0,(time-1600.0)/2800.0,28.0,3.8,false)
+    if ms < SPLASH_MS { c.damage(render.blood.rect(212.0,228.0,748.0,92.0)) }
+}

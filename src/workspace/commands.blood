@@ -8,7 +8,7 @@ pub fn execute(mut e: Editor, command: str) -> bool needs { std.sys.Fs, std.os.L
         e.note = "Use :w :q :wq :q!"
         return true
     }
-    if is_demo(e) {
+    if is_scratch(e) {
         e.note = "Scratch only"
         return true
     }

@@ -18,6 +18,17 @@ Lock {
       path: "pkg/jsonrpc"
     }
     LockedDep {
+      name: "render.blood"
+      url: "https://github.com/kbrock84/render.blood.git"
+      version: "0.1.0"
+      ref: "refs/heads/main"
+      commit: "7c0b9375cb8d3807a21a33eab9b45b6cd8671f0a"
+      hash: "blake3:2ddc0b81b9af054b77496704b743dcfda5c94361a5fe685dc60ab9a9ec6e35e3"
+      deps: ["terminal"]
+      caps: [.Env, .Stdio, .Tty]
+      allow_ffi: true
+    }
+    LockedDep {
       name: "syntax"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
