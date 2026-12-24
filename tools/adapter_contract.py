@@ -34,6 +34,14 @@ async def check():
         assert read.await_count == 3
         proc.wait.assert_awaited_once()
 
+    # A completed launcher can leave a helper attached to the same job.
+    job.proc = SimpleNamespace(pid=12345, returncode=0, wait=AsyncMock())
+    with patch.dict("main.HANDLERS", {":hover": AsyncMock()}), patch("main.os.killpg") as cleanup:
+        await job.run()
+        cleanup.assert_called_once()
+        assert cleanup.call_args.args[0] == job.proc.pid
+        job.proc.wait.assert_awaited_once()
+
     async def blocked():
         await asyncio.Event().wait()
 

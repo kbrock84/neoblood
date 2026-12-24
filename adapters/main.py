@@ -87,7 +87,8 @@ class Job:
         except Exception as e:
             self.emit("! Adapter failed / " + type(e).__name__, "error")
         finally:
-            if self.proc and self.proc.returncode is None:
+            # A launcher may exit before the helpers in its session.
+            if self.proc:
                 try:
                     os.killpg(self.proc.pid, signal.SIGKILL)
                 except ProcessLookupError:
