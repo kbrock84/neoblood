@@ -7,7 +7,7 @@ pub fn finder_commands(mut r: Registry) {
 }
 
 priv fn buffer_row(mut p: Picker,e: Editor,idx: u64) {
-    let title = if is_demo(e) { "[Demo]" } else if is_scratch(e) { "[Scratch]" } else { e.file.path.clone() }
+    let title = if e.tutorial { "[Tutor]" } else if is_demo(e) { "[Demo]" } else if is_scratch(e) { "[Scratch]" } else { e.file.path.clone() }
     let note = if e.dirty { "Modified" } else { "Buffer" }
     p.rows.push(.{key:if idx == 0 { "%" } else { "$idx" },title,detail:note,index:idx})
 }

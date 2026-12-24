@@ -12,6 +12,10 @@ Review each branch against the preceding branch. The last branch contains all fi
 | `demo/05-braki` | Press `W` in a fresh demo, use `:yes` or `:no` at each question, inspect `:log`, then review and undo. |
 | `demo/06-languages` | Try `:symbols` on examples/pulse.md and `:lsp` on examples/pulse.c. |
 | `demo/07-live-acp` | Connect with `:chat codex`, then press Ctrl-G to reply. |
+| `demo/08-extensions` | Press Space for commands or Space ? for the guide. |
+| `demo/09-finder` | Open the file picker with Ctrl-P and split with Ctrl-V. |
+| `demo/10-windows` | Press Ctrl-W v, move with Ctrl-W l and close with Ctrl-W c. |
+| `demo/11-vim-keys` | Run `make install-user`. Launch `neoblood` and press t for the tutor. |
 
 ## Carry a fix forward
 
@@ -23,7 +27,7 @@ Start from a clean checkout. Commit and push a change on the lowest affected bra
   test -z "$(git status --porcelain)"
   git fetch origin
   base=demo/01-editor
-  for next in demo/02-workspace demo/03-intelligence demo/04-acp demo/05-braki demo/06-languages demo/07-live-acp
+  for next in demo/02-workspace demo/03-intelligence demo/04-acp demo/05-braki demo/06-languages demo/07-live-acp demo/08-extensions demo/09-finder demo/10-windows demo/11-vim-keys
   do
     git switch "$next"
     git merge --ff-only "origin/$next"

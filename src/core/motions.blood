@@ -1,0 +1,58 @@
+namespace neoblood
+
+// Single-line f/F/t/T motions operate on grapheme boundaries.
+pub fn locate_char(s: str,at: u64,kind: str,needle: str,count: u64,repeat: bool) -> Option<u64> {
+    let back = kind == "F" || kind == "T"
+    let till = kind == "t" || kind == "T"
+    let pos = at
+    let bytes = std.bytes.of_str(s)
+    let left = count
+    while left > 0 {
+        if back {
+            if pos == 0 || s.byte(pos-1) == 10 { return .None }
+            pos = std.text.prev_grapheme(s,pos)
+        } else {
+            if pos >= s.len() || s.byte(pos) == 10 { return .None }
+            pos = std.text.next_grapheme(s,pos)
+            if pos == s.len() || s.byte(pos) == 10 { return .None }
+        }
+        if pos+needle.len() <= s.len() && std.bytes.eq(bytes.view_of()[pos..pos+needle.len()],needle) {
+            let dest = if !till { pos } else if back { std.text.next_grapheme(s,pos) } else { std.text.prev_grapheme(s,pos) }
+            if repeat && dest == at { continue }
+            left -= 1
+            if left == 0 { return .Some(dest) }
+        }
+    }
+    .None
+}
+
+pub fn reverse_find(kind: str) -> str {
+    if kind == "F" { "f" } else if kind == "f" { "F" } else if kind == "T" { "t" } else { "T" }
+}
+
+pub fn nonblank(s: str,at: u64) -> u64 {
+    let i = at
+    while i < s.len() && (s.byte(i) == 32 || s.byte(i) == 9) { i += 1 }
+    i
+}
+
+pub fn blank_at(s: str,i: u64) -> bool {
+    i == s.len() || s.byte(i) == 32 || s.byte(i) == 9 || s.byte(i) == 10
+}
+
+pub fn big_word(s: str,at: u64,c: u32) -> u64 {
+    let i = at
+    if c == 'B' {
+        while i > 0 && blank_at(s,std.text.prev_grapheme(s,i)) { i = std.text.prev_grapheme(s,i) }
+        while i > 0 && !blank_at(s,std.text.prev_grapheme(s,i)) { i = std.text.prev_grapheme(s,i) }
+        return i
+    }
+    if c == 'E' && i < s.len() { i = std.text.next_grapheme(s,i) }
+    if c == 'W' { while !blank_at(s,i) { i = std.text.next_grapheme(s,i) } }
+    while i < s.len() && blank_at(s,i) { i = std.text.next_grapheme(s,i) }
+    if c == 'E' {
+        while !blank_at(s,i) { i = std.text.next_grapheme(s,i) }
+        if i > at { i = std.text.prev_grapheme(s,i) }
+    }
+    i
+}

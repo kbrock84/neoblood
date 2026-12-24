@@ -4,7 +4,8 @@ namespace neoblood
 pub fn execute(mut e: Editor, command: str) -> bool needs { std.sys.Fs, std.os.Libc, Linux } {
     if command.starts_with("/") || command.starts_with("?") {
         let term = if command.len() == 1 { e.modal.find.clone() } else { command[1..command.len()].clone() }
-        search(mut e,term,command.starts_with("?"))
+        e.modal.reverse_search = command.starts_with("?")
+        search(mut e,term,e.modal.reverse_search)
         return true
     }
     if command == ":recover" { recover(mut e); return true }
@@ -85,6 +86,6 @@ pub fn dispatch(mut e: Editor, key: u32) -> bool needs { std.sys.Fs, std.os.Libc
     if !e.insert && e.modal.mapping.len() == 8 && key == e.modal.mapping.byte(5).to_u32() {
         return press(mut e,e.modal.mapping.byte(7).to_u32())
     }
-    if is_demo(e) && !e.insert && key == 'p' { return propose_sample(mut e) }
+    if is_demo(e) && !e.insert && e.modal.prefix.is_empty() && key == 'p' { return propose_sample(mut e) }
     press(mut e, key)
 }

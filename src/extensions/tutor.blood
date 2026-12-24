@@ -1,0 +1,49 @@
+namespace neoblood
+
+// The lesson is an ordinary, editable, memory-only document. Reopening
+// the tutor returns to the same practice buffer, including its undo stack.
+priv const LESSON: str = """
+    FIRST CUT    /    Try these keys here. This buffer lives in memory.
+
+    01   Press j to move down. Use h and l to move left and right.
+    02   Move to the next line. Press A, type a name, then press Esc.
+    Hello,
+    03   Press u to undo. Ctrl-R brings your edit back.
+    04   Try /gutter then Enter. Use n to find the next one.
+         gutter width             gutter color
+
+    05   Type gcc to comment this line. Press u to undo.
+    06   Press Ctrl-W, then v to split. Ctrl-W l moves right.
+         Move a few lines. Ctrl-W h goes left. Ctrl-W o keeps one pane.
+
+    07   Press Space to see shortcuts, then Esc to cancel.
+         Space ff finds files. Space fg searches the project.
+         Space fb lists buffers. Ctrl-N and Ctrl-P move through results.
+         Press Enter to open a result or Ctrl-V to split.
+
+    08   Type :help then Enter to search keys. Esc closes the guide.
+         In a real file, :w saves and :wq saves and quits.
+         To discard this lesson, type :q! and press Enter.
+    """
+
+pub fn tutor(mut ws: Workspace,mut e: Editor) needs { std.sys.Fs, std.os.Libc, Linux } {
+    if e.tutorial { e.note = "Already in the tutor"; return }
+    checkpoint(mut e)
+    for i in 0..ws.tabs.len() {
+        if ws.tabs[i].tutorial {
+            std.mem.swap(mut e,mut ws.tabs[i])
+            ws.alt = i
+            ws.split = false
+            ws.win = Windows {}
+            ws.desk.show = false
+            return
+        }
+    }
+    if ws.tabs.len() >= 24 { e.note = "Close a buffer first"; return }
+    let lesson = Editor {
+        tutorial:true,focus:true,note:"Practice here / :q! to leave",
+        doc:ui.doc.Document.new(LESSON.clone(),.{ edits:4096,bytes:4194304 }),
+        file:FileBuffer { path:"",baseline:LESSON.clone() }
+    }
+    park(mut ws,mut e,move lesson,false)
+}
