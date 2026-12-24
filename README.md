@@ -86,11 +86,28 @@ From normal mode use `Ctrl-P` or `Space ff` for fuzzy file search, `Space fg` fo
 
 Project search needs Python 3.11+. Install ripgrep (`rg`) for fast results and full ignore-file syntax. A built-in scanner handles common glob exclusions when ripgrep is unavailable. Negation rules are ignored by that fallback. The root is the directory where you launch Neoblood. Searches use files on disk, honor ignore rules and skip hidden paths and symlinks. Grep uses smart case and a 1 MiB file limit. Results are capped at 120 and file discovery examines at most 50,000 paths. Buffer switching works offline without either tool.
 
+## Move between panes
+
+Try `:vs examples/pulse.c` from the demo. The new file is on the left. Press Ctrl-W, release it and press l to go right. Ctrl-W h returns to the left. The active pane is marked EDIT. The other pane shows VIEW until you enter it.
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl-W v` or `:vs [file]` | Open two panes side by side |
+| `Ctrl-W s` or `:sp [file]` | Stack two panes |
+| `Ctrl-W h j k l` | Focus left, down, up or right |
+| `Ctrl-W w` or `Ctrl-W p` | Cycle focus, including a visible task dock |
+| `Ctrl-W c` or `:close` | Close the focused view |
+| `Ctrl-W o` or `:only` | Keep just the current editor visible |
+| `:e FILE` | Open a file in the focused pane |
+| `:bn`, `:bp`, `:b#` | Next, previous or alternate buffer |
+
+The layout supports two editor views. A split without a filename shares the document and undo history and keeps separate cursor positions. A narrow terminal temporarily shows the active buffer only. While split, `:q` and `:q!` close a view and keep buffers in `Space fb`. When you focus the task dock, use j/k to scroll, n for the next task, and Esc to resume editing. Hiding the dock leaves tasks running.
+
 ## Explore a project
 
 ![Native browser with Blood syntax preview](docs/project.png)
 
-Press `f` to browse the current directory. The editor keeps your changes and cursor in a tab. Press `\` for commands. Use `:tab` to cycle, `:other` to return to the previous view and `:split` to toggle a second read-only view. Quitting closes one tab. Narrow windows collapse the split automatically.
+Press `f` to browse the current directory. The editor keeps your changes and cursor in a tab. Press `\` for commands. Use `:tab` to cycle, `:other` to return to the previous view and `:split` to open an editable second view. Quitting closes one tab. Narrow windows collapse the split automatically.
 
 | In Files | Action |
 | --- | --- |

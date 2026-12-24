@@ -1,0 +1,48 @@
+namespace neoblood
+
+pub fn divide_windows(ws: Workspace,w: u64,h: u64) -> bool {
+    ws.split && !ws.desk.show && (if ws.win.horizontal { h >= 14 } else { w >= 76 })
+}
+
+priv fn caption(mut g: terminal.Grid,x: u64,y: u64,width: u64,e: Editor,active: bool) {
+    let path = if is_demo(e) { "viewport.blood" } else if is_scratch(e) { "[Scratch]" } else { e.file.path.clone() }
+    let role = if active { "EDIT" } else { "VIEW" }
+    let flag = if e.dirty { "+" } else { "" }
+    let bg = if active { LINE } else { PANEL }
+    fill(mut g,x,y,width,1,bg)
+    label(mut g,x+1,y,width-2,"$role   /   $flag$path",if active { ROSE } else { SOFT },bg)
+}
+
+pub fn draw_windows(mut g: terminal.Grid,ws: Workspace,e: Editor) {
+    let w = g.cols
+    let h = g.rows
+    let horizontal = ws.win.horizontal
+    let cut = if horizontal { (h-2)/2 } else { w/2 }
+    let left = if horizontal { 0u64 } else { cut }
+    let top = if horizontal { cut } else { 0u64 }
+    let x = if ws.win.lower { left } else { 0u64 }
+    let y = if ws.win.lower { top } else { 0u64 }
+    let px = left-x
+    let py = top-y
+    let width = if horizontal { w } else { cut-1 }
+    let height = if horizontal { cut-1 } else { h-3 }
+    let area = Layout { code:width,body:height }
+    terminal.hide_cursor(mut g)
+    fill(mut g,0,0,w,h,BASE)
+    if !horizontal { fill(mut g,cut-1,0,1,h-2,LINE) }
+    if ws.win.mirror || ws.alt >= ws.tabs.len() {
+        caption(mut g,px,py,width,e,false)
+        paint_code(mut g,e,area,px,py,false,std.num.min(e.doc.line_count()-1,ws.win.peer_row))
+    } else {
+        caption(mut g,px,py,width,ws.tabs[ws.alt],false)
+        paint_code(mut g,ws.tabs[ws.alt],area,px,py,false,ws.tabs[ws.alt].row)
+    }
+    caption(mut g,x,y,width,e,true)
+    paint_code(mut g,e,area,x,y,true,e.row)
+    let mode = if e.insert { "INSERT" } else if e.modal.visual { "VISUAL" } else { "NORMAL" }
+    let note = e.note.clone()
+    fill(mut g,0,h-2,w,1,LINE)
+    label(mut g,0,h-2,10,"  $mode  ",BASE,MINT)
+    label(mut g,12,h-2,w-12,"${e.row+1}:${e.byte+1}   $note",TEXT,LINE)
+    label(mut g,1,h-1,w-2,"Ctrl-W h j k l  move    Ctrl-W w  swap    Ctrl-W o  only    Space  keys",SOFT,BASE)
+}

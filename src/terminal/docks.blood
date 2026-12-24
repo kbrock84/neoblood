@@ -79,34 +79,22 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,pixels: bool
         draw_files(mut g,ws.viewer)
         return
     }
-    let divide = ws.split && !ws.desk.show && w >= 96 && !e.patch.is_some()
-    if divide {
-        let side = w/2
-        let a = Layout { code:side, body:h-3 }
-        terminal.hide_cursor(mut g)
-        fill(mut g,0,0,w,h,BASE)
-        code(mut g,e,a)
-        label(mut g,1,0,side-1,"EDIT   /   ${e.file.path}",TEXT,LINE)
-        let peer = ws.alt
-        let lines = if peer < ws.tabs.len() { ws.tabs[peer].doc.to_str().split("\n") } else { e.doc.to_str().split("\n") }
-        let top = if peer < ws.tabs.len() { ws.tabs[peer].row } else { 0u64 }
-        let path = if peer < ws.tabs.len() { ws.tabs[peer].file.path.clone() } else { e.file.path.clone() }
-        let y0 = if top >= h-3 { top+4-h } else { 0u64 }
-        fill(mut g,side,0,w-side,h-2,PANEL)
-        label(mut g,side+2,0,w-side-3,"VIEW   /   $path",GOLD,PANEL)
-        for i in 0..std.num.min(h-3,lines.len()-y0) {
-            label(mut g,side+2,i+1,w-side-3,lines[y0+i].replace("\t","    "),TEXT,PANEL)
-        }
-        let mode = if e.insert { "INSERT" } else { "NORMAL" }
-        let note = e.note.clone()
-        label(mut g,0,h-2,w," $mode    $note",BASE,MINT)
-        label(mut g,0,h-1,w,if e.command.is_empty() { " :other swap    :split fold    f files" } else { e.command.clone() },TEXT,BASE)
-    } else { paint(mut g,e,pixels) }
+    if divide_windows(ws,w,h) { draw_windows(mut g,ws,e) } else { paint(mut g,e,pixels) }
     if !ws.tabs.is_empty() {
         let n = ws.tabs.len()+1
         label(mut g,w-13,0,13,"  $n TABS   ",GOLD,PANEL)
     }
     draw_desk(mut g,e,ws.desk,pixels)
+    if ws.win.dock && ws.desk.show && e.command.is_empty() {
+        terminal.hide_cursor(mut g)
+        fill(mut g,0,h-2,w,1,LINE)
+        label(mut g,0,h-2,10,"  TASKS  ",BASE,CRIMSON)
+        label(mut g,12,h-2,w-12,"j/k scroll   n next   Esc edit",TEXT,LINE)
+    }
+    if ws.win.prefix {
+        fill(mut g,0,h-1,w,1,LINE)
+        label(mut g,1,h-1,w-2,"Ctrl-W   h j k l move   w cycle   v vertical   s horizontal   o only   c close",ROSE,LINE)
+    }
     if !e.command.is_empty() { command_line(mut g,e) }
     if !ws.picker.mode.is_empty() { draw_picker(mut g,ws.picker) }
 }

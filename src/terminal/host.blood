@@ -56,8 +56,10 @@ pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc
         let size = std.sys.Tty.winsize(fd)?
         let w = std.num.clamp<u16>(size.cols, 1, 500)
         let h = std.num.clamp<u16>(size.rows, 1, 200)
+        ws.win.dock_below = w < 94
+        if !ws.desk.show { ws.win.dock = false }
         if ws.refresh { preview(mut ws.viewer); ws.refresh = false }
-        let overlay = ws.desk.show || ws.viewer.open || !ws.picker.mode.is_empty() || (ws.split && w >= 96 && !e.patch.is_some())
+        let overlay = ws.desk.show || ws.viewer.open || !ws.picker.mode.is_empty() || divide_windows(ws,w.to_u64(),h.to_u64())
         let box = placement(page,e,w.to_u64(),h.to_u64())
         let art = if !overlay && (pixels || (display == .Cells && box.art == .Mark)) { box } else { Placement {} }
         if pixels && ws.picker.mode.is_empty() && !ws.viewer.open && ws.desk.show {
@@ -147,14 +149,15 @@ pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc
                     continue
                 }
                 if !ws.viewer.open && ws.picker.mode.is_empty() && mods & terminal.MOD_CTRL != 0 && code == 's' { let _ = execute(mut e, ":w") }
-                if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) == 0 || (mods == terminal.MOD_CTRL && (code == 'o' || code == 'r' || code == 'g' || code == 'p') && !e.insert) {
+                if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) == 0 || (mods == terminal.MOD_CTRL && (code == 'o' || code == 'r' || code == 'g' || code == 'p' || code == 'w') && !e.insert) {
                     if w < 36 || h < 10 {
                         if !ws.tabs.is_empty() { continue }
                         if code == ESC { e.command.clear(); let _ = press(mut e,ESC); dirty = true }
                         if code == 'q' && !e.insert && e.command.is_empty() && !e.dirty { return }
                         continue
                     }
-                    let key = if mods == terminal.MOD_CTRL && code == 'g' { 7u32 }
+                    let key = if mods == terminal.MOD_CTRL && code == 'w' { 23u32 }
+                        else if mods == terminal.MOD_CTRL && code == 'g' { 7u32 }
                         else if mods == terminal.MOD_CTRL && code == 'p' { 16u32 }
                         else if mods & terminal.MOD_CTRL != 0 && code == 'r' { 18u32 }
                         else if mods & terminal.MOD_CTRL != 0 && code == 'o' { 15u32 }

@@ -82,7 +82,7 @@ with TemporaryDirectory(prefix="nb-project-") as tmp:
         assert (root / "app").read_text() == "live alpha"
         send("u")
         expect("Modified")
-        send(":split", "Enter", "f", "aloop/outside", "Enter", "y")
+        send(":only", "Enter", "f", "aloop/outside", "Enter", "y")
         expect("Refused")
         assert not (root / "outside").exists()
         send("aextra", "Enter")
@@ -100,7 +100,7 @@ with TemporaryDirectory(prefix="nb-project-") as tmp:
         expect("trash  /  .trash-extra")
         assert (root / ".trash-extra").exists()
         send("Escape")
-        expect("alpha", "Modified")
+        expect("alpha", "+app")
         (root / "app").rename(root / "away")
         send(":w", "Enter")
         expect("missing")

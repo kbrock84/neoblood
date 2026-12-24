@@ -12,7 +12,7 @@ pub fn defaults() -> Registry {
     register(mut r,"Buffers","bn","Next buffer",":tab")
     register(mut r,"Buffers","ba","Alternate buffer",":other")
     register(mut r,"Window","z","Toggle focus mode",":focus")
-    register(mut r,"Window","v","Toggle split",":split")
+    window_commands(mut r)
     register(mut r,"Code","cd","Diagnostics",":lsp")
     register(mut r,"Code","ch","Hover documentation",":hover")
     register(mut r,"Code","cg","Definition",":definition")
