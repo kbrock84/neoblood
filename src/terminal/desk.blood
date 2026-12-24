@@ -4,6 +4,10 @@ priv fn log_line(mut g: terminal.Grid, x: u64, y: u64, w: u64, text: str, tone: 
     label(mut g,x+1,y,w-2,text,tone,PANEL)
 }
 
+pub fn dock_top(cols: u64,rows: u64) -> u64 {
+    if cols >= 94 { 1 } else { std.num.max(6u64,rows/2)-2 }
+}
+
 // Keep the input cursor with the editor. Background events only update
 // their own task and an unobtrusive count when the dock is folded.
 pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
@@ -21,7 +25,7 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     let wide = w >= 94
     let width = if wide { std.num.min(66u64,w/2) } else { w }
     let x = w-width
-    let y = if wide { 1u64 } else { std.num.max(4u64,h/2-2) }
+    let y = dock_top(w,h)
     let bottom = h-2
     fill(mut g,0,1,w,h-3,BASE)
     code(mut g,e,.{code:if wide { x } else { w },body:if wide { h-3 } else { y-1 }})
@@ -164,7 +168,7 @@ priv fn diff_rows(p: Proposal,w: u64,m: ui.tokens.WidthMethod) -> Vec<str> {
 // Bind an approval to the actual visible task, never the command buffer.
 pub fn presented(mut d: Desk,g: terminal.Grid,pixels: bool) {
     let w = if g.cols >= 94 { std.num.min(66u64,g.cols/2) } else { g.cols }
-    let y = if g.cols >= 94 { 1u64 } else { std.num.max(4u64,g.rows/2-2) }
+    let y = dock_top(g.cols,g.rows)
     let top = if pixels && pulse(d,g.cols,g.rows).art == .Pulse { y+5 } else { y }
     let t = d.tasks[d.selected]
     if g.rows < top+6 { return }

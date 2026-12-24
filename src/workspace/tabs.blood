@@ -6,7 +6,8 @@ pub struct Workspace {
     viewer: Viewer = Viewer {}
     desk: Desk = Desk {}
     tabs: Vec<Editor> = []
-    page: u64 = 20
+    cols: u64 = 0
+    rows: u64 = 0
     win: Windows = Windows {}
     split: bool = false
     alt: u64 = 0
@@ -226,7 +227,8 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
         if e.modal.prefix.is_empty() {
             if k == 'K' { return task_command(mut ws.desk,mut e,":hover") }
             if k == 4 || k == 21 || k == 6 || k == 2 {
-                let amount = if k == 4 || k == 21 { std.num.max(1u64,ws.page/2) } else { std.num.max(1u64,ws.page)-1 }
+                let page = window_page(ws,e)
+                let amount = if k == 4 || k == 21 { page/2 } else { page-1 }
                 e.modal.count = if e.modal.count == 0 { amount } else { e.modal.count }
                 return press(mut e,if k == 4 || k == 6 { 'j' } else { 'k' })
             }
@@ -251,7 +253,7 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
         ws.picker = Picker {}
         e.command = move command
     } else if !e.insert && e.command.is_empty() && e.modal.prefix.is_empty() {
-        if k == 23 { ws.win.prefix = true; e.modal.count = 0; e.modal.visual = false; return true }
+        if k == 23 { ws.win.prefix = true; e.modal.visual = false; return true }
         if ws.win.dock && ws.desk.show && k != ':' && k != 7 {
             if k == ESC { ws.win.dock = false }
             else if k == 'q' { ws.win.dock = false; ws.desk.show = false }

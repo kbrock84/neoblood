@@ -2,8 +2,81 @@
 from pathlib import Path
 from shlex import quote
 from tempfile import TemporaryDirectory
+from time import monotonic, sleep
 import extensions as editor
 from extensions import expect, send, tm, repo
+
+
+def divider(col=0, row=0, role="VIEW"):
+    # Wait for the new frame, even when only the divider moved.
+    end = monotonic() + 4
+    while monotonic() < end:
+        grid = tm("capture-pane", "-p").splitlines()
+        if len(grid) > row and grid[row][col+1:].startswith(role + "   /"):
+            return
+        sleep(.04)
+    raise AssertionError((col, row, role, grid))
+
+
+def resize(root):
+    (root / "many.c").write_text("line\n" * 100)
+    tm("new-session", "-d", "-x", "120", "-y", "26",
+       f"HOME={quote(str(root))} {quote(str(repo / 'neoblood'))} many.c")
+    try:
+        expect("NORMAL")
+        send("C-w", "v", "8", "C-w", ">")
+        divider(col=68)
+        send("C-w", "+")
+        expect("changes width")
+        send("C-w", "l", "C-w", ">")
+        expect("Pane resized")
+        divider(col=67, role="EDIT")
+        send("999", "C-w", "<")
+        divider(col=82, role="EDIT")
+        send("C-w", "=", "10", "C-w", ">")
+        divider(col=50, role="EDIT")
+        send(":e other.c", "Enter")
+        expect("EDIT   /   other.c")
+        divider(col=50, role="EDIT")
+        tm("resize-window", "-x", "60")
+        expect("NORMAL", absent="VIEW   /")
+        send("C-w", ">")
+        expect("Terminal too small")
+        tm("resize-window", "-x", "144")
+        divider(col=60, role="EDIT")
+        expect("EDIT   /   other.c", absent="TABS")
+        tm("resize-window", "-x", "121")
+        send("C-w", "=")
+        divider(col=61, role="EDIT")
+        tm("resize-window", "-x", "76")
+        divider(col=38, role="EDIT")
+        send("C-w", "<")
+        expect("Minimum pane size")
+        send("C-w", "h", "C-w", "o", "C-w", "s", "3", "C-w", "+")
+        divider(row=15)
+        send("C-d")
+        expect("8:1")
+        send("C-w", "j")
+        divider(row=15, role="EDIT")
+        expect("1:1")
+        send("C-f")
+        expect("8:1")
+        send("999", "C-w", "-")
+        divider(row=18, role="EDIT")
+        send("C-w", "=")
+        divider(row=12, role="EDIT")
+        send("C-w", "o", "gg", ":tasks", "Enter")
+        expect("TASKS", "1:1")
+        send("C-f")
+        expect("10:1")
+        send(":tasks", "Enter", "gg", ":focus", "Enter", "C-w", "v")
+        divider(col=38)
+        tm("resize-window", "-x", "60")
+        expect("NORMAL", absent="VIEW   /")
+        send("C-f")
+        expect("18:1")
+    finally:
+        tm("kill-server")
 
 
 def run(root):
@@ -69,6 +142,7 @@ def run(root):
 with TemporaryDirectory(prefix="nb-windows-") as tmp:
     editor.root = Path(tmp)
     run(editor.root)
+    resize(editor.root)
     (editor.root / "third.c").write_text("third\n")
     tm("new-session", "-d", "-x", "120", "-y", "26",
        f"HOME={quote(tmp)} {quote(str(repo / 'neoblood'))} first.c; echo CLOSED; sleep 3")
