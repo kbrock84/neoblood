@@ -63,7 +63,11 @@ priv fn customize(mut r: Registry, data: str) -> bool {
         }
         register(mut r,"User",item.keys,item.title,":extension ${item.name}")
     }
-    for item in settings.bindings {
+    for n in 0..settings.bindings.len() {
+        let item = settings.bindings[n]
+        for prior in 0..n {
+            if settings.bindings[prior].command == item.command { return false }
+        }
         let found = false
         for i in 0..r.actions.len() {
             if r.actions[i].command == item.command {

@@ -74,6 +74,15 @@ def demo():
         expect("FILES", "sample.py")
         send("Escape")
         expect("NORMAL", "first")
+        settings.write_text(json.dumps({"bindings": [
+            {"command": ":files", "keys": "u"}, {"command": ":files", "keys": "o"}
+        ], "extensions": []}))
+        send(":reload", "Enter")
+        expect("Invalid extensions.json")
+        send("Space", "u")
+        expect("FILES", "sample.py")
+        send("Escape")
+        expect("NORMAL", "first")
         send(":q", "Enter")
         expect("CLOSED")
     finally:
