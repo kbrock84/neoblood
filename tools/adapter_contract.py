@@ -12,6 +12,11 @@ from providers import permission, Session
 
 
 async def check():
+    with patch.object(Path, "is_file", return_value=False):
+        assert language.preset("c")[0].endswith("/clangd")
+        assert language.preset("markdown")[-2].endswith("/marksman")
+        assert language.preset("typescript") is None
+
     job = Job(dict(source="x", arg="stub", at=0, rev=1, path="file.c", op=":hover"), None)
     job.emit = Mock()
     for pos in (False, True, 0.0):

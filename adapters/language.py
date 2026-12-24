@@ -19,8 +19,6 @@ def preset(lang):
     root = Path.home() / ".local/share/neoblood/languages-v1"
     if lang == "blood":
         return ["blood", "lsp"]
-    if not (root / "bin/node").is_file():
-        return None
     if lang in ("c", "cpp"):
         return [str(root / "bin/clangd"), "--background-index=false", "--enable-config=false"]
     if lang == "markdown":
@@ -34,7 +32,7 @@ def preset(lang):
         "json": "vscode-json-language-server", "jsonc": "vscode-json-language-server",
         "yaml": "yaml-language-server",
     }
-    if lang in servers:
+    if lang in servers and (root / "bin/node").is_file():
         return [str(root / "bin/node"), str(root / "node_modules/.bin" / servers[lang]),
                 "start" if lang == "shellscript" else "--stdio"]
 
