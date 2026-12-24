@@ -1,0 +1,220 @@
+namespace neoblood
+
+// Original half-sprites. Paint from the spine outwards, mirrored on the
+// eclipse. Dots leave the sky visible. The palette is shared across fights.
+priv fn beast(level: u64) -> Vec<str> {
+    match level {
+        1 => [
+            "..............##",
+            "....#........#r#",
+            "...##......##ro#",
+            "..#r#....##roo#",
+            ".#or#...#rooo#",
+            "###o#..#ro#oo#",
+            "oooo###ro#oo#",
+            "#####ro##oo#",
+            "##ww##o#oo##",
+            "o#wr##oo##oo#",
+            "####oo##..#oo#",
+            "r##o##.....#o#",
+            "#w###.......##",
+            "#w#..#.......#",
+            "##"
+        ],
+        2 => [
+            "......##",
+            "......#r#",
+            ".....#or#",
+            "...###wr#",
+            "###oo#wo#",
+            "oorr#oo##",
+            "oo#######",
+            "o#rwrr##o#",
+            "o#ww##oo##",
+            "####ooo#",
+            "##wo##o#",
+            "oww#r###",
+            "###w#o#",
+            "rr#w##",
+            "o#ww#",
+            "ow##",
+            "##"
+        ],
+        3 => [
+            "##....#",
+            "ow####w#",
+            "#oowwoo##",
+            "###oo#ww#",
+            "wow###ooo#",
+            "owooww###",
+            "w#wwow#oo#",
+            "###w#w#rw#",
+            "rr###w##o#",
+            "orrr####o#",
+            "####rr#oo#",
+            "w#w##r#wr#",
+            "wow#w#ww#",
+            "oowwwwo#",
+            "wwooo##",
+            "####r#",
+            "...#r"
+        ],
+        4 => [
+            "#.........#",
+            "r#.......##",
+            "w#......#w#",
+            "o####..#wo#",
+            "wwroo##wo#",
+            "owwro#wo#",
+            "oowwooo#",
+            "wwooo##",
+            "o#####r#",
+            "orwwro#",
+            "w###oo#",
+            "oo#o#o#",
+            "#o#o#o#",
+            "#o#o##.##",
+            "#o###.#wr#",
+            "###o##wwro#",
+            "roo#oroo###",
+            "wro###"
+        ],
+        5 => [
+            "#......#",
+            "r#....#r#",
+            "o#...#r#",
+            "oo###o##..##",
+            "##oooo###ro#",
+            "ww###ooo##",
+            "rrwww##o#",
+            "##rwwww#oo##",
+            "w##rwwwo##ro#",
+            "###rwww#oo##",
+            "##rww##o#",
+            "rrw##ooo##",
+            "###oo##oro#",
+            "#oo###.##o#",
+            "r##o#....##",
+            "#..#o#",
+            "....#r#",
+            ".....#"
+        ],
+        6 => [
+            "..##..#",
+            ".#r###w#",
+            "#woo#oo#",
+            "oo##rr##",
+            "##ww#o###",
+            "oo###o#rr#",
+            "w#wo##wwo#",
+            "###o#ooo##",
+            "#ooo##w#w#",
+            "oo#r#wwww#",
+            "o###o####",
+            "#ww#oo#o#",
+            "#rr#o##r",
+            "w#w#o#",
+            "wow##",
+            "###r"
+        ],
+        7 => [
+            "......####",
+            "....##oroo#",
+            "...#orwwo#",
+            "..#orwoo##",
+            ".#oro####o#",
+            ".#oo#wwrw##",
+            "#ooo#w#wo##",
+            "#oo##w#wo#",
+            "oo##oo#o#",
+            "#o#o###o#",
+            "#o##ro#oo#",
+            "o##oo#.#ro#",
+            "###o#...#o#",
+            "#oo#.#...#o#",
+            "#o#.##....##",
+            "##.#o#.....#",
+            "...##"
+        ],
+        _ => [
+            "#",
+            "w#...#......#",
+            "r#..#w#....##",
+            "o#..#r#...#w#",
+            "ow##ro#..#wr#",
+            "wowroo###wo#",
+            "rowoo##oro#",
+            "#oorr#ooo#",
+            "wo###oo##",
+            "r##www##",
+            "o#wr##or#",
+            "o###woo#",
+            "#wo#wo##",
+            "owowwo#..##",
+            "#w#w##o##ww#",
+            "##r##o#oworo#",
+            "oo#oo##ooo###",
+            "r#oo###o##",
+            "wro##..#r",
+            "##o#"
+        ]
+    }
+}
+
+priv fn pixels(mut c: render.blood.Canvas,rows: Vec<str>,dy: f64) {
+    let top = (34.0-rows.len().to_f64())*0.5+dy
+    for i in 0..rows.len() {
+        let row = rows[i]
+        for j in 0..row.len() {
+            let ch = row.byte(j)
+            if ch == 46 { continue }
+            let color = match ch {
+                119 => 0xffecc9u32
+                114 => 0xff3549u32
+                111 => 0x540f26u32
+                _ => 0x100913u32
+            }
+            let x = j.to_f64()
+            for col in [17.0-x,18.0+x] {
+                c.panel(render.blood.rect(col,top+i.to_f64(),1.0,1.0),0.0,color)
+            }
+        }
+    }
+}
+
+// A short slash on contact. No render loop while waiting for the player.
+pub fn draw_hunt(mut c: render.blood.Canvas,id: u32,ms: u64) {
+    let level = (id/100).to_u64()
+    let fallen = id%100 >= 50
+    let impact = id%100 > 0 && ms < 210
+    let mid = point(18.0,16.0)
+    c.background(PANEL)
+    c.disc(mid,15.2,0x270811,1.0)
+    c.ring(mid,15.2,0.28,0x98132c,1.0)
+    c.disc(mid,12.4,if fallen { 0x520f21 } else { 0xb01029 },1.0)
+    c.disc(point(18.0,14.5),10.8,if fallen { 0x741325 } else { 0xea1b32 },1.0)
+    for i in 0..24u64 {
+        let x = ((i*13+level*3)%35).to_f64()
+        let y = ((i*i*7+level+i*3)%30+2).to_f64()
+        c.panel(render.blood.rect(x,y,0.6,0.7),0.0,ROSE)
+    }
+    for i in 0..8u64 {
+        let x = (i*4+2).to_f64()
+        let len = ((i*5+level)%8).to_f64()
+        c.panel(render.blood.rect(x,27.0,1.0,len),0.0,0x730e25)
+    }
+    for i in 0..4u64 {
+        let y = 27.0+i.to_f64()*1.7
+        c.stroke(point(3.0+i.to_f64()*2.5,y),point(33.0-i.to_f64()*2.5,y),0.8,PANEL,1.0)
+    }
+    if fallen {
+        // A blade embedded in the eclipse.
+        pixels(mut c,["ww","##","oo","rr","#o...#","wwwwwr","o####o","ow","ow","ow","ow","ow","ow","ow","ow","ow","ow","ow","ow","#"],0.0)
+    } else { pixels(mut c,beast(level),if impact && ms < 95 { -1.0 } else { 0.0 }) }
+    if impact {
+        let alpha = 1.0-ms.to_f64()/210.0
+        c.stroke(point(4.0,29.0),point(32.0,3.0),2.5,CRIMSON,alpha)
+        c.stroke(point(4.0,29.0),point(32.0,3.0),1.0,TEXT,alpha)
+    }
+    c.animate = impact
+}

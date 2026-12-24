@@ -205,6 +205,31 @@ priv fn viewer_key(mut ws: Workspace,mut e: Editor,k: u32) needs { std.sys.Fs, L
 }
 
 pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sys.Fs, std.os.Libc, Linux, Adapter } {
+    if !e.tutorial || ws.viewer.open || !ws.picker.mode.is_empty() || ws.win.dock {
+        return route_key(mut ws,mut e,k)
+    }
+    if !e.insert && e.command.is_empty() && !ws.win.prefix && e.modal.prefix.is_empty() {
+        if k == '?' && e.hunt.level == HUNTS && !cleared(e.hunt) {
+            e.hunt.revealed = true
+            return true
+        }
+        let next = k == ENTER && cleared(e.hunt)
+        if k == 'R' || next {
+            let level = if next { e.hunt.level % HUNTS + 1 } else { e.hunt.level }
+            e = encounter(level)
+            ws.win = Windows {}
+            ws.split = false
+            ws.desk.show = false
+            return true
+        }
+    }
+    let action = hunt_action(ws,e,k)
+    let keep = route_key(mut ws,mut e,k)
+    if keep && e.tutorial { strike(ws,mut e,action) }
+    keep
+}
+
+priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sys.Fs, std.os.Libc, Linux, Adapter } {
     if ws.viewer.open { viewer_key(mut ws,mut e,k); return true }
     if ws.win.prefix { pane_key(mut ws,mut e,k); return true }
     if !e.insert && !ws.win.dock && e.command.is_empty() && ws.picker.mode.is_empty() {
@@ -281,6 +306,12 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
     if e.command.starts_with(":") && (k == ENTER || activate) {
         let cmd = std.mem.take(mut e.command)
         if cmd == ":Tutor" || cmd == ":tutor" { tutor(mut ws,mut e); return true }
+        // A mirrored practice pane belongs to the encounter. Leave both
+        // views together so the player returns to their parked buffer.
+        if e.tutorial && cmd == ":q!" && ws.win.mirror {
+            ws.split = false
+            ws.win = Windows {}
+        }
         if window_command(mut ws,mut e,cmd) { return true }
         e.command = cmd.clone()
         if cmd == ":help" || cmd == ":h" || cmd == ":commands" || cmd == ":extensions" {

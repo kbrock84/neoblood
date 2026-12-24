@@ -47,6 +47,7 @@ smoke: build
 	$(PYTHON) tools/adapter_contract.py
 	$(PYTHON) tools/files.py
 	$(PYTHON) tools/workspace.py
+	$(PYTHON) tools/hunt.py
 	$(PYTHON) tools/extensions.py
 	$(PYTHON) tools/finder.py
 	$(PYTHON) tools/windows.py
