@@ -46,9 +46,13 @@ class Job:
 
     def propose(self, at, before, after):
         data = self.req["source"].encode()
-        if not isinstance(at, int) or not 0 <= at <= len(data) or not data[at:].startswith(before.encode()):
+        if type(at) is not int or not 0 <= at <= len(data) or not data[at:].startswith(before.encode()):
             raise ValueError("Proposal does not match snapshot")
         data[:at].decode()
+        if not isinstance(after, str) or any(
+            (ord(c) < 32 and c not in "\t\n") or 127 <= ord(c) <= 159 for c in after
+        ):
+            raise ValueError("Unsupported text in proposal")
         if len(before.encode()) + len(after.encode()) > 32768:
             raise ValueError("Patch exceeds review limit")
         self.emit(f"/ Proposed at byte {at}", "patch", at, before, after)
@@ -83,7 +87,7 @@ class Job:
         except Exception as e:
             self.emit("! Adapter failed / " + type(e).__name__, "error")
         finally:
-            if self.proc:
+            if self.proc and self.proc.returncode is None:
                 try:
                     os.killpg(self.proc.pid, signal.SIGKILL)
                 except ProcessLookupError:

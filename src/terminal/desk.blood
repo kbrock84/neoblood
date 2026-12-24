@@ -109,7 +109,7 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
 priv fn diff_rows(p: Proposal,w: u64,m: ui.tokens.WidthMethod) -> Vec<str> {
     let rows: Vec<str> = []
     for sign in ["-","+"] {
-        let text = if sign == "-" { p.before.replace("\t","    ") } else { p.after.replace("\t","    ") }
+        let text = if sign == "-" { p.before.replace("\t","→   ") } else { p.after.replace("\t","→   ") }
         for line in text.split("\n") {
             let start = 0u64
             let i = 0u64
