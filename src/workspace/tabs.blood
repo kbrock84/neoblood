@@ -30,7 +30,8 @@ pub fn open_tab(mut ws: Workspace, mut e: Editor, path: str, split: bool) needs 
         }
     }
     if ws.tabs.len() >= 24 { ws.viewer.status = "24 tabs / close one first"; return }
-    let file = open_file(path) catch {
+    let expected = if ws.viewer.open { ws.viewer.directory.clone() } else { "" }
+    let file = open_in_directory(path,expected) catch {
         FileError { message } => { ws.viewer.status = message.clone(); return }
     }
     let fresh = file_editor(move file)
@@ -89,7 +90,7 @@ pub fn edit_prompt(mut s: str,k: u32) {
     }
 }
 
-priv fn navigate(mut v: Viewer,k: u32) needs { std.sys.Fs } {
+priv fn navigate(mut v: Viewer,k: u32) needs { std.sys.Fs, Linux } {
     if k == 'j' && v.index+1 < v.matches.len() { v.index += 1 }
     if k == 'k' && v.index > 0 { v.index -= 1 }
     if k == 'g' { v.index = 0 }
@@ -128,6 +129,17 @@ priv fn navigate(mut v: Viewer,k: u32) needs { std.sys.Fs } {
 
 priv fn viewer_key(mut ws: Workspace,mut e: Editor,k: u32) needs { std.sys.Fs, Linux, std.os.Libc } {
     ws.viewer.status.clear()
+    if k == 'o' || k == ENTER || k == 'l' || k == 'v' || ws.viewer.confirm && k == 'y' {
+        let fd = Linux.directory(ws.viewer.path)
+        defer { Linux.release(fd) }
+        if fd < 0 || directory_id(fd) != ws.viewer.directory {
+            ws.viewer.status = "Directory changed / refresh"
+            ws.viewer.confirm = false
+            ws.viewer.prompt.clear()
+            ws.refresh = true
+            return
+        }
+    }
     if ws.viewer.confirm {
         if k == 'y' { operate(mut ws,e) }
         else { ws.viewer.confirm = false; ws.viewer.prompt.clear() }
@@ -160,7 +172,11 @@ priv fn viewer_key(mut ws: Workspace,mut e: Editor,k: u32) needs { std.sys.Fs, L
         for item in ws.viewer.files {
             if item.selected && !item.dir && !item.link { names.push(child(ws.viewer.path,item.name)) }
         }
-        for name in names { open_tab(mut ws,mut e,name,false) }
+        for name in names {
+            ws.viewer.open = true
+            open_tab(mut ws,mut e,name,false)
+            if ws.viewer.open { break }
+        }
     } else if k == ENTER || k == 'l' || k == 'v' {
         let path = selected(ws.viewer)
         if path.is_empty() { return }

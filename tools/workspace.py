@@ -42,6 +42,17 @@ with TemporaryDirectory(prefix="nb-project-") as tmp:
        f"export HOME={quote(tmp)}; {quote(str(binary))} app && echo CLOSED; sleep 5")
     try:
         expect("NORMAL")
+        folder = root / "nested"
+        folder.mkdir()
+        (folder / "sample").write_text("original text")
+        send(":files", "Enter", "/nested", "Enter", "Enter")
+        expect("FILES", "original text")
+        folder.rename(root / "renamed")
+        folder.symlink_to(root / "renamed")
+        send("Enter")
+        expect("FILES", "Directory changed")
+        send("h", "Escape")
+        expect("NORMAL")
         send("ilive ", "Escape")
         expect("NORMAL", "live alpha")
         send("f")

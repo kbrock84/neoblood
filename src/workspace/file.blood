@@ -57,13 +57,20 @@ pub fn pinned(fd: i32,path: str) -> str {
 }
 
 pub fn open_file(path: str) -> FileBuffer needs { std.sys.Fs, Linux } fails { FileError } {
+    open_in_directory(path,"")?
+}
+
+pub fn open_in_directory(path: str,expected: str) -> FileBuffer needs { std.sys.Fs, Linux } fails { FileError } {
     let fd = pin_parent(path)
     if fd < 0 { fail FileError { message: "Cannot open parent directory" } }
     defer { Linux.release(fd) }
+    let identity = directory_id(fd)
+    if identity.is_empty() || !expected.is_empty() && expected != identity {
+        fail FileError { message: "Directory changed / refresh" }
+    }
     let file = read_buffer(pinned(fd,path))?
     file.path = path.clone()
-    file.directory = directory_id(fd)
-    if file.directory.is_empty() { fail FileError { message: "Cannot identify directory" } }
+    file.directory = identity.clone()
     file
 }
 

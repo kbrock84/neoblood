@@ -10,6 +10,7 @@ pub struct Entry {
 pub struct Viewer {
     open: bool = false
     path: str = "."
+    directory: str = ""
     files: Vec<Entry> = []
     matches: Vec<u64> = []
     index: u64 = 0
@@ -58,8 +59,14 @@ pub fn match_files(mut v: Viewer) {
     }
 }
 
-pub fn load_folder(mut v: Viewer, dir: str) needs { std.sys.Fs } {
-    let entries = std.sys.Fs.list(dir) ?? { v.status = "Cannot read folder"; return }
+pub fn load_folder(mut v: Viewer, dir: str) needs { std.sys.Fs, Linux } {
+    let fd = Linux.directory(dir)
+    if fd < 0 { v.status = "Cannot open directory"; return }
+    defer { Linux.release(fd) }
+    let id = directory_id(fd)
+    if id.is_empty() { v.status = "Cannot identify directory"; return }
+    let entries = std.sys.Fs.list("/proc/self/fd/$fd/.") ?? { v.status = "Cannot read folder"; return }
+    v.directory = id.clone()
     v.path = dir.clone()
     v.files.clear()
     for ent in entries {
@@ -75,11 +82,21 @@ pub fn load_folder(mut v: Viewer, dir: str) needs { std.sys.Fs } {
 // Only the final selection of a key batch reads a prefix, including for
 // files too large to enter the document store.
 pub fn preview(mut v: Viewer) needs { std.sys.Fs, Linux } {
+    let path = selected(v)
+    preview_path(mut v,path)
+}
+
+pub fn preview_path(mut v: Viewer,name: str) needs { std.sys.Fs, Linux } {
     v.preview.clear()
     v.skip = 0
-    let path = selected(v)
+    v.info = "Directory changed / refresh"
+    let fd = pin_parent(name)
+    if fd < 0 { return }
+    defer { Linux.release(fd) }
+    if !v.directory.is_empty() && directory_id(fd) != v.directory { return }
+    let path = pinned(fd,name)
     v.info = "No matches"
-    if path.is_empty() { return }
+    if name.is_empty() { return }
     let st = std.sys.Fs.lstat(path) ?? { v.info = "Missing / refresh with R"; return }
     if st.kind != .File {
         v.info = if st.kind == .Dir { "Directory" } else if st.kind == .Symlink { "Symlink / not followed" } else { "Special file" }
