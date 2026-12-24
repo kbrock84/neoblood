@@ -45,6 +45,7 @@ smoke: build
 	$(PYTHON) tools/workspace.py
 	$(PYTHON) tools/extensions.py
 	$(PYTHON) tools/finder.py
+	$(PYTHON) tools/windows.py
 	$(PYTHON) tools/integrations.py
 	$(PYTHON) tools/workflow_contract.py
 	$(PYTHON) tools/smoke.py

@@ -51,11 +51,14 @@ pub fn finder_select(mut ws: Workspace,mut e: Editor,split: bool) needs { Adapte
     let index = item.index
     let path = item.path.clone()
     if ws.picker.mode == "BUFFERS" {
-        if index > 0 && index <= ws.tabs.len() {
+        if index == 0 && split {
+            split_windows(mut ws,false,true,e)
+        } else if index > 0 && index <= ws.tabs.len() {
             checkpoint(mut e)
             std.mem.swap(mut ws.tabs[index-1],mut e)
             ws.alt = index-1
             ws.split = split
+            ws.win = Windows { peer:ws.alt }
         }
     } else {
         if !project_path(path) { ws.picker.hint = "Parent moved or linked"; return }

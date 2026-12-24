@@ -39,7 +39,7 @@ Merge bottom up, using merge commits to preserve ancestry. Retarget the child PR
 
 ## Scope
 
-This stack demonstrates the roadmap paths. It does not aim at complete Vim semantics. The editor limits text to 1 MiB. Tabs contain independent documents, and the secondary view is read-only. Directory listings and recovery checkpoints are synchronous. The Git view is a status command. Servers restart per request and results appear in the dock. Extensions are trusted executables and cannot draw directly into the terminal. Individual agent turns have a 120-second deadline, idle chats expire after five minutes, a question expires in 90 seconds, and edits exceeding the review area cannot be applied. The app uses a Linux C boundary for filesystem checks and nonblocking sockets. Optional Python adapters host external protocols. The editor core, decisions, UI and sample extension are Blood.
+This stack demonstrates the roadmap paths. It does not aim at complete Vim semantics. The editor limits text to 1 MiB. Two editable panes can share a document or display separate buffers. Directory listings and recovery checkpoints are synchronous. The Git view is a status command. Servers restart per request and results appear in the dock. Extensions are trusted executables and cannot draw directly into the terminal. Individual agent turns have a 120-second deadline, idle chats expire after five minutes, a question expires in 90 seconds, and edits exceeding the review area cannot be applied. The app uses a Linux C boundary for filesystem checks and nonblocking sockets. Optional Python adapters host external protocols. The editor core, decisions, UI and sample extension are Blood.
 
 ## Braki integration proposal
 

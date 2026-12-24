@@ -54,15 +54,19 @@ priv fn scroll_start(s: str, cursor: u64, width: u64, method: ui.tokens.WidthMet
 }
 
 pub fn code(mut g: terminal.Grid, e: Editor, a: Layout) {
-    let x = a.rail
+    paint_code(mut g,e,a,0,0,true,e.row)
+}
+
+pub fn paint_code(mut g: terminal.Grid,e: Editor,a: Layout,left_edge: u64,top_edge: u64,focused: bool,row: u64) {
+    let x = a.rail+left_edge
     let lines = e.doc.to_str().split("\n")
-    let first = if e.row >= a.body { e.row - a.body + 1 } else { 0u64 }
+    let first = if row >= a.body { row - a.body + 1 } else { 0u64 }
     let lexer = syntax.start(language(e))
     let digits = "${lines.len()}"
     let gutter = std.num.max<u64>(2, digits.len())
     let spans: Vec<syntax.Span> = []
     let outline = 4u64
-    let visual = e.modal.visual
+    let visual = focused && e.modal.visual
     let caret = if visual { cursor_at(e) } else { 0u64 }
     let low = std.num.min(e.modal.anchor,caret)
     let high = std.num.max(e.modal.anchor,caret)
@@ -74,21 +78,21 @@ pub fn code(mut g: terminal.Grid, e: Editor, a: Layout) {
         let s = lines[i].replace("\t", "    ")
         if a.rail > 0 && (s.starts_with("pub fn ") || s.starts_with("fn ") || s.starts_with("test ")) && outline < g.rows - 2 {
             let name = if s.starts_with("pub fn ") { s.split("(")[0].replace("pub fn ", "") } else { s.replace("test ", "").replace("\"", "").replace(" {", "") }
-            label(mut g, 2, outline, x - 3, name, if i == e.row { MINT } else { TEXT }, PANEL)
+            label(mut g, 2, outline, x - 3, name, if i == row { MINT } else { TEXT }, PANEL)
             outline += 2
         }
         if i >= first + a.body { continue }
         syntax.lex_line(mut lexer, s, mut spans)
         if i < first { continue }
-        let y = 1 + i - first
-        let active = i == e.row
+        let y = top_edge + 1 + i - first
+        let active = i == row
         let bg = if active { LINE } else { BASE }
         if active { fill(mut g, x, y, a.code, 1, bg) }
         let number = "${i + 1}"
         label(mut g, x + 1 + gutter - number.len(), y, gutter, number, if active { ROSE } else { SOFT }, bg)
         let start = x + gutter + 3
         let width = a.code - gutter - 4
-        let cursor = if active { e.byte + 3 * std.bytes.count_byte(lines[i][0..e.byte], 9) } else { 0u64 }
+        let cursor = if active && focused { e.byte + 3 * std.bytes.count_byte(lines[i][0..e.byte], 9) } else { 0u64 }
         let left = scroll_start(s, cursor, width, g.width_method)
         let col = start
         for span in spans {
@@ -107,7 +111,7 @@ pub fn code(mut g: terminal.Grid, e: Editor, a: Layout) {
                 let _ = terminal.put_str_range(mut g,start+cells,y,width-cells,s,a1,end,ink(BASE,GOLD))
             }
         }
-        if active {
+        if active && focused {
             let cells = ui.tokens.str_width_range_with(s, left, cursor, g.width_method, 4)
             terminal.set_cursor(mut g, start + cells, y, true)
         }

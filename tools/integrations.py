@@ -53,6 +53,10 @@ with TemporaryDirectory(prefix="nb-bridge-") as tmp:
         "extensions": {"delay": [sys.executable, "-c", "import time; time.sleep(20)"]}}))
     start("--demo")
     try:
+        send("C-w","v","y")
+        expect("Use :only", "VIEW")
+        command(":only")
+        expect("width guard")
         command(":extension")
         expect("PATCH", ":accept", "std.num.min", "Finished")
         send("x")

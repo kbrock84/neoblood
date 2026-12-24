@@ -1,0 +1,154 @@
+namespace neoblood
+
+// The editor remains the only owner of a document. A second view of the
+// same buffer stores just a caret. Distinct buffers swap into the active slot.
+pub struct Windows {
+    lower: bool = false
+    horizontal: bool = false
+    mirror: bool = false
+    // Slot for the unfocused buffer. The alternate buffer can change independently.
+    peer: u64 = 0
+    peer_row: u64 = 0
+    peer_byte: u64 = 0
+    prefix: bool = false
+    dock: bool = false
+    dock_below: bool = false
+}
+
+pub fn window_commands(mut r: Registry) {
+    register(mut r,"Window","v","Split side by side",":vsplit")
+    register(mut r,"Window","h","Split above and below",":split")
+    register(mut r,"Window","wo","Keep focused window",":only")
+    register(mut r,"Window","wc","Close window",":close")
+    register(mut r,"Buffers","bp","Previous buffer",":bp")
+}
+
+pub fn split_windows(mut ws: Workspace, horizontal: bool, mirror: bool, e: Editor) {
+    ws.split = true
+    ws.desk.show = false
+    ws.win = Windows { horizontal,mirror,peer:ws.alt,peer_row:e.row,peer_byte:e.byte }
+}
+
+priv fn restore_caret(mut e: Editor,row: u64,byte: u64) {
+    e.row = std.num.min(row,e.doc.line_count()-1)
+    let line = e.doc.to_str().split("\n")[e.row]
+    let end = if line.is_empty() { 0u64 } else { std.text.prev_grapheme(line,line.len()) }
+    e.byte = ui.doc.boundary(line,std.num.min(end,byte),.Before)
+}
+
+priv fn swap_window(mut ws: Workspace,mut e: Editor) needs { std.sys.Fs, std.os.Libc, Linux } {
+    if !ws.split { return }
+    e.modal.visual = false
+    if ws.win.mirror || ws.win.peer >= ws.tabs.len() {
+        let row = e.row
+        let byte = e.byte
+        restore_caret(mut e,ws.win.peer_row,ws.win.peer_byte)
+        ws.win.peer_row = row
+        ws.win.peer_byte = byte
+    } else {
+        checkpoint(mut e)
+        std.mem.swap(mut e,mut ws.tabs[ws.win.peer])
+        ws.alt = ws.win.peer
+    }
+    ws.win.lower = !ws.win.lower
+}
+
+priv fn close_window(mut ws: Workspace,mut e: Editor,keep: bool) needs { std.sys.Fs, std.os.Libc, Linux } {
+    if ws.desk.show {
+        ws.desk.show = false
+        ws.win.dock = false
+        if !keep { return }
+    }
+    if !ws.split { e.note = "Only one window"; return }
+    if !keep { swap_window(mut ws,mut e) }
+    ws.split = false
+    ws.win = Windows {}
+    e.note = "Window closed / Space fb buffers"
+}
+
+pub fn pane_key(mut ws: Workspace,mut e: Editor,key: u32) needs { std.sys.Fs, std.os.Libc, Linux } {
+    ws.win.prefix = false
+    let k = if key == 23 { 'w' } else { key }
+    if k == 'c' || k == 'q' || k == 'o' { close_window(mut ws,mut e,k == 'o'); return }
+    if k == 'v' || k == 's' { split_windows(mut ws,k == 's',true,e); return }
+    let toggle = k == 'w' || k == 'p' || k == 'W'
+    let stacked = if ws.desk.show { ws.win.dock_below } else { ws.win.horizontal }
+    let next = if stacked { k == 'j' } else { k == 'l' }
+    let prev = if stacked { k == 'k' } else { k == 'h' }
+    if ws.desk.show {
+        if toggle { ws.win.dock = !ws.win.dock }
+        else if next { ws.win.dock = true }
+        else if prev { ws.win.dock = false }
+    } else if ws.split {
+        if toggle || (next && !ws.win.lower) || (prev && ws.win.lower) { swap_window(mut ws,mut e) }
+    } else if k != ESC { e.note = "Ctrl-W v or s to split" }
+}
+
+pub fn window_command(mut ws: Workspace,mut e: Editor,cmd: str) -> bool needs { std.sys.Fs, std.os.Libc, Linux } {
+    let op = cmd.split(" ")[0].clone()
+    let arg = if cmd.len() > op.len() { cmd[op.len()+1..cmd.len()].clone() } else { "" }
+    if op == ":sp" || op == ":split" || op == ":vs" || op == ":vsplit" || op == ":vsp" || op == ":e" || op == ":edit" {
+        let split = op != ":e" && op != ":edit"
+        if arg.is_empty() {
+            if split { split_windows(mut ws,op == ":sp" || op == ":split",true,e) }
+            else { e.note = "Use :e FILE or :e!" }
+            return true
+        }
+        let same = !is_scratch(e) && same_file(e.file.path,arg)
+        let prior = ws.win.peer
+        let paired = ws.split && !split
+        let was_mirror = ws.win.mirror || prior >= ws.tabs.len()
+        let peer_row = ws.win.peer_row
+        let peer_byte = ws.win.peer_byte
+        let lower = ws.win.lower
+        let horizontal = ws.win.horizontal
+        ws.viewer.status.clear()
+        open_tab(mut ws,mut e,arg,split || paired)
+        if !ws.viewer.status.is_empty() { e.note = ws.viewer.status.clone(); return true }
+        if split { split_windows(mut ws,op == ":sp" || op == ":split",same || ws.tabs.is_empty(),e) }
+        else if paired {
+            if was_mirror && !same && ws.alt < ws.tabs.len() {
+                restore_caret(mut ws.tabs[ws.alt],peer_row,peer_byte)
+            }
+            let linked = if was_mirror { same } else { !same && ws.alt == prior }
+            split_windows(mut ws,horizontal,linked,e)
+            if !linked && !was_mirror { ws.win.peer = prior }
+            if was_mirror && same { ws.win.peer_row = peer_row; ws.win.peer_byte = peer_byte }
+            ws.win.lower = lower
+        }
+        return true
+    }
+    if (cmd == ":wq" || cmd == ":x") && ws.split && !ws.desk.show {
+        if !execute(mut e,cmd) { close_window(mut ws,mut e,false) }
+        return true
+    }
+    if cmd == ":only" || cmd == ":on" || cmd == ":close" || cmd == ":cl" ||
+        ((cmd == ":q" || cmd == ":q!") && (ws.split || ws.win.dock)) {
+        close_window(mut ws,mut e,cmd == ":only" || cmd == ":on")
+        return true
+    }
+    if cmd == ":tab" || cmd == ":other" || cmd == ":bn" || cmd == ":bnext" || cmd == ":bp" || cmd == ":bprevious" || cmd == ":b#" {
+        if ws.tabs.is_empty() { e.note = "Only one buffer"; return true }
+        checkpoint(mut e)
+        let len = ws.tabs.len()
+        let i = if cmd == ":other" || cmd == ":b#" { ws.alt }
+            else if cmd == ":bp" || cmd == ":bprevious" { (ws.alt+len-1)%len } else { (ws.alt+1)%len }
+        std.mem.swap(mut e,mut ws.tabs[i])
+        ws.alt = i
+        if ws.split {
+            if ws.win.mirror {
+                // The old document is now parked. Keep the peer's caret on it.
+                restore_caret(mut ws.tabs[i],ws.win.peer_row,ws.win.peer_byte)
+                ws.win.peer = i
+                ws.win.mirror = false
+            } else if ws.win.peer == i {
+                ws.win.mirror = true
+                ws.win.peer_row = e.row
+                ws.win.peer_byte = e.byte
+            }
+        }
+        ws.win.dock = false
+        return true
+    }
+    false
+}
