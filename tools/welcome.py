@@ -170,6 +170,16 @@ with session(NO_COLOR="1") as fd:
     assert b"_G" not in data and "▀".encode() not in data
 
 
+with session(NO_COLOR="1", quit_keys=b":q!\r") as fd:
+    wait_for(fd, b"Tutor")
+    os.write(fd, b"t")
+    wait_for(fd, b"FIRST CUT")
+    os.write(fd, b"jjjA learner")
+    wait_for(fd, b"learner")
+    os.write(fd, b"\x1b")
+    wait_for(fd, b"NORMAL")
+
+
 with session(36, 10, quit_keys=b":q!\r") as fd:
     data = wait_for(fd, b"Key guide")
     assert b"NEOBLOOD" in data and b"New scratch" in data and b"_G" not in data

@@ -1,7 +1,7 @@
 namespace neoblood
 
 priv const USAGE: str = """
-    Usage: neoblood [FILE | --demo | --measure | --help | --version]
+    Usage: neoblood [FILE | . | --demo | --measure | --help | --version]
 
     FILE opens or creates a small UTF-8 file. Use -- before a leading dash.
     With no arguments, open the welcome screen. No agent is started.
@@ -25,12 +25,13 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Tty, std.sys.Fs,
         measure() ?? return 1
         return 0
     }
-    let scratch = args.is_empty() || (args.len() == 1 && arg == "--demo")
+    let directory = !escaped && arg == "."
+    let scratch = directory || args.is_empty() || (args.len() == 1 && arg == "--demo")
     if !scratch && !escaped && (args.len() != 1 || arg.starts_with("-") || arg.is_empty()) {
         std.sys.Stdio.eprintln(USAGE)
         return 2
     }
-    let editor = if args.is_empty() {
+    let editor = if args.is_empty() || directory {
         Editor { doc: ui.doc.Document.new("", .{ edits: 4096, bytes: 4194304 }), focus: true, note: "Scratch only" }
     } else if scratch { demo() } else {
         let path = if escaped { args[1].clone() } else { arg.clone() }
@@ -46,7 +47,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Tty, std.sys.Fs,
         } }
         file_editor(move file)
     }
-    let failed = provide { Linux, Adapter } { (try interactive(move editor, args.is_empty())).is_err() }
+    let failed = provide { Linux, Adapter } { (try interactive(move editor, args.is_empty(),directory)).is_err() }
     if failed {
         std.sys.Stdio.eprintln("Could not open or update the terminal")
         return 1

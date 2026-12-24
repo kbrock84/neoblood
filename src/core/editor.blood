@@ -8,6 +8,7 @@ pub struct Editor {
     focus: bool = false
     patch: Option<Proposal> = .None
     sample: bool = false
+    tutorial: bool = false
     note: str = ""
     file: FileBuffer = FileBuffer { path: "", baseline: "" }
     command: str = ""
@@ -89,6 +90,7 @@ pub fn press(mut e: Editor, c: u32) -> bool {
         e.modal.visual = false
         e.modal.prefix.clear()
         e.modal.count = 0
+        e.modal.counted = false
         e.modal.factor = 1
         if e.insert && e.byte > 0 { e.byte = std.text.prev_grapheme(line, e.byte) }
         e.insert = false
@@ -113,8 +115,8 @@ pub fn press(mut e: Editor, c: u32) -> bool {
         e.insert = true
         return true
     }
-    if e.patch.is_some() && !e.focus && c == 'n' { e.patch = .None; e.note = "Dismissed"; return true }
-    if !e.focus && c == 'y' && e.patch is .Some(p) {
+    if e.modal.prefix.is_empty() && !e.modal.visual && e.patch.is_some() && !e.focus && c == 'n' { e.patch = .None; e.note = "Dismissed"; return true }
+    if e.modal.prefix.is_empty() && !e.modal.visual && !e.focus && c == 'y' && e.patch is .Some(p) {
         if approve(mut e.doc, p) {
             e.modal.visual = false
             seek(mut e,e.doc.to_str(),p.start)

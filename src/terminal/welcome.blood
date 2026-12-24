@@ -23,8 +23,8 @@ pub fn welcome(mut g: terminal.Grid, page: Page, layer: Pictures, display: Displ
         label(mut g,x,y+2,32,"hjkl   Move      i     Insert",TEXT,BASE)
         label(mut g,x,y+3,32,"Esc    Normal    u     Undo",TEXT,BASE)
         label(mut g,x,y+4,32,"Space  Keys      q     Quit",TEXT,BASE)
-        label(mut g,x,y+5,32,"f    Browse files",MINT,BASE)
-    label(mut g,x,y+6,32,"Demo   y apply   n dismiss",GOLD,BASE)
+        label(mut g,x,y+5,32,"Ctrl-P Find      Space e  Files",MINT,BASE)
+        label(mut g,x,y+6,32,"Ctrl-W Panes     :help    Guide",GOLD,BASE)
         label(mut g,x,y+8,32,"Esc    Back to start",SOFT,BASE)
         return
     }
@@ -45,7 +45,7 @@ pub fn welcome(mut g: terminal.Grid, page: Page, layer: Pictures, display: Displ
     label(mut g,x,y+1,32,"n    New scratch     in memory",TEXT,BASE)
     label(mut g,x,y+2,32,"d    Review demo     ACP + Braki",ROSE,BASE)
     label(mut g,x,y+3,32,"Space  Commands     ?  Key guide",TEXT,BASE)
-    label(mut g,x,y+4,32,"q    Quit",SOFT,BASE)
-    label(mut g,x,y+5,32,"f    Browse files",MINT,BASE)
+    label(mut g,x,y+4,32,"t    Tutor          q   Quit",SOFT,BASE)
+    label(mut g,x,y+5,32,"f    Browse files   ^P  Find",MINT,BASE)
     label(mut g,x,y+6,32,"NEOBLOOD   /   0.1.0-dev",SOFT,BASE)
 }

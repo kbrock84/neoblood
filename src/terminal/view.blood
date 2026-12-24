@@ -101,8 +101,8 @@ pub fn paint_code(mut g: terminal.Grid,e: Editor,a: Layout,left_edge: u64,top_ed
                 std.num.max(span.start, left), span.end, ink(color(span.tone), bg))
         }
         if visual && high >= base && low < next {
-            let a0 = std.num.max(base,low)-base
-            let b0 = std.num.min(lines[i].len(),high-base)
+            let a0 = if e.modal.linewise { 0u64 } else { std.num.max(base,low)-base }
+            let b0 = if e.modal.linewise { lines[i].len() } else { std.num.min(lines[i].len(),high-base) }
             let b1 = if b0 < lines[i].len() { std.text.next_grapheme(lines[i],b0) } else { b0 }
             let a1 = std.num.max(left,a0+3*std.bytes.count_byte(lines[i][0..a0],9))
             let end = b1+3*std.bytes.count_byte(lines[i][0..b1],9)
@@ -200,7 +200,7 @@ pub fn paint(mut g: terminal.Grid, e: Editor, pixels: bool = false) {
     }
     fill(mut g, 0, 0, w, 1, PANEL)
     label(mut g, 0, 0, 12, "  NEOBLOOD  ", BASE, CRIMSON)
-    let title = if is_demo(e) { "viewport.blood   /   scratch" }
+    let title = if e.tutorial { "TUTOR   /   practice buffer" } else if is_demo(e) { "viewport.blood   /   scratch" }
         else if is_scratch(e) { "scratch   /   memory only" }
         else { std.path.OsPath.from_str(e.file.path).display_safe() }
     if e.dirty { label(mut g, 13, 0, 1, "+", ROSE, PANEL) }
@@ -235,7 +235,7 @@ pub fn paint(mut g: terminal.Grid, e: Editor, pixels: bool = false) {
         else if e.insert { " Esc normal   Ctrl-S save" }
         else if is_scratch(e) && !is_demo(e) { " Space keys   i insert   :q! discard" }
         else if !is_demo(e) && w < 60 { " Space keys   i insert   :w save   :q quit" }
-        else if !is_demo(e) { " Space keys   i insert   :w save   :q quit   u undo   ^R redo   f files   \\ commands" }
+        else if !is_demo(e) { " Space keys   i insert   :w save   :q quit   u undo   ^R redo   Space e files   \\ commands" }
         else if w < 62 { " q quit   Space keys   i insert" }
         else if w < 86 { " q quit   Space keys   i insert   u undo   ^R redo   p propose" }
         else { " q quit   Space keys   i insert   hjkl move   x delete   u undo   ^R redo   p propose" }

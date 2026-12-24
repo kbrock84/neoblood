@@ -55,7 +55,7 @@ with TemporaryDirectory(prefix="nb-project-") as tmp:
         expect("NORMAL")
         send("ilive ", "Escape")
         expect("NORMAL", "live alpha")
-        send("f")
+        send("Space","e")
         expect("FILES", "PREVIEW", "app")
         for name, info in (("raw", "00 ff fe"), ("loop", "Symlink"), ("big", "large"), ("edge","text  /  8194 B")):
             send("/" + name)
@@ -82,7 +82,7 @@ with TemporaryDirectory(prefix="nb-project-") as tmp:
         assert (root / "app").read_text() == "live alpha"
         send("u")
         expect("Modified")
-        send(":only", "Enter", "f", "aloop/outside", "Enter", "y")
+        send(":only", "Enter", "Space", "e", "aloop/outside", "Enter", "y")
         expect("Refused")
         assert not (root / "outside").exists()
         send("aextra", "Enter")

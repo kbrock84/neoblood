@@ -6,6 +6,21 @@ A modal terminal editor written in [Blood](https://blood-lang.org/). Browse a pr
 
 ![Neoblood welcome screen with the split drop and hand-cut lettering](docs/welcome.png)
 
+## Start with the keys
+
+After [building](#start-on-linux-or-ubuntu-in-wsl), run `make install-user` once. This adds a launcher in `~/.local/bin` linked to this checkout. Keep it on PATH. Run `make` again after switching branches. The launcher keeps your project's working directory and discovers the optional private ACP clients.
+
+```sh
+neoblood             # press t for the editable tutor
+neoblood .           # browse this project
+neoblood README.md   # open a file directly
+neoblood --demo      # agent and workflow demo
+```
+
+Press Esc to return to normal mode. **Space shows the shortcut menu**. Use `Space t` to practice, `Space ?` to search the guide, `Ctrl-P` to find a file and `Ctrl-W` to reveal pane controls. These are sequences. Release the modifier before typing the next letter.
+
+![The built-in shortcuts](docs/keys.png)
+
 ## Five-minute tour
 
 Run `make demo` in Ubuntu. A 120 × 28 terminal gives the editing and review panes room to sit together. In a small window, the dock moves below the code. Use `./neoblood` for the animated startup and press `d` to enter the same demo.
@@ -13,7 +28,7 @@ Run `make demo` in Ubuntu. A 120 × 28 terminal gives the editing and review pan
 1. Press `W` to run [repair.braki](examples/repair.braki) in a temporary Blood project. This needs the Braki CLI on PATH. The initial sample runs entirely offline.
 2. Read each request and type `:yes` or `:no`. Braki runs the approved steps, inspects the sample, asks about the change and tests the fix. Try `:log`, `:tasks` and `:cancel`. Typing still edits the buffer while work proceeds.
 3. Review the red and green lines. Use `:accept` to apply, `u` to undo or `:reject` to discard. Any intervening edit invalidates the proposal.
-4. Press `f` to explore the project, `v` to open a split and `\` for commands. Try `:extension`, `:lsp` on a Blood package and `:git` inside a repository.
+4. Press `Space e` to explore the project, `v` to open a split and `\` for commands. Try `:extension`, `:lsp` on a Blood package and `:git` inside a repository.
 5. Try `:opencode` or `:acp codex` to check a provider connection. A prompt is a separate, explicit action. See the [provider setup](#opencode-and-acp).
 
 ![Braki run after two passing tests with inline review](docs/workbench.png)
@@ -38,6 +53,13 @@ Press `i`, type a line, press `Esc`, then type `:wq` and press Enter. A missing 
 | `0`, `$`, `G` | Go to the start of the line, end of the line or last line |
 | `i`, `a`, `Esc` | Insert before the cursor, append after it or return to normal mode |
 | `x`, `r`, `u`, `Ctrl-R` | Delete or replace a grapheme, undo a group, redo |
+| `f F t T`, `; ,` | Find or stop before a character, repeat or reverse |
+| `W B E`, `^` | Whitespace-delimited words and first nonblank |
+| `Ctrl-D/U`, `Ctrl-F/B` | Half-page and full-page movement |
+| `V`, `D C Y`, `s S` | Visual lines, delete or change to end, yank line, substitute |
+| `gcc` / visual `gc` | Toggle line comments |
+| `gd`, `K` | Show definition results and hover documentation in the task dock |
+| `gt`, `gT` | Next and previous buffer |
 | `w b e`, `gg G`, `3j`, `2dw`, `diw`, `ciw` | Word and line motions, counts and objects |
 | `v`, `d c y`, `p P`, `"ayy`, `"ap` | Select, delete, change, copy and paste with an optional named register |
 | `/text`, `?text`, `n N`, `ma`, `'a`, `Ctrl-O` | Literal search, mark and return |
@@ -52,7 +74,7 @@ Press `i`, type a line, press `Esc`, then type `:wq` and press Enter. A missing 
 | `:q`, normal-mode `q` or `Ctrl-C` | Quit if there are no unsaved file changes |
 | `:wq`, `:q!` | Save and quit, or discard changes and quit |
 
-Insert mode accepts UTF-8 text, Enter, Backspace, Tab and bracketed paste. A paste is one undo step. Tabs display as four cells. These bindings cover a small subset of Vim behavior.
+Insert mode accepts UTF-8 text, Enter, Backspace, Tab and bracketed paste. A paste is one undo step. Tabs display as four cells. This is native modal editing with selected Vim bindings. It does not provide full Vim compatibility. In documents `f` finds a character. Use `Space e` for the explorer. The demo reserves `W` for Braki and `p` for its patch.
 
 ### File handling
 
@@ -88,6 +110,8 @@ Project search needs Python 3.11+. Install ripgrep (`rg`) for fast results and f
 
 ## Move between panes
 
+![Focus on the right after opening a C file on the left](docs/windows.png)
+
 Try `:vs examples/pulse.c` from the demo. The new file is on the left. Press Ctrl-W, release it and press l to go right. Ctrl-W h returns to the left. The active pane is marked EDIT. The other pane shows VIEW until you enter it.
 
 | Keys | Action |
@@ -107,7 +131,7 @@ The layout supports two editor views. A split without a filename shares the docu
 
 ![Native browser with Blood syntax preview](docs/project.png)
 
-Press `f` to browse the current directory. The editor keeps your changes and cursor in a tab. Press `\` for commands. Use `:tab` to cycle, `:other` to return to the previous view and `:split` to open an editable second view. Quitting closes one tab. Narrow windows collapse the split automatically.
+Press `Space e` to browse the current directory. The editor keeps your changes and cursor in a tab. Press `\` for commands. Use `:tab` to cycle, `:other` to return to the previous view and `:split` to open an editable second view. Quitting closes one tab. Narrow windows collapse the split automatically.
 
 | In Files | Action |
 | --- | --- |
@@ -124,7 +148,7 @@ Trash moves a file to a hidden `.trash-` sibling. Show hidden files and move it 
 
 On Linux x86-64 with Node.js 22+, npm, curl and unzip, run `make demo-languages` once. It installs clangd, Marksman, Pyright, TypeScript, Bash, YAML, JSON, HTML and CSS servers under `~/.local/share/neoblood/languages-v1`, then checks real symbols and diagnostics. Blood uses its own `blood lsp`. No shell edits are required. Marksman runs with .NET invariant globalization so it works on minimal WSL installations.
 
-Run `make demo`, press `f` and open `examples/pulse.c` or `examples/pulse.md`. Try `:symbols`, `:lsp` and `:hover` where supported. In C, change a variable name without saving and try `:lsp` again. You can also open either file directly with `./neoblood examples/pulse.c`. File type selects the tool. Settings under `servers` in your tools.json override the presets. Use language servers on trusted projects, as servers can load project settings and dependencies.
+Run `make demo`, press `Space e` and open `examples/pulse.c` or `examples/pulse.md`. Try `:symbols`, `:lsp` and `:hover` where supported. In C, change a variable name without saving and try `:lsp` again. You can also open either file directly with `./neoblood examples/pulse.c`. File type selects the tool. Settings under `servers` in your tools.json override the presets. Use language servers on trusted projects, as servers can load project settings and dependencies.
 
 ## Work with snapshots
 

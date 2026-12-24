@@ -6,10 +6,15 @@ pub struct Modal {
     prefix: str = ""
     count: u64 = 0
     factor: u64 = 1
+    counted: bool = false
     serial: u64 = 0
     undo: Vec<u64> = []
     redo: Vec<u64> = []
     visual: bool = false
+    linewise: bool = false
+    find_kind: str = ""
+    needle: str = ""
+    reverse_search: bool = false
     anchor: u64 = 0
     find: str = ""
     mark: u64 = 0
@@ -94,6 +99,8 @@ priv fn space_at(s: str,i: u64) -> bool {
 
 priv fn motion(s: str, at: u64, key: u32) -> u64 {
     let i = at
+    if key == 'W' || key == 'E' || key == 'B' { return big_word(s,at,key) }
+    if key == '^' { return nonblank(s,motion(s,at,'0')) }
     if key == '0' {
         while i > 0 && s.byte(i-1) != 10 { i = std.text.prev_grapheme(s,i) }
     } else if key == '$' {
@@ -150,6 +157,43 @@ pub fn normal(mut e: Editor, key: u32) {
         seek(mut e,s,dest)
         return
     }
+    let pending = op == "d" || op == "c" || op == "y"
+    let looking = op.ends_with("f") || op.ends_with("F") || op.ends_with("t") || op.ends_with("T")
+    let repeat = (c == ';' || c == ',') && (op.is_empty() || pending)
+    if looking || repeat {
+        let count = std.num.min(999u64,e.modal.factor*std.num.max(e.modal.count,1u64))
+        e.modal.count = 0
+        e.modal.factor = 1
+        e.modal.counted = false
+        if looking {
+            if c < 32 || c == BACKSPACE || c >= 0xe000 && c <= 0xf8ff || !is_text(k) { return }
+            e.modal.find_kind = op[op.len()-1..op.len()].clone()
+            e.modal.needle = k.clone()
+        }
+        if e.modal.needle.is_empty() { return }
+        let kind = if repeat && c == ',' { reverse_find(e.modal.find_kind) } else { e.modal.find_kind.clone() }
+        let dest = locate_char(s,at,kind,e.modal.needle,count,repeat) ?? { e.note = "Character not found"; return }
+        if (looking && op.len() > 1) || (repeat && pending) {
+            if dest == at && kind == "T" { return }
+            if dest < at && at > 0 { e.modal.anchor = std.text.prev_grapheme(s,at) }
+            else { e.modal.anchor = at }
+            e.modal.visual = true
+            e.modal.linewise = false
+            seek(mut e,s,dest)
+            normal(mut e,op.byte(0).to_u32())
+            if !e.insert && op.byte(0) == 'd' { e.modal.last = "$op$k" }
+        } else { seek(mut e,s,dest) }
+        return
+    }
+    if (op.is_empty() || pending) && (c == 'f' || c == 'F' || c == 't' || c == 'T') {
+        e.modal.prefix = "$op$k"
+        return
+    }
+    if op.is_empty() && !e.modal.visual && (c == 'D' || c == 'C' || c == 'Y' || c == 's' || c == 'S') {
+        e.modal.prefix = if c == 'D' { "d" } else if c == 'Y' { "y" } else { "c" }
+        normal(mut e,if c == 'Y' { 'y' } else if c == 's' { 'l' } else if c == 'S' { 'c' } else { '$' })
+        return
+    }
     if c >= '0' && c <= '9' && (c != '0' || e.modal.count > 0) {
         e.modal.prefix = op.clone()
         e.modal.count = std.num.min(999u64,e.modal.count*10+c.to_u64()-48)
@@ -159,7 +203,7 @@ pub fn normal(mut e: Editor, key: u32) {
     let count = std.num.min(999u64,e.modal.factor*std.num.max(number,1u64))
     let action = c == 'd' || c == 'c' || c == 'y'
     if op.is_empty() && ((action && !e.modal.visual) || "gmr'\"".contains(k)) {
-        if action { e.modal.factor = count; e.modal.count = 0 }
+        if action { e.modal.factor = count; e.modal.counted = number > 0; e.modal.count = 0 }
         e.modal.prefix = k.clone()
         return
     }
@@ -167,16 +211,37 @@ pub fn normal(mut e: Editor, key: u32) {
         e.modal.prefix = "$op$k"
         return
     }
+    let explicit = e.modal.counted || number > 0
+    e.modal.counted = false
     e.modal.count = 0
     e.modal.factor = 1
     if op.is_empty() && (c == 'u' || c == 18) {
         for _ in 0..count { history(mut e,c==18) }
         return
     }
-    if c == 'v' { e.modal.visual = !e.modal.visual; e.modal.anchor = at; return }
+    if c == 'v' || c == 'V' {
+        if !e.modal.visual { e.modal.anchor = at }
+        e.modal.visual = !e.modal.visual || e.modal.linewise != (c == 'V')
+        e.modal.linewise = c == 'V'
+        return
+    }
+    if pending && (c == 'j' || c == 'k' || c == 'G') {
+        let dest = if c == 'j' { std.num.min(e.row+count,e.doc.line_count()-1) }
+            else if c == 'k' { e.row-std.num.min(e.row,count) }
+            else if explicit { std.num.min(count-1,e.doc.line_count()-1) } else { e.doc.line_count()-1 }
+        if dest == e.row && c != 'G' { return }
+        e.modal.anchor = at
+        e.modal.linewise = true
+        e.modal.visual = true
+        e.row = dest
+        e.byte = 0
+        normal(mut e,op.byte(0).to_u32())
+        if op == "d" { e.modal.last = if explicit { "$count$op$k" } else { "$op$k" } }
+        return
+    }
     if c == 'n' || c == 'N' {
         let find = e.modal.find.clone()
-        search(mut e,find,c=='N')
+        search(mut e,find,(c=='N') != e.modal.reverse_search)
         return
     }
     if op == "g" && c == 'g' || c == 'G' {
@@ -209,7 +274,7 @@ pub fn normal(mut e: Editor, key: u32) {
         return
     }
     if c == 'I' || c == 'A' || c == 'o' || c == 'O' {
-        let pos = motion(s,at,if c == 'I' || c == 'O' { '0' } else { '$' })
+        let pos = motion(s,at,if c == 'I' { '^' } else if c == 'O' { '0' } else { '$' })
         seek(mut e,s,pos)
         e.insert = true
         if c == 'o' { insert_text(mut e,"\n") }
@@ -223,7 +288,11 @@ pub fn normal(mut e: Editor, key: u32) {
     if e.modal.visual && (action || c == 'x') {
         lo = std.num.min(at,e.modal.anchor)
         hi = std.num.min(std.num.max(at,e.modal.anchor),s.len())
-        if hi < s.len() { hi = std.text.next_grapheme(s,hi) }
+        if e.modal.linewise {
+            whole = true
+            lo = motion(s,lo,'0')
+            hi = std.num.min(s.len(),motion(s,hi,'$')+1)
+        } else if hi < s.len() { hi = std.text.next_grapheme(s,hi) }
         e.modal.visual = false
     } else if op.len() == 2 && c == 'w' {
         while lo > 0 && word(s,std.text.prev_grapheme(s,lo)) { lo = std.text.prev_grapheme(s,lo) }
@@ -233,10 +302,27 @@ pub fn normal(mut e: Editor, key: u32) {
         whole = true
         lo = motion(s,at,'0')
         for _ in 0..count { hi = std.num.min(s.len(),motion(s,hi,'$')+1) }
-    } else if "hlweb0$$x".contains(k) {
-        for _ in 0..count { hi = motion(s,hi,if c == 'x' { 'l' } else { c }) }
+    } else if op == "c" && (c == 'w' || c == 'W') && !blank_at(s,at) {
+        let big = c == 'W'
+        for i in 0..count {
+            if i > 0 { while hi < s.len() && blank_at(s,hi) { hi = std.text.next_grapheme(s,hi) } }
+            let start_word = word(s,hi)
+            while hi < s.len() && !blank_at(s,hi) && (big || word(s,hi) == start_word) {
+                hi = std.text.next_grapheme(s,hi)
+            }
+        }
+    } else if "hlwebWEB^0$$x".contains(k) {
+        for i in 0..count {
+            let prev = hi
+            hi = motion(s,hi,if c == 'x' { 'l' } else { c })
+            if hi == prev || c == '^' { break }
+            if pending && i+1 == count && (c == 'W' || c == 'w') && hi > prev &&
+                std.bytes.count_byte(s[prev..hi],10) > 0 && s.byte(prev) != 10 {
+                hi = motion(s,prev,'$')
+            }
+        }
         if op.is_empty() && c != 'x' { seek(mut e,s,hi); return }
-        if c == 'e' && hi < s.len() { hi = std.text.next_grapheme(s,hi) }
+        if (c == 'e' || c == 'E') && hi < s.len() { hi = std.text.next_grapheme(s,hi) }
         if hi < lo { lo = hi; hi = at }
     } else { return }
     if !(verb == "d" || verb == "x" || verb == "y" || verb == "c") { return }
@@ -252,5 +338,7 @@ pub fn normal(mut e: Editor, key: u32) {
     if whole && verb == "c" && hi > lo && s.byte(hi-1) == 10 { hi -= 1 }
     splice(mut e,lo,hi,"")
     e.insert = verb == "c"
-    if !e.insert { e.modal.last = if count > 1 { "$count$op$k" } else { "$op$k" } }
+    if !e.insert && (!op.is_empty() || c == 'x') {
+        e.modal.last = if count > 1 { "$count$op$k" } else { "$op$k" }
+    }
 }
