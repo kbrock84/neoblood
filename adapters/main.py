@@ -14,7 +14,7 @@ from providers import agent
 from language import check, extension, git_status
 
 HANDLERS = {name: check for name in (":lsp", ":symbols", ":hover", ":definition", ":folds")}
-HANDLERS.update({":find": discover, ":grep": discover, ":chat": agent, ":plan": plan, ":flow": workflow, ":opencode": agent, ":acp": agent, ":extension": extension, ":git": git_status})
+HANDLERS.update({":braki": discover, ":find": discover, ":grep": discover, ":chat": agent, ":plan": plan, ":flow": workflow, ":opencode": agent, ":acp": agent, ":extension": extension, ":git": git_status})
 LIMIT = 4 << 20
 
 

@@ -41,7 +41,7 @@ priv fn language(e: Editor) -> str {
 }
 
 // Find a visible slice ending at the cursor, always on a grapheme boundary.
-priv fn scroll_start(s: str, cursor: u64, width: u64, method: ui.tokens.WidthMethod) -> u64 {
+pub fn scroll_start(s: str, cursor: u64, width: u64, method: ui.tokens.WidthMethod) -> u64 {
     let left = cursor
     let used = 0u64
     while left > 0 {

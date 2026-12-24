@@ -18,7 +18,7 @@ def contents(fd, name, limit):
     return None
 
 
-def scan(query):
+def scan(query, suffix=""):
     folded = query.casefold()
     sensitive = query != query.lower()
     stack = []
@@ -61,7 +61,7 @@ def scan(query):
 
         dirs[:] = [name for name in dirs if not excluded(name)]
         for name in files:
-            if excluded(name):
+            if not name.endswith(suffix) or excluded(name):
                 continue
             try:
                 if not stat.S_ISREG(os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode):
@@ -85,4 +85,4 @@ def scan(query):
 
 
 if __name__ == "__main__":
-    sys.exit(scan(sys.argv[1]))
+    sys.exit(scan(*sys.argv[1:]))

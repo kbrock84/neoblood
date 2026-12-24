@@ -1,6 +1,6 @@
 # Reviewing the demo stack
 
-Review each branch against the preceding branch. The last branch contains all five slices plus the language and live chat follow-ups. The PRs stay open for human review. The editor works without running the optional tools.
+Review each branch against the preceding branch. The last branch contains all five slices plus the language and live chat follow-ups. The original stack has landed on main. The editor works without running the optional tools.
 
 | Branch | Try it |
 | --- | --- |
@@ -49,4 +49,4 @@ This stack demonstrates the roadmap paths. It does not aim at complete Vim seman
 
 The Rust CLI and Blood port provide JSON step events. Both still emit permission questions and numbered choices as unterminated text on stderr. To reproduce in a disposable copy, run `braki run examples/repair.braki --json` interactively and stop at the first permission request. The question is absent from stdout. Redirect stdin from /dev/null and the same request is refused. Neither invocation requires an agent. Do not approve commands from the project root.
 
-For a focused upstream PR, add an opt-in bidirectional mode with a stable question ID, step ID, structured argv, one-shot options, explicit response IDs and cancellation on EOF. Keep permission ownership in Braki. Add cross-CLI fixtures for refusal, duplicate and out-of-order responses and malformed input. Until that contract exists, Neoblood runs only the known local repair graph and allows plan-only inspection of other graphs. The adapter pins the example bytes and checks the exact prompt sequence. When intentionally changing that graph, update both the fixture digest and the expected command prompts, then run both CLI suites.
+For a focused upstream PR, add an opt-in bidirectional mode with a stable question ID, step ID, structured argv, one-shot options, explicit response IDs and cancellation on EOF. Keep permission ownership in Braki. Add cross-CLI fixtures for refusal, duplicate and out-of-order responses and malformed input. The background adapter runs only the known local repair graph. The project workflow picker hands the terminal to Braki for full-screen review and execution of other graphs. Braki owns all approval and input in that mode. The adapter pins the example bytes and checks the exact prompt sequence. When intentionally changing that graph, update both the fixture digest and the expected command prompts, then run both CLI suites.

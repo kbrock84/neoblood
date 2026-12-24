@@ -98,7 +98,7 @@ pub fn picker_key(mut p: Picker,k: u32) -> bool {
         if p.index > 0 { p.index -= 1 }
         return false
     }
-    if k == ENTER || (k == 22 && (project_picker(p) || p.mode == "BUFFERS")) { return p.index < p.matches.len() }
+    if k == ENTER || (k == 15 && p.mode == "BRAKI") || (k == 22 && (project_picker(p) || p.mode == "BUFFERS")) { return p.index < p.matches.len() }
     if k == 21 { p.query.clear() }
     else if k < 128 || k == BACKSPACE || (k <= 0x10ffff && p.mode != "SPACE") { edit_prompt(mut p.query,k) }
     if project_picker(p) { return false }

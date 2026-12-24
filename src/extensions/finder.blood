@@ -20,14 +20,15 @@ pub fn finder(mut ws: Workspace,e: Editor,cmd: str) -> bool needs { Adapter } {
         filter_picker(mut ws.picker)
         return true
     }
-    if cmd != ":find" && cmd != ":grep" { return false }
-    ws.picker = Picker { mode:if cmd == ":find" { "FIND FILES" } else { "GREP" } }
+    if cmd != ":find" && cmd != ":grep" && cmd != ":braki" { return false }
+    let mode = if cmd == ":braki" { "BRAKI" } else if cmd == ":find" { "FIND FILES" } else { "GREP" }
+    ws.picker = Picker { mode }
     refresh_search(mut ws.desk,mut ws.picker)
     true
 }
 
 pub fn project_picker(p: Picker) -> bool {
-    p.mode == "FIND FILES" || p.mode == "GREP"
+    p.mode == "FIND FILES" || p.mode == "GREP" || p.mode == "BRAKI"
 }
 
 // Responses are addressed to one query, not to the currently visible list.
@@ -42,11 +43,35 @@ pub fn search_reply(mut p: Picker,reply: Reply) {
     } else if reply.tag == "error" || reply.tag == "log" { p.hint = reply.text.clone() }
     if reply.tag == "done" || reply.tag == "error" {
         p.request = 0
-        if p.hint == "Searching..." { p.hint = "" }
+        if p.hint == "Searching..." {
+            p.hint = if p.mode == "BRAKI" && p.rows.is_empty() && p.query.is_empty() { "No .braki files in project" } else { "" }
+        }
     }
 }
 
-pub fn finder_select(mut ws: Workspace,mut e: Editor,split: bool) needs { Adapter, Linux, std.sys.Fs, std.os.Libc } {
+// Hand off a saved graph, never a display label or the current buffer.
+priv fn workflow_select(mut ws: Workspace,mut e: Editor,path: str,plan: bool) needs { std.sys.Fs, Adapter } {
+    if !path.ends_with(".braki") { ws.picker.hint = "Expected a .braki file"; return }
+    if e.dirty && same_file(e.file.path,path) { ws.picker.hint = "Save this workflow first"; return }
+    for tab in ws.tabs {
+        if tab.dirty && same_file(tab.file.path,path) { ws.picker.hint = "Save this workflow first"; return }
+    }
+    if !plan {
+        for task in ws.desk.tasks {
+            if !task.done && task.state != "ready" {
+                ws.picker.hint = "Finish active tasks first"
+                return
+            }
+        }
+    }
+    cancel_search(mut ws.desk,ws.picker.request)
+    ws.picker = Picker {}
+    if plan { launch(mut ws.desk,mut e,":plan",path) }
+    else { ws.workflow = path.clone() }
+}
+
+pub fn finder_select(mut ws: Workspace,mut e: Editor,key: u32) needs { Adapter, Linux, std.sys.Fs, std.os.Libc } {
+    let split = key == 22
     let item = ws.picker.rows[ws.picker.matches[ws.picker.index]]
     let index = item.index
     let path = item.path.clone()
@@ -64,6 +89,10 @@ pub fn finder_select(mut ws: Workspace,mut e: Editor,split: bool) needs { Adapte
         if !project_path(path) { ws.picker.hint = "Parent moved or linked"; return }
         let st = std.sys.Fs.lstat(path) ?? { ws.picker.hint = "File disappeared"; return }
         if st.kind != .File { ws.picker.hint = "Expected a regular file"; return }
+        if ws.picker.mode == "BRAKI" && !split {
+            workflow_select(mut ws,mut e,path,key == 15)
+            return
+        }
         ws.viewer.status.clear()
         open_tab(mut ws,mut e,path,split)
         if !ws.viewer.status.is_empty() { ws.picker.hint = ws.viewer.status.clone(); return }

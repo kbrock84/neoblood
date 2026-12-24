@@ -34,7 +34,7 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     let task = d.tasks[d.selected]
     let title = if task.title == ":flow" { "BRAKI" } else { task.title.clone() }
     let agent = title.starts_with("ACP ") || title == ":opencode"
-    let stale = (!agent || !task.edits.is_empty()) && (task.owner != e.identity || task.rev != e.doc.rev())
+    let stale = title != ":plan" && (!agent || !task.edits.is_empty()) && (task.owner != e.identity || task.rev != e.doc.rev())
     let state = if stale { "${task.state} STALE" } else { task.state.clone() }
     let name = task.path.clone()
     let count = d.selected+1
