@@ -99,4 +99,32 @@ with TemporaryDirectory(prefix="nb-bridge-") as tmp:
         assert "pending" not in source.read_text()
     finally:
         tm("kill-server")
+
+    config = root / ".config/neoblood/tools.json"
+    config.write_text(json.dumps({"agents": {"peer": [sys.executable, str(repo / "tools/peer.py")]}}))
+    start("--demo")
+    try:
+        command(":acp peer@small check")
+        assert "foreign text" not in expect("review ready", "Allow once?")
+        command(":no")
+        expect("denied", "Finished")
+        command(":acp peer@small @buffer edit")
+        expect("Allow once?")
+        command(":yes")
+        expect("PATCH", "cols - 1", "Finished")
+        command(":accept")
+        expect("Applied / u undo", "cols - 1")
+        send("u")
+        command(":acp peer stall")
+        expect("review", "running")
+        command(":cancel")
+        expect("cancelled")
+        command(":acp peer disconnect")
+        expect("disconnected")
+        send("q")
+        expect("CLOSED")
+    finally:
+        tm("kill-server")
+
+print("ACP fragmentation, model selection, isolation, permissions, patch, cancellation and disconnect passed.")
 print("Live Blood extension, stale edit, cancellation, restart and Blood LSP passed.")
