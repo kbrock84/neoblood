@@ -182,11 +182,14 @@ pub fn command_line(mut g: terminal.Grid, e: Editor) {
     terminal.set_cursor(mut g,used,h-1,true)
 }
 
+pub fn editor_view(e: Editor) -> View {
+    if e.focus { .Focus } else if e.patch.is_some() { .Review } else { .Edit }
+}
+
 pub fn paint(mut g: terminal.Grid, e: Editor, pixels: bool = false) {
     let w = g.cols
     let h = g.rows
-    let mode: View = if e.focus { .Focus } else if e.patch.is_some() { .Review } else { .Edit }
-    let a = arrange(w, h, mode)
+    let a = arrange(w, h, editor_view(e))
     if !is_demo(e) && syntax.lang_from_name(language(e)) != .Blood {
         a.code += a.rail
         a.rail = 0

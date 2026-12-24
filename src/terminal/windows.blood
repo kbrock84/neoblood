@@ -1,7 +1,13 @@
 namespace neoblood
 
-pub fn divide_windows(ws: Workspace,w: u64,h: u64) -> bool {
-    ws.split && !ws.desk.show && (if ws.win.horizontal { h >= 14 } else { w >= 76 })
+pub fn window_page(ws: Workspace,e: Editor) -> u64 {
+    if ws.cols < 36 || ws.rows < 10 { return 3 }
+    let body = ws.rows-3
+    if ws.desk.show { return if ws.cols < 94 { dock_top(ws.cols,ws.rows)-1 } else { body } }
+    if !divide_windows(ws,ws.cols,ws.rows) { return arrange(ws.cols,ws.rows,editor_view(e)).body }
+    if !ws.win.horizontal { return body }
+    let cut = window_cut(ws.win,ws.rows-2)
+    if ws.win.lower { body-cut } else { cut-1 }
 }
 
 priv fn caption(mut g: terminal.Grid,x: u64,y: u64,width: u64,e: Editor,active: bool) {
@@ -17,32 +23,33 @@ pub fn draw_windows(mut g: terminal.Grid,ws: Workspace,e: Editor) {
     let w = g.cols
     let h = g.rows
     let horizontal = ws.win.horizontal
-    let cut = if horizontal { (h-2)/2 } else { w/2 }
+    let cut = window_cut(ws.win,if horizontal { h-2 } else { w })
     let left = if horizontal { 0u64 } else { cut }
     let top = if horizontal { cut } else { 0u64 }
     let x = if ws.win.lower { left } else { 0u64 }
     let y = if ws.win.lower { top } else { 0u64 }
     let px = left-x
     let py = top-y
-    let width = if horizontal { w } else { cut-1 }
-    let height = if horizontal { cut-1 } else { h-3 }
-    let area = Layout { code:width,body:height }
+    let first = Layout { code:if horizontal { w } else { cut-1 },body:if horizontal { cut-1 } else { h-3 } }
+    let second = Layout { code:w-left,body:h-3-top }
+    let area = if ws.win.lower { second } else { first }
+    let peer = if ws.win.lower { first } else { second }
     terminal.hide_cursor(mut g)
     fill(mut g,0,0,w,h,BASE)
     if !horizontal { fill(mut g,cut-1,0,1,h-2,LINE) }
     if ws.win.mirror || ws.win.peer >= ws.tabs.len() {
-        caption(mut g,px,py,width,e,false)
-        paint_code(mut g,e,area,px,py,false,std.num.min(e.doc.line_count()-1,ws.win.peer_row))
+        caption(mut g,px,py,peer.code,e,false)
+        paint_code(mut g,e,peer,px,py,false,std.num.min(e.doc.line_count()-1,ws.win.peer_row))
     } else {
-        caption(mut g,px,py,width,ws.tabs[ws.win.peer],false)
-        paint_code(mut g,ws.tabs[ws.win.peer],area,px,py,false,ws.tabs[ws.win.peer].row)
+        caption(mut g,px,py,peer.code,ws.tabs[ws.win.peer],false)
+        paint_code(mut g,ws.tabs[ws.win.peer],peer,px,py,false,ws.tabs[ws.win.peer].row)
     }
-    caption(mut g,x,y,width,e,true)
+    caption(mut g,x,y,area.code,e,true)
     paint_code(mut g,e,area,x,y,true,e.row)
     let mode = if e.insert { "INSERT" } else if e.modal.visual { "VISUAL" } else { "NORMAL" }
     let note = e.note.clone()
     fill(mut g,0,h-2,w,1,LINE)
     label(mut g,0,h-2,10,"  $mode  ",BASE,MINT)
     label(mut g,12,h-2,w-12,"${e.row+1}:${e.byte+1}   $note",TEXT,LINE)
-    label(mut g,1,h-1,w-2,"Ctrl-W h j k l  move    Ctrl-W w  swap    Ctrl-W o  only    Space  keys",SOFT,BASE)
+    label(mut g,1,h-1,w-2,"Ctrl-W h j k l  move    <> +- resize    = equal    o only    Space  keys",SOFT,BASE)
 }

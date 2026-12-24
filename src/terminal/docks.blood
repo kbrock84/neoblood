@@ -79,8 +79,9 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,pixels: bool
         draw_files(mut g,ws.viewer)
         return
     }
-    if divide_windows(ws,w,h) { draw_windows(mut g,ws,e) } else { paint(mut g,e,pixels) }
-    if !ws.tabs.is_empty() {
+    let divided = divide_windows(ws,w,h)
+    if divided { draw_windows(mut g,ws,e) } else { paint(mut g,e,pixels) }
+    if !divided && !ws.tabs.is_empty() {
         let n = ws.tabs.len()+1
         label(mut g,w-13,0,13,"  $n TABS   ",GOLD,PANEL)
     }
@@ -93,7 +94,7 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,pixels: bool
     }
     if ws.win.prefix {
         fill(mut g,0,h-1,w,1,LINE)
-        label(mut g,1,h-1,w-2,"Ctrl-W   h j k l move   w cycle   v vertical   s horizontal   o only   c close",ROSE,LINE)
+        label(mut g,1,h-1,w-2,"Ctrl-W  h j k l move  w cycle  v/s split  <> +- resize  = equal  o only  c close",ROSE,LINE)
     }
     if !e.command.is_empty() { command_line(mut g,e) }
     if !ws.picker.mode.is_empty() { draw_picker(mut g,ws.picker) }
