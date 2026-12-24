@@ -65,3 +65,12 @@ test "missing search and changing a visual anchor cannot split UTF-8" {
     assert press(mut e,ESC) && press(mut e,'r') && press(mut e,BACKSPACE)
     assert is_text(e.doc.to_str())
 }
+
+test "operators stop at punctuation and replay their counts" {
+    let e = file_editor(.{path:"example",baseline:"obj.method()"})
+    for k in "dw".chars() { assert press(mut e,k) }
+    assert e.doc.to_str() == ".method()"
+    let lines = file_editor(.{path:"lines",baseline:"a\nb\nc\nd\ne\n"})
+    for k in "2dd.".chars() { assert press(mut lines,k) }
+    assert lines.doc.to_str() == "e\n"
+}

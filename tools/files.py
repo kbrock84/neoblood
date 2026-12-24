@@ -32,7 +32,7 @@ def send(*keys):
 def editing(path, *, limit_writes=False):
     # Fail the write to the sibling temp file without modifying the original.
     limit = "trap '' XFSZ; ulimit -f 1; " if limit_writes else ""
-    cmd = f"export HOME={quote(str(root))}; {limit}{quote(str(binary))} {quote(path.name)} && echo FINISHED; sleep 10"
+    cmd = f"export HOME={quote(str(root))}; {limit}{quote(str(binary))} {quote(str(path.relative_to(root)))} && echo FINISHED; sleep 10"
     tmux("new-session", "-d", "-x", "120", "-y", "26", cmd)
     try:
         expect("NORMAL", path.name, absent=("ACP", "BRAKI"))
@@ -44,6 +44,26 @@ def editing(path, *, limit_writes=False):
 
 with TemporaryDirectory(prefix="nb-files-", dir="/tmp") as tmp:
     root = Path(tmp)
+    folder = root / "folder"
+    folder.mkdir()
+    original = folder / "first.txt"
+    original.write_text("same")
+    with editing(original):
+        send("iuser", "Escape")
+        expect("NORMAL", "Modified")
+        folder.rename(root / "old")
+        folder.mkdir()
+        original.write_text("same")
+        send(":wq", "Enter")
+        expect("Directory changed")
+        folder.rename(root / "other")
+        folder.symlink_to(root / "other")
+        send(":wq", "Enter")
+        expect("Directory changed")
+        assert original.read_text() == (root / "old/first.txt").read_text() == "same"
+        assert list((root / ".neoblood-recovery").glob("*.buf"))
+        send(":q!", "Enter")
+
     file = root / "notes here.txt"
     with editing(file):
         expect("New file")

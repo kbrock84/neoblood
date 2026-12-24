@@ -2,6 +2,8 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <linux/openat2.h>
+#include <sys/syscall.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,6 +18,18 @@ static int path_of(char out[PATH_MAX], const char *p, size_t n) {
     memcpy(out, p, n);
     out[n] = 0;
     return 1;
+}
+
+// Pin the directory while Blood checks and publishes the file. A changed
+// parent must never redirect a save, even if both files have identical bytes.
+int nb_directory(const char *p, size_t n) {
+    char path[PATH_MAX];
+    if (!path_of(path,p,n)) return -1;
+    struct open_how how = {
+        .flags = O_PATH | O_DIRECTORY | O_CLOEXEC,
+        .resolve = RESOLVE_NO_SYMLINKS
+    };
+    return syscall(SYS_openat2, AT_FDCWD, path, &how, sizeof how);
 }
 
 // Renaming an atomic replacement would sever hard links and lose xattrs.
