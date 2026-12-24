@@ -66,7 +66,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
         if ws.refresh { preview(mut ws.viewer); ws.refresh = false }
         let overlay = ws.desk.show || ws.viewer.open || !ws.picker.mode.is_empty() || divide_windows(ws,w.to_u64(),h.to_u64())
         let box = placement(page,e,w.to_u64(),h.to_u64())
-        let art = if !overlay && (pixels || (display == .Cells && box.art == .Mark)) { box } else { Placement {} }
+        let art = if !overlay && (pixels || (display == .Cells && (box.art == .Mark || box.art == .Hunt))) { box } else { Placement {} }
         if pixels && ws.picker.mode.is_empty() && !ws.viewer.open && ws.desk.show {
             art = pulse(ws.desk,w.to_u64(),h.to_u64())
         }
@@ -83,7 +83,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
         if dirty || (changed && !pixels) || scr.cols != w || scr.rows != h {
             scr.fit(w, h)
             if w >= 88 { finder_preview(mut ws.picker) }
-            if page == .Edit { workspace_paint(mut scr.grid,e,ws,pixels) }
+            if page == .Edit { workspace_paint(mut scr.grid,e,ws,layer,display) }
             else { welcome(mut scr.grid,page,layer,display) }
             frame += 1
             if scr.present(frame) > 0 { std.sys.Stdio.write_out(scr.out)? }

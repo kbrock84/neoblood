@@ -70,7 +70,8 @@ priv fn child_path(v: Viewer) -> str {
     "$d/$q"
 }
 
-pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,pixels: bool) {
+pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,layer: Pictures,display: Display) {
+    let pixels = display == .Pixels
     let w = g.cols
     let h = g.rows
     if w < 36 || h < 10 { paint(mut g,e,false); return }
@@ -79,8 +80,9 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,pixels: bool
         draw_files(mut g,ws.viewer)
         return
     }
-    if divide_windows(ws,w,h) { draw_windows(mut g,ws,e) } else { paint(mut g,e,pixels) }
-    if !ws.tabs.is_empty() {
+    if e.tutorial && !ws.desk.show { hunt_view(mut g,e,ws,layer,display) }
+    else if divide_windows(ws,w,h) { draw_windows(mut g,ws,e) } else { paint(mut g,e,pixels) }
+    if !ws.tabs.is_empty() && !e.tutorial {
         let n = ws.tabs.len()+1
         label(mut g,w-13,0,13,"  $n TABS   ",GOLD,PANEL)
     }
@@ -91,7 +93,7 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,pixels: bool
         label(mut g,0,h-2,10,"  TASKS  ",BASE,CRIMSON)
         label(mut g,12,h-2,w-12,"j/k scroll   n next   Esc edit",TEXT,LINE)
     }
-    if ws.win.prefix {
+    if ws.win.prefix && !e.tutorial {
         fill(mut g,0,h-1,w,1,LINE)
         label(mut g,1,h-1,w-2,"Ctrl-W   h j k l move   w cycle   v vertical   s horizontal   o only   c close",ROSE,LINE)
     }

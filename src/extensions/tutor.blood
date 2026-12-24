@@ -1,33 +1,170 @@
 namespace neoblood
 
-// The lesson is an ordinary, editable, memory-only document. Reopening
-// the tutor returns to the same practice buffer, including its undo stack.
-priv const LESSON: str = """
-    FIRST CUT    /    Try these keys here. This buffer lives in memory.
+// Objectives describe the expected result of a real editor action.
+// The practice buffer owns the encounter, even while it is parked in a tab.
+pub struct Strike {
+    keys: str
+    hint: str
+    at: u64 = std.u64.MAX
+    text: str = ""
+}
 
-    01   Press j to move down. Use h and l to move left and right.
-    02   Move to the next line. Press A, type a name, then press Esc.
-    Hello,
-    03   Press u to undo. Ctrl-R brings your edit back.
-    04   Try /gutter then Enter. Use n to find the next one.
-         gutter width             gutter color
+pub const HUNTS: u64 = 8
+pub struct Hunt {
+    level: u64 = 0
+    hits: u64 = 0
+    revealed: bool = false
+    foe: str = ""
+    goal: str = ""
+    steps: Vec<Strike> = []
+}
 
-    05   Type gcc to comment this line. Press u to undo.
-    06   Press Ctrl-W, then v to split. Ctrl-W l moves right.
-         Move a few lines. Ctrl-W h goes left. Ctrl-W o keeps one pane.
+pub fn cleared(h: Hunt) -> bool { h.hits == h.steps.len() }
 
-    07   Press Space to see shortcuts, then Esc to cancel.
-         Space ff finds files. Space fg searches the project.
-         Space fb lists buffers. Ctrl-N and Ctrl-P move through results.
-         Press Enter to open a result or Ctrl-V to split.
+pub fn encounter(level: u64) -> Editor {
+    let h = Hunt {level}
+    let seed = ""
+    match level {
+        1 => {
+            h.foe = "Vesper Bat"
+            h.goal = "Trace the four corners of its cage."
+            seed = "AB\nDC"
+            h.steps = [
+                .{keys:"j",hint:"Move down to D.",at:3},
+                .{keys:"l",hint:"Move right to C. Lowercase L.",at:4},
+                .{keys:"k",hint:"Move up to B.",at:1},
+                .{keys:"h",hint:"Move left to A. Seal the cage.",at:0}
+            ]
+        },
+        2 => {
+            h.foe = "Fang Hound"
+            h.goal = "Pull the splinter from its fang."
+            seed = "ash bone Xfang"
+            h.steps = [
+                .{keys:"w",hint:"Jump one word to bone.",at:4},
+                .{keys:"w",hint:"Jump to the X on its fang.",at:9},
+                .{keys:"x",hint:"Cut out the X under the cursor.",text:"ash bone fang"}
+            ]
+        },
+        3 => {
+            h.foe = "Pale Maw"
+            h.goal = "Feed it a word it cannot swallow."
+            seed = "light: "
+            h.steps = [
+                .{keys:"A",hint:"Append at line end. Shift + a."},
+                .{keys:"Esc",hint:"Type sun then press Esc.",text:"light: sun"}
+            ]
+        },
+        4 => {
+            h.foe = "Grave Knight"
+            h.goal = "Break its curse twice."
+            seed = "curse\nknight"
+            h.steps = [
+                .{keys:"dd",hint:"Delete the whole curse line.",text:"knight"},
+                .{keys:"u",hint:"Undo to draw the curse back.",text:seed.clone()},
+                .{keys:"Ctrl-R",hint:"Redo the cut. Hold Ctrl + r.",text:"knight"}
+            ]
+        },
+        5 => {
+            h.foe = "Hollow Eye"
+            h.goal = "Cut out the second hex."
+            seed = "fog\nhex\nbone\nhex\nash"
+            h.steps = [
+                .{keys:"/hex Enter",hint:"Search for the first hex.",at:4},
+                .{keys:"n",hint:"Find the next match.",at:13},
+                .{keys:"dd",hint:"Delete only the second hex.",text:"fog\nhex\nbone\nash"}
+            ]
+        },
+        6 => {
+            h.foe = "Choir of Teeth"
+            h.goal = "Silence the summoning chant."
+            seed = "summon()\nchant()\nchant()\nward()"
+            h.steps = [
+                .{keys:"gcc",hint:"Comment out summon().",text:"// summon()\nchant()\nchant()\nward()"},
+                .{keys:"j",hint:"Move down to the first chant.",at:12},
+                .{keys:"V",hint:"Select this line. Shift + v."},
+                .{keys:"j",hint:"Extend selection by one line.",at:20},
+                .{keys:"d",hint:"Delete both selected chants.",text:"// summon()\nward()"}
+            ]
+        },
+        7 => {
+            h.foe = "Mirror Wraith"
+            h.goal = "Cross the mirror and come back."
+            seed = "Two panes. One soul.\nLeft  <  |  >  Right"
+            h.steps = [
+                .{keys:"Ctrl-W v",hint:"Ctrl + w, release, then v."},
+                .{keys:"Ctrl-W l",hint:"Move focus to the right pane."},
+                .{keys:"Ctrl-W h",hint:"Return to the left pane."},
+                .{keys:"Ctrl-W o",hint:"Keep only the focused pane."}
+            ]
+        },
+        _ => {
+            h.foe = "The Red King"
+            h.goal = "End the ritual. Bring back the sun."
+            seed = "crown\nsummon()\nhex\nseal: "
+            h.steps = [
+                .{keys:"j",hint:"Move onto the summoning spell.",at:6},
+                .{keys:"gcc",hint:"Silence the spell.",text:"crown\n// summon()\nhex\nseal: "},
+                .{keys:"j",hint:"Reach the last hex.",at:18},
+                .{keys:"dd",hint:"Remove the hex.",text:"crown\n// summon()\nseal: "},
+                .{keys:"A",hint:"Append to the seal."},
+                .{keys:"Esc",hint:"Type sun then press Esc.",text:"crown\n// summon()\nseal: sun"}
+            ]
+        }
+    }
+    Editor {tutorial:true,focus:true,hunt:move h,note:"Practice only",
+        doc:ui.doc.Document.new(seed.clone(),.{ edits:4096,bytes:4194304 }),
+        file:FileBuffer {path:"",baseline:move seed}}
+}
 
-    08   Type :help then Enter to search keys. Esc closes the guide.
-         In a real file, :w saves and :wq saves and quits.
-         To discard this lesson, type :q! and press Enter.
-    """
+// Observe the normal key dispatcher. A prefix, search draft or inserted
+// letter by itself never counts as a completed command.
+pub fn hunt_action(ws: Workspace,e: Editor,k: u32) -> str {
+    if cleared(e.hunt) { return "" }
+    let expected = e.hunt.steps[e.hunt.hits]
+    if expected.at != std.u64.MAX && cursor_at(e) == expected.at { return "" }
+    if e.insert { return if k == ESC { "Esc" } else { "" } }
+    if !e.command.is_empty() { return if k == ENTER { "${e.command} Enter" } else { "" } }
+    if k == 18 { return "Ctrl-R" }
+    if k < 32 || k > 126 { return "" }
+    let key = std.text.from_scalar(k)
+    if ws.win.prefix {
+        if !ws.split && key != "v" { return "" }
+        if ws.split && (!ws.win.mirror || ws.win.horizontal || (key == "l" && ws.win.lower) || (key == "h" && !ws.win.lower)) { return "" }
+        return "Ctrl-W $key"
+    }
+    "${e.modal.prefix}$key"
+}
+
+pub fn strike(ws: Workspace,mut e: Editor,action: str) {
+    if cleared(e.hunt) { return }
+    // Closing a mirror manually or leaving this tab can collapse the split.
+    if e.hunt.level == 7 && (!ws.split || !ws.win.mirror) && action != "Ctrl-W o" {
+        e.hunt.hits = 0
+    }
+    if action.is_empty() { return }
+    let s = e.hunt.steps[e.hunt.hits]
+    if action != s.keys { return }
+    let hit = match action {
+        "A" => e.insert,
+        "Esc" => !e.insert,
+        "V" => e.modal.visual && e.modal.linewise,
+        "Ctrl-W v" => ws.split && ws.win.mirror && !ws.win.horizontal,
+        "Ctrl-W l" => ws.split && ws.win.mirror && ws.win.lower,
+        "Ctrl-W h" => ws.split && ws.win.mirror && !ws.win.lower,
+        "Ctrl-W o" => !ws.split,
+        _ => true
+    }
+    if hit && (s.at == std.u64.MAX || cursor_at(e) == s.at) && (s.text.is_empty() || e.doc.to_str() == s.text) {
+        e.hunt.hits += 1
+        e.hunt.revealed = false
+        e.note = "Hit!   -1 HP"
+    } else { e.note = "Miss   /   R retry" }
+}
 
 pub fn tutor(mut ws: Workspace,mut e: Editor) needs { std.sys.Fs, std.os.Libc, Linux } {
     if e.tutorial { e.note = "Already in the tutor"; return }
+    e.modal.count = 0
     checkpoint(mut e)
     for i in 0..ws.tabs.len() {
         if ws.tabs[i].tutorial {
@@ -36,14 +173,10 @@ pub fn tutor(mut ws: Workspace,mut e: Editor) needs { std.sys.Fs, std.os.Libc, L
             ws.split = false
             ws.win = Windows {}
             ws.desk.show = false
+            if e.hunt.level == 7 && !cleared(e.hunt) { e.hunt.hits = 0 }
             return
         }
     }
     if ws.tabs.len() >= 24 { e.note = "Close a buffer first"; return }
-    let lesson = Editor {
-        tutorial:true,focus:true,note:"Practice here / :q! to leave",
-        doc:ui.doc.Document.new(LESSON.clone(),.{ edits:4096,bytes:4194304 }),
-        file:FileBuffer { path:"",baseline:LESSON.clone() }
-    }
-    park(mut ws,mut e,move lesson,false)
+    park(mut ws,mut e,encounter(1),false)
 }

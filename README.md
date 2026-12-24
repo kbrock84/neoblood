@@ -11,7 +11,7 @@ A modal terminal editor written in [Blood](https://blood-lang.org/). Browse a pr
 After [building](#start-on-linux-or-ubuntu-in-wsl), run `make install-user` once. This adds a launcher in `~/.local/bin` linked to this checkout. Keep it on PATH. Run `make` again after switching branches. The launcher keeps your project's working directory and discovers the optional private ACP clients.
 
 ```sh
-neoblood             # press t for the editable tutor
+neoblood             # press t to play Blood Hunt
 neoblood .           # browse this project
 neoblood README.md   # open a file directly
 neoblood --demo      # agent and workflow demo
@@ -20,6 +20,14 @@ neoblood --demo      # agent and workflow demo
 Press Esc to return to normal mode. **Space shows the shortcut menu**. Use `Space t` to practice, `Space ?` to search the guide, `Ctrl-P` to find a file and `Ctrl-W` to reveal pane controls. These are sequences. Release the modifier before typing the next letter.
 
 ![The built-in shortcuts](docs/keys.png)
+
+## Blood Hunt
+
+![The Vesper Bat guarding the first movement lesson](docs/hunt.png)
+
+Press `t` on the welcome screen, `Space t` in a buffer or run `:Tutor`. Fight eight monsters in a scratch buffer. Corner the Vesper Bat with `j l k h`, then learn word jumps, editing, undo and redo, search, selections and pane controls. Each successful move takes one hit point. Press `Enter` after a kill. The Red King hides the answers until you press `?`.
+
+Press `Esc` to get back to normal mode and `R` to retry just this fight. `:q!` discards the hunt. Switching buffers keeps your progress in memory. Use `Space t` to come back. Use `NEOBLOOD_MOTION=0` for still portraits.
 
 ## Five-minute tour
 
