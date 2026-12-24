@@ -139,8 +139,11 @@ pub fn hunt_action(ws: Workspace,e: Editor,k: u32) -> str {
 pub fn strike(ws: Workspace,mut e: Editor,action: str) {
     if cleared(e.hunt) { return }
     // Closing a mirror manually or leaving this tab can collapse the split.
-    if e.hunt.level == 7 && (!ws.split || !ws.win.mirror) && action != "Ctrl-W o" {
-        e.hunt.hits = 0
+    if e.hunt.level == 7 && (!ws.split || !ws.win.mirror) {
+        if action != "Ctrl-W o" || e.hunt.steps[e.hunt.hits].keys != action {
+            e.hunt.hits = 0
+            return
+        }
     }
     if action.is_empty() { return }
     let s = e.hunt.steps[e.hunt.hits]
