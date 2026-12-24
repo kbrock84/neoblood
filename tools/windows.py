@@ -69,4 +69,27 @@ def run(root):
 with TemporaryDirectory(prefix="nb-windows-") as tmp:
     editor.root = Path(tmp)
     run(editor.root)
+    (editor.root / "third.c").write_text("third\n")
+    tm("new-session", "-d", "-x", "120", "-y", "26",
+       f"HOME={quote(tmp)} {quote(str(repo / 'neoblood'))} first.c; echo CLOSED; sleep 3")
+    try:
+        expect("NORMAL")
+        send("Space", "fb")
+        expect("BUFFERS", "first.c")
+        send("C-v")
+        expect("EDIT   /   first.c", "VIEW   /   first.c")
+        send("C-w", "o", ":e other.c", "Enter", "j", ":vs third.c", "Enter")
+        expect("EDIT   /   third.c", "VIEW   /   other.c")
+        send(":bn", "Enter")
+        expect("EDIT   /   first.c", "VIEW   /   other.c")
+        send(":b#", "Enter")
+        expect("EDIT   /   third.c", "VIEW   /   other.c")
+        send(":bp", "Enter")
+        expect("EDIT   /   other.c", "VIEW   /   other.c")
+        send("gg", ":b#", "Enter")
+        expect("EDIT   /   third.c", "VIEW   /   other.c")
+        send("C-w", "l")
+        expect("EDIT   /   other.c", "2:1")
+    finally:
+        tm("kill-server")
 print("Window switching, shared undo, independent files, resize and dock focus passed.")

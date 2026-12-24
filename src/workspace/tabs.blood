@@ -30,7 +30,7 @@ pub fn open_tab(mut ws: Workspace, mut e: Editor, path: str, split: bool) needs 
             ws.alt = i
             ws.viewer.open = false
             ws.split = split
-            ws.win = Windows {}
+            ws.win = Windows { peer:ws.alt }
             ws.desk.show = false
             return
         }
@@ -47,7 +47,7 @@ pub fn open_tab(mut ws: Workspace, mut e: Editor, path: str, split: bool) needs 
     ws.tabs.push(move fresh)
     ws.viewer.open = false
     ws.split = split
-    ws.win = Windows {}
+    ws.win = Windows { peer:ws.alt }
     ws.desk.show = false
 }
 

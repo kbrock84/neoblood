@@ -30,12 +30,12 @@ pub fn draw_windows(mut g: terminal.Grid,ws: Workspace,e: Editor) {
     terminal.hide_cursor(mut g)
     fill(mut g,0,0,w,h,BASE)
     if !horizontal { fill(mut g,cut-1,0,1,h-2,LINE) }
-    if ws.win.mirror || ws.alt >= ws.tabs.len() {
+    if ws.win.mirror || ws.win.peer >= ws.tabs.len() {
         caption(mut g,px,py,width,e,false)
         paint_code(mut g,e,area,px,py,false,std.num.min(e.doc.line_count()-1,ws.win.peer_row))
     } else {
-        caption(mut g,px,py,width,ws.tabs[ws.alt],false)
-        paint_code(mut g,ws.tabs[ws.alt],area,px,py,false,ws.tabs[ws.alt].row)
+        caption(mut g,px,py,width,ws.tabs[ws.win.peer],false)
+        paint_code(mut g,ws.tabs[ws.win.peer],area,px,py,false,ws.tabs[ws.win.peer].row)
     }
     caption(mut g,x,y,width,e,true)
     paint_code(mut g,e,area,x,y,true,e.row)

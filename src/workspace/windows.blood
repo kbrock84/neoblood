@@ -6,6 +6,8 @@ pub struct Windows {
     lower: bool = false
     horizontal: bool = false
     mirror: bool = false
+    // Slot for the unfocused buffer. The alternate buffer can change independently.
+    peer: u64 = 0
     peer_row: u64 = 0
     peer_byte: u64 = 0
     prefix: bool = false
@@ -24,7 +26,7 @@ pub fn window_commands(mut r: Registry) {
 pub fn split_windows(mut ws: Workspace, horizontal: bool, mirror: bool, e: Editor) {
     ws.split = true
     ws.desk.show = false
-    ws.win = Windows { horizontal,mirror,peer_row:e.row,peer_byte:e.byte }
+    ws.win = Windows { horizontal,mirror,peer:ws.alt,peer_row:e.row,peer_byte:e.byte }
 }
 
 priv fn restore_caret(mut e: Editor,row: u64,byte: u64) {
@@ -37,7 +39,7 @@ priv fn restore_caret(mut e: Editor,row: u64,byte: u64) {
 priv fn swap_window(mut ws: Workspace,mut e: Editor) needs { std.sys.Fs, std.os.Libc, Linux } {
     if !ws.split { return }
     e.modal.visual = false
-    if ws.win.mirror || ws.alt >= ws.tabs.len() {
+    if ws.win.mirror || ws.win.peer >= ws.tabs.len() {
         let row = e.row
         let byte = e.byte
         restore_caret(mut e,ws.win.peer_row,ws.win.peer_byte)
@@ -45,7 +47,8 @@ priv fn swap_window(mut ws: Workspace,mut e: Editor) needs { std.sys.Fs, std.os.
         ws.win.peer_byte = byte
     } else {
         checkpoint(mut e)
-        std.mem.swap(mut e,mut ws.tabs[ws.alt])
+        std.mem.swap(mut e,mut ws.tabs[ws.win.peer])
+        ws.alt = ws.win.peer
     }
     ws.win.lower = !ws.win.lower
 }
@@ -92,7 +95,7 @@ pub fn window_command(mut ws: Workspace,mut e: Editor,cmd: str) -> bool needs { 
             return true
         }
         let same = !is_scratch(e) && same_file(e.file.path,arg)
-        let prior = ws.alt
+        let prior = ws.win.peer
         let paired = ws.split && !split
         let was_mirror = ws.win.mirror || prior >= ws.tabs.len()
         let peer_row = ws.win.peer_row
@@ -108,8 +111,9 @@ pub fn window_command(mut ws: Workspace,mut e: Editor,cmd: str) -> bool needs { 
                 restore_caret(mut ws.tabs[ws.alt],peer_row,peer_byte)
             }
             let linked = if was_mirror { same } else { !same && ws.alt == prior }
-            if !linked && !was_mirror { ws.alt = prior }
             split_windows(mut ws,horizontal,linked,e)
+            if !linked && !was_mirror { ws.win.peer = prior }
+            if was_mirror && same { ws.win.peer_row = peer_row; ws.win.peer_byte = peer_byte }
             ws.win.lower = lower
         }
         return true
@@ -131,7 +135,18 @@ pub fn window_command(mut ws: Workspace,mut e: Editor,cmd: str) -> bool needs { 
             else if cmd == ":bp" || cmd == ":bprevious" { (ws.alt+len-1)%len } else { (ws.alt+1)%len }
         std.mem.swap(mut e,mut ws.tabs[i])
         ws.alt = i
-        ws.win.mirror = false
+        if ws.split {
+            if ws.win.mirror {
+                // The old document is now parked. Keep the peer's caret on it.
+                restore_caret(mut ws.tabs[i],ws.win.peer_row,ws.win.peer_byte)
+                ws.win.peer = i
+                ws.win.mirror = false
+            } else if ws.win.peer == i {
+                ws.win.mirror = true
+                ws.win.peer_row = e.row
+                ws.win.peer_byte = e.byte
+            }
+        }
         ws.win.dock = false
         return true
     }
