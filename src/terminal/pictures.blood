@@ -161,7 +161,7 @@ pub fn Pictures.present(mut layer: Pictures) needs { std.sys.Stdio } fails { std
 pub fn pulse(d: Desk,w: u64,h: u64) -> Placement {
     if !d.show || d.tasks.is_empty() || w < 112 || h < 24 { return .{} }
     let t = d.tasks[d.selected]
-    let tone = if t.title == ":flow" { CRIMSON } else if !t.ask.is_empty() || !t.edits.is_empty() { GOLD }
+    let tone = if t.title == ":flow" || t.title.starts_with("ACP ") || t.title == ":opencode" { CRIMSON } else if !t.ask.is_empty() || !t.edits.is_empty() { GOLD }
         else if t.state == "error" { ROSE } else if t.done { MINT } else { CRIMSON }
     let panel = std.num.min(66u64,w/2)
     .{ art:.Pulse,x:w-panel+2,y:3,w:panel-4,h:3,tone }

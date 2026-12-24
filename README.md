@@ -111,15 +111,22 @@ Run `:extension audit` to choose a configured command. Language tools start on r
 
 ## OpenCode and ACP
 
+Use `Ctrl-G` from normal mode to compose `:chat opencode `. Type a prompt and press Enter. To choose a different agent, type `:chat codex` or `:chat NAME@MODEL`. A bare connection sends no prompt. Wait for **ready** and press `Ctrl-G` to reply through `:say` on the same session. Scroll with `[` and `]`. End the conversation with `:cancel`. Sessions close after five idle minutes. Starting Neoblood never starts an agent.
+
+Prompts only include the text you type by default. For a single edit turn type `:chat opencode @buffer Suggest a fix`. This stages a copy, ends the session after the turn and lets you review a change with `:accept` or `:reject`. Follow-ups cannot add a buffer. Use trusted providers. Local agent tools run with your system privileges.
+
+
+![Live two-turn ACP conversation in Neoblood](docs/agent.png)
+
 On Linux x86-64, run `make demo-clients` once with Linux Node.js 22+ and npm, then `make demo`. This installs optional clients in `~/.local/share/neoblood/clients-v1`. It leaves shell startup files untouched. Already installed clients take priority. A direct launch uses your existing PATH.
 
-Run `:opencode` or `:acp codex` to verify the provider and list advertised models without sending a prompt. Install `opencode` or `codex-acp` on PATH and sign in through the provider CLI. In `tools.json`, optional `"agents": {"local": ["/path/to/client", "acp"]}` entries add named providers. Use trusted executables only. Each one runs as you, in a fresh temporary directory. This isolates session state and staged edits, but is not an OS sandbox.
+Run `:opencode` or `:acp codex` to verify the provider and list advertised models without sending a prompt. Sign in through the provider CLI. To connect an existing ChatGPT subscription with OpenCode v2 in WSL, run `opencode auth login openai --method chatgpt-token-sharing` and complete the browser approval. Check `opencode auth list`, then use `:opencode` to inspect model IDs and `:chat opencode@MODEL` to choose one. In `tools.json`, optional `"agents": {"local": ["/path/to/client", "acp"]}` entries add named providers. Use trusted executables only. Each one runs as you, in a fresh temporary directory. This isolates session state and staged edits, but is not an OS sandbox.
 
 - `:opencode Explain incremental parsing` starts a new turn with just that text. Select a model with `:acp opencode@MODEL prompt`.
 - `:acp local @buffer Review this code` includes up to 64 KiB of the active buffer. Omit `@buffer` to send no file. Check for sensitive data first.
 - Follow streamed text and tool activity. Answer a visible request with `:yes` for one use or `:no` to deny. Ambiguous options, oversized prompts and persistent grants are refused.
 - A completed turn can offer a change to the staged file. Review it with `:tasks`, then `:accept` or `:reject`. The provider cannot commit edits through this interface. The original document must still match and the entire diff must fit.
-- Start another task to work concurrently, switch with `:next`, or `:cancel`. Run the command again for a fresh connection. Sessions end after one turn. Use `python3 tools/live_acp.py` for an opt-in handshake with both presets and no model prompt.
+- Start another task to work concurrently, switch with `:next`, or `:cancel`. Run the command again for a fresh connection. These commands end after one turn. Use `python3 tools/live_acp.py` for an opt-in handshake with both presets and no model prompt.
 
 ## Try the review layout
 
@@ -133,7 +140,7 @@ The Braki diagram uses the cell size reported by your terminal. If the diagram l
 
 The sample code subtracts a six-cell gutter from a four-column viewport. Press `y` to accept the suggested fix, then `u` to undo. Press `p` to propose it again, `x` to change the line and `y` to try the old suggestion. The editor rejects the stale change. Use `n` to dismiss a proposal.
 
-The sample extension is compiled in. The activity pane replays two local Agent Client Protocol (ACP) messages and a static summary of [a Braki workflow](examples/review.braki). Use the explicit commands above for live tools. The replay stays offline.
+The sample extension is compiled in. The ACP pane starts offline. Ctrl-G opens an OpenCode prompt. Press Enter to connect or send and Esc to discard a draft. Use W for the local Braki run.
 
 ## Architecture
 
@@ -147,9 +154,9 @@ The sample extension is compiled in. The activity pane replays two local Agent C
 | [Workspace](src/workspace/) | File snapshots, save safeguards and command handling |
 | [Terminal](src/terminal/) | Input decoding, responsive layout, syntax highlighting and frame rendering |
 | [Extensions](src/extensions/) | Example Blood command that proposes a guarded edit |
-| [Agents](src/agents/) | Task queue, revision checks, visible decisions and ACP replay |
+| [Agents](src/agents/) | Task queue, revision checks, visible decisions and live ACP sessions |
 | [Adapters](adapters/) | Optional stdio protocols, isolated snapshots and Braki event relay |
-| [Demo](src/demo/) | Scratch buffer, recorded activity and measurement probe |
+| [Demo](src/demo/) | Scratch buffer and measurement probe |
 
 The [deferred Neovim compatibility layer](docs/feasibility.md#deferred-neovim-compatibility) would run selected plugin commands in headless Neovim and return proposed edits for review. The editor runs independently of Neovim.
 

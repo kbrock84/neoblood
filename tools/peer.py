@@ -37,6 +37,16 @@ def main():
         msg = read()
     assert msg["method"] == "session/prompt"
     text = msg["params"]["prompt"][0]["text"]
+    if text == "first":
+        update("one")
+        reply(id=msg["id"], result={"stopReason": "end_turn"})
+        again = read()
+        assert again["method"] == "session/prompt" and again["params"]["sessionId"] == sid
+        assert again["params"]["prompt"][0]["text"] == "second"
+        update("two turns")
+        reply(id=again["id"], result={"stopReason": "end_turn"})
+        read()
+        return
     if text == "disconnect":
         return
     update("foreign text", "other")

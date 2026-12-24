@@ -13,7 +13,7 @@ from providers import agent
 from language import check, extension, git_status
 
 HANDLERS = {name: check for name in (":lsp", ":symbols", ":hover", ":definition", ":folds")}
-HANDLERS.update({":plan": plan, ":flow": workflow, ":opencode": agent, ":acp": agent, ":extension": extension, ":git": git_status})
+HANDLERS.update({":chat": agent, ":plan": plan, ":flow": workflow, ":opencode": agent, ":acp": agent, ":extension": extension, ":git": git_status})
 LIMIT = 4 << 20
 
 
@@ -34,6 +34,7 @@ class Job:
         self.req = req
         self.proc = None
         self.answer = None
+        self.followup = None
         self.task = None
 
     def emit(self, text, tag="log", at=0, before="", after=""):
@@ -75,7 +76,9 @@ class Job:
 
     async def run(self):
         try:
-            await asyncio.wait_for(HANDLERS[self.req["op"]](self), 120)
+            op = self.req["op"]
+            # Interactive chats have separate idle and per-turn deadlines.
+            await asyncio.wait_for(HANDLERS[op](self), None if op == ":chat" else 120)
             self.emit("+ Finished", "done")
         except asyncio.CancelledError:
             self.emit("Cancelled", "cancelled")
@@ -110,7 +113,11 @@ async def main():
         while line := await reader.readline():
             request = json.loads(line)
             n, op = request["id"], request["op"]
-            if op in (":cancel", ":yes", ":no"):
+            if op == ":say":
+                job = jobs.get(n)
+                if job and job.followup and not job.followup.done():
+                    job.followup.set_result(request["arg"])
+            elif op in (":cancel", ":yes", ":no"):
                 job = jobs.get(n)
                 if job and op == ":cancel":
                     job.task.cancel()

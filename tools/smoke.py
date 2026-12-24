@@ -35,7 +35,7 @@ with TemporaryDirectory(prefix="nb-term-", dir="/tmp") as tmp:
     tmux("new-session", "-d", "-x", "150", "-y", "28",
          "./neoblood --demo && echo RESTORED && sleep 5")
     try:
-        expect("OUTLINE", "ACP   /   replay", "Review pending")
+        expect("OUTLINE", "ACP   /   :tasks", "Review pending")
         tmux("send-keys", trace, "Escape")
         expect("5:" + col, expected, "STALE")
         tmux("send-keys", "y")
@@ -45,7 +45,7 @@ with TemporaryDirectory(prefix="nb-term-", dir="/tmp") as tmp:
         tmux("resize-window", "-x", "80", "-y", "24")
         expect("80x24", "cols - std.num.min", "ACP", absent=("OUTLINE",))
         tmux("send-keys", "Space")
-        expect("NORMAL", "80x24", "cols - std.num.min", absent=("replay",))
+        expect("NORMAL", "80x24", "cols - std.num.min", absent=(":tasks",))
         tmux("resize-window", "-x", "32", "-y", "8")
         expect("Resize to")
         tmux("send-keys", "q")

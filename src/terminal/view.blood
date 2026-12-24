@@ -2,8 +2,8 @@ namespace neoblood
 
 pub const CRIMSON: u32 = 0xff263b
 pub const BASE: u32 = 0x0e0d0f
-pub const PANEL: u32 = 0x1b1519
-pub const LINE: u32 = 0x2b1c21
+pub const PANEL: u32 = 0x070607
+pub const LINE: u32 = 0x240a11
 pub const TEXT: u32 = 0xf4e9d7
 pub const SOFT: u32 = 0xb29fa2
 pub const ROSE: u32 = 0xff5e69
@@ -128,23 +128,13 @@ priv fn activity(mut g: terminal.Grid, e: Editor, x: u64, y: u64, w: u64, h: u64
         }
         return
     }
-    label(mut g, x + 2, y, w - 4, "ACP   /   replay", MINT, PANEL)
-    if w >= 39 { label(mut g,x+w-19,y,18,"W  Run Braki",GOLD,PANEL) }
+    label(mut g,x+2,y,w-4,"ACP   /   :tasks",CRIMSON,PANEL)
+    if w >= 39 { label(mut g,x+w-16,y,15,"W  Run Braki",ROSE,PANEL) }
     let diagram = h + 3 >= FLOW_HEIGHT && w >= 36
-    let limit = if diagram { 9u64 } else { y+h }
-    let row = y + 2
-    let text = ""
-    for word in e.message.split(" ") {
-        if row >= limit { break }
-        if text.len() + word.len() + 1 > w - 4 {
-            label(mut g, x + 2, row, w - 4, text, TEXT, PANEL)
-            row += 1
-            text.clear()
-        }
-        if !text.is_empty() { text.push(" ") }
-        text.push(word)
-    }
-    if row < limit { label(mut g, x + 2, row, w - 4, text, TEXT, PANEL) }
+    let row = y+2
+    if h >= 3 { label(mut g,x+2,row,w-4,"Ctrl-G   Ask OpenCode",TEXT,PANEL) }
+    if h >= 4 { label(mut g,x+2,row+1,w-4,":chat codex   /   connect",SOFT,PANEL) }
+    if h >= 7 { label(mut g,x+2,row+3,w-4,"Text only unless you add @buffer",ROSE,PANEL) }
     if diagram {
         label(mut g,x+2,9,w-4,"BRAKI   /   example",GOLD,PANEL)
         if !pixels {
@@ -163,12 +153,29 @@ priv fn activity(mut g: terminal.Grid, e: Editor, x: u64, y: u64, w: u64, h: u64
         label(mut g,x+2,18,w-4,"Delivery :plan   /   Queue :tasks",SOFT,PANEL)
         return
     }
-    if row + 8 >= y + h { return }
+    if row + 9 >= y + h { return }
     // Summary of examples/review.braki, deliberately not an execution feed.
-    label(mut g, x + 2, row + 3, w - 4, "BRAKI   /   example", GOLD, PANEL)
+    label(mut g, x + 2, row + 4, w - 4, "BRAKI   /   example", GOLD, PANEL)
     label(mut g, x + 2, row + 5, w - 4, "01   Inspect layout", TEXT, PANEL)
     label(mut g, x + 2, row + 6, w - 4, "02   Ask before testing", TEXT, PANEL)
     label(mut g, x + 2, row + 7, w - 4, "03   blood test", TEXT, PANEL)
+}
+
+pub fn command_line(mut g: terminal.Grid, e: Editor) {
+    let w = g.cols
+    let h = g.rows
+    fill(mut g,0,h-1,w,1,BASE)
+    let from = e.command.len()
+    let used = 0u64
+    while from > 0 {
+        let prev = std.text.prev_grapheme(e.command,from)
+        let size = ui.tokens.str_width_range_with(e.command,prev,from,g.width_method,4)
+        if used+size >= w { break }
+        used += size
+        from = prev
+    }
+    label(mut g,0,h-1,w,e.command[from..e.command.len()],ROSE,BASE)
+    terminal.set_cursor(mut g,used,h-1,true)
 }
 
 pub fn paint(mut g: terminal.Grid, e: Editor, pixels: bool = false) {
@@ -218,8 +225,6 @@ pub fn paint(mut g: terminal.Grid, e: Editor, pixels: bool = false) {
     label(mut g, 12, h - 2, w - 12, "${e.row + 1}:${e.byte + 1}   ${e.note}", TEXT, LINE)
     if w >= 68 { label(mut g, w - 17, h - 2, 16, "rev ${e.doc.rev()}   ${w}x${h}", SOFT, LINE) }
     if !e.command.is_empty() {
-        label(mut g, 0, h - 1, w, e.command, GOLD, BASE)
-        terminal.set_cursor(mut g, std.num.min(w-1,e.command.len()), h - 1, true)
         return
     }
     let help = if e.insert && is_scratch(e) { " Esc normal   Scratch only" }

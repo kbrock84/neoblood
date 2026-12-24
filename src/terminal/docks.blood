@@ -107,6 +107,7 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,pixels: bool
         label(mut g,w-13,0,13,"  $n TABS   ",GOLD,PANEL)
     }
     draw_desk(mut g,e,ws.desk,pixels)
+    if !e.command.is_empty() { command_line(mut g,e) }
     if ws.palette {
         terminal.hide_cursor(mut g)
         let opts = actions()

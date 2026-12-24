@@ -8,7 +8,6 @@ pub struct Editor {
     focus: bool = false
     patch: Option<Proposal> = .None
     sample: bool = false
-    message: str = ""
     note: str = ""
     file: FileBuffer = FileBuffer { path: "", baseline: "" }
     command: str = ""

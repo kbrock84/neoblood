@@ -1,6 +1,6 @@
 # Reviewing the demo stack
 
-Review each branch against the preceding branch. The last branch contains all five slices. The PRs stay open for human review. The editor works without running the optional tools.
+Review each branch against the preceding branch. The last branch contains all five slices plus the language and live chat follow-ups. The PRs stay open for human review. The editor works without running the optional tools.
 
 | Branch | Try it |
 | --- | --- |
@@ -10,6 +10,8 @@ Review each branch against the preceding branch. The last branch contains all fi
 | `demo/03-intelligence` | Run `:extension` in the demo. Modify the buffer and try accepting the old proposal. Run `:lsp` on a real Blood file. |
 | `demo/04-acp` | Use `:opencode` or `:acp codex` to test setup without sending a prompt. |
 | `demo/05-braki` | Press `W` in a fresh demo, use `:yes` or `:no` at each question, inspect `:log`, then review and undo. |
+| `demo/06-languages` | Try `:symbols` on examples/pulse.md and `:lsp` on examples/pulse.c. |
+| `demo/07-live-acp` | Connect with `:chat codex`, then press Ctrl-G to reply. |
 
 ## Carry a fix forward
 
@@ -21,7 +23,7 @@ Start from a clean checkout. Commit and push a change on the lowest affected bra
   test -z "$(git status --porcelain)"
   git fetch origin
   base=demo/01-editor
-  for next in demo/02-workspace demo/03-intelligence demo/04-acp demo/05-braki
+  for next in demo/02-workspace demo/03-intelligence demo/04-acp demo/05-braki demo/06-languages demo/07-live-acp
   do
     git switch "$next"
     git merge --ff-only "origin/$next"
@@ -37,7 +39,7 @@ Merge bottom up, using merge commits to preserve ancestry. Retarget the child PR
 
 ## Scope
 
-This stack demonstrates the roadmap paths. It does not aim at complete Vim semantics. The editor limits text to 1 MiB. Tabs contain independent documents, and the secondary view is read-only. Directory listings and recovery checkpoints are synchronous. The Git view is a status command. Servers restart per request and results appear in the dock. Extensions are trusted executables and cannot draw directly into the terminal. A task has a 120-second deadline, a question expires in 90 seconds, and edits exceeding the review area cannot be applied. The app uses a Linux C boundary for filesystem checks and nonblocking sockets. Optional Python adapters host external protocols. The editor core, decisions, UI and sample extension are Blood.
+This stack demonstrates the roadmap paths. It does not aim at complete Vim semantics. The editor limits text to 1 MiB. Tabs contain independent documents, and the secondary view is read-only. Directory listings and recovery checkpoints are synchronous. The Git view is a status command. Servers restart per request and results appear in the dock. Extensions are trusted executables and cannot draw directly into the terminal. Individual agent turns have a 120-second deadline, idle chats expire after five minutes, a question expires in 90 seconds, and edits exceeding the review area cannot be applied. The app uses a Linux C boundary for filesystem checks and nonblocking sockets. Optional Python adapters host external protocols. The editor core, decisions, UI and sample extension are Blood.
 
 ## Braki integration proposal
 

@@ -33,13 +33,14 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     }
     let task = d.tasks[d.selected]
     let title = if task.title == ":flow" { "BRAKI" } else { task.title.clone() }
-    let stale = task.owner != e.identity || task.rev != e.doc.rev()
+    let agent = title.starts_with("ACP ") || title == ":opencode"
+    let stale = (!agent || !task.edits.is_empty()) && (task.owner != e.identity || task.rev != e.doc.rev())
     let state = if stale { "${task.state} STALE" } else { task.state.clone() }
     let name = task.path.clone()
     let count = d.selected+1
     let ready = !task.edits.is_empty()
     let question = !task.ask.is_empty()
-    let tone = if question || ready { GOLD } else if task.state == "error" { ROSE } else { MINT }
+    let tone = if question || ready { GOLD } else if agent || task.state == "error" { ROSE } else { MINT }
     fill(mut g,x,y,width,1,LINE)
     label(mut g,x,y,10,"  $count / $tasks   ",BASE,tone)
     label(mut g,x+11,y,width-12,"$title  /  $state   $name",TEXT,LINE)
@@ -47,6 +48,7 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     if room < 4 { return }
     let footer = if question { ":yes  once      :no  decline" }
         else if ready { ":accept    :reject    :next" }
+        else if task.state == "ready" { "^G reply    :cancel  end    :next" }
         else if task.done { ":next    [ ] scroll    :tasks hide" }
         else { ":cancel    :next    :tasks hide" }
     log_line(mut g,x,bottom-1,width,footer,tone)
@@ -87,15 +89,19 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
         }
         if !task.stream.is_empty() {
             let last = task.stream.len()
-            let from = ui.doc.boundary(task.stream,last-std.num.min(last,width-6),.After)
-            rows.push(task.stream[from..last].clone().replace("\n"," "))
+            let from = ui.doc.boundary(task.stream,last-std.num.min(last,8192u64),.After)
+            let recent = task.stream[from..last].clone()
+            for line in recent.split("\n") {
+                let extra = wrap(line,width,g.width_method)
+                for row in extra { rows.push(row.clone()) }
+            }
         }
         let skip = std.num.min(d.scroll,rows.len()-std.num.min(rows.len(),height))
         let stop = rows.len()-skip
         let first = stop-std.num.min(stop,height)
         for i in first..stop {
             let line = rows[i]
-            let fg = if line.starts_with("!") { ROSE } else if line.starts_with("+") { MINT }
+            let fg = if line.starts_with("> ") { CRIMSON } else if agent && line.starts_with("/") { SOFT } else if line.starts_with("!") { ROSE } else if line.starts_with("+") { MINT }
                 else if line.starts_with("/") { GOLD } else { TEXT }
             log_line(mut g,x,top+1+i-first,width,line,fg)
         }
@@ -105,7 +111,7 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
         label(mut g,1,h-1,w-2,"\\ commands    :log details    :tasks hide    :next queue    [ ] scroll    :cancel stop",SOFT,BASE)
     }
     if waiting && !question { label(mut g,x+width-11,y,11," ? :next  ",BASE,GOLD) }
-    if !e.command.is_empty() { terminal.set_cursor(mut g,std.num.min(w-1,e.command.len()),h-1,true) }
+
 }
 
 priv fn wrap(line: str,width: u64, method: ui.tokens.WidthMethod) -> Vec<str> {

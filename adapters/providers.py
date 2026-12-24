@@ -1,4 +1,4 @@
-"""One ACP stdio process and isolated scratch directory per explicit turn."""
+"""One ACP stdio process and isolated scratch directory per explicit conversation."""
 import asyncio
 import json
 import os
@@ -87,7 +87,7 @@ class Session:
                 raise EOFError
             msg = json.loads(raw)
             if "method" in msg:
-                await self.update(msg)
+                await self.update(msg, prompting=method == "session/prompt")
             elif msg.get("id") == self.procid:
                 if "error" in msg:
                     if msg["error"].get("code") == -32000:
@@ -95,7 +95,32 @@ class Session:
                     raise ValueError(f"{method} failed / RPC {msg['error'].get('code')}")
                 return msg["result"]
 
-    async def update(self, msg):
+    async def wait_for_prompt(self, followup):
+        # Only one coroutine owns stdout at a time. Drain already queued
+        # frames before handing the stream back to call() for the next turn.
+        while True:
+            reader = asyncio.create_task(self.job.proc.stdout.read(1))
+            try:
+                await asyncio.wait((reader, followup), return_when=asyncio.FIRST_COMPLETED)
+                if not reader.done():
+                    return followup.result()
+                raw = reader.result()
+                if not raw:
+                    raise EOFError
+                # A fragmented idle frame belongs entirely to the idle period.
+                try:
+                    raw += await asyncio.wait_for(self.job.proc.stdout.readuntil(b"\n"), 2)
+                except TimeoutError:
+                    raise ValueError("Incomplete ACP message between turns")
+                msg = json.loads(raw)
+                if "method" in msg:
+                    await self.update(msg)
+            finally:
+                if not reader.done():
+                    reader.cancel()
+                    await asyncio.gather(reader, return_exceptions=True)
+
+    async def update(self, msg, *, prompting=False):
         p = msg.get("params", {})
         method = msg["method"]
         valid = self.sid and p.get("sessionId") == self.sid
@@ -114,7 +139,7 @@ class Session:
             return
         if valid and method == "session/request_permission":
             self.flush()
-            grant = permission(p)
+            grant = permission(p) if prompting else None
             outcome = {"outcome": "cancelled"}
             if grant:
                 option_id, question = grant
@@ -161,7 +186,7 @@ class Session:
             else:
                 await self.call("session/set_model", sessionId=self.sid, modelId=model)
             self.job.emit("+ Model  "+model)
-        elif ids:
+        elif ids and self.job.req["op"] != ":chat":
             self.job.emit("/ Models")
             for identifier in ids[:18]:
                 self.job.emit(identifier)
@@ -212,6 +237,21 @@ async def agent(job):
             text = text[len("@buffer "):]
             session.stage(r["source"])
         await job.start(args, cwd=directory)
-        await session.connect(name, model)
-        if text:
-            await session.prompt(text)
+        await asyncio.wait_for(session.connect(name, model), 60)
+        while True:
+            if text:
+                job.emit("> " + text)
+                await asyncio.wait_for(session.prompt(text), 120)
+            # A snapshot grants access for a single turn only.
+            if r["op"] != ":chat" or session.context:
+                return
+            job.followup = asyncio.get_running_loop().create_future()
+            job.emit("Ctrl-G  /  reply in this session", "ready")
+            try:
+                async with asyncio.timeout(300):
+                    text = await session.wait_for_prompt(job.followup)
+            except TimeoutError:
+                job.emit("/ Session closed after 5 minutes idle")
+                return
+            finally:
+                job.followup = None
