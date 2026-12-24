@@ -42,6 +42,23 @@ async def check():
     await session.prompt("edit")
     assert job.emit.call_args_list[0].args[1:] == ("patch", 2, "b\n", "c\n")
 
+    idle = Session(job, ".")
+    idle.send = AsyncMock()
+    idle.sid = "session"
+    job.proc = SimpleNamespace(stdout=asyncio.StreamReader())
+    job.proc.stdout.feed_data(b'{"id":7,"method":"session/request_permission","params":{"sessionId":"session"}}\n')
+    followup = asyncio.get_running_loop().create_future()
+    followup.set_result("next")
+    assert await idle.wait_for_prompt(followup) == "next"
+    idle.send.assert_awaited_once_with(id=7, result={"outcome": {"outcome": "cancelled"}})
+    job.proc.stdout.feed_eof()
+    try:
+        await idle.wait_for_prompt(asyncio.get_running_loop().create_future())
+    except EOFError:
+        pass
+    else:
+        raise AssertionError("Idle EOF must end the session")
+
     proc = SimpleNamespace(stdin=Mock(), stdout=Mock(), wait=AsyncMock())
     proc.stdin.drain = AsyncMock()
     job.start = AsyncMock(return_value=proc)

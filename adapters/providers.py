@@ -95,6 +95,29 @@ class Session:
                     raise ValueError(f"{method} failed / RPC {msg['error'].get('code')}")
                 return msg["result"]
 
+    async def wait_for_prompt(self, followup):
+        # Only one coroutine owns stdout at a time. Drain already queued
+        # frames before handing the stream back to call() for the next turn.
+        while True:
+            reader = asyncio.create_task(self.job.proc.stdout.readline())
+            try:
+                await asyncio.wait((reader, followup), return_when=asyncio.FIRST_COMPLETED)
+                if not reader.done():
+                    return followup.result()
+                raw = reader.result()
+                if not raw:
+                    raise EOFError
+                msg = json.loads(raw)
+                if msg.get("method") == "session/request_permission" and "id" in msg:
+                    await self.send(id=msg["id"], result={"outcome": {"outcome": "cancelled"}})
+                    self.job.emit("! Denied request outside an active turn")
+                elif "method" in msg:
+                    await self.update(msg)
+            finally:
+                if not reader.done():
+                    reader.cancel()
+                    await asyncio.gather(reader, return_exceptions=True)
+
     async def update(self, msg):
         p = msg.get("params", {})
         method = msg["method"]
@@ -224,11 +247,7 @@ async def agent(job):
             job.emit("Ctrl-G  /  reply in this session", "ready")
             try:
                 async with asyncio.timeout(300):
-                    while not job.followup.done():
-                        if job.proc.returncode is not None:
-                            raise EOFError
-                        await asyncio.wait([job.followup], timeout=1)
-                    text = job.followup.result()
+                    text = await session.wait_for_prompt(job.followup)
             except TimeoutError:
                 job.emit("/ Session closed after 5 minutes idle")
                 return
