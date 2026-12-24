@@ -2,7 +2,7 @@
 
 Build a fast modal editor in Blood. Preserve familiar Neovim muscle memory where it helps. Use the freedom of a new terminal UI for file exploration, parallel development tasks and review. A user should always be able to open, edit and save a file offline with no agent, Braki or Neovim running.
 
-The [current build](../README.md) edits one UTF-8 file and has a review demo. The milestones below describe work ahead. Use the exact milestone title for GitHub intake. Each bullet can take several small tickets. [The delivery workflow](delivery.md) runs one ticket at a time.
+The [demo stack](demo-stack.md) exercises the first five milestones. The [tour](../README.md) includes a live local Braki run. The milestones below describe the full product targets. Use the exact milestone title for GitHub intake. Each bullet can take several small tickets. [The delivery workflow](delivery.md) runs one ticket at a time.
 
 ## 1. Reliable editor
 

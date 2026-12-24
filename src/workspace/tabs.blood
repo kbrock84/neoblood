@@ -190,7 +190,7 @@ priv fn viewer_key(mut ws: Workspace,mut e: Editor,k: u32) needs { std.sys.Fs, L
     ws.refresh = ws.viewer.open
 }
 
-pub fn actions() -> Vec<str> { [":files",":tab",":split",":other",":tasks",":opencode",":acp codex",":lsp",":hover",":symbols",":definition",":folds",":extension",":git",":recover",":undo",":redo"] }
+pub fn actions() -> Vec<str> { [":files",":tab",":split",":other",":flow",":plan",":tasks",":opencode",":acp codex",":lsp",":hover",":symbols",":definition",":folds",":extension",":git",":recover",":undo",":redo"] }
 
 pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sys.Fs, std.os.Libc, Linux, Adapter } {
     if ws.viewer.open { viewer_key(mut ws,mut e,k); return true }
@@ -206,6 +206,7 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
     if !e.insert && e.command.is_empty() && e.modal.prefix.is_empty() {
         if k == ']' && ws.desk.show { ws.desk.scroll += 3; return true }
         if k == '[' && ws.desk.show { ws.desk.scroll -= std.num.min(ws.desk.scroll,3u64); return true }
+        if k == 'W' && is_demo(e) { return task_command(mut ws.desk,mut e,":flow") }
         if k == 'f' { browse(mut ws); return true }
         if k == '\\' { ws.palette = true; ws.index = 0; return true }
     }

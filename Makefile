@@ -1,7 +1,7 @@
 # Blood writes its local incremental store in .blood/. Keep it on Linux storage.
 .DEFAULT_GOAL := build
 .NOTPARALLEL:
-.PHONY: deps build dev run test check smoke ci measure diagrams delivery-plan delivery-test
+.PHONY: deps build dev run test check smoke ci measure diagrams delivery-plan delivery-test demo demo-clients workflow-test
 
 BLOOD ?= blood
 BRAKI ?= braki
@@ -15,6 +15,15 @@ build: deps
 
 dev: deps
 	$(BLOOD) build --dev -o neoblood
+
+demo: build
+	bash tools/demo.sh
+
+demo-clients:
+	bash tools/demo.sh install
+
+workflow-test: build
+	$(PYTHON) tools/test_workflow.py
 
 run: dev
 	./neoblood
@@ -31,6 +40,7 @@ smoke: build
 	$(PYTHON) tools/workspace.py
 	$(PYTHON) tools/adapter_contract.py
 	$(PYTHON) tools/integrations.py
+	$(PYTHON) tools/workflow_contract.py
 	$(PYTHON) tools/smoke.py
 	$(PYTHON) tools/welcome.py
 
@@ -43,6 +53,7 @@ measure: build
 diagrams:
 	$(BRAKI) check - --safe < docs/architecture.braki
 	$(BRAKI) check - --safe < examples/review.braki
+	$(BRAKI) check - --safe < examples/repair.braki
 	$(BRAKI) check - --safe < workflows/deliver.braki
 
 delivery-plan:

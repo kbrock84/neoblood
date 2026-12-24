@@ -54,6 +54,7 @@ pub struct Desk {
     incoming: std.bytes.Bytes = std.bytes.Bytes.new()
     buffer: Vec<u8> = []
     scroll: u64 = 0
+    detail: bool = false
 }
 
 pub fn running(d: Desk) -> u64 {
@@ -100,13 +101,13 @@ priv fn event(mut d: Desk, r: Reply) {
         if !d.tasks[i].stream.is_empty() {
             let chunk = std.mem.take(mut d.tasks[i].stream)
             for line in chunk.split("\n") {
-                if d.tasks[i].log.len() >= 96 { let _ = d.tasks[i].log.remove(0) ?? break }
+                if d.tasks[i].log.len() >= 192 { let _ = d.tasks[i].log.remove(0) ?? break }
                 d.tasks[i].log.push(line.clone())
             }
         }
         if !r.text.is_empty() && is_text(r.text) {
             for line in r.text.split("\n") {
-                if d.tasks[i].log.len() >= 96 { let _ = d.tasks[i].log.remove(0) ?? break }
+                if d.tasks[i].log.len() >= 192 { let _ = d.tasks[i].log.remove(0) ?? break }
                 d.tasks[i].log.push(line.clone())
             }
         }
@@ -166,6 +167,7 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str) needs { Adapter } {
     d.selected = d.tasks.len()
     d.show = true
     d.scroll = 0
+    d.detail = false
     let path = if is_demo(e) { "viewport.blood" } else { e.file.path.clone() }
     let title = if op == ":acp" {
         let target = arg.split(" ")[0].clone()
@@ -189,6 +191,7 @@ priv fn decide(mut t: Task,mut e: Editor,accept: bool) {
         record_change(mut e)
         seek(mut e,e.doc.to_str(),p.start)
         e.dirty = !is_demo(e) && e.doc.to_str() != e.file.baseline
+        e.patch = .None
         e.note = "Applied / u undo"
     } else { e.note = "Discarded proposal" }
     let _ = t.edits.remove(0) ?? return
@@ -197,16 +200,34 @@ priv fn decide(mut t: Task,mut e: Editor,accept: bool) {
 pub fn task_command(mut d: Desk,mut e: Editor,cmd: str) -> bool needs { Adapter } {
     let op = cmd.split(" ")[0].clone()
     let arg = if cmd.len() > op.len() { cmd[op.len()+1..cmd.len()].clone() } else { "" }
-    if op == ":opencode" || op == ":acp" || op == ":lsp" || op == ":hover" || op == ":definition" || op == ":symbols" ||
+    if op == ":flow" {
+        if !arg.is_empty() { e.note = ":flow only runs repair.braki"; return true }
+        if !is_demo(e) || e.doc.to_str() != demo().doc.to_str() {
+            e.note = "Start with ./neoblood --demo"
+            return true
+        }
+        for t in d.tasks {
+            if t.title == ":flow" && (!t.done || !t.edits.is_empty()) {
+                e.note = "Already queued / :next"
+                return true
+            }
+        }
+        e.patch = .None
+        e.note = "Braki / temporary project"
+        launch(mut d,mut e,op,"")
+        return true
+    }
+    if op == ":plan" || op == ":opencode" || op == ":acp" || op == ":lsp" || op == ":hover" || op == ":definition" || op == ":symbols" ||
         op == ":folds" || op == ":extension" || op == ":git" {
         launch(mut d,mut e,op,arg)
         return true
     }
+    if op == ":log" { d.detail = !d.detail; d.scroll = 0; d.show = true; return true }
     if op == ":tasks" { d.show = !d.show; return true }
     if op == ":restart" { disconnect(mut d); e.note = "Stopped adapters / run command again"; return true }
     if d.tasks.is_empty() { return false }
     let i = d.selected
-    if op == ":next" { d.selected = (i+1)%d.tasks.len(); d.show = true; d.scroll = 0; return true }
+    if op == ":next" { d.selected = (i+1)%d.tasks.len(); d.detail = false; d.show = true; d.scroll = 0; return true }
     if op == ":accept" || op == ":reject" {
         if !d.show || (op == ":accept" && d.visible != d.tasks[i].id) {
             e.note = "Expand :tasks for complete diff"

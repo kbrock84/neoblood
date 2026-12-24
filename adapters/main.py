@@ -8,11 +8,12 @@ import socket
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from workflow import plan, workflow
 from providers import agent
 from language import check, extension, git_status
 
 HANDLERS = {name: check for name in (":lsp", ":symbols", ":hover", ":definition", ":folds")}
-HANDLERS.update({":opencode": agent, ":acp": agent, ":extension": extension, ":git": git_status})
+HANDLERS.update({":plan": plan, ":flow": workflow, ":opencode": agent, ":acp": agent, ":extension": extension, ":git": git_status})
 LIMIT = 4 << 20
 
 
@@ -67,8 +68,8 @@ class Job:
             self.answer = None
 
     async def start(self, args, **kwargs):
-        self.proc = await asyncio.create_subprocess_exec(*args, stdin=-1, stdout=-1, stderr=-3,
-                                                         limit=LIMIT, start_new_session=True, **kwargs)
+        settings = dict(stdin=-1, stdout=-1, stderr=-3, limit=LIMIT, start_new_session=True)
+        self.proc = await asyncio.create_subprocess_exec(*args, **(settings | kwargs))
         return self.proc
 
     async def run(self):

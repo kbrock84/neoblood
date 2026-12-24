@@ -32,7 +32,7 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
         return
     }
     let task = d.tasks[d.selected]
-    let title = task.title.clone()
+    let title = if task.title == ":flow" { "BRAKI" } else { task.title.clone() }
     let stale = task.owner != e.identity || task.rev != e.doc.rev()
     let state = if stale { "${task.state} STALE" } else { task.state.clone() }
     let name = task.path.clone()
@@ -45,17 +45,23 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     label(mut g,x+11,y,width-12,"$title  /  $state   $name",TEXT,LINE)
     let room = bottom-y
     if room < 4 { return }
-    let footer = if question { ":yes allow once   :no deny" }
+    let footer = if question { ":yes  once      :no  decline" }
         else if ready { ":accept    :reject    :next" }
         else if task.done { ":next    [ ] scroll    :tasks hide" }
         else { ":cancel    :next    :tasks hide" }
     log_line(mut g,x,bottom-1,width,footer,tone)
     let end = bottom-2
-    if question {
-        log_line(mut g,x,end,width,task.ask,GOLD)
-        end -= 1
-    }
     let top = if pixels && pulse(d,w,h).art == .Pulse { y+5 } else { y }
+    if question {
+        let lines = wrap(task.ask,width,g.width_method)
+        if lines.len() <= end-top {
+            end -= lines.len()
+            for j in 0..lines.len() { log_line(mut g,x,end+1+j,width,lines[j],GOLD) }
+        } else {
+            log_line(mut g,x,end,width,"Expand to answer / :no deny",GOLD)
+            end -= 1
+        }
+    }
     if ready && end > top+1 {
         let lines = diff_rows(task.edits[0],width,g.width_method)
         let count_rows = std.num.min(lines.len(),end-top-1)
@@ -70,45 +76,56 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
         log_line(mut g,x,end,width,note,GOLD)
         end -= 1
     }
-    let rows: Vec<str> = []
-    for line in task.log {
-        let start = 0u64
-        let used = 0u64
-        let i = 0u64
-        while i < line.len() {
-            let next = std.text.next_grapheme(line,i)
-            let size = ui.tokens.str_width_range_with(line,i,next,g.width_method,4)
-            if used+size > width-4 {
-                rows.push(line[start..i].clone())
-                used = 0
-                start = i
-            }
-            used += size
-            i = next
-        }
-        rows.push(line[start..line.len()].clone())
-    }
-    if !task.stream.is_empty() {
-        let last = task.stream.len()
-        let from = ui.doc.boundary(task.stream,last-std.num.min(last,width-6),.After)
-        rows.push(task.stream[from..last].clone().replace("\n"," "))
-    }
     let height = end-top
-    let skip = std.num.min(d.scroll,rows.len()-std.num.min(rows.len(),height))
-    let stop = rows.len()-skip
-    let first = stop-std.num.min(stop,height)
-    for i in first..stop {
-        let line = rows[i]
-        let fg = if line.starts_with("!") { ROSE } else if line.starts_with("+") { MINT }
-            else if line.starts_with("/") { GOLD } else { TEXT }
-        log_line(mut g,x,top+1+i-first,width,line,fg)
+    if task.title == ":flow" && height >= 6 && !d.detail && task.state != "error" {
+        timeline(mut g,task,x,top+1,width,height)
+    } else {
+        let rows: Vec<str> = []
+        for line in task.log {
+            let extra = wrap(line,width,g.width_method)
+            for row in extra { rows.push(row.clone()) }
+        }
+        if !task.stream.is_empty() {
+            let last = task.stream.len()
+            let from = ui.doc.boundary(task.stream,last-std.num.min(last,width-6),.After)
+            rows.push(task.stream[from..last].clone().replace("\n"," "))
+        }
+        let skip = std.num.min(d.scroll,rows.len()-std.num.min(rows.len(),height))
+        let stop = rows.len()-skip
+        let first = stop-std.num.min(stop,height)
+        for i in first..stop {
+            let line = rows[i]
+            let fg = if line.starts_with("!") { ROSE } else if line.starts_with("+") { MINT }
+                else if line.starts_with("/") { GOLD } else { TEXT }
+            log_line(mut g,x,top+1+i-first,width,line,fg)
+        }
     }
     if !e.insert && e.command.is_empty() {
         fill(mut g,0,h-1,w,1,BASE)
-        label(mut g,1,h-1,w-2,"\\ commands    :tasks hide    :next queue    [ ] scroll    :cancel stop",SOFT,BASE)
+        label(mut g,1,h-1,w-2,"\\ commands    :log details    :tasks hide    :next queue    [ ] scroll    :cancel stop",SOFT,BASE)
     }
     if waiting && !question { label(mut g,x+width-11,y,11," ? :next  ",BASE,GOLD) }
     if !e.command.is_empty() { terminal.set_cursor(mut g,std.num.min(w-1,e.command.len()),h-1,true) }
+}
+
+priv fn wrap(line: str,width: u64, method: ui.tokens.WidthMethod) -> Vec<str> {
+    let rows: Vec<str> = []
+    let start = 0u64
+    let used = 0u64
+    let i = 0u64
+    while i < line.len() {
+        let next = std.text.next_grapheme(line,i)
+        let size = ui.tokens.str_width_range_with(line,i,next,method,4)
+        if used+size > width-4 {
+            rows.push(line[start..i].clone())
+            used = 0
+            start = i
+        }
+        used += size
+        i = next
+    }
+    rows.push(line[start..line.len()].clone())
+    rows
 }
 
 priv fn diff_rows(p: Proposal,w: u64,m: ui.tokens.WidthMethod) -> Vec<str> {
@@ -146,12 +163,42 @@ pub fn presented(mut d: Desk,g: terminal.Grid,pixels: bool) {
     let t = d.tasks[d.selected]
     if g.rows < top+6 { return }
     if !t.ask.is_empty() {
-        if !t.ask.contains("\n") && ui.tokens.str_width_range_with(t.ask,0,t.ask.len(),g.width_method,4) <= w-2 {
+        if !t.ask.contains("\n") && wrap(t.ask,w,g.width_method).len() <= g.rows-top-4 {
             d.visible_ask = t.id
         }
         return
     }
     if !t.edits.is_empty() && diff_rows(t.edits[0],w,g.width_method).len() <= g.rows-top-5 {
         d.visible = t.id
+    }
+}
+
+// Progress is a projection of Braki's events. Nothing here advances a step.
+priv fn timeline(mut g: terminal.Grid,t: Task,x: u64,y: u64,w: u64,h: u64) {
+    let stage = 0u64
+    let declined = false
+    for line in t.log {
+        if line == "/ Declined" { declined = true }
+        if line.starts_with("+ Inspect ") { stage = 1 }
+        if line == "Decision   /   yes" { stage = 2 }
+        if line.starts_with("+ Guard ") { stage = 3 }
+        if line.starts_with("+ Verify ") { stage = 4 }
+    }
+    let step = ["Inspect","Decide","Guard","Verify"]
+    let result = ["Found unchecked subtraction","Change authorized","Clamped the gutter width","2 tests passed"]
+    let stride = if h >= 10 { 2u64 } else { 1u64 }
+    let pad = if h >= 10 { 2u64 } else { 1u64 }
+    label(mut g,x+2,y,w-4,"REPAIR.BRAKI     /     TEMPORARY COPY",SOFT,PANEL)
+    for i in 0..4u64 {
+        let row = y+pad+i*stride
+        let done = i < stage
+        let current = i == stage && !t.done
+        let fg = if done { MINT } else if current { GOLD } else { SOFT }
+        let marker = if done { " + " } else if current { " > " } else { " . " }
+        let state = if done { result[i].clone() } else if current && !t.ask.is_empty() { "Awaiting your answer" }
+            else if current { "Running" } else if declined && i == stage { "Declined" } else if t.done { "Skipped" } else { "Waiting" }
+        label(mut g,x+2,row,3,marker,BASE,fg)
+        label(mut g,x+7,row,9,step[i],TEXT,PANEL)
+        label(mut g,x+17,row,w-18,state,fg,PANEL)
     }
 }

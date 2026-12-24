@@ -1,0 +1,16 @@
+// Neoblood copies this example into a disposable Blood project.
+diagram[Repair the viewport](down)
+
+inspect = run("Inspect", "grep -n gutter src/viewport.blood")
+approve = ask("Try the guard?", "Update the temporary copy and run its tests.")
+fix = run("Guard", "sed -i 's/cols - gutter/cols - std.num.min(cols, gutter)/' src/viewport.blood")
+verify = run("Verify", "blood test")
+
+{inspect:ok} > {approve}
+{inspect:failed} > [No match]
+{approve:yes} > {fix}
+{approve:no} > [Keep notes]
+{fix:ok} > {verify}
+{fix:failed} > [Guard failed]
+{verify:ok} > [Ready for review]
+{verify:failed} > [Inspect failure]
