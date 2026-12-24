@@ -5,7 +5,8 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "adapters"))
-from workflow import events, questions
+from workflow import events, questions, workflow
+from unittest.mock import AsyncMock
 
 
 class Fixture:
@@ -23,6 +24,25 @@ class Fixture:
 
 
 async def check():
+    for output, consent in [(b"", True), (b"\nStart?\n  y/n/a? ", True),
+                            (b"\nStart?\n  y/n/a? ", False)]:
+        job = Fixture()
+        job.req = {"source": ""}
+        job.start = AsyncMock()
+        job.wait = AsyncMock(return_value=0)
+        job.ask = AsyncMock(return_value=consent)
+        job.stdout.feed_eof()
+        job.stderr.feed_data(output)
+        job.stderr.feed_eof()
+        try:
+            await workflow(job)
+        except ValueError as err:
+            assert consent and "Incomplete Braki decisions" in str(err)
+        except asyncio.CancelledError:
+            assert not consent
+        else:
+            raise AssertionError("Missing decisions must not finish a workflow")
+
     for summary, ok in (("passed=2 failed=0", True), ("passed=0 failed=0", False)):
         job = Fixture()
         for name in ("inspect", "approve", "fix", "verify"):

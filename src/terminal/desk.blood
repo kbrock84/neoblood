@@ -176,7 +176,9 @@ pub fn presented(mut d: Desk,g: terminal.Grid,pixels: bool) {
 // Progress is a projection of Braki's events. Nothing here advances a step.
 priv fn timeline(mut g: terminal.Grid,t: Task,x: u64,y: u64,w: u64,h: u64) {
     let stage = 0u64
+    let declined = false
     for line in t.log {
+        if line == "/ Declined" { declined = true }
         if line.starts_with("+ Inspect ") { stage = 1 }
         if line == "Decision   /   yes" { stage = 2 }
         if line.starts_with("+ Guard ") { stage = 3 }
@@ -194,7 +196,7 @@ priv fn timeline(mut g: terminal.Grid,t: Task,x: u64,y: u64,w: u64,h: u64) {
         let fg = if done { MINT } else if current { GOLD } else { SOFT }
         let marker = if done { " + " } else if current { " > " } else { " . " }
         let state = if done { result[i].clone() } else if current && !t.ask.is_empty() { "Awaiting your answer" }
-            else if current { "Running" } else if t.done { "Skipped" } else { "Waiting" }
+            else if current { "Running" } else if declined && i == stage { "Declined" } else if t.done { "Skipped" } else { "Waiting" }
         label(mut g,x+2,row,3,marker,BASE,fg)
         label(mut g,x+7,row,9,step[i],TEXT,PANEL)
         label(mut g,x+17,row,w-18,state,fg,PANEL)

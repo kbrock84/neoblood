@@ -65,7 +65,9 @@ async def questions(job, fd):
         text = pending.decode(errors="replace")
         if text.endswith("? "):
             raise ValueError("Unexpected request")
-    return not expected
+    if expected:
+        raise ValueError("Incomplete Braki decisions")
+    return True
 
 
 async def events(job):
@@ -119,17 +121,18 @@ async def workflow(job):
                 reader.cancel()
                 log.cancel()
                 await asyncio.gather(reader, log, return_exceptions=True)
+            if not approved:
+                raise asyncio.CancelledError
             if await job.proc.wait():
                 raise ValueError("Run ended without approval or failed")
         finally:
             os.close(slave)
             os.close(master)
-        if approved and not passed:
+        if not passed:
             raise ValueError("Incomplete workflow results")
-        if approved and passed:
-            before = "    cols - gutter"
-            after = "    cols - std.num.min(cols, gutter)"
-            text = job.req["source"]
-            if source.read_text() != text.replace(before, after, 1):
-                raise ValueError("Unexpected workflow artifact")
-            job.propose(len(text.split(before, 1)[0].encode()), before, after)
+        before = "    cols - gutter"
+        after = "    cols - std.num.min(cols, gutter)"
+        text = job.req["source"]
+        if source.read_text() != text.replace(before, after, 1):
+            raise ValueError("Unexpected workflow artifact")
+        job.propose(len(text.split(before, 1)[0].encode()), before, after)
