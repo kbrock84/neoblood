@@ -17,6 +17,10 @@ async def check():
         assert language.preset("c")[0].endswith("/clangd")
         assert language.preset("markdown")[-2].endswith("/marksman")
         assert language.preset("typescript") is None
+        assert language.preset("braki") == ["braki", "lsp"]
+    with patch.object(Path, "is_file", return_value=True):
+        binary, command = language.preset("braki")
+        assert binary.endswith("/languages-v1/bin/braki") and command == "lsp"
 
     stream = asyncio.StreamReader()
     stream.feed_eof()

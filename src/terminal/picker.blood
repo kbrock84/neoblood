@@ -49,12 +49,12 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
                 label(mut g,edge+1,y+3,w-w/2-2,item.detail,TEXT,BASE)
             }
             let from = if item.index > p.sample.len() { p.sample.len() } else if item.index > rows/2 && item.index <= p.sample.len() { item.index-rows/2 } else { 0u64 }
+            preview_source(mut g,item.path,p.sample,from,rows,item.index,edge+6,y+2,w-w/2-7)
             for j in 0..std.num.min(rows,p.sample.len()-from) {
                 let current = j+from+1
                 let active = current == item.index
                 let bg = if active { LINE } else { BASE }
                 label(mut g,edge+1,y+2+j,5,"$current",if active { ROSE } else { SOFT },bg)
-                label(mut g,edge+6,y+2+j,w-w/2-7,p.sample[j+from],TEXT,bg)
             }
         }
     }
