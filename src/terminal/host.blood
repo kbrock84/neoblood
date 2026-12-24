@@ -46,7 +46,12 @@ pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc
     let frame = 0u64
     let dirty = true
     loop {
-        if poll_desk(mut ws.desk) { dirty = true }
+        if poll_desk(mut ws.desk,mut ws.picker) { dirty = true }
+        if ws.picker.request != 0 && !ws.desk.alive {
+            ws.picker.request = 0
+            ws.picker.hint = "Search disconnected"
+            dirty = true
+        }
         if dirty { checkpoint(mut e) }
         let size = std.sys.Tty.winsize(fd)?
         let w = std.num.clamp<u16>(size.cols, 1, 500)
@@ -70,6 +75,7 @@ pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc
         let changed = layer.advance(art,display,std.perf.now_ns())
         if dirty || (changed && !pixels) || scr.cols != w || scr.rows != h {
             scr.fit(w, h)
+            if w >= 88 { finder_preview(mut ws.picker) }
             if page == .Edit { workspace_paint(mut scr.grid,e,ws,pixels) }
             else { welcome(mut scr.grid,page,layer,display) }
             frame += 1
@@ -87,7 +93,7 @@ pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc
         } else if layer.canvas.animate {
             let now = std.perf.now_ns()
             ((std.num.max(now,layer.due) - now + 999999)/1000000).to_i32()
-        } else if ws.desk.alive && running(ws.desk) > 0 { 25i32 } else { 100i32 }
+        } else if ws.desk.alive && (running(ws.desk) > 0 || ws.picker.request != 0) { 25i32 } else { 100i32 }
         let ready = std.os.term_poll(0i32, 1i16, wait)
         if ready == -4i32 { continue }
         if ready < 0 { break }
@@ -111,11 +117,12 @@ pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc
                         let key = if mods == terminal.MOD_CTRL && code == 'n' { 14u32 }
                             else if mods == terminal.MOD_CTRL && code == 'p' { 16u32 }
                             else if mods == terminal.MOD_CTRL && code == 'u' { 21u32 }
+                            else if mods == terminal.MOD_CTRL && code == 'v' { 22u32 }
                             else if mods == terminal.MOD_CTRL && code == 'c' { ESC }
                             else if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) != 0 { continue }
                             else { code }
                         if !workspace_key(mut ws,mut e,key) { return }
-                    } else if code == ESC { ws.picker = Picker {} }
+                    } else if code == ESC { cancel_search(mut ws.desk,ws.picker.request); ws.picker = Picker {} }
                     dirty = true
                     continue
                 }
@@ -140,7 +147,7 @@ pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc
                     continue
                 }
                 if !ws.viewer.open && ws.picker.mode.is_empty() && mods & terminal.MOD_CTRL != 0 && code == 's' { let _ = execute(mut e, ":w") }
-                if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) == 0 || (mods == terminal.MOD_CTRL && (code == 'o' || code == 'r' || code == 'g') && !e.insert) {
+                if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) == 0 || (mods == terminal.MOD_CTRL && (code == 'o' || code == 'r' || code == 'g' || code == 'p') && !e.insert) {
                     if w < 36 || h < 10 {
                         if !ws.tabs.is_empty() { continue }
                         if code == ESC { e.command.clear(); let _ = press(mut e,ESC); dirty = true }
@@ -148,6 +155,7 @@ pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc
                         continue
                     }
                     let key = if mods == terminal.MOD_CTRL && code == 'g' { 7u32 }
+                        else if mods == terminal.MOD_CTRL && code == 'p' { 16u32 }
                         else if mods & terminal.MOD_CTRL != 0 && code == 'r' { 18u32 }
                         else if mods & terminal.MOD_CTRL != 0 && code == 'o' { 15u32 }
                         else if code == terminal.KEY_LEFT { 'h' }

@@ -19,7 +19,7 @@ struct Request {
 }
 
 @derive(std.Json)
-struct Reply {
+pub struct Reply {
     id: u64
     tag: str
     text: str
@@ -118,7 +118,7 @@ priv fn event(mut d: Desk, r: Reply) {
 
 // Drain a bounded amount per frame. Neither a full pipe nor a slow child
 // can force the terminal to wait for a complete response.
-pub fn poll_desk(mut d: Desk) -> bool needs { Adapter } {
+pub fn poll_desk(mut d: Desk,mut picker: Picker) -> bool needs { Adapter } {
     if !d.alive { return false }
     if !d.pending.is_empty() {
         let n = Adapter.send(d.pending.view_of())
@@ -136,7 +136,7 @@ pub fn poll_desk(mut d: Desk) -> bool needs { Adapter } {
         d.incoming.clear()
         start = i+1
         let r = std.json.decode<Reply>(raw) ?? { disconnect(mut d); return true }
-        event(mut d,r)
+        if picker.request == r.id { search_reply(mut picker,r) } else { event(mut d,r) }
     }
     d.incoming.push_bytes(d.buffer.view_of()[start..n.to_u64()])
     if d.incoming.len() > 524288 { disconnect(mut d) }
@@ -157,11 +157,7 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str) needs { Adapter } {
         let _ = d.tasks.remove(drop) ?? return
         if d.selected > drop || d.selected >= d.tasks.len() { d.selected -= 1 }
     }
-    if !d.alive {
-        if Adapter.start() != 0 { e.note = "Missing adapters / Python 3"; return }
-        d.alive = true
-        d.buffer = Vec.zeroed_u8(65536)
-    }
+    if !connect_worker(mut d) { e.note = "Missing adapters / Python 3"; return }
     let id = d.next
     d.next += 1
     if e.identity == 0 { e.identity = id }
@@ -264,4 +260,33 @@ pub fn task_command(mut d: Desk,mut e: Editor,cmd: str) -> bool needs { Adapter 
         return true
     }
     false
+}
+
+priv fn connect_worker(mut d: Desk) -> bool needs { Adapter } {
+    if d.alive { return true }
+    if Adapter.start() != 0 { return false }
+    d.alive = true
+    d.buffer = Vec.zeroed_u8(65536)
+    true
+}
+
+pub fn cancel_search(mut d: Desk,id: u64) {
+    if id != 0 && d.alive { enqueue(mut d,.{id,op:":cancel",arg:"",path:"",source:"",rev:0,at:0}) }
+}
+
+pub fn refresh_search(mut d: Desk,mut p: Picker) needs { Adapter } {
+    cancel_search(mut d,p.request)
+    p.request = 0
+    p.shown.clear()
+    p.sample.clear()
+    p.rows.clear()
+    p.matches.clear()
+    p.index = 0
+    if p.mode == "GREP" && p.query.is_empty() { p.hint = "Type text to search the project"; return }
+    if d.pending.len() > 1048576 || !connect_worker(mut d) { p.hint = "Search unavailable / check Python 3"; return }
+    p.request = d.next
+    d.next += 1
+    p.hint = "Searching..."
+    let op = if p.mode == "GREP" { ":grep" } else { ":find" }
+    enqueue(mut d,.{id:p.request,op,arg:p.query.clone(),path:"",source:"",rev:0,at:0})
 }

@@ -4,6 +4,7 @@ namespace neoblood
 // handlers own their effects. No tool is spawned by registration.
 pub fn defaults() -> Registry {
     let r = Registry {}
+    finder_commands(mut r)
     edit_commands(mut r)
     register(mut r,"Guide","?","Key guide",":help")
     register(mut r,"Guide",":","Search commands",":commands")

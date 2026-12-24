@@ -78,6 +78,14 @@ Run `./neoblood` for the welcome screen. Press `n` for a memory-only scratch buf
 
 Press `Space` once to see the next keys. Press `Space ?` to search the key guide or `\` for commands. Type to filter, move with the arrows or Ctrl-N / Ctrl-P, then press Enter. Esc backs out. `:extensions` shows contributions and `:reload` loads your [personal keymap](docs/extensions.md). Try `vj` then `Space cc` to comment two lines. Undo the whole change with `u`.
 
+## Find anything
+
+From normal mode use `Ctrl-P` or `Space ff` for fuzzy file search, `Space fg` for live literal grep, and `Space fb` for open buffers including unsaved work. The Ex commands are `:find`, `:grep` and `:buffers`. In a picker, type to filter, Ctrl-N/P to move, Ctrl-U to clear, Enter to open, Ctrl-V to split and Esc to return. A wide terminal shows a read-only preview.
+
+![Project file picker](docs/finder.png)
+
+Project search needs Python 3.11+ and ripgrep (`rg`). The root is the directory where you launch Neoblood. Searches use files on disk, honor ignore rules and skip hidden paths and symlinks. Grep uses smart case and a 1 MiB file limit. Results are capped at 120 and file discovery examines at most 50,000 paths. Buffer switching works offline without either tool.
+
 ## Explore a project
 
 ![Native browser with Blood syntax preview](docs/project.png)
