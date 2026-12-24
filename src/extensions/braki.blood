@@ -1,0 +1,137 @@
+namespace neoblood
+
+// Delimiters in Braki are ASCII. Preserve byte offsets for the grid and
+// carry quoted prompts and nested labels across lines, even during edits.
+pub struct BrakiLexer {
+    quoted: bool = false
+    depth: u64 = 0
+    part_start: bool = false
+}
+
+priv fn at(s: str,i: u64) -> u32 {
+    if i < s.len() { s.byte(i).to_u32() } else { 0 }
+}
+
+priv fn letter(c: u32) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
+}
+
+priv fn digit(c: u32) -> bool { c >= '0' && c <= '9' }
+
+priv fn gap(s: str,i: u64) -> u64 {
+    let end = i
+    while at(s,end) == ' ' || at(s,end) == 9 { end += 1 }
+    end
+}
+
+// Braki treats an unmatched quote in a closed label as literal text.
+priv fn quoted_part(s: str,start: u64) -> bool {
+    let i = start
+    let closed = false
+    while i < s.len() {
+        let c = at(s,i)
+        i += 1
+        if c == '"' {
+            let next = at(s,gap(s,i))
+            return next == ']' || next == '|'
+        }
+        if c == ']' { closed = true }
+        if c == '\\' && i < s.len() { i += 1 }
+    }
+    !closed
+}
+
+pub fn braki_line(mut b: BrakiLexer,s: str,mut spans: Vec<syntax.Span>) {
+    spans.clear()
+    let i = 0u64
+    let ref_name = false
+    while i < s.len() {
+        let start = i
+        let c = at(s,i)
+        i += 1
+        let tone: syntax.Tone = .Plain
+        if c == '\\' && (b.quoted || b.depth > 0) {
+            if i < s.len() { i += 1 }
+            if b.quoted { tone = .StringLit }
+            b.part_start = false
+        } else if c == '"' && (b.quoted || b.depth == 0 || (b.part_start && quoted_part(s,i))) {
+            b.quoted = !b.quoted
+            b.part_start = false
+            tone = .StringLit
+        } else if c == '$' && at(s,i) == '{' {
+            i += 1
+            while letter(at(s,i)) || digit(at(s,i)) || at(s,i) == '.' { i += 1 }
+            b.part_start = false
+            if at(s,i) == '}' { i += 1 }
+            tone = .Type
+        } else if b.quoted {
+            while i < s.len() && at(s,i) != '\\' && at(s,i) != '$' && at(s,i) != '"' { i += 1 }
+            tone = .StringLit
+        } else if c == '[' {
+            b.depth += 1
+            b.part_start = b.depth == 1
+            tone = .Function
+        } else if b.depth > 0 {
+            if c == ']' { b.depth -= 1; tone = .Function }
+            if c == '|' { tone = .Function }
+            if c != ' ' && c != 9 { b.part_start = c == '|' && b.depth == 1 }
+        } else if c == '/' && at(s,i) == '/' && (start == 0 || at(s,start-1) != ':') {
+            i = s.len()
+            tone = .Comment
+        } else if c == '{' {
+            ref_name = true
+            tone = .Function
+        } else if c == '}' {
+            ref_name = false
+            tone = .Function
+        } else if c == ':' && ref_name {
+            while i < s.len() && at(s,i) != '}' { i += 1 }
+            tone = .StringLit
+        } else if letter(c) {
+            while letter(at(s,i)) || digit(at(s,i)) { i += 1 }
+            let next = at(s,gap(s,i))
+            if next == '=' || (ref_name && (next == ':' || next == '}')) { tone = .Type }
+            else if next == '(' || next == '[' || next == '{' { tone = .Keyword }
+            ref_name = ref_name && next == ':'
+        } else if digit(c) {
+            while digit(at(s,i)) { i += 1 }
+            tone = .Number
+        } else if c == '>' || c == '<' || c == '-' || c == '~' || c == '=' {
+            tone = .Keyword
+        }
+        while i < s.len() && !s.is_char_boundary(i) { i += 1 }
+        let n = spans.len()
+        if n > 0 && spans[n-1].tone == tone { spans[n-1].end = i }
+        else { spans.push(.{start,end:i,tone}) }
+    }
+}
+
+test "workflow prompts retain state and UTF-8 byte offsets" {
+    let h = highlighter("braki")
+    highlight(mut h,"check = prompt(\"Review\", \"")
+    assert h.state.quoted && h.spans[0].tone == .Type
+    let line = "  🔎 // \x24{pick.issue} \\\"review\\\"\") // notes"
+    highlight(mut h,line)
+    assert !h.state.quoted
+    let end = 0u64
+    let found = false
+    for span in h.spans {
+        assert span.start == end && line.is_char_boundary(span.end)
+        if span.tone == .Type { found = line[span.start..span.end] == "\x24{pick.issue}" }
+        end = span.end
+    }
+    assert found && end == line.len()
+    assert h.spans[0].tone == .StringLit && h.spans[h.spans.len()-1].tone == .Comment
+}
+
+test "Braki labels and edge outcomes" {
+    let h = highlighter("BRAKI")
+    highlight(mut h,"diagram[image [url] | \"a]b\" | // literal](down)")
+    assert !h.state.quoted && h.state.depth == 0
+    for span in h.spans { assert span.tone != .Comment }
+    highlight(mut h,"[\"inch] > {check:ok} // end")
+    assert !h.state.quoted && h.state.depth == 0
+    assert h.spans[h.spans.len()-1].tone == .Comment
+    highlight(mut h,"{check:ok} > [Done]")
+    assert h.spans[1].tone == .Type && h.spans[2].tone == .StringLit
+}
