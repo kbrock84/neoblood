@@ -17,6 +17,15 @@ def run(root):
     (root / "ignored/private").write_text("unique phrase")
     (root / "link").symlink_to(root / "src")
     (root / "home.txt").write_text("home\n")
+    # Force the fallback even when rg and python3 are installed globally.
+    tm("new-session", "-d", "-x", "116", "-y", "28",
+       f"HOME={quote(str(root))} PATH=/nonexistent {quote(str(repo / 'neoblood'))} home.txt; sleep 2")
+    try:
+        expect("NORMAL")
+        send("C-p", "feature")
+        expect("FIND FILES", "src/feature.py")
+    finally:
+        tm("kill-server")
     tm("new-session", "-d", "-x", "116", "-y", "28",
        f"export HOME={quote(str(root))}; {quote(str(repo / 'neoblood'))} home.txt; echo CLOSED; sleep 3")
     try:

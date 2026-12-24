@@ -52,6 +52,7 @@ async def discover(job):
     hits = []
     query = term.casefold()
     limited = False
+    truncated = False
     while True:
         try:
             raw = await proc.stdout.readuntil(b"\0")
@@ -61,7 +62,7 @@ async def discover(job):
         line = await proc.stdout.readline() if grep else b""
         count += 1
         if count > 50000:
-            limited = True
+            truncated = True
             break
         if count % 128 == 0:
             await asyncio.sleep(0)
@@ -81,16 +82,18 @@ async def discover(job):
                 hits.append((rank, path))
                 if len(hits) >= 512:
                     hits = heapq.nsmallest(121, hits)
-    if not limited:
+    if not limited and not truncated:
         code = await proc.wait()
         if fallback and code == 3:
             job.emit("Skipped a directory / unreadable ignore file")
         elif fallback and code == 4:
-            limited = True
+            truncated = True
         elif code != 0 and (fallback or code != 1):
             raise ValueError("Cannot search this directory")
     if not grep:
         for _, path in heapq.nsmallest(120, hits):
             job.emit("", "hit", 0, path)
-    if limited or len(hits) > 120:
+    if truncated:
+        job.emit("50,000 paths scanned / open a smaller folder")
+    elif limited or len(hits) > 120:
         job.emit("Results limited / refine query")

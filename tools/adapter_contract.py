@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "adapters"))
 import language
+from discover import discover
 from main import Job
 from providers import permission, Session
 
@@ -17,6 +18,13 @@ async def check():
         assert language.preset("markdown")[-2].endswith("/marksman")
         assert language.preset("typescript") is None
 
+    stream = asyncio.StreamReader()
+    stream.feed_eof()
+    fallback = SimpleNamespace(stdout=stream, wait=AsyncMock(return_value=4))
+    limited = SimpleNamespace(req=dict(op=":find", arg="never"), emit=Mock(),
+                              start=AsyncMock(side_effect=[FileNotFoundError(), fallback]))
+    await discover(limited)
+    limited.emit.assert_called_once_with("50,000 paths scanned / open a smaller folder")
     job = Job(dict(source="x", arg="stub", at=0, rev=1, path="file.c", op=":hover"), None)
     job.emit = Mock()
     for pos in (False, True, 0.0):
