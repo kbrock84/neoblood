@@ -34,7 +34,7 @@ int nb_start(void) {
         int log = open("/dev/null",O_WRONLY);
         if (log<0 || dup2(log,2)<0) _exit(126);
         close_range(3,~0U,0);
-        execl("/usr/bin/python3","python3","-I","-u",path,(char*)NULL);
+        execl("/usr/bin/python3","/usr/bin/python3","-I","-u",path,(char*)NULL);
         _exit(127);
     }
     close(pair[1]);

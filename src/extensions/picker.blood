@@ -3,6 +3,7 @@ namespace neoblood
 // All pickers filter a stable source. Selection never executes a display label.
 pub struct Choice {
     key: str = ""
+    path: str = ""
     title: str
     detail: str = ""
     command: str = ""
@@ -11,6 +12,9 @@ pub struct Choice {
 
 pub struct Picker {
     mode: str = ""
+    request: u64 = 0
+    shown: str = ""
+    sample: Vec<str> = []
     query: str = ""
     rows: Vec<Choice> = []
     matches: Vec<u64> = []
@@ -61,6 +65,8 @@ pub fn command_picker(mut p: Picker,r: Registry,mode: str) {
         explain(mut p,"[ ]","Scroll task output")
         explain(mut p,":yes :no","Allow once / decline")
         explain(mut p,":accept","Apply reviewed edit or :reject")
+        explain(mut p,"Ctrl-P","Find files from normal mode")
+        explain(mut p,"Ctrl-V","Open result in split")
         explain(mut p,"Ctrl-N/P","Next / previous picker result")
     }
     for a in r.actions {
@@ -82,9 +88,10 @@ pub fn picker_key(mut p: Picker,k: u32) -> bool {
         if p.index > 0 { p.index -= 1 }
         return false
     }
-    if k == ENTER { return p.index < p.matches.len() }
+    if k == ENTER || (k == 22 && (project_picker(p) || p.mode == "BUFFERS")) { return p.index < p.matches.len() }
     if k == 21 { p.query.clear() }
     else if k < 128 || k == BACKSPACE || (k <= 0x10ffff && p.mode != "SPACE") { edit_prompt(mut p.query,k) }
+    if project_picker(p) { return false }
     filter_picker(mut p)
     p.mode == "SPACE" && p.matches.len() == 1 && p.rows[p.matches[0]].key == p.query
 }

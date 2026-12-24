@@ -1,0 +1,102 @@
+namespace neoblood
+
+pub fn finder_commands(mut r: Registry) {
+    register(mut r,"Find","ff","Find files",":find")
+    register(mut r,"Find","fg","Grep project text",":grep")
+    register(mut r,"Find","fb","Switch buffers",":buffers")
+}
+
+priv fn buffer_row(mut p: Picker,e: Editor,idx: u64) {
+    let title = if is_demo(e) { "[Demo]" } else if is_scratch(e) { "[Scratch]" } else { e.file.path.clone() }
+    let note = if e.dirty { "Modified" } else { "Buffer" }
+    p.rows.push(.{key:if idx == 0 { "%" } else { "$idx" },title,detail:note,index:idx})
+}
+
+pub fn finder(mut ws: Workspace,e: Editor,cmd: str) -> bool needs { Adapter } {
+    if cmd == ":buffers" || cmd == ":ls" {
+        ws.picker = Picker { mode:"BUFFERS" }
+        buffer_row(mut ws.picker,e,0)
+        for i in 0..ws.tabs.len() { buffer_row(mut ws.picker,ws.tabs[i],i+1) }
+        filter_picker(mut ws.picker)
+        return true
+    }
+    if cmd != ":find" && cmd != ":grep" { return false }
+    ws.picker = Picker { mode:if cmd == ":find" { "FIND FILES" } else { "GREP" } }
+    refresh_search(mut ws.desk,mut ws.picker)
+    true
+}
+
+pub fn project_picker(p: Picker) -> bool {
+    p.mode == "FIND FILES" || p.mode == "GREP"
+}
+
+// Responses are addressed to one query, not to the currently visible list.
+pub fn search_reply(mut p: Picker,reply: Reply) {
+    if reply.id != p.request || p.request == 0 { return }
+    if reply.tag == "hit" && p.rows.len() < 120 {
+        let path = reply.before.clone()
+        if !is_text(path) || path.contains("\n") || path.contains("\t") || path.is_empty() { return }
+        let title = if reply.at == 0 { path.clone() } else { "${path}:${reply.at}" }
+        p.matches.push(p.rows.len())
+        p.rows.push(.{title,path,index:reply.at,detail:reply.text.clone()})
+    } else if reply.tag == "error" || reply.tag == "log" { p.hint = reply.text.clone() }
+    if reply.tag == "done" || reply.tag == "error" {
+        p.request = 0
+        if p.hint == "Searching..." { p.hint = "" }
+    }
+}
+
+pub fn finder_select(mut ws: Workspace,mut e: Editor,split: bool) needs { Adapter, Linux, std.sys.Fs, std.os.Libc } {
+    let item = ws.picker.rows[ws.picker.matches[ws.picker.index]]
+    let index = item.index
+    let path = item.path.clone()
+    if ws.picker.mode == "BUFFERS" {
+        if index > 0 && index <= ws.tabs.len() {
+            checkpoint(mut e)
+            std.mem.swap(mut ws.tabs[index-1],mut e)
+            ws.alt = index-1
+            ws.split = split
+        }
+    } else {
+        if !project_path(path) { ws.picker.hint = "Parent moved or linked"; return }
+        let st = std.sys.Fs.lstat(path) ?? { ws.picker.hint = "File disappeared"; return }
+        if st.kind != .File { ws.picker.hint = "Expected a regular file"; return }
+        ws.viewer.status.clear()
+        open_tab(mut ws,mut e,path,split)
+        if !ws.viewer.status.is_empty() { ws.picker.hint = ws.viewer.status.clone(); return }
+        if index > 0 {
+            e.modal.visual = false
+            e.modal.jump = cursor_at(e)
+            e.row = std.num.min(index-1,e.doc.line_count()-1)
+            e.byte = 0
+            if e.dirty { e.note = "Disk match / unsaved buffer" }
+        }
+    }
+    cancel_search(mut ws.desk,ws.picker.request)
+    ws.picker = Picker {}
+    ws.desk.show = false
+}
+
+pub fn finder_preview(mut p: Picker) needs { std.sys.Fs, Linux } {
+    if !project_picker(p) || p.index >= p.matches.len() { return }
+    let path = p.rows[p.matches[p.index]].path.clone()
+    if p.shown == path { return }
+    p.shown = path.clone()
+    p.sample.clear()
+    if !project_path(path) { p.sample.push("Parent moved or linked"); return }
+    let source = Viewer {}
+    preview_path(mut source,path)
+    p.sample = std.mem.take(mut source.preview)
+    if p.sample.is_empty() { p.sample.push(source.info.clone()) }
+}
+
+// Recheck the entire relative path after asynchronous discovery.
+priv fn project_path(path: str) -> bool needs { std.sys.Fs } {
+    if path.is_empty() || path.starts_with("/") { return false }
+    for i in 0..path.len() {
+        if path.byte(i) != 47 { continue }
+        let parent = std.sys.Fs.lstat(path[0..i].clone()) ?? return false
+        if parent.kind != .Dir { return false }
+    }
+    true
+}
