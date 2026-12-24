@@ -80,3 +80,61 @@ int nb_reserve(const char *p, size_t n, unsigned char *out, size_t cap) {
 }
 
 void nb_release(int fd) { if (fd >= 0) close(fd); }
+
+#include <linux/fs.h>
+
+// Check every intermediate component, including the displayed directory.
+// A symlink in the source tree must not redirect a typed target.
+static int plain_parents(char *path) {
+    struct stat st;
+    for (char *c = path; *c; ++c) {
+        if (*c != '/') continue;
+        *c = 0;
+        int ok = !lstat(path,&st) && S_ISDIR(st.st_mode);
+        *c = '/';
+        if (!ok) return 0;
+    }
+    return 1;
+}
+
+// All viewer operations are single-file and refuse to follow leaf symlinks.
+// Publish with NOREPLACE. A failed copy never leaves a partial destination.
+int nb_file(int op, const char *a, size_t na, const char *b, size_t nb) {
+    char src[PATH_MAX], dst[PATH_MAX], temp[PATH_MAX];
+    struct stat st;
+    if (!path_of(dst,b,nb) || !plain_parents(dst)) return -1;
+    if (op == 0) {
+        int f = open(dst,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
+        return f < 0 ? -1 : close(f);
+    }
+    if (!path_of(src,a,na) || !plain_parents(src) || lstat(src,&st) || !S_ISREG(st.st_mode)) return -1;
+    if (op == 1) return renameat2(AT_FDCWD,src,AT_FDCWD,dst,RENAME_NOREPLACE);
+    if (st.st_size > 8388608 || (size_t)snprintf(temp,sizeof temp,"%s.nb-XXXXXX",dst) >= sizeof temp) return -1;
+    int f = open(src,O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
+    if (f < 0) return -1;
+    int t = mkstemp(temp);
+    if (t < 0) { close(f); return -1; }
+    char buf[32768];
+    ssize_t got, total = 0;
+    while ((got = read(f,buf,sizeof buf)) > 0) {
+        total += got;
+        if (total > st.st_size || write(t,buf,got) != got) break;
+    }
+    int ok = got == 0 && total == st.st_size && fsync(t)==0;
+    if (close(t)) ok = 0;
+    close(f);
+    if (ok && renameat2(AT_FDCWD,temp,AT_FDCWD,dst,RENAME_NOREPLACE)==0) return 0;
+    unlink(temp);
+    return -1;
+}
+
+int nb_peek(const char *p, size_t n, unsigned char *buf, size_t cap) {
+    char path[PATH_MAX];
+    if (!path_of(path,p,n)) return -1;
+    int f = open(path,O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
+    if (f < 0) return -1;
+    struct stat st;
+    int result = fstat(f,&st) || !S_ISREG(st.st_mode) ? -1 : (int)read(f,buf,cap);
+    close(f);
+    return result;
+}

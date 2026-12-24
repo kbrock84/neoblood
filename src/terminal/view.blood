@@ -3,14 +3,14 @@ namespace neoblood
 pub const CRIMSON: u32 = 0xff263b
 pub const BASE: u32 = 0x0e0d0f
 pub const PANEL: u32 = 0x1b1519
-priv const LINE: u32 = 0x2b1c21
+pub const LINE: u32 = 0x2b1c21
 pub const TEXT: u32 = 0xf4e9d7
 pub const SOFT: u32 = 0xb29fa2
 pub const ROSE: u32 = 0xff5e69
-priv const MINT: u32 = 0x9ad9bc
+pub const MINT: u32 = 0x9ad9bc
 pub const GOLD: u32 = 0xffb575
 
-priv fn ink(fg: u32, bg: u32) -> terminal.Style {
+pub fn ink(fg: u32, bg: u32) -> terminal.Style {
     terminal.style_fg_bg(terminal.hex_color(fg), terminal.hex_color(bg))
 }
 
@@ -22,7 +22,7 @@ pub fn label(mut g: terminal.Grid, x: u64, y: u64, w: u64, s: str, fg: u32, bg: 
     let _ = terminal.put_str_clipped(mut g, x, y, w, s, ink(fg, bg))
 }
 
-priv fn color(t: syntax.Tone) -> u32 {
+pub fn color(t: syntax.Tone) -> u32 {
     match t {
         .Keyword => ROSE
         .Type => MINT
@@ -53,7 +53,7 @@ priv fn scroll_start(s: str, cursor: u64, width: u64, method: ui.tokens.WidthMet
     left
 }
 
-priv fn code(mut g: terminal.Grid, e: Editor, a: Layout) {
+pub fn code(mut g: terminal.Grid, e: Editor, a: Layout) {
     let x = a.rail
     let lines = e.doc.to_str().split("\n")
     let first = if e.row >= a.body { e.row - a.body + 1 } else { 0u64 }
@@ -225,7 +225,7 @@ pub fn paint(mut g: terminal.Grid, e: Editor, pixels: bool = false) {
         else if e.insert { " Esc normal   Ctrl-S save" }
         else if is_scratch(e) && !is_demo(e) { " i insert   u undo   :q! discard" }
         else if !is_demo(e) && w < 60 { " i insert   :w save   :q quit" }
-        else if !is_demo(e) { " i insert   :w save   :q quit   u undo   ^R redo   Space info" }
+        else if !is_demo(e) { " i insert   :w save   :q quit   u undo   ^R redo   f files   \\ commands" }
         else if w < 62 { " q quit   Space focus   i insert" }
         else if w < 86 { " q quit   Space focus   i insert   u undo   ^R redo   p propose" }
         else { " q quit   Space focus   i insert   hjkl move   x delete   u undo   ^R redo   p propose" }

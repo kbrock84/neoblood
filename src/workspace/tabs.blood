@@ -1,0 +1,272 @@
+namespace neoblood
+
+// The active editor is borrowed by the host. Park whole editors when
+// switching tabs so cursor, undo, approval revision and recovery stay together.
+pub struct Workspace {
+    viewer: Viewer = Viewer {}
+    tabs: Vec<Editor> = []
+    split: bool = false
+    alt: u64 = 0
+    palette: bool = false
+    index: u64 = 0
+    refresh: bool = false
+    loaded: bool = false
+}
+
+pub fn open_tab(mut ws: Workspace, mut e: Editor, path: str, split: bool) needs { std.sys.Fs, Linux, std.os.Libc } {
+    checkpoint(mut e)
+    if !is_scratch(e) && same_file(e.file.path,path) {
+        ws.viewer.open = false
+        ws.split = split
+        return
+    }
+    for i in 0..ws.tabs.len() {
+        if same_file(ws.tabs[i].file.path,path) {
+            std.mem.swap(mut ws.tabs[i],mut e)
+            ws.alt = i
+            ws.viewer.open = false
+            ws.split = split
+            return
+        }
+    }
+    if ws.tabs.len() >= 24 { ws.viewer.status = "24 tabs / close one first"; return }
+    let expected = if ws.viewer.open { ws.viewer.directory.clone() } else { "" }
+    let file = open_in_directory(path,expected) catch {
+        FileError { message } => { ws.viewer.status = message.clone(); return }
+    }
+    let fresh = file_editor(move file)
+    reserve(mut fresh)
+    std.mem.swap(mut fresh,mut e)
+    ws.alt = ws.tabs.len()
+    ws.tabs.push(move fresh)
+    ws.viewer.open = false
+    ws.split = split
+}
+
+pub fn same_file(a: str,b: str) -> bool needs { std.sys.Fs } {
+    if a == b { return true }
+    let x = std.sys.Fs.lstat(a) ?? return false
+    let y = std.sys.Fs.lstat(b) ?? return false
+    x.dev == y.dev && x.inode == y.inode
+}
+
+pub fn browse(mut ws: Workspace) needs { std.sys.Fs, Linux, std.os.Libc } {
+    if !ws.loaded { preferences(mut ws,false); ws.loaded = true }
+    let path = ws.viewer.path.clone()
+    load_folder(mut ws.viewer,path)
+    ws.viewer.open = true
+    ws.refresh = true
+}
+
+priv fn operate(mut ws: Workspace, e: Editor) needs { std.sys.Fs, Linux, std.os.Libc } {
+    let src = selected(ws.viewer)
+    let op = ws.viewer.prompt.clone()
+    let leaf = ws.viewer.query.clone()
+    ws.viewer.prompt.clear()
+    ws.viewer.confirm = false
+    if leaf.is_empty() || leaf.starts_with("/") || leaf.contains("..") || leaf.contains("\n") {
+        ws.viewer.status = "Use a relative target without .."
+        return
+    }
+    let target = child(ws.viewer.path,leaf)
+    if same_file(target,e.file.path) { ws.viewer.status = "Refused / target open"; return }
+    for tab in ws.tabs { if same_file(target,tab.file.path) { ws.viewer.status = "Refused / target open"; return } }
+    let kind = if op == "create" { 0i32 } else if op == "copy" { 2i32 } else { 1i32 }
+    if kind == 1 {
+        ws.viewer.status = "Close this file before moving it"
+        if same_file(src,e.file.path) { return }
+        for tab in ws.tabs { if same_file(src,tab.file.path) { return } }
+    }
+    if Linux.file(kind,src,target) != 0 { ws.viewer.status = "Refused / check permissions, type or name"; return }
+    browse(mut ws)
+    ws.viewer.status = "$op  /  $target"
+}
+
+pub fn edit_prompt(mut s: str,k: u32) {
+    if k == BACKSPACE && !s.is_empty() { s = s[0..std.text.prev_grapheme(s,s.len())].clone() }
+    else if k >= 32 && k < 0xe000 && k != BACKSPACE && s.len() < 240 {
+        let ch = std.text.from_scalar(k)
+        if is_text(ch) { s.push(ch) }
+    }
+}
+
+priv fn navigate(mut v: Viewer,k: u32) needs { std.sys.Fs, Linux } {
+    if k == 'j' && v.index+1 < v.matches.len() { v.index += 1 }
+    if k == 'k' && v.index > 0 { v.index -= 1 }
+    if k == 'g' { v.index = 0 }
+    if k == 'G' && !v.matches.is_empty() { v.index = v.matches.len()-1 }
+    if k == ' ' && v.index < v.matches.len() {
+        let n = v.matches[v.index]
+        v.files[n].selected = !v.files[n].selected
+    }
+    if k == 'b' { v.bookmark = v.path.clone(); v.status = "Bookmarked" }
+    if k == 'B' { let path = v.bookmark.clone(); load_folder(mut v,path) }
+    if k == 'h' && v.path != "." {
+        let parent = std.path.parent(v.path) ?? "."
+        v.filter.clear()
+        load_folder(mut v,if parent.is_empty() { "." } else { parent })
+    }
+    if k == '.' { v.hidden = !v.hidden; match_files(mut v) }
+    if k == 's' || k == 'R' {
+        if k == 's' { v.reverse = !v.reverse }
+        let path = v.path.clone()
+        load_folder(mut v,path)
+    }
+    if k == 'L' { v.layout = (v.layout+1)%3 }
+    if k == 't' { v.accent = if v.accent == ROSE { GOLD } else { ROSE } }
+    if k == 'i' { v.icons = !v.icons }
+    if k == '/' || k == 'a' || k == 'm' || k == 'c' || k == 'D' || k == '-' {
+        v.prompt = if k == '/' { "filter" } else if k == 'a' { "create" } else if k == 'm' { "move" }
+            else if k == 'c' { "copy" } else if k == '-' { "ignore" } else { "trash" }
+        v.query.clear()
+        if k == 'D' && v.index < v.matches.len() {
+            v.query = ".trash-"
+            v.query.push(v.files[v.matches[v.index]].name)
+            v.confirm = true
+        }
+    }
+}
+
+priv fn viewer_key(mut ws: Workspace,mut e: Editor,k: u32) needs { std.sys.Fs, Linux, std.os.Libc } {
+    ws.viewer.status.clear()
+    if k == 'o' || k == ENTER || k == 'l' || k == 'v' || ws.viewer.confirm && k == 'y' {
+        let fd = Linux.directory(ws.viewer.path)
+        defer { Linux.release(fd) }
+        if fd < 0 || directory_id(fd) != ws.viewer.directory {
+            ws.viewer.status = "Directory changed / refresh"
+            ws.viewer.confirm = false
+            ws.viewer.prompt.clear()
+            ws.refresh = true
+            return
+        }
+    }
+    if ws.viewer.confirm {
+        if k == 'y' { operate(mut ws,e) }
+        else { ws.viewer.confirm = false; ws.viewer.prompt.clear() }
+        return
+    }
+    let prompt = ws.viewer.prompt.clone()
+    if !prompt.is_empty() {
+        if k == ESC {
+            if prompt == "filter" { ws.viewer.filter.clear(); match_files(mut ws.viewer) }
+            ws.viewer.prompt.clear()
+        } else if k == ENTER {
+            if prompt == "filter" || prompt == "ignore" {
+                if prompt == "ignore" { ws.viewer.ignore = ws.viewer.query.clone(); match_files(mut ws.viewer) }
+                ws.viewer.prompt.clear()
+            } else { ws.viewer.confirm = true }
+        } else {
+            edit_prompt(mut ws.viewer.query,k)
+            if prompt == "filter" { ws.viewer.filter = ws.viewer.query.clone(); match_files(mut ws.viewer) }
+        }
+    } else if k == ESC || k == 'q' {
+        ws.viewer.open = false
+        ws.viewer.filter.clear()
+    } else if k == 'J' || k == 'K' {
+        if k == 'J' && ws.viewer.skip+1 < ws.viewer.preview.len() { ws.viewer.skip += 1 }
+        if k == 'K' && ws.viewer.skip > 0 { ws.viewer.skip -= 1 }
+        return
+    } else if k == 'S' { preferences(mut ws,true) }
+    else if k == 'o' {
+        let names: Vec<str> = []
+        for item in ws.viewer.files {
+            if item.selected && !item.dir && !item.link { names.push(child(ws.viewer.path,item.name)) }
+        }
+        for name in names {
+            ws.viewer.open = true
+            open_tab(mut ws,mut e,name,false)
+            if ws.viewer.open { break }
+        }
+    } else if k == ENTER || k == 'l' || k == 'v' {
+        let path = selected(ws.viewer)
+        if path.is_empty() { return }
+        let st = std.sys.Fs.lstat(path) ?? { ws.viewer.status = "Missing / R refresh"; return }
+        if st.kind == .Dir {
+            ws.viewer.filter.clear()
+            load_folder(mut ws.viewer,path)
+        } else { open_tab(mut ws,mut e,path,k == 'v') }
+    } else { navigate(mut ws.viewer,k) }
+    ws.refresh = ws.viewer.open
+}
+
+pub fn actions() -> Vec<str> { [":files",":tab",":split",":other",":recover",":undo",":redo"] }
+
+pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sys.Fs, std.os.Libc, Linux } {
+    if ws.viewer.open { viewer_key(mut ws,mut e,k); return true }
+    if ws.palette {
+        let opts = actions()
+        if k == 'j' && ws.index+1 < opts.len() { ws.index += 1 }
+        if k == 'k' && ws.index > 0 { ws.index -= 1 }
+        if k == ESC { ws.palette = false }
+        if k != ENTER { return true }
+        ws.palette = false
+        e.command = opts[ws.index].clone()
+    }
+    if !e.insert && e.command.is_empty() && e.modal.prefix.is_empty() {
+        if k == 'f' { browse(mut ws); return true }
+        if k == '\\' { ws.palette = true; ws.index = 0; return true }
+    }
+    if k == ENTER && e.command.starts_with(":") {
+        let cmd = e.command.clone()
+        if cmd == ":files" { e.command.clear(); browse(mut ws); return true }
+        if cmd == ":split" { e.command.clear(); ws.split = !ws.split; return true }
+        if cmd == ":tab" || cmd == ":other" {
+            e.command.clear()
+            if !ws.tabs.is_empty() {
+                checkpoint(mut e)
+                let idx = if cmd == ":other" { ws.alt } else { (ws.alt+1)%ws.tabs.len() }
+                std.mem.swap(mut e,mut ws.tabs[idx])
+                ws.alt = idx
+            }
+            return true
+        }
+    }
+    if dispatch(mut e,k) { return true }
+    if ws.tabs.is_empty() { return false }
+    unlock(mut e)
+    e = ws.tabs.pop() ?? return false
+    ws.split = false
+    ws.alt = 0
+    true
+}
+
+
+@derive(std.Json)
+struct Preferences {
+    layout: u64
+    hidden: bool
+    reverse: bool
+    ignore: str
+    icons: bool
+    amber: bool
+    split: bool
+}
+
+// Workspace settings are data in the user's private state directory.
+// No file from the project is interpreted as startup instructions.
+pub fn preferences(mut ws: Workspace, save: bool) needs { Linux, std.sys.Fs, std.os.Libc } {
+    let buf = Vec.zeroed_u8(4096)
+    let lock = Linux.reserve(".",mut buf.items.slice_mut(0,4096))
+    if lock < 0 { return }
+    defer { Linux.release(lock) }
+    let n = 0u64
+    while n < buf.len() && buf[n] != 0 { n += 1 }
+    let base = std.text.from_utf8_slice(buf.view_of()[0..n]) ?? return
+    let path = "$base.layout"
+    if save {
+        let pref = Preferences { layout:ws.viewer.layout, hidden:ws.viewer.hidden, reverse:ws.viewer.reverse,
+            ignore:ws.viewer.ignore.clone(), icons:ws.viewer.icons, amber:ws.viewer.accent == GOLD, split:ws.split }
+        std.os.save_atomic(path,std.json.encode(pref)) ?? { ws.viewer.status = "Save failed"; return }
+        ws.viewer.status = "Saved workspace layout"
+        return
+    }
+    let data = std.sys.Fs.read_regular_bounded_nofollow(path,2048) ?? return
+    let pref = std.json.decode<Preferences>(data.to_str() ?? return) ?? return
+    ws.viewer.layout = pref.layout%3
+    ws.viewer.hidden = pref.hidden
+    ws.viewer.reverse = pref.reverse
+    ws.viewer.ignore = pref.ignore.clone()
+    ws.viewer.icons = pref.icons
+    ws.viewer.accent = if pref.amber { GOLD } else { ROSE }
+    ws.split = pref.split
+}

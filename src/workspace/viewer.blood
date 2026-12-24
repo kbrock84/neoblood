@@ -1,0 +1,150 @@
+namespace neoblood
+
+pub struct Entry {
+    name: str
+    dir: bool
+    link: bool
+    selected: bool = false
+}
+
+pub struct Viewer {
+    open: bool = false
+    path: str = "."
+    directory: str = ""
+    files: Vec<Entry> = []
+    matches: Vec<u64> = []
+    index: u64 = 0
+    hidden: bool = false
+    reverse: bool = false
+    layout: u64 = 0
+    filter: str = ""
+    prompt: str = ""
+    query: str = ""
+    confirm: bool = false
+    bookmark: str = "."
+    status: str = ""
+    preview: Vec<str> = []
+    info: str = ""
+    skip: u64 = 0
+    ignore: str = ""
+    icons: bool = true
+    accent: u32 = ROSE
+}
+
+priv fn child(dir: str, leaf: str) -> str {
+    if dir == "." { leaf.clone() } else if dir == "/" { "/$leaf" } else { "$dir/$leaf" }
+}
+
+pub fn selected(v: Viewer) -> str {
+    if v.index >= v.matches.len() { return "" }
+    child(v.path,v.files[v.matches[v.index]].name)
+}
+
+priv fn fuzzy(name: str, filter: str) -> bool {
+    let n = 0u64
+    for i in 0..name.len() {
+        if n == filter.len() { return true }
+        if name.byte(i) == filter.byte(n) { n += 1 }
+    }
+    n == filter.len()
+}
+
+pub fn match_files(mut v: Viewer) {
+    v.matches.clear()
+    v.index = 0
+    for i in 0..v.files.len() {
+        let name = v.files[i].name
+        if !v.hidden && (name.starts_with(".") || (!v.ignore.is_empty() && name.contains(v.ignore))) { continue }
+        if fuzzy(name,v.filter) { v.matches.push(i) }
+    }
+}
+
+pub fn load_folder(mut v: Viewer, dir: str) needs { std.sys.Fs, Linux } {
+    let fd = Linux.directory(dir)
+    if fd < 0 { v.status = "Cannot open directory"; return }
+    defer { Linux.release(fd) }
+    let id = directory_id(fd)
+    if id.is_empty() { v.status = "Cannot identify directory"; return }
+    let entries = std.sys.Fs.list("/proc/self/fd/$fd/.") ?? { v.status = "Cannot read folder"; return }
+    v.directory = id.clone()
+    v.path = dir.clone()
+    v.files.clear()
+    for ent in entries {
+        if !is_text(ent.name) || ent.name.contains("\n") || ent.name.contains("\t") { continue }
+        v.files.push(.{name:ent.name.clone(), dir:ent.kind == .Dir, link:ent.kind == .Symlink})
+    }
+    v.files.sort_by(|a,b| std.text.cmp(a.name,b.name))
+    if v.reverse { v.files.reverse() }
+    match_files(mut v)
+    v.status = ""
+}
+
+// Only the final selection of a key batch reads a prefix, including for
+// files too large to enter the document store.
+pub fn preview(mut v: Viewer) needs { std.sys.Fs, Linux } {
+    let path = selected(v)
+    preview_path(mut v,path)
+}
+
+pub fn preview_path(mut v: Viewer,name: str) needs { std.sys.Fs, Linux } {
+    v.preview.clear()
+    v.skip = 0
+    v.info = "Directory changed / refresh"
+    let fd = pin_parent(name)
+    if fd < 0 { return }
+    defer { Linux.release(fd) }
+    if !v.directory.is_empty() && directory_id(fd) != v.directory { return }
+    let path = pinned(fd,name)
+    v.info = "No matches"
+    if name.is_empty() { return }
+    let st = std.sys.Fs.lstat(path) ?? { v.info = "Missing / refresh with R"; return }
+    if st.kind != .File {
+        v.info = if st.kind == .Dir { "Directory" } else if st.kind == .Symlink { "Symlink / not followed" } else { "Special file" }
+        return
+    }
+    let data = Vec.zeroed_u8(8192)
+    let got = Linux.peek(path,mut data.items.slice_mut(0,8192))
+    if got < 0 { v.info = "Unreadable"; return }
+    let perm = if st.mode & 0o222 == 0 { "read only" } else { "writable" }
+    let size = if st.len > MAX_FILE_BYTES { "large" } else { "text" }
+    let len = st.len
+    v.info = "$size  /  $len B  /  $perm"
+    let bytes = data.view_of()[0..got.to_u64()]
+    let text = std.text.from_utf8_slice(bytes) ?? "\x00"
+    if text == "\x00" && bytes.len == 8192 && st.len > bytes.len {
+        for tail in 1..4u64 {
+            if bytes[bytes.len-tail] >= 192 {
+                text = std.text.from_utf8_slice(bytes[0..bytes.len-tail]) ?? "\x00"
+                break
+            }
+        }
+    }
+    let clean = text.replace("\r\n","\n")
+    if is_text(clean) {
+        v.preview = clean.replace("\t","    ").split("\n")
+        return
+    }
+    v.info = "binary  /  $len B  /  hex"
+    let hex = "0123456789abcdef"
+    let line = ""
+    for i in 0..std.num.min(512u64,bytes.len) {
+        let b = bytes[i].to_u64()
+        line.push(std.text.from_scalar(hex.byte(b/16).to_u32()))
+        line.push(std.text.from_scalar(hex.byte(b%16).to_u32()))
+        line.push(" ")
+        if i%8 == 7 { v.preview.push(std.mem.take(mut line)) }
+    }
+    if !line.is_empty() { v.preview.push(move line) }
+}
+
+test "filter preserves order" {
+    let v = Viewer {}
+    v.files.push(.{name:".hidden",dir:false,link:false})
+    v.files.push(.{name:"neoblood",dir:false,link:false})
+    v.filter = "nbd"
+    match_files(mut v)
+    assert selected(v) == "neoblood"
+    v.filter = "z"
+    match_files(mut v)
+    assert selected(v).is_empty()
+}
