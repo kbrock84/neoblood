@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#050405">
+<title>Neoblood — A modal terminal editor written in Blood</title>
+<meta name="description" content="A keyboard-first terminal editor written in Blood. Explore files, work with ACP agents and review Braki workflows without leaving the buffer.">
+<link rel="canonical" href="https://neoblood.dev/">
+<meta property="og:title" content="NEOBLOOD">
+<meta property="og:description" content="A modal terminal editor written in Blood. The first cut is playable.">
+<meta property="og:image" content="https://neoblood.dev/cover.png">
+<meta property="og:url" content="https://neoblood.dev/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/mark.svg">
+<link rel="stylesheet" href="/site.css">
+<script defer src="/valley.js"></script>
+<script defer src="/site.js"></script>
+</head>
+<body>
+<main>
+<section class="hero" aria-label="Neoblood">
+  <div class="scene" aria-hidden="true"><canvas id="valley" width="960" height="600"></canvas><div class="embers"></div></div>
+  <header>
+    <a href="/" class="brand"><img src="/mark.svg" width="26" height="36" alt=""> NEOBLOOD</a>
+    <nav><a href="#inside">Preview</a><a href="#run">Install</a>
+    <a class="git" href="https://github.com/kbrock84/neoblood">GitHub <span>↗</span></a></nav>
+  </header>
+  <div class="intro">
+    <div class="eyebrow"><i></i> Pre-release &nbsp;/&nbsp; 0.1.0-dev</div>
+    <h1><img src="/name.svg" alt="Neoblood" width="612" height="160"></h1>
+    <div class="cut" aria-hidden="true"><b></b><b></b><b></b><b></b></div>
+    <p>A modal terminal editor written in <a href="https://blood-lang.org/">Blood</a>.</p>
+    <div class="links"><a class="primary" href="#run"><strong>&gt;_</strong> Run the demo</a>
+    <a class="see" href="#inside">Look inside <span>↓</span></a></div>
+  </div>
+  <div class="rim"><span>01 <em></em> The first cut</span><button id="motion" hidden>Ⅱ &nbsp; Pause motion</button></div>
+</section>
+<section class="inside" id="inside">
+  <div class="eyebrow">02 <em></em> Inside the editor</div>
+  <h2>Keep your hands on the keys<span>.</span></h2>
+  <div class="switch" aria-label="Editor previews">
+    <button data-id="project" aria-pressed="true">Files</button>
+    <button data-id="agent" aria-pressed="false">Agents</button>
+    <button data-id="workbench" aria-pressed="false">Braki</button>
+  </div>
+  <figure>
+    <a id="enlarge" href="/project.png"><img id="shot" src="/project.png" width="1140" height="480" alt="Neoblood file browser with a source preview"></a>
+    <figcaption aria-live="polite">Press f to browse. Filter with / and open a split with v. Your unsaved edits stay in their tab.</figcaption>
+  </figure>
+</section>
+<section id="run">
+  <div class="eyebrow">03 <em></em> Linux &nbsp;/&nbsp; WSL</div>
+  <h2>Draw first blood<span>.</span></h2>
+  <p>Try the development build in a scratch buffer. Bring <a href="https://github.com/anomalyco/blood/releases/tag/v0.0.19">Blood 0.0.19</a>, Clang 16+, Make and Git on Linux x86-64.</p>
+  <div class="snippet"><pre><code>git clone -b demo/07-live-acp https://github.com/kbrock84/neoblood.git
+cd neoblood
+make demo</code></pre><button hidden id="copy">Copy</button></div>
+  <p>Press <kbd>q</kbd> to leave. For the optional language servers, ACP clients and Braki, see the <a href="https://github.com/kbrock84/neoblood/tree/demo/07-live-acp#readme">setup guide ↗</a></p>
+</section>
+</main>
+<footer><a class="brand" href="/"><img src="/mark.svg" alt="" width="22" height="30"> NEOBLOOD</a><a href="https://github.com/kbrock84/neoblood">Source on GitHub ↗</a></footer>
+</body>
+</html>
