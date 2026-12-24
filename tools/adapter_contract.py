@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "adapters"))
 import language
 from main import Job
+from providers import permission, Session
 
 
 async def check():
@@ -20,6 +21,21 @@ async def check():
             continue
         raise AssertionError("Non-integer offset reached the shared channel")
     job.emit.assert_not_called()
+
+    once = dict(optionId="one", name="Read this file", kind="allow_once")
+    request = dict(options=[once], toolCall=dict(title="Inspect"))
+    option, prompt = permission(request)
+    assert option == "one" and once["name"] in prompt and "Inspect" in prompt
+    assert not permission(dict(request, options=[once, dict(once, optionId="two")]))
+    assert not permission(dict(request, toolCall=dict(kind="execute", title="Run", locations=["a"])))
+    assert not permission(dict(request, options=[dict(once, kind="allow_always")]))
+    session = Session(job, ".")
+    job.req["source"] = "a\nb\n"
+    session.context = True
+    session.call = AsyncMock(return_value={"stopReason": "end_turn"})
+    session.snapshot = Mock(return_value="a\nc\r\n")
+    await session.prompt("edit")
+    assert job.emit.call_args_list[0].args[1:] == ("patch", 2, "b\n", "c\n")
 
     proc = SimpleNamespace(stdin=Mock(), stdout=Mock(), wait=AsyncMock())
     proc.stdin.drain = AsyncMock()

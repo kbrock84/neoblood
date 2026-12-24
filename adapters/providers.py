@@ -10,6 +10,34 @@ import tempfile
 PRESETS = {"opencode": ["opencode", "acp"], "codex": ["codex-acp"]}
 
 
+def permission(params):
+    options = params["options"]
+    ids = [o.get("optionId") for o in options]
+    once = [o for o in options if o.get("kind") == "allow_once"]
+    if (len(once) != 1 or not all(isinstance(i, str) and i.strip() for i in ids)
+            or len(set(ids)) != len(ids)):
+        return None
+    call = params["toolCall"]
+    title = call.get("title")
+    raw = call.get("rawInput")
+    if not isinstance(title, str) or not title.strip():
+        return None
+    if call.get("kind") == "execute":
+        command = raw.get("command") if isinstance(raw, dict) else raw
+        if not isinstance(command, str) or not command.strip():
+            return None
+    if call.get("kind") in ("delete", "move", "edit") and not raw:
+        return None
+    if raw or call.get("locations"):
+        title += " " + json.dumps([raw, call.get("locations")], separators=(",", ":"))
+    option = once[0]
+    label = option.get("name") or option["optionId"]
+    question = f"Allow once? {label} / {title}"
+    if len(title) > 48 or len(question) > 96 or not question.isprintable():
+        return None
+    return option["optionId"], question
+
+
 class Session:
     def __init__(self, job, directory):
         self.job = job
@@ -85,23 +113,13 @@ class Session:
                 self.job.emit("/ Tool  " + update.get("title", update.get("status", "update")))
             return
         if valid and method == "session/request_permission":
-            # Never turn a one-time answer into a persistent permission.
-            option = next((x for x in p["options"] if x["kind"] == "allow_once"), None)
-            ids = [o.get("optionId") for o in p["options"]]
-            if not all(isinstance(i, str) and i for i in ids) or len(set(ids)) != len(ids):
-                option = None
             self.flush()
-            call = p["toolCall"]
-            title = call.get("title", "")
-            if call.get("rawInput") or call.get("locations"):
-                detail = json.dumps([call.get("rawInput"), call.get("locations")], separators=(",", ":"))
-                title += " " + detail
-            elif call.get("kind") in ("execute", "delete", "move", "edit"):
-                title = ""
+            grant = permission(p)
             outcome = {"outcome": "cancelled"}
-            if option and title and title.isprintable() and len(title) <= 48:
-                if await self.job.ask("Allow once? "+title):
-                    outcome = {"outcome": "selected", "optionId": option["optionId"]}
+            if grant:
+                option_id, question = grant
+                if await self.job.ask(question):
+                    outcome = {"outcome": "selected", "optionId": option_id}
             else:
                 self.job.emit("! Denied / details incomplete or too long for review")
             await self.send(id=msg["id"], result={"outcome": outcome})
@@ -165,7 +183,7 @@ class Session:
         if stop.get("stopReason") != "end_turn":
             raise ValueError("Turn incomplete / changes discarded")
         if self.context:
-            after = self.snapshot()
+            after = self.snapshot().replace("\r\n", "\n")
             if after != before:
                 # Trim matching complete lines, preserving exact UTF-8 boundaries.
                 a, b = before.splitlines(True), after.splitlines(True)
