@@ -1,6 +1,5 @@
 """Small differential traces against the user's clean Neovim executable."""
 from pathlib import Path
-import time
 from tempfile import TemporaryDirectory
 from shlex import quote
 from subprocess import run
@@ -8,7 +7,7 @@ import extensions as editor
 from extensions import expect, send, tm, repo
 
 
-def compare(root, trace):
+def compare(root, trace, *, ends_in_insert=False):
     seed = "  alpha beta.alpha alpha\nnext line\nthird line\nfourth\nfifth\nsixth\n"
     expected = root / "expected"
     actual = root / "actual"
@@ -20,9 +19,12 @@ def compare(root, trace):
        f"export HOME={quote(str(root))}; {quote(str(repo / 'neoblood'))} actual; echo CLOSED; sleep 2")
     try:
         expect("NORMAL")
-        send(trace, "Escape")
-        # Let the decoder distinguish Escape from an Alt chord.
-        time.sleep(.08)
+        send(trace)
+        if ends_in_insert:
+            # Wait for both mode transitions. A redundant Escape in normal
+            # mode could combine with the following colon as an Alt chord.
+            expect("INSERT")
+            send("Escape")
         expect("NORMAL", "Modified")
         send(":wq", "Enter")
         expect("CLOSED")
@@ -46,7 +48,9 @@ with TemporaryDirectory(prefix="nb-vim-") as tmp:
         expect("CLOSED")
     finally:
         tm("kill-server")
-    for trace in ["2fax", "fa;x", "$Fax", "t.x", "df.", "dt.", "Inew", "^cwnew",
-                  "Wx", "WD", "Vjd", "dj", "jYp", "^s!", "wCword", "jdG", "2dG", "1dG", "dj.", "^ldTax", "$bdW", "999^x"]:
+    for trace in ["2fax", "fa;x", "$Fax", "t.x", "df.", "dt.", "Wx", "WD", "Vjd",
+                  "dj", "jYp", "jdG", "2dG", "1dG", "dj.", "^ldTax", "$bdW", "999^x"]:
         compare(editor.root, trace)
+    for trace in ["Inew", "^cwnew", "^s!", "wCword"]:
+        compare(editor.root, trace, ends_in_insert=True)
 print("Vim character, word, operator and visual-line traces passed.")
