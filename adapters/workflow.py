@@ -19,6 +19,7 @@ async def plan(job):
         job.emit(line.decode(errors="replace").rstrip())
     if await proc.wait():
         raise ValueError("Cannot plan this graph")
+    job.emit("Quick runner / TUI approval covers the whole run.")
 
 
 async def questions(job, fd):

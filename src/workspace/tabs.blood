@@ -12,6 +12,7 @@ pub struct Workspace {
     alt: u64 = 0
     registry: Registry = Registry {}
     picker: Picker = Picker {}
+    workflow: str = ""
     refresh: bool = false
     loaded: bool = false
 }
@@ -242,7 +243,7 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
             return true
         }
         if project_picker(ws.picker) || ws.picker.mode == "BUFFERS" {
-            finder_select(mut ws,mut e,k == 22)
+            finder_select(mut ws,mut e,k)
             return true
         }
         let choice = ws.picker.rows[ws.picker.matches[ws.picker.index]]
@@ -297,7 +298,7 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
             return true
         }
         if cmd == ":focus" { e.command.clear(); e.focus = !e.focus; return true }
-        if finder(mut ws,e,cmd) { e.command.clear(); return true }
+        if finder(mut ws,e,cmd) { e.command.clear(); e.modal.count = 0; return true }
         if edit_extension(mut e,cmd) { e.command.clear(); return true }
         if task_command(mut ws.desk,mut e,cmd) { e.command.clear(); return true }
         if cmd == ":files" || cmd == ":Ex" || cmd == ":Explore" { e.command.clear(); browse(mut ws); return true }
