@@ -46,7 +46,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Tty, std.sys.Fs,
         } }
         file_editor(move file)
     }
-    let failed = provide { Linux } { (try interactive(move editor, args.is_empty())).is_err() }
+    let failed = provide { Linux, Adapter } { (try interactive(move editor, args.is_empty())).is_err() }
     if failed {
         std.sys.Stdio.eprintln("Could not open or update the terminal")
         return 1

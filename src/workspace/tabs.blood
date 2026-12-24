@@ -4,6 +4,7 @@ namespace neoblood
 // switching tabs so cursor, undo, approval revision and recovery stay together.
 pub struct Workspace {
     viewer: Viewer = Viewer {}
+    desk: Desk = Desk {}
     tabs: Vec<Editor> = []
     split: bool = false
     alt: u64 = 0
@@ -189,9 +190,9 @@ priv fn viewer_key(mut ws: Workspace,mut e: Editor,k: u32) needs { std.sys.Fs, L
     ws.refresh = ws.viewer.open
 }
 
-pub fn actions() -> Vec<str> { [":files",":tab",":split",":other",":recover",":undo",":redo"] }
+pub fn actions() -> Vec<str> { [":files",":tab",":split",":other",":tasks",":lsp",":hover",":symbols",":definition",":folds",":extension",":git",":recover",":undo",":redo"] }
 
-pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sys.Fs, std.os.Libc, Linux } {
+pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sys.Fs, std.os.Libc, Linux, Adapter } {
     if ws.viewer.open { viewer_key(mut ws,mut e,k); return true }
     if ws.palette {
         let opts = actions()
@@ -203,11 +204,14 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
         e.command = opts[ws.index].clone()
     }
     if !e.insert && e.command.is_empty() && e.modal.prefix.is_empty() {
+        if k == ']' && ws.desk.show { ws.desk.scroll += 3; return true }
+        if k == '[' && ws.desk.show { ws.desk.scroll -= std.num.min(ws.desk.scroll,3u64); return true }
         if k == 'f' { browse(mut ws); return true }
         if k == '\\' { ws.palette = true; ws.index = 0; return true }
     }
     if k == ENTER && e.command.starts_with(":") {
         let cmd = e.command.clone()
+        if task_command(mut ws.desk,mut e,cmd) { e.command.clear(); return true }
         if cmd == ":files" { e.command.clear(); browse(mut ws); return true }
         if cmd == ":split" { e.command.clear(); ws.split = !ws.split; return true }
         if cmd == ":tab" || cmd == ":other" {
@@ -221,6 +225,7 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
             return true
         }
     }
+    if ws.desk.show && !e.insert && e.command.is_empty() && e.patch.is_some() && (k == 'y' || k == 'n' || (e.modal.mapping.len() == 8 && k == e.modal.mapping.byte(5).to_u32())) { e.note = "Hide tasks to review demo"; return true }
     if dispatch(mut e,k) { return true }
     if ws.tabs.is_empty() { return false }
     unlock(mut e)

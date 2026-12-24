@@ -1,0 +1,37 @@
+namespace guard
+
+@derive(std.Json)
+pub struct Snapshot {
+    command: str
+    revision: u64
+    text: str
+    cursor: u64
+    capabilities: Vec<str>
+}
+
+@derive(std.Json)
+pub struct Result {
+    revision: u64
+    kind: str
+    text: str = ""
+    at: u64 = 0
+    before: str = ""
+    after: str = ""
+}
+
+pub fn inspect(s: Snapshot) -> Result {
+    let before = "    cols - gutter"
+    let at = s.text.find("\n${before}\n") ?? return .{revision:s.revision,kind:"message",text:"No unchecked gutter"}
+    .{revision:s.revision,kind:"propose",at:at+1,before,after:"    cols - std.num.min(cols, gutter)"}
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    let input = std.bytes.Bytes.new()
+    while (std.sys.Stdio.read_in(mut input) ?? return 1) > 0 {
+        if input.len() > 4194304 { return 1 }
+    }
+    let request = std.json.decode<Snapshot>(input.to_str() ?? return 1) ?? return 1
+    let reply = std.json.encode(inspect(request))
+    std.sys.Stdio.write_out("$reply\n") ?? return 1
+    0
+}

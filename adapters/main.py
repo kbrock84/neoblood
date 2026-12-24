@@ -1,0 +1,132 @@
+"""Optional stdio worker. The editor alone owns buffers, focus and approval."""
+import asyncio
+import json
+import os
+from pathlib import Path
+import signal
+import socket
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from language import check, extension, git_status
+
+HANDLERS = {name: check for name in (":lsp", ":symbols", ":hover", ":definition", ":folds")}
+HANDLERS.update({":extension": extension, ":git": git_status})
+LIMIT = 4 << 20
+
+
+def argv(group, name, default=None):
+    path = Path.home() / ".config/neoblood/tools.json"
+    config = json.loads(path.read_text()) if path.exists() else {}
+    items = config.get(group, {}).get(name, default)
+    if not isinstance(items, list) or not items or not all(isinstance(x, str) and x for x in items):
+        raise ValueError(f"Configure {group}.{name} in ~/.config/neoblood/tools.json")
+    return items
+
+
+class Job:
+    def __init__(self, req, writer):
+        self.writer = writer
+        self.sent = 0
+        self.req = req
+        self.proc = None
+        self.answer = None
+        self.task = None
+
+    def emit(self, text, tag="log", at=0, before="", after=""):
+        # Bound individual messages and never forward terminal control codes.
+        clean = "".join(c for c in str(text)[:2048] if c.isprintable() or c == "\n")
+        packet = json.dumps(dict(id=self.req["id"], text=clean, tag=tag, at=at,
+                                 before=before, after=after), ensure_ascii=False).encode() + b"\n"
+        self.sent += len(packet)
+        if tag in ("patch", "log", "ask") and (self.sent > 524288 or
+                self.writer.transport.get_write_buffer_size() > LIMIT):
+            raise ValueError("Task output limit")
+        self.writer.write(packet)
+
+    def propose(self, at, before, after):
+        data = self.req["source"].encode()
+        if type(at) is not int or not 0 <= at <= len(data) or not data[at:].startswith(before.encode()):
+            raise ValueError("Proposal does not match snapshot")
+        data[:at].decode()
+        if not isinstance(after, str) or any(
+            (ord(c) < 32 and c not in "\t\n") or 127 <= ord(c) <= 159 for c in after
+        ):
+            raise ValueError("Unsupported text in proposal")
+        if len(before.encode()) + len(after.encode()) > 32768:
+            raise ValueError("Patch exceeds review limit")
+        self.emit(f"/ Proposed at byte {at}", "patch", at, before, after)
+
+    async def ask(self, message):
+        self.answer = asyncio.get_running_loop().create_future()
+        self.emit(message, "ask")
+        try:
+            return await asyncio.wait_for(self.answer, 90)
+        finally:
+            self.answer = None
+
+    async def start(self, args, **kwargs):
+        self.proc = await asyncio.create_subprocess_exec(*args, stdin=-1, stdout=-1, stderr=-3,
+                                                         limit=LIMIT, start_new_session=True, **kwargs)
+        return self.proc
+
+    async def run(self):
+        try:
+            await asyncio.wait_for(HANDLERS[self.req["op"]](self), 120)
+            self.emit("+ Finished", "done")
+        except asyncio.CancelledError:
+            self.emit("Cancelled", "cancelled")
+        except asyncio.TimeoutError:
+            self.emit("! Timed out", "error")
+        except FileNotFoundError as e:
+            self.emit(f"! Not installed: {e.filename}", "error")
+        except (EOFError, BrokenPipeError, ConnectionError, asyncio.IncompleteReadError):
+            self.emit("! Peer disconnected", "error")
+        except ValueError as e:
+            self.emit(f"! {e}", "error")
+        except Exception as e:
+            self.emit("! Adapter failed / " + type(e).__name__, "error")
+        finally:
+            # A launcher may exit before the helpers in its session.
+            if self.proc:
+                try:
+                    os.killpg(self.proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                await self.proc.wait()
+
+
+async def main():
+    jobs = {}
+    reader, writer = await asyncio.open_connection(sock=socket.socket(fileno=0), limit=LIMIT)
+    loop = asyncio.get_running_loop()
+
+    owner = asyncio.current_task()
+    loop.add_signal_handler(signal.SIGTERM, owner.cancel)
+    try:
+        while line := await reader.readline():
+            request = json.loads(line)
+            n, op = request["id"], request["op"]
+            if op in (":cancel", ":yes", ":no"):
+                job = jobs.get(n)
+                if job and op == ":cancel":
+                    job.task.cancel()
+                elif job and job.answer and not job.answer.done():
+                    job.answer.set_result(op == ":yes")
+            elif n not in jobs and op in HANDLERS:
+                job = jobs[n] = Job(request, writer)
+                job.argv = argv
+                job.task = asyncio.create_task(job.run())
+                def finished(task, n=n, job=job):
+                    jobs.pop(n, None)
+                    if task.cancelled():
+                        job.emit("Cancelled", "cancelled")
+                job.task.add_done_callback(finished)
+    finally:
+        for job in list(jobs.values()):
+            job.task.cancel()
+        await asyncio.gather(*(j.task for j in jobs.values()), return_exceptions=True)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

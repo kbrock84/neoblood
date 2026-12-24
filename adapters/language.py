@@ -1,0 +1,151 @@
+"""Short-lived language and extension processes use immutable snapshots."""
+import asyncio
+import json
+from pathlib import Path
+import tempfile
+
+
+def position(source, at):
+    prefix = source.encode()[:at].decode()
+    return {"line": prefix.count("\n"),
+            "character": len(prefix.rsplit("\n", 1)[-1].encode("utf-16-le")) // 2}
+
+
+async def read_lsp(stream):
+    size = None
+    for _ in range(32):
+        header = await stream.readline()
+        if not header:
+            raise EOFError
+        if header == b"\r\n":
+            break
+        if header.lower().startswith(b"content-length:"):
+            size = int(header.split(b":", 1)[1])
+    if not size or not 0 < size <= 4 << 20:
+        raise ValueError("Invalid LSP frame")
+    return json.loads(await stream.readexactly(size))
+
+
+async def check(job):
+    r = job.req
+    path = Path(r["path"] or "untitled.blood").absolute()
+    lang = {".ts": "typescript", ".py": "python"}.get(path.suffix, path.suffix.lstrip(".") or "blood")
+    args = job.argv("servers", lang, ["blood", "lsp"] if lang == "blood" else None)
+    p = await job.start(args)
+    uri = path.as_uri()
+
+    async def send(**kw):
+        body = json.dumps(dict(jsonrpc="2.0", **kw), ensure_ascii=False).encode()
+        p.stdin.write(f"Content-Length: {len(body)}\r\n\r\n".encode() + body)
+        await p.stdin.drain()
+
+    async def result(number):
+        while True:
+            msg = await read_lsp(p.stdout)
+            if "method" in msg and "id" in msg:
+                await send(id=msg["id"], error={"code": -32601, "message": "Unsupported"})
+            elif msg.get("method") == "textDocument/publishDiagnostics":
+                params = msg["params"]
+                if params["uri"] != uri or params.get("version") not in (None, 1):
+                    continue
+                for d in params["diagnostics"][:40]:
+                    job.emit(f"! L{1+d['range']['start']['line']}   {d['message']}")
+                if number is None:
+                    job.emit(f"{len(params['diagnostics'])} diagnostics")
+                    return
+            elif number is not None and msg.get("id") == number:
+                if "error" in msg:
+                    raise ValueError("Language server rejected request")
+                return msg["result"]
+
+    await send(id=1, method="initialize", params=dict(processId=None, rootUri=Path.cwd().as_uri(),
+               capabilities={"general": {"positionEncodings": ["utf-16"]}, "textDocument": {
+                   "publishDiagnostics": {}, "hover": {}, "definition": {}, "documentSymbol": {},
+                   "foldingRange": {}}}))
+    caps = (await result(1))["capabilities"]
+    if caps.get("positionEncoding", "utf-16") != "utf-16":
+        raise ValueError("Server did not negotiate UTF-16")
+    job.emit(f"+ {lang}   /   UTF-16   /   rev {r['rev']}")
+    await send(method="initialized", params={})
+    await send(method="textDocument/didOpen", params={"textDocument": dict(
+        uri=uri, version=1, languageId=lang, text=r["source"])})
+    if r["op"] == ":lsp":
+        try:
+            await asyncio.wait_for(result(None), 5)
+        except asyncio.TimeoutError:
+            job.emit("No diagnostic publication within 5s")
+    else:
+        name = {":hover": "hover", ":definition": "definition", ":symbols": "documentSymbol",
+                ":folds": "foldingRange"}[r["op"]]
+        if caps.get(name+"Provider") in (None, False):
+            raise ValueError(f"{name} unsupported by this server")
+        params = {"textDocument": {"uri": uri}}
+        if name in ("hover", "definition"):
+            params["position"] = position(r["source"], r["at"])
+        await send(id=2, method="textDocument/"+name, params=params)
+        items = await result(2)
+        for item in (items if isinstance(items, list) else [items])[:64]:
+            if not item:
+                job.emit("No result")
+            elif "contents" in item:
+                value = item["contents"]
+                job.emit(value.get("value", "") if isinstance(value, dict) else value)
+            elif "startLine" in item:
+                job.emit(f"L{item['startLine']+1} .. {item['endLine']+1}")
+            else:
+                loc = item.get("location", item)
+                span = loc.get("range", loc.get("targetRange"))
+                job.emit(f"L{span['start']['line']+1}   " +
+                         str(item.get("name") or loc.get("uri") or loc.get("targetUri")))
+    # Give a healthy server time to flush its state. Job.run reaps a hung child.
+    try:
+        async with asyncio.timeout(2):
+            await send(id=3, method="shutdown", params=None)
+            await result(3)
+            await send(method="exit", params=None)
+            await p.wait()
+    except (TimeoutError, EOFError, ConnectionError):
+        job.emit("Language server ended without a clean shutdown")
+
+
+EXTENSION_SECONDS = 12
+
+
+async def extension(job):
+    r = job.req
+    name = r["arg"] or "guard"
+    program = Path(__file__).resolve().parents[1] / "examples/guard.blood"
+    args = job.argv("extensions", name, ["blood", "run", str(program)] if name == "guard" else None)
+    with tempfile.TemporaryDirectory(prefix="nb-extension-") as cwd:
+        proc = await job.start(args, cwd=cwd)
+        frame = dict(command=name, text=r["source"], revision=r["rev"], cursor=r["at"],
+                     capabilities=["message", "propose"])
+        async with asyncio.timeout(EXTENSION_SECONDS):
+            proc.stdin.write(json.dumps(frame, ensure_ascii=False).encode()+b"\n")
+            await proc.stdin.drain()
+            proc.stdin.close()
+            line = await proc.stdout.readline()
+        if not line:
+            raise ValueError("Extension did not return a response")
+        reply = json.loads(line)
+        if type(reply.get("revision")) is not int or reply["revision"] != r["rev"]:
+            raise ValueError("Stale extension")
+        if reply["kind"] == "message":
+            job.emit(reply["text"])
+        elif reply["kind"] == "propose":
+            job.propose(reply["at"], reply["before"], reply["after"])
+        else:
+            raise ValueError("Undeclared extension capability")
+
+
+async def git_status(job):
+    proc = await job.start(["git", "--no-optional-locks", "-c", "core.fsmonitor=false",
+                            "status", "--short", "--untracked-files=normal"])
+    count = 0
+    while line := await proc.stdout.readline():
+        count += 1
+        if count <= 80:
+            job.emit(line.decode(errors="replace").rstrip())
+    if await proc.wait():
+        raise ValueError("Cannot read Git status")
+    job.emit(f"{count} changes")

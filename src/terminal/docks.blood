@@ -79,7 +79,7 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,pixels: bool
         draw_files(mut g,ws.viewer)
         return
     }
-    let divide = ws.split && w >= 96 && !e.patch.is_some()
+    let divide = ws.split && !ws.desk.show && w >= 96 && !e.patch.is_some()
     if divide {
         let side = w/2
         let a = Layout { code:side, body:h-3 }
@@ -106,6 +106,7 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,pixels: bool
         let n = ws.tabs.len()+1
         label(mut g,w-13,0,13,"  $n TABS   ",GOLD,PANEL)
     }
+    draw_desk(mut g,e,ws.desk,pixels)
     if ws.palette {
         terminal.hide_cursor(mut g)
         let opts = actions()

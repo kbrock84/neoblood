@@ -1,0 +1,102 @@
+"""Exercise real editor commands and real child processes in temporary workspaces."""
+import json
+import os
+from pathlib import Path
+from shlex import quote
+from subprocess import check_output
+import sys
+from tempfile import TemporaryDirectory
+from time import monotonic, sleep
+
+repo = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(repo / "adapters"))
+from language import position
+
+assert position("x\n😀z", 6) == {"line": 1, "character": 2}
+
+
+def tm(*args):
+    return check_output(["tmux", "-S", str(root / "sock"), "-f", "/dev/null", *args],
+                        cwd=root, text=True, timeout=5)
+
+
+def send(*args):
+    tm("send-keys", *args)
+
+
+def command(cmd):
+    send(cmd, "Enter")
+
+
+def expect(*parts, timeout=15):
+    end = monotonic() + timeout
+    while monotonic() < end:
+        grid = tm("capture-pane", "-p")
+        if all(s in grid for s in parts):
+            return grid
+        sleep(.05)
+    raise AssertionError((parts, grid))
+
+
+def start(args):
+    tools = Path(os.environ.get("BLOOD_HOME", Path.home() / ".blood"))
+    tm("new-session", "-d", "-x", "132", "-y", "28",
+       f"export HOME={quote(str(root))} BLOOD_HOME={quote(str(tools))}; "
+       f"{quote(str(repo / 'neoblood'))} {args}; echo CLOSED; sleep 5")
+    expect("NORMAL")
+
+
+with TemporaryDirectory(prefix="nb-bridge-") as tmp:
+    root = Path(tmp)
+    (root / ".config/neoblood").mkdir(parents=True)
+    (root / ".config/neoblood/tools.json").write_text(json.dumps({
+        "extensions": {"delay": [sys.executable, "-c", "import time; time.sleep(20)"]}}))
+    start("--demo")
+    try:
+        command(":extension")
+        expect("PATCH", ":accept", "std.num.min", "Finished")
+        send("x")
+        expect("STALE", "NORMAL")
+        command(":accept")
+        expect("Stale / wrong")
+        command(":reject")
+        send("u")
+        command(":extension")
+        expect("PATCH", "Finished", "2 / 2")
+        command(":accept")
+        expect("Applied / u undo")
+        send("u")
+        command(":extension delay")
+        expect("running")
+        send("ilive", "Escape")
+        expect("live    cols", "NORMAL", timeout=2)
+        command(":cancel")
+        expect("cancelled")
+        command(":restart")
+        expect("Stopped adapters")
+        command(":extension")
+        expect("No unchecked gutter")
+        send("q")
+        expect("CLOSED")
+    finally:
+        tm("kill-server")
+
+    (root / "src").mkdir()
+    (root / "package.blood").write_text('Package { name: "probe", entry: "probe.main", toolchain: "0.0.19" }\n')
+    source = root / "src/main.blood"
+    source.write_text("namespace probe\n\npub fn main() -> u8 { broken }\n")
+    start("src/main.blood")
+    try:
+        command(":lsp")
+        expect("UTF-16", "unbound_name", "diagnostics")
+        send("i//pending", "Escape")
+        expect("STALE", "NORMAL")
+        command(":restart")
+        command(":symbols")
+        expect("UTF-16", "Finished", "2 / 2")
+        send(":q!", "Enter")
+        expect("CLOSED")
+        assert "pending" not in source.read_text()
+    finally:
+        tm("kill-server")
+print("Live Blood extension, stale edit, cancellation, restart and Blood LSP passed.")
