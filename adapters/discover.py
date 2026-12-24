@@ -1,6 +1,8 @@
 """Project discovery is opt-in, cancellable and never sends file content to agents."""
 import asyncio
 import heapq
+from pathlib import Path
+import sys
 
 
 def score(query, path):
@@ -40,7 +42,12 @@ async def discover(job):
                  "--max-columns=500", "--max-filesize=1M", "--smart-case", "--", term, "."]
     else:
         args += ["--files", "."]
-    proc = await job.start(args)
+    fallback = False
+    try:
+        proc = await job.start(args)
+    except FileNotFoundError:
+        fallback = True
+        proc = await job.start([sys.executable, "-I", str(Path(__file__).with_name("scan.py")), term if grep else ""])
     count = 0
     hits = []
     query = term.casefold()
@@ -74,8 +81,14 @@ async def discover(job):
                 hits.append((rank, path))
                 if len(hits) >= 512:
                     hits = heapq.nsmallest(121, hits)
-    if not limited and await proc.wait() not in (0, 1):
-        raise ValueError("Cannot search this directory")
+    if not limited:
+        code = await proc.wait()
+        if fallback and code == 3:
+            job.emit("Skipped a directory / unreadable ignore file")
+        elif fallback and code == 4:
+            limited = True
+        elif code != 0 and (fallback or code != 1):
+            raise ValueError("Cannot search this directory")
     if not grep:
         for _, path in heapq.nsmallest(120, hits):
             job.emit("", "hit", 0, path)

@@ -1,5 +1,7 @@
 """Project files, disk search and buffer identity through a real terminal."""
 from pathlib import Path
+from subprocess import run as execute
+import sys
 from tempfile import TemporaryDirectory
 from shlex import quote
 import extensions as editor
@@ -53,6 +55,13 @@ def run(root):
         send("Escape")
         expect("NORMAL", absent="FIND FILES")
         tm("resize-window", "-x", "110", "-y", "26")
+        scan = [sys.executable, "-I", str(repo / "adapters/scan.py")]
+        (root / "secret").write_text("private")
+        (root / ".gitignore").write_text("ignored/\n**/secret\n")
+        paths = execute(scan + [""], cwd=root, check=True, capture_output=True).stdout
+        assert b"src/feature.py" in paths and b"ignored/private" not in paths and b"secret" not in paths
+        (root / ".ignore").symlink_to(root / ".gitignore")
+        assert execute(scan + ["unique"], cwd=root, capture_output=True).returncode == 3
         send("C-p", "test", "C-c")
         expect("NORMAL", absent="FIND FILES")
         send("q")

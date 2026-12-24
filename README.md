@@ -84,7 +84,7 @@ From normal mode use `Ctrl-P` or `Space ff` for fuzzy file search, `Space fg` fo
 
 ![Project file picker](docs/finder.png)
 
-Project search needs Python 3.11+ and ripgrep (`rg`). The root is the directory where you launch Neoblood. Searches use files on disk, honor ignore rules and skip hidden paths and symlinks. Grep uses smart case and a 1 MiB file limit. Results are capped at 120 and file discovery examines at most 50,000 paths. Buffer switching works offline without either tool.
+Project search needs Python 3.11+. Install ripgrep (`rg`) for fast results and full ignore-file syntax. A built-in scanner handles common glob exclusions when ripgrep is unavailable. Negation rules are ignored by that fallback. The root is the directory where you launch Neoblood. Searches use files on disk, honor ignore rules and skip hidden paths and symlinks. Grep uses smart case and a 1 MiB file limit. Results are capped at 120 and file discovery examines at most 50,000 paths. Buffer switching works offline without either tool.
 
 ## Explore a project
 
