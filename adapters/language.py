@@ -66,10 +66,11 @@ async def check(job):
     path = Path(r["path"] or "untitled.blood").resolve(strict=False)
     ext = path.suffix.lstrip(".").lower() or "blood"
     lang = LANGUAGE.get(ext, ext)
-    default = preset(lang)
-    args = job.argv("servers", lang, default, path.suffix.lstrip("."))
+    args = job.argv("servers", lang, preset(lang), path.suffix.lstrip("."))
     # Older Braki CLIs render a project file named "lsp" to lsp.svg.
-    if lang == "braki" and args == default:
+    if lang == "braki" and args[1:] == ["lsp"]:
+        if "/" in args[0]:
+            args = [str(Path(args[0]).absolute()), "lsp"]
         with tempfile.TemporaryDirectory(prefix="nb-braki-") as cwd:
             return await session(job, path, lang, args, cwd)
     return await session(job, path, lang, args)

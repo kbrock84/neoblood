@@ -1,4 +1,5 @@
 """Check native Braki editing and preview colors and optionally the companion server."""
+import json
 import sys
 from pathlib import Path
 from shlex import quote
@@ -27,6 +28,11 @@ def run(root):
     else:
         # Simulate a legacy CLI that interprets "lsp" as an input file.
         (root / "lsp").write_text("[sample]")
+        # Exercise the override too. Keep this relative to the workspace.
+        config = root / ".config/neoblood/tools.json"
+        config.parent.mkdir(parents=True)
+        config.write_text(json.dumps({"servers": {"braki": ["./legacy", "lsp"]}}))
+        private = root / "legacy"
         private.write_text('#!/bin/sh\nif test -f "$1"; then touch "$1.svg"; fi\n')
         private.chmod(0o755)
     tm("new-session", "-d", "-x", "116", "-y", "26",
@@ -47,7 +53,8 @@ def run(root):
         expect("GREP", "edit.braki:2", "build = run")
         check_colors()
         matched = next(line for line in tm("capture-pane", "-ep").splitlines() if ":ok" in line)
-        assert "\x1b[48;2;36;10;17m" in matched.split(":ok")[0], matched
+        background = matched.split(":ok")[0].rsplit("\x1b[48;2;", 1)[-1].split("m")[0]
+        assert background == "36;10;17", matched
         send("Escape")
         expect("NORMAL", absent="GREP")
         send("Space", "cs")
