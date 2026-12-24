@@ -103,7 +103,7 @@ async def workflow(job):
         source = root / "src/viewport.blood"
         source.parent.mkdir()
         source.write_text(job.req["source"])
-        (root / "package.blood").write_text('Package { name: "viewport", toolchain: "0.0.19" }\n')
+        (root / "package.blood").write_text('Package { name: "viewport", toolchain: "0.0.22" }\n')
         graph = root / "repair.braki"
         raw = (ROOT / "examples/repair.braki").read_bytes()
         if hashlib.sha256(raw).hexdigest() != "8a756891016c1f46b67602f5d7ddefa17d97f7f5c70381d6850cb19c7bd97371":
