@@ -10,6 +10,8 @@ pub struct FileBuffer {
     crlf: bool = false
     bom: bool = false
     exists: bool = true
+    conflict: bool = false
+    directory: str = ""
 }
 
 pub struct FileError { message: str }
@@ -38,7 +40,34 @@ priv fn encode_file(f: FileBuffer, text: str) -> str {
     out
 }
 
-pub fn open_file(path: str) -> FileBuffer needs { std.sys.Fs } fails { FileError } {
+pub fn pin_parent(path: str) -> i32 needs { Linux } {
+    let parent = std.path.parent(path) ?? "."
+    Linux.directory(if parent.is_empty() { "." } else { parent })
+}
+
+pub fn directory_id(fd: i32) -> str needs { std.sys.Fs } {
+    let st = std.sys.Fs.lstat("/proc/self/fd/$fd/.") ?? return ""
+    "${st.dev}:${st.inode}"
+}
+
+pub fn pinned(fd: i32,path: str) -> str {
+    let parts = path.split("/")
+    let leaf = parts[parts.len()-1]
+    "/proc/self/fd/$fd/$leaf"
+}
+
+pub fn open_file(path: str) -> FileBuffer needs { std.sys.Fs, Linux } fails { FileError } {
+    let fd = pin_parent(path)
+    if fd < 0 { fail FileError { message: "Cannot open parent directory" } }
+    defer { Linux.release(fd) }
+    let file = read_buffer(pinned(fd,path))?
+    file.path = path.clone()
+    file.directory = directory_id(fd)
+    if file.directory.is_empty() { fail FileError { message: "Cannot identify directory" } }
+    file
+}
+
+priv fn read_buffer(path: str) -> FileBuffer needs { std.sys.Fs } fails { FileError } {
     let present = std.sys.Fs.exists(path) ?? fail FileError { message: "Cannot inspect file" }
     if !present { return .{ path: path.clone(), baseline: "", exists: false } }
     let bytes = std.sys.Fs.read_regular_bounded_nofollow(path, MAX_FILE_BYTES)
@@ -49,7 +78,7 @@ pub fn open_file(path: str) -> FileBuffer needs { std.sys.Fs } fails { FileError
 
 // A hard link publishes the complete temporary file only if the name is
 // still free. The deferred unlink removes just the staging name.
-priv fn publish_new(path: str, raw: str) needs { std.sys.Fs, std.os.Libc } fails { FileError } {
+priv fn publish_new(path: str, raw: str) needs { std.sys.Fs, std.os.Libc, Linux } fails { FileError } {
     let tmp = std.sys.AtomicFile.create(path, 0o600) ?? fail FileError { message: "Cannot create file" }
     let (name, fd) = std.sys.AtomicFile.into_parts(move tmp)
     defer { let _ = try std.sys.Fs.remove_os(name) }
@@ -60,24 +89,34 @@ priv fn publish_new(path: str, raw: str) needs { std.sys.Fs, std.os.Libc } fails
     std.os.sync_dir(std.path.parent(path) ?? ".") ?? fail FileError { message: "Created, sync failed. Check disk" }
 }
 
-pub fn save_file(mut f: FileBuffer, text: str) needs { std.sys.Fs, std.os.Libc } fails { FileError } {
+pub fn save_file(mut f: FileBuffer, text: str) needs { std.sys.Fs, std.os.Libc, Linux } fails { FileError } {
+    if f.conflict { fail FileError { message: "Disk changed / :w NEW or :e!" } }
     let raw = encode_file(f, text)
     if raw.len() > MAX_FILE_BYTES { fail FileError { message: "Save exceeds 1 MiB limit" } }
+    let parent = pin_parent(f.path)
+    if parent < 0 { fail FileError { message: "Directory changed / save refused" } }
+    defer { Linux.release(parent) }
+    let identity = directory_id(parent)
+    if identity.is_empty() || (!f.directory.is_empty() && f.directory != identity) {
+        fail FileError { message: "Directory changed / save refused" }
+    }
+    let path = pinned(parent,f.path)
     if f.exists {
-        let st = std.sys.Fs.lstat(f.path) ?? fail FileError { message: "File missing or inaccessible" }
+        let st = std.sys.Fs.lstat(path) ?? fail FileError { message: "File missing or inaccessible" }
         if !(st.kind is .File) { fail FileError { message: "File type changed" } }
         if st.mode & 0o222 == 0 { fail FileError { message: "Read-only file" } }
-        let fd = std.sys.Fs.open(f.path, .WriteOnlyNoFollow) ?? fail FileError { message: "Read-only file" }
+        let fd = std.sys.Fs.open(path, .WriteOnlyNoFollow) ?? fail FileError { message: "Read-only file" }
         std.sys.Fs.close(move fd) ?? fail FileError { message: "Close failed" }
-        let now = std.sys.Fs.read_regular_bounded_nofollow(f.path, MAX_FILE_BYTES)
+        let now = std.sys.Fs.read_regular_bounded_nofollow(path, MAX_FILE_BYTES)
             ?? fail FileError { message: "Cannot check disk contents" }
         if !std.bytes.eq(now.view_of(), encode_file(f, f.baseline)) {
             fail FileError { message: "File changed on disk" }
         }
         if text == f.baseline { return }
-        std.os.save_atomic(f.path, raw) ?? fail FileError { message: "Save failed. Check disk contents" }
+        if Linux.replaceable(path) == 0 { fail FileError { message: "Metadata at risk / :w NEW" } }
+        std.os.save_atomic(path, raw) ?? fail FileError { message: "Save failed. Check disk contents" }
     } else {
-        publish_new(f.path, raw)?
+        publish_new(path, raw)?
         f.exists = true
     }
     f.baseline = text.clone()
@@ -101,9 +140,9 @@ test "reject lossy loads" {
 
 test "opening a missing file does not create it" {
     provide { std.sys.MemFs } {
-        let f = open_file("/new")?
+        let f = read_buffer("/new")?
         assert !f.exists && !std.sys.Fs.exists("/new")?
         std.sys.write_text("/new", "hi\n")?
-        assert open_file("/new")?.baseline == "hi\n"
+        assert read_buffer("/new")?.baseline == "hi\n"
     }
 }

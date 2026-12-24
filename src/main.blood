@@ -38,15 +38,16 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Tty, std.sys.Fs,
             std.sys.Stdio.eprintln("Expected a filename")
             return 2
         }
-        let file = open_file(path) catch {
+        let file = provide { Linux } { open_file(path) catch {
             FileError { message } => {
                 std.sys.Stdio.eprintln(message)
                 return 1
             }
-        }
+        } }
         file_editor(move file)
     }
-    if (try interactive(move editor, args.is_empty())).is_err() {
+    let failed = provide { Linux } { (try interactive(move editor, args.is_empty())).is_err() }
+    if failed {
         std.sys.Stdio.eprintln("Could not open or update the terminal")
         return 1
     }

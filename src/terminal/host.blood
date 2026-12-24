@@ -12,7 +12,7 @@ priv fn partial_size(scr: terminal.Screen) -> bool {
 
 // Linux host. An external Blood 0.0.19 package cannot provide the
 // terminal.HostSys service. Retain Screen's decoder, grid and diff encoder.
-pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc, std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc, std.sys.Stdio, std.sys.Env, std.sys.Fs, Linux } fails { std.sys.IoError } {
     let fd = std.os.from_raw(0i32)
     defer { let _ = std.os.into_raw(move fd) }
     let saved = std.sys.Tty.raw_mode(fd)?
@@ -31,10 +31,13 @@ pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc
         motion: if (std.sys.Env.var("NEOBLOOD_MOTION") ?? "") == "0" { .Still } else { .Animate } }
     defer { if layer.stream.current != 0 { std.sys.Stdio.write_out(layer.stream.erase()) ?? () } }
     let scr = terminal.Screen.from_caps(caps, .Dark, 80, 24)
+    reserve(mut e)
+    defer { unlock(mut e) }
     let input = std.bytes.Bytes.new()
     let frame = 0u64
     let dirty = true
     loop {
+        if dirty { checkpoint(mut e) }
         let size = std.sys.Tty.winsize(fd)?
         let w = std.num.clamp<u16>(size.cols, 1, 500)
         let h = std.num.clamp<u16>(size.rows, 1, 200)
@@ -102,13 +105,15 @@ pub fn interactive(move e: Editor, start: bool) needs { std.sys.Tty, std.os.Libc
                     continue
                 }
                 if mods & terminal.MOD_CTRL != 0 && code == 's' { let _ = execute(mut e, ":w") }
-                if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) == 0 {
+                if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) == 0 || (mods == terminal.MOD_CTRL && (code == 'o' || code == 'r') && !e.insert) {
                     if w < 36 || h < 10 {
                         if code == ESC { e.command.clear(); let _ = press(mut e,ESC); dirty = true }
                         if code == 'q' && !e.insert && e.command.is_empty() && !e.dirty { return }
                         continue
                     }
-                    let key = if code == terminal.KEY_LEFT { 'h' }
+                    let key = if mods & terminal.MOD_CTRL != 0 && code == 'r' { 18u32 }
+                        else if mods & terminal.MOD_CTRL != 0 && code == 'o' { 15u32 }
+                        else if code == terminal.KEY_LEFT { 'h' }
                         else if code == terminal.KEY_RIGHT { 'l' }
                         else if code == terminal.KEY_UP { 'k' }
                         else if code == terminal.KEY_DOWN { 'j' }

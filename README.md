@@ -8,7 +8,7 @@ A modal terminal editor written in [Blood](https://blood-lang.org/). This early 
 
 ## Start on Linux or Ubuntu in WSL
 
-Keep the checkout on the Linux filesystem, for example in `~/repos/neoblood`. Install [Blood 0.0.19 for Linux x86-64](https://github.com/anomalyco/blood/releases/tag/v0.0.19), Clang 16 or newer, Git and Make. The first build may need GitHub access to fetch the dependencies in [package.lock](package.lock).
+Use Linux 5.6+ with procfs (for directory-relative file saves). Keep the checkout on the Linux filesystem, for example in `~/repos/neoblood`. Install [Blood 0.0.19 for Linux x86-64](https://github.com/anomalyco/blood/releases/tag/v0.0.19), Clang 16 or newer, Git and Make. The first build may need GitHub access to fetch the dependencies in [package.lock](package.lock).
 
 ```sh
 cd ~/repos/neoblood
@@ -23,7 +23,11 @@ Press `i`, type a line, press `Esc`, then type `:wq` and press Enter. A missing 
 | `h j k l` or arrows | Move in normal mode |
 | `0`, `$`, `G` | Go to the start of the line, end of the line or last line |
 | `i`, `a`, `Esc` | Insert before the cursor, append after it or return to normal mode |
-| `x`, `u`, `r` | Delete a character, undo or redo one edit |
+| `x`, `r`, `u`, `Ctrl-R` | Delete or replace a grapheme, undo a group, redo |
+| `w b e`, `gg G`, `3j`, `2dw`, `diw`, `ciw` | Word and line motions, counts and objects |
+| `v`, `d c y`, `p P`, `"ayy`, `"ap` | Select, delete, change, copy and paste with an optional named register |
+| `/text`, `?text`, `n N`, `ma`, `'a`, `Ctrl-O` | Literal search, mark and return |
+| `.`, `:42`, `:map H 0` | Repeat a simple edit, jump to a line or remap a key |
 | `Space` | Toggle focus mode and the side panels |
 | `:w` or `Ctrl-S` | Save |
 | `:q`, normal-mode `q` or `Ctrl-C` | Quit if there are no unsaved file changes |
@@ -37,7 +41,9 @@ Use regular UTF-8 files up to 1 MiB. The editor preserves a UTF-8 BOM, LF or CRL
 
 Saving an existing file checks its contents against the last load or save before replacing it atomically. A failed `:wq` leaves the editor open. A new file uses a private staging file and a hard link so a concurrent creator keeps the name. Use a filesystem with hard-link support.
 
-There is no crash recovery or file locking. Another writer can still race the final check and replacement. Replacement creates a new inode and can change ownership, ACLs and hard-link relationships. Keep backups of important work.
+File edits checkpoint into private `~/.neoblood-recovery` snapshots. After interruption use `:recover` or explicitly discard with `:forget!`. For a disk conflict, write a new copy with `:w NEW` and reload with `:e!`. Saves refuse hard links, extended attributes and ownership changes. A concurrent writer can still race the final rename. Recovery is unavailable if another session holds the slot or the state directory is inaccessible.
+
+The demo keeps one named register, one mark, a previous jump and one session mapping. Repeat covers simple edits. Search is literal. Vim regexes, macros and persistent histories are outside this slice.
 
 ## Try the welcome screen
 

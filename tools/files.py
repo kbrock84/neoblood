@@ -32,7 +32,7 @@ def send(*keys):
 def editing(path, *, limit_writes=False):
     # Fail the write to the sibling temp file without modifying the original.
     limit = "trap '' XFSZ; ulimit -f 1; " if limit_writes else ""
-    cmd = f"{limit}{quote(str(binary))} {quote(path.name)} && echo FINISHED; sleep 10"
+    cmd = f"export HOME={quote(str(root))}; {limit}{quote(str(binary))} {quote(str(path.relative_to(root)))} && echo FINISHED; sleep 10"
     tmux("new-session", "-d", "-x", "120", "-y", "26", cmd)
     try:
         expect("NORMAL", path.name, absent=("ACP", "BRAKI"))
@@ -44,6 +44,26 @@ def editing(path, *, limit_writes=False):
 
 with TemporaryDirectory(prefix="nb-files-", dir="/tmp") as tmp:
     root = Path(tmp)
+    folder = root / "folder"
+    folder.mkdir()
+    original = folder / "first.txt"
+    original.write_text("same")
+    with editing(original):
+        send("iuser", "Escape")
+        expect("NORMAL", "Modified")
+        folder.rename(root / "old")
+        folder.mkdir()
+        original.write_text("same")
+        send(":wq", "Enter")
+        expect("Directory changed")
+        folder.rename(root / "other")
+        folder.symlink_to(root / "other")
+        send(":wq", "Enter")
+        expect("Directory changed")
+        assert original.read_text() == (root / "old/first.txt").read_text() == "same"
+        assert list((root / ".neoblood-recovery").glob("*.buf"))
+        send(":q!", "Enter")
+
     file = root / "notes here.txt"
     with editing(file):
         expect("New file")
@@ -122,5 +142,58 @@ with TemporaryDirectory(prefix="nb-files-", dir="/tmp") as tmp:
         res = run([binary, file], capture_output=True, text=True, timeout=3)
         assert res.returncode == 1 and message in res.stderr, res
         assert file.read_bytes() == contents
+
+    # An unclean exit preserves only a private snapshot. A changed base
+    # cannot be overwritten by recovering a stale edit.
+    file.write_text("before")
+    tmux("new-session", "-d", "-x", "120", "-y", "26",
+         f"export HOME={quote(str(root))}; exec {quote(str(binary))} {quote(file.name)}")
+    try:
+        expect("Ready")
+        send("iours", "Escape")
+        expect("oursbefore")
+    finally:
+        tmux("kill-server")
+    file.write_text("theirs")
+    with editing(file):
+        expect("Interrupted edit")
+        send(":wq", "Enter")
+        expect("Use :recover")
+        send(":recover", "Enter")
+        expect("oursbefore", "Disk changed")
+        send(":w", "Enter")
+        expect("Disk changed")
+        send(":w rescued", "Enter")
+        expect("Wrote copy")
+        send(":e!", "Enter")
+        expect("theirs", absent=("oursbefore",))
+        send("q")
+    assert file.read_text() == "theirs" and (root / "rescued").read_text() == "oursbefore"
+
+    twin = root / "twin"
+    twin.hardlink_to(file)
+    with editing(file):
+        send("x:w", "Enter")
+        expect("Metadata at risk")
+        send(":q!", "Enter")
+    assert twin.samefile(file)
+
+    for trace in ("2dw", "wdiw", "vld", "2lrz", "wbye", "iabc<Esc>u"):
+        file = root / "trace.txt"
+        file.write_text("one two three")
+        reference = run(["nvim", "--clean", "-i", "NONE", "-n", "--headless",
+                         str(file),
+                         f'+silent execute "normal! {trace.replace("<Esc>", chr(92)+"<Esc>")}"',
+                         "+lua print(vim.api.nvim_get_current_line())", "+qa!"],
+                        text=True, capture_output=True, check=True, timeout=5)
+        with editing(file):
+            if "<Esc>" in trace:
+                send("iabc", "Escape")
+                expect("NORMAL", "abcone")
+                send("u")
+            else:
+                send(trace)
+            send(":wq", "Enter")
+        assert file.read_text() == reference.stderr.strip("\n"), (trace, file.read_text(), reference.stderr)
 
 print("File creation, UTF-8 editing, permissions, write failures and conflict checks passed.")

@@ -1,0 +1,71 @@
+namespace neoblood
+
+// Snapshots are separate from the source. Preserve the original base so a
+// recovery after an external edit cannot mistakenly authorize a later write.
+@derive(std.Json)
+struct Snapshot { base: str, text: str, existed: bool, conflict: bool }
+
+pub struct Recovery {
+    slot: str = ""
+    lock: i32 = -1
+    pending: bool = false
+    saved: u64 = 0
+    written: bool = false
+}
+
+pub fn reserve(mut e: Editor) needs { std.sys.Fs, Linux } {
+    if is_scratch(e) { return }
+    let buf = Vec.zeroed_u8(4096)
+    e.recovery.lock = Linux.reserve(e.file.path,mut buf.items.slice_mut(0,4096))
+    if e.recovery.lock < 0 {
+        e.note = "Recovery unavailable / check other sessions"
+        return
+    }
+    let n = 0u64
+    while n < buf.len() && buf[n] != 0 { n += 1 }
+    e.recovery.slot = std.text.from_utf8_slice(buf.view_of()[0..n]) ?? ""
+    e.recovery.pending = std.sys.Fs.exists(e.recovery.slot) ?? true
+    if e.recovery.pending { e.note = "Interrupted edit / :recover or :forget!" }
+}
+
+pub fn unlock(mut e: Editor) needs { Linux } {
+    Linux.release(e.recovery.lock)
+    e.recovery = Recovery {}
+}
+
+pub fn forget(mut e: Editor) needs { std.sys.Fs } {
+    if e.recovery.slot.is_empty() || (!e.recovery.written && !e.recovery.pending) { return }
+    std.sys.Fs.remove(e.recovery.slot) ?? { e.note = "Cannot remove snapshot"; return }
+    e.recovery.written = false
+    e.recovery.pending = false
+}
+
+pub fn checkpoint(mut e: Editor) needs { std.sys.Fs, std.os.Libc, Linux } {
+    if is_scratch(e) || e.recovery.slot.is_empty() || e.recovery.pending { return }
+    if !e.dirty { forget(mut e); return }
+    if e.recovery.written && e.recovery.saved == e.doc.rev() { return }
+    let snap = Snapshot { base: e.file.baseline.clone(), text: e.doc.to_str(), existed: e.file.exists, conflict: e.file.conflict }
+    std.os.save_atomic(e.recovery.slot,std.json.encode(snap)) ?? { if !e.note.starts_with("Save failed") { e.note = "Snapshot write failed" }; return }
+    e.recovery.saved = e.doc.rev()
+    e.recovery.written = true
+}
+
+pub fn recover(mut e: Editor) needs { std.sys.Fs } {
+    if !e.recovery.pending || e.dirty { e.note = "Need clean buffer and snapshot"; return }
+    e.note = "Invalid snapshot"
+    let bytes = std.sys.Fs.read_regular_bounded_nofollow(e.recovery.slot,5*MAX_FILE_BYTES) ?? return
+    let snap = std.json.decode<Snapshot>(bytes.to_str() ?? return) ?? return
+    if !is_text(snap.text) || snap.text.len() > MAX_FILE_BYTES { return }
+    let changed = snap.conflict || e.file.baseline != snap.base || e.file.exists != snap.existed
+    let _ = e.doc.apply(e.doc.rev(),.Replace { selection: .{anchor:0,caret:e.doc.len()}, text:snap.text.clone() })
+    e.modal.visual = false
+    e.modal.serial += 1
+    record_change(mut e)
+    e.row = 0
+    e.byte = 0
+    e.dirty = e.file.baseline != snap.text
+    e.recovery.pending = false
+    e.recovery.written = true
+    e.file.conflict = changed && e.dirty
+    e.note = if e.file.conflict { "Disk changed / :w NEW or :e!" } else { "Recovered" }
+}
