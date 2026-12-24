@@ -87,7 +87,7 @@ class Session:
                 raise EOFError
             msg = json.loads(raw)
             if "method" in msg:
-                await self.update(msg)
+                await self.update(msg, prompting=method == "session/prompt")
             elif msg.get("id") == self.procid:
                 if "error" in msg:
                     if msg["error"].get("code") == -32000:
@@ -99,7 +99,7 @@ class Session:
         # Only one coroutine owns stdout at a time. Drain already queued
         # frames before handing the stream back to call() for the next turn.
         while True:
-            reader = asyncio.create_task(self.job.proc.stdout.readline())
+            reader = asyncio.create_task(self.job.proc.stdout.read(1))
             try:
                 await asyncio.wait((reader, followup), return_when=asyncio.FIRST_COMPLETED)
                 if not reader.done():
@@ -107,18 +107,20 @@ class Session:
                 raw = reader.result()
                 if not raw:
                     raise EOFError
+                # A fragmented idle frame belongs entirely to the idle period.
+                try:
+                    raw += await asyncio.wait_for(self.job.proc.stdout.readuntil(b"\n"), 2)
+                except TimeoutError:
+                    raise ValueError("Incomplete ACP message between turns")
                 msg = json.loads(raw)
-                if msg.get("method") == "session/request_permission" and "id" in msg:
-                    await self.send(id=msg["id"], result={"outcome": {"outcome": "cancelled"}})
-                    self.job.emit("! Denied request outside an active turn")
-                elif "method" in msg:
+                if "method" in msg:
                     await self.update(msg)
             finally:
                 if not reader.done():
                     reader.cancel()
                     await asyncio.gather(reader, return_exceptions=True)
 
-    async def update(self, msg):
+    async def update(self, msg, *, prompting=False):
         p = msg.get("params", {})
         method = msg["method"]
         valid = self.sid and p.get("sessionId") == self.sid
@@ -137,7 +139,7 @@ class Session:
             return
         if valid and method == "session/request_permission":
             self.flush()
-            grant = permission(p)
+            grant = permission(p) if prompting else None
             outcome = {"outcome": "cancelled"}
             if grant:
                 option_id, question = grant

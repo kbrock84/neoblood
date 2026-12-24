@@ -51,6 +51,14 @@ async def check():
     followup.set_result("next")
     assert await idle.wait_for_prompt(followup) == "next"
     idle.send.assert_awaited_once_with(id=7, result={"outcome": {"outcome": "cancelled"}})
+    idle.send.reset_mock()
+    job.proc.stdout.feed_data(b'{"id":8,"method":"session/request_permission","params":{"sessionId":"session"}}')
+    asyncio.get_running_loop().call_later(.02, job.proc.stdout.feed_data, b"\n")
+    assert await idle.wait_for_prompt(followup) == "next"
+    idle.send.assert_awaited_once_with(id=8, result={"outcome": {"outcome": "cancelled"}})
+    job.ask = AsyncMock(return_value=True)
+    await idle.update(dict(id=9, method="session/request_permission", params=dict(request, sessionId="session")))
+    job.ask.assert_not_awaited()
     job.proc.stdout.feed_eof()
     try:
         await idle.wait_for_prompt(asyncio.get_running_loop().create_future())
