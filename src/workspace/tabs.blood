@@ -8,8 +8,8 @@ pub struct Workspace {
     tabs: Vec<Editor> = []
     split: bool = false
     alt: u64 = 0
-    palette: bool = false
-    index: u64 = 0
+    registry: Registry = Registry {}
+    picker: Picker = Picker {}
     refresh: bool = false
     loaded: bool = false
 }
@@ -190,20 +190,17 @@ priv fn viewer_key(mut ws: Workspace,mut e: Editor,k: u32) needs { std.sys.Fs, L
     ws.refresh = ws.viewer.open
 }
 
-pub fn actions() -> Vec<str> { [":files",":tab",":split",":other",":flow",":plan",":tasks",":chat opencode",":chat codex",":lsp",":hover",":symbols",":definition",":folds",":extension",":git",":recover",":undo",":redo"] }
-
 pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sys.Fs, std.os.Libc, Linux, Adapter } {
     if ws.viewer.open { viewer_key(mut ws,mut e,k); return true }
-    if ws.palette {
-        let opts = actions()
-        if k == 'j' && ws.index+1 < opts.len() { ws.index += 1 }
-        if k == 'k' && ws.index > 0 { ws.index -= 1 }
-        if k == ESC { ws.palette = false }
-        if k != ENTER { return true }
-        ws.palette = false
-        e.command = opts[ws.index].clone()
-    }
-    if !e.insert && e.command.is_empty() && e.modal.prefix.is_empty() {
+    let activate = !ws.picker.mode.is_empty()
+    if activate {
+        if !picker_key(mut ws.picker,k) { return true }
+        let choice = ws.picker.rows[ws.picker.matches[ws.picker.index]]
+        let command = choice.command.clone()
+        if command.is_empty() { return true }
+        ws.picker = Picker {}
+        e.command = move command
+    } else if !e.insert && e.command.is_empty() && e.modal.prefix.is_empty() {
         if k == ']' && ws.desk.show { ws.desk.scroll += 3; return true }
         if k == '[' && ws.desk.show { ws.desk.scroll -= std.num.min(ws.desk.scroll,3u64); return true }
         if k == 7 && !e.modal.visual { // Ctrl-G
@@ -217,10 +214,28 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
         }
         if k == 'W' && is_demo(e) { return task_command(mut ws.desk,mut e,":flow") }
         if k == 'f' { browse(mut ws); return true }
-        if k == '\\' { ws.palette = true; ws.index = 0; return true }
+        if (k == ' ' || k == '\\') {
+            command_picker(mut ws.picker,ws.registry,if k == ' ' { "SPACE" } else { "COMMANDS" })
+            return true
+        }
     }
-    if k == ENTER && e.command.starts_with(":") {
+    if e.command.starts_with(":") && (k == ENTER || activate) {
         let cmd = e.command.clone()
+        if cmd == ":help" || cmd == ":h" || cmd == ":commands" || cmd == ":extensions" {
+            e.command.clear()
+            let mode = if cmd == ":extensions" { "EXTENSIONS" } else if cmd == ":commands" { "COMMANDS" } else { "KEY GUIDE" }
+            command_picker(mut ws.picker,ws.registry,mode)
+            if cmd == ":extensions" { ws.picker.hint = ws.registry.status.clone() }
+            return true
+        }
+        if cmd == ":reload" {
+            e.command.clear()
+            reload_extensions(mut ws.registry)
+            e.note = ws.registry.status.clone()
+            return true
+        }
+        if cmd == ":focus" { e.command.clear(); e.focus = !e.focus; return true }
+        if edit_extension(mut e,cmd) { e.command.clear(); return true }
         if task_command(mut ws.desk,mut e,cmd) { e.command.clear(); return true }
         if cmd == ":files" { e.command.clear(); browse(mut ws); return true }
         if cmd == ":split" { e.command.clear(); ws.split = !ws.split; return true }
@@ -236,7 +251,7 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
         }
     }
     if ws.desk.show && !e.insert && e.command.is_empty() && e.patch.is_some() && (k == 'y' || k == 'n' || (e.modal.mapping.len() == 8 && k == e.modal.mapping.byte(5).to_u32())) { e.note = "Hide tasks to review demo"; return true }
-    if dispatch(mut e,k) { return true }
+    if dispatch(mut e,if activate { ENTER } else { k }) { return true }
     if ws.tabs.is_empty() { return false }
     unlock(mut e)
     e = ws.tabs.pop() ?? return false

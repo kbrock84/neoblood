@@ -108,7 +108,7 @@ with session() as fd:
     assert b"80x24" in wait_for(fd, b"a=d,d=I")
     resize(fd, 148, 25)
     wait_for(fd, b"f=24,")
-    os.write(fd, b" ")
+    os.write(fd, b" z")
     wait_for(fd, b"a=d,d=I")
 
 

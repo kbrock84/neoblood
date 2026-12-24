@@ -31,7 +31,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Tty, std.sys.Fs,
         return 2
     }
     let editor = if args.is_empty() {
-        Editor { doc: ui.doc.Document.new("", .{}), focus: true, note: "Scratch only" }
+        Editor { doc: ui.doc.Document.new("", .{ edits: 4096, bytes: 4194304 }), focus: true, note: "Scratch only" }
     } else if scratch { demo() } else {
         let path = if escaped { args[1].clone() } else { arg.clone() }
         if path.is_empty() || path.ends_with("/") {

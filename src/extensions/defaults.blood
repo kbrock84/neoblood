@@ -1,0 +1,36 @@
+namespace neoblood
+
+// Each module contributes discoverable, named commands. Existing command
+// handlers own their effects. No tool is spawned by registration.
+pub fn defaults() -> Registry {
+    let r = Registry {}
+    edit_commands(mut r)
+    register(mut r,"Guide","?","Key guide",":help")
+    register(mut r,"Guide",":","Search commands",":commands")
+    register(mut r,"Files","e","Explore directory",":files")
+    register(mut r,"Buffers","bn","Next buffer",":tab")
+    register(mut r,"Buffers","ba","Alternate buffer",":other")
+    register(mut r,"Window","z","Toggle focus mode",":focus")
+    register(mut r,"Window","v","Toggle split",":split")
+    register(mut r,"Code","cd","Diagnostics",":lsp")
+    register(mut r,"Code","ch","Hover documentation",":hover")
+    register(mut r,"Code","cg","Definition",":definition")
+    register(mut r,"Code","cs","Document symbols",":symbols")
+    register(mut r,"Code","cf","Folding ranges",":folds")
+    register(mut r,"Git","gs","Working tree status",":git")
+    register(mut r,"Review","aa","OpenCode chat",":chat opencode")
+    register(mut r,"Review","ac","Codex chat",":chat codex")
+    register(mut r,"Review","at","Toggle task dock",":tasks")
+    register(mut r,"Review","an","Next task",":next")
+    register(mut r,"Braki","wr","Run demo repair",":flow")
+    register(mut r,"Braki","wp","Plan delivery",":plan")
+    register(mut r,"Braki","wl","Toggle run details",":log")
+    register(mut r,"Blood","xg","Run width guard",":extension")
+    register(mut r,"Guide","xx","Installed extensions",":extensions")
+    register(mut r,"Guide","xr","Reload extensions",":reload")
+    register(mut r,"Edit","s","Save buffer",":w")
+    register(mut r,"Edit","","Recover snapshot",":recover")
+    register(mut r,"Edit","","Undo",":undo")
+    register(mut r,"Edit","","Redo",":redo")
+    r
+}

@@ -1,0 +1,102 @@
+namespace neoblood
+
+// Native modules and trusted external commands contribute to the same palette.
+// A binding is a path below Space. An empty binding stays searchable.
+pub struct Action {
+    group: str
+    keys: str
+    title: str
+    command: str
+}
+
+pub struct Registry {
+    actions: Vec<Action> = []
+    config: str = ""
+    status: str = ""
+}
+
+@derive(std.Json)
+struct Shortcut { command: str, keys: str }
+
+@derive(std.Json)
+struct ToolCommand { name: str, title: str, keys: str }
+
+@derive(std.Json)
+struct Customizations {
+    bindings: Vec<Shortcut>
+    extensions: Vec<ToolCommand>
+}
+
+pub fn register(mut r: Registry, group: str, keys: str, title: str, command: str) {
+    r.actions.push(.{group:group.clone(),keys:keys.clone(),title:title.clone(),command:command.clone()})
+}
+
+priv fn valid_keys(keys: str) -> bool {
+    if keys.len() > 4 { return false }
+    for c in keys.chars() {
+        if c <= 32 || c > 126 { return false }
+    }
+    true
+}
+
+priv fn validate(r: Registry) -> bool {
+    for i in 0..r.actions.len() {
+        let key = r.actions[i].keys
+        if !valid_keys(key) { return false }
+        for j in 0..i {
+            let other = r.actions[j].keys
+            if r.actions[i].command == r.actions[j].command { return false }
+            if !key.is_empty() && !other.is_empty() && (key.starts_with(other) || other.starts_with(key)) { return false }
+        }
+    }
+    true
+}
+
+priv fn customize(mut r: Registry, data: str) -> bool {
+    let settings = std.json.decode<Customizations>(data) ?? return false
+    if settings.extensions.len() > 80 || settings.bindings.len() > 160 { return false }
+    for item in settings.extensions {
+        if item.name.is_empty() || item.name.len() > 48 || item.title.is_empty() || item.title.len() > 80 ||
+            !is_text(item.title) || item.title.contains("\n") || item.title.contains("\t") { return false }
+        for c in item.name.chars() {
+            if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-') { return false }
+        }
+        register(mut r,"User",item.keys,item.title,":extension ${item.name}")
+    }
+    for n in 0..settings.bindings.len() {
+        let item = settings.bindings[n]
+        for prior in 0..n {
+            if settings.bindings[prior].command == item.command { return false }
+        }
+        let found = false
+        for i in 0..r.actions.len() {
+            if r.actions[i].command == item.command {
+                r.actions[i].keys = item.keys.clone()
+                found = true
+                break
+            }
+        }
+        if !found { return false }
+    }
+    validate(r)
+}
+
+// Build off to the side. Bad settings never replace a usable registry.
+pub fn reload_extensions(mut r: Registry) needs { std.sys.Fs } {
+    let next = defaults()
+    next.config = r.config.clone()
+    r.status = "Invalid extensions.json / previous keys kept"
+    if !r.config.is_empty() && (try std.sys.Fs.lstat(r.config)).is_ok() {
+        let bytes = std.sys.Fs.read_regular_bounded_nofollow(r.config,32768) ?? return
+        if !customize(mut next,bytes.to_str() ?? return) { return }
+    }
+    next.status = "Loaded ${next.actions.len()} commands"
+    r = move next
+}
+
+test "default commands are unique, reachable and customizable" {
+    let r = defaults()
+    assert validate(r)
+    assert customize(mut r,"{\"bindings\":[{\"command\":\":files\",\"keys\":\"u\"}],\"extensions\":[{\"name\":\"notes\",\"keys\":\"xn\",\"title\":\"Open notes\"}]}")
+    assert !customize(mut r,"{\"bindings\":[{\"command\":\":files\",\"keys\":\"x\"}],\"extensions\":[]}")
+}

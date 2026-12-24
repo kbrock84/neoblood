@@ -42,7 +42,12 @@ Press `i`, type a line, press `Esc`, then type `:wq` and press Enter. A missing 
 | `v`, `d c y`, `p P`, `"ayy`, `"ap` | Select, delete, change, copy and paste with an optional named register |
 | `/text`, `?text`, `n N`, `ma`, `'a`, `Ctrl-O` | Literal search, mark and return |
 | `.`, `:42`, `:map H 0` | Repeat a simple edit, jump to a line or remap a key |
-| `Space` | Toggle focus mode and the side panels |
+| `Space` | Show the shortcut menu, then type a listed sequence |
+| `Space ?` / `:help` | Search keys and commands |
+| `Space z` | Toggle focus mode and the side panels |
+| `Space e` | Browse files |
+| `Space cc` / `Space ct` | Toggle comments or trim whitespace on a selection |
+| `Space s` | Save the active file |
 | `:w` or `Ctrl-S` | Save |
 | `:q`, normal-mode `q` or `Ctrl-C` | Quit if there are no unsaved file changes |
 | `:wq`, `:q!` | Save and quit, or discard changes and quit |
@@ -68,6 +73,10 @@ Run `./neoblood` for the welcome screen. Press `n` for a memory-only scratch buf
 - Use a direct Kitty or Ghostty terminal for automatic graphics. Detection uses the terminal environment. For another compatible terminal, try `NEOBLOOD_GRAPHICS=1 ./neoblood`.
 - `NEOBLOOD_GRAPHICS=0 ./neoblood` uses the [half-block version](docs/cells.png). Multiplexers also use the cell layout. Small screens and `NO_COLOR=1` get plain text.
 - `NEOBLOOD_MOTION=0 ./neoblood` displays the final mark immediately.
+
+## Extensions and shortcuts
+
+Press `Space` once to see the next keys. Press `Space ?` to search the key guide or `\` for commands. Type to filter, move with the arrows or Ctrl-N / Ctrl-P, then press Enter. Esc backs out. `:extensions` shows contributions and `:reload` loads your [personal keymap](docs/extensions.md). Try `vj` then `Space cc` to comment two lines. Undo the whole change with `u`.
 
 ## Explore a project
 

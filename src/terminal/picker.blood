@@ -1,0 +1,40 @@
+namespace neoblood
+
+pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
+    let w = std.num.min(90u64,g.cols-4)
+    let rows = std.num.min(16u64,g.rows-7)
+    let x = (g.cols-w)/2
+    let y = (g.rows-rows-5)/2
+    let total = p.matches.len()
+    let mode = p.mode.clone()
+    let prompt = p.query.clone()
+    let help = if !p.hint.is_empty() { p.hint.clone() }
+        else if mode == "SPACE" { "Type a shortcut    Backspace undo    Esc close" }
+        else { "Type to filter    Ctrl-N/P move    Enter select    Esc close" }
+    terminal.hide_cursor(mut g)
+    fill(mut g,x,y,w,rows+5,PANEL)
+    fill(mut g,x,y,w,1,LINE)
+    fill(mut g,x,y,1,rows+5,CRIMSON)
+    label(mut g,x+2,y,w-11,mode,ROSE,LINE)
+    label(mut g,x+w-9,y,9,"$total",SOFT,LINE)
+    label(mut g,x+2,y+1,w-3,"> $prompt",TEXT,PANEL)
+    if total == 0 { label(mut g,x+2,y+3,w-3,"No matches   /   Ctrl-U clear",SOFT,PANEL) }
+    let start = if p.index >= rows { p.index-rows+1 } else { 0u64 }
+    let keys = if mode == "SPACE" { 6u64 } else { 14u64 }
+    for i in 0..std.num.min(rows,total) {
+        let item = p.rows[p.matches[start+i]]
+        let sel = p.index == start+i
+        let bg = if sel { 0x480918u32 } else { PANEL }
+        let row = y+2+i
+        if sel { fill(mut g,x+1,row,w-1,1,bg) }
+        label(mut g,x+2,row,keys-1,item.key,if sel { TEXT } else { ROSE },bg)
+        let end = if w > 64 { w-28 } else { w-1 }
+        label(mut g,x+2+keys,row,end-keys-2,item.title,if sel { TEXT } else { 0xdacdd0u32 },bg)
+        if w > 64 { label(mut g,x+end,row,w-end-1,item.detail,SOFT,bg) }
+    }
+    if p.index < total {
+        let item = p.rows[p.matches[p.index]]
+        label(mut g,x+2,y+rows+2,w-3,if w > 64 { item.title.clone() } else { item.detail.clone() },ROSE,PANEL)
+    }
+    label(mut g,x+2,y+rows+3,w-3,help,SOFT,PANEL)
+}

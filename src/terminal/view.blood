@@ -229,12 +229,12 @@ pub fn paint(mut g: terminal.Grid, e: Editor, pixels: bool = false) {
     }
     let help = if e.insert && is_scratch(e) { " Esc normal   Scratch only" }
         else if e.insert { " Esc normal   Ctrl-S save" }
-        else if is_scratch(e) && !is_demo(e) { " i insert   u undo   :q! discard" }
-        else if !is_demo(e) && w < 60 { " i insert   :w save   :q quit" }
-        else if !is_demo(e) { " i insert   :w save   :q quit   u undo   ^R redo   f files   \\ commands" }
-        else if w < 62 { " q quit   Space focus   i insert" }
-        else if w < 86 { " q quit   Space focus   i insert   u undo   ^R redo   p propose" }
-        else { " q quit   Space focus   i insert   hjkl move   x delete   u undo   ^R redo   p propose" }
+        else if is_scratch(e) && !is_demo(e) { " Space keys   i insert   :q! discard" }
+        else if !is_demo(e) && w < 60 { " Space keys   i insert   :w save   :q quit" }
+        else if !is_demo(e) { " Space keys   i insert   :w save   :q quit   u undo   ^R redo   f files   \\ commands" }
+        else if w < 62 { " q quit   Space keys   i insert" }
+        else if w < 86 { " q quit   Space keys   i insert   u undo   ^R redo   p propose" }
+        else { " q quit   Space keys   i insert   hjkl move   x delete   u undo   ^R redo   p propose" }
     label(mut g, 0, h - 1, w, help, SOFT, BASE)
 }
 

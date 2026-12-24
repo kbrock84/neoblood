@@ -1,0 +1,90 @@
+namespace neoblood
+
+// All pickers filter a stable source. Selection never executes a display label.
+pub struct Choice {
+    key: str = ""
+    title: str
+    detail: str = ""
+    command: str = ""
+    index: u64 = 0
+}
+
+pub struct Picker {
+    mode: str = ""
+    query: str = ""
+    rows: Vec<Choice> = []
+    matches: Vec<u64> = []
+    index: u64 = 0
+    hint: str = ""
+}
+
+priv fn fold_key(b: u8) -> u8 { if b >= 65 && b <= 90 { b+32 } else { b } }
+
+priv fn matches_query(value: str, query: str) -> bool {
+    let n = 0u64
+    for i in 0..value.len() {
+        if n == query.len() { return true }
+        if fold_key(value.byte(i)) == fold_key(query.byte(n)) { n += 1 }
+    }
+    n == query.len()
+}
+
+pub fn filter_picker(mut p: Picker) {
+    p.matches.clear()
+    p.index = 0
+    for i in 0..p.rows.len() {
+        let row = p.rows[i]
+        let hit = if p.mode == "SPACE" { !row.key.is_empty() && row.key.starts_with(p.query) }
+            else { matches_query(row.title,p.query) || matches_query(row.detail,p.query) || matches_query(row.key,p.query) }
+        if hit { p.matches.push(i) }
+    }
+}
+
+priv fn explain(mut p: Picker, keys: str, title: str) {
+    p.rows.push(.{key:keys.clone(),title:title.clone()})
+}
+
+pub fn command_picker(mut p: Picker,r: Registry,mode: str) {
+    p = Picker { mode:mode.clone() }
+    if mode == "KEY GUIDE" {
+        explain(mut p,"Space","Show shortcuts, then type the keys")
+        explain(mut p,"i a A","Insert / append / append at end")
+        explain(mut p,"Esc","Return to normal or cancel")
+        explain(mut p,":w :q :wq","Save / quit / save and quit")
+        explain(mut p,"h j k l","Move left / down / up / right")
+        explain(mut p,"w b e","Next word / back / end of word")
+        explain(mut p,"gg G","First / last line")
+        explain(mut p,"v d y p","Select / delete / yank / paste")
+        explain(mut p,"u Ctrl-R","Undo / redo")
+        explain(mut p,"/ ? n N","Search forward / back / repeat")
+        explain(mut p,"Ctrl-G","Ask OpenCode or reply to chat")
+        explain(mut p,"[ ]","Scroll task output")
+        explain(mut p,":yes :no","Allow once / decline")
+        explain(mut p,":accept","Apply reviewed edit or :reject")
+        explain(mut p,"Ctrl-N/P","Next / previous picker result")
+    }
+    for a in r.actions {
+        let key = if mode == "SPACE" || a.keys.is_empty() { a.keys.clone() } else { "Space ${a.keys}" }
+        p.rows.push(.{key,title:a.title.clone(),detail:"${a.group}  ${a.command}",command:a.command.clone()})
+    }
+    filter_picker(mut p)
+}
+
+// Return true on explicit selection. An invalid chord stays in the menu
+// instead of leaking its last character to the document.
+pub fn picker_key(mut p: Picker,k: u32) -> bool {
+    if k == ESC { p = Picker {}; return false }
+    if k == 14 || k == terminal.KEY_DOWN {
+        if p.index+1 < p.matches.len() { p.index += 1 }
+        return false
+    }
+    if k == 16 || k == terminal.KEY_UP {
+        if p.index > 0 { p.index -= 1 }
+        return false
+    }
+    if k == ENTER { return p.index < p.matches.len() }
+    if k == 21 { p.query.clear() }
+    else if k < 128 || k == BACKSPACE || (k <= 0x10ffff && p.mode != "SPACE") { edit_prompt(mut p.query,k) }
+    filter_picker(mut p)
+    p.mode == "SPACE" && p.matches.len() == 1 && p.rows[p.matches[0]].key == p.query
+}
