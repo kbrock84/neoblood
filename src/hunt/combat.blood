@@ -1,7 +1,7 @@
 namespace neoblood
 
-pub fn gap(a: u64,b: u64) -> u64 { std.num.max(a,b)-std.num.min(a,b) }
-pub fn close_to(a: u64,b: u64) -> bool { gap(a%15,b%15) <= 1 && gap(a/15,b/15) <= 1 }
+pub fn tile_gap(a: u64,b: u64) -> u64 { std.num.max(a,b)-std.num.min(a,b) }
+pub fn close_to(a: u64,b: u64) -> bool { tile_gap(a%15,b%15) <= 1 && tile_gap(a/15,b/15) <= 1 }
 
 pub fn barrage(d: Dungeon) -> bool {
     d.level > 1 && d.state.time%4 == 3 && d.state.hp != 0

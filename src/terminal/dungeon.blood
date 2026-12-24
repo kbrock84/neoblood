@@ -56,7 +56,7 @@ priv fn floor_tile(mut g: terminal.Grid,d: Dungeon,f: Field,p: u64,ms: u64,plain
     let s = d.state
     let r = p/15
     let aimed = d.aim > 0 && r >= std.num.min(s.hero/15,d.aim) && r <= std.num.max(s.hero/15,d.aim)
-    let beam = ms < 255 && d.effect == "cut" && gap(p%15,s.hero%15)*11 <= ms && r >= d.low && r <= d.high
+    let beam = ms < 255 && d.effect == "cut" && tile_gap(p%15,s.hero%15)*11 <= ms && r >= d.low && r <= d.high
     let danger = s.hp > 0 && threatened(s,p,barrage(d),d.level == HUNTS)
     let bg = if aimed { 0x573a24u32 } else if beam { 0x963043u32 }
         else if t == '~' { 0x090708u32 } else if danger { 0x651327u32 }
