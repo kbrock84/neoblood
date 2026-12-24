@@ -6,7 +6,7 @@ pub fn hunt_box(w: u64,h: u64) -> Placement {
     .{art:.Hunt,x:1,y:(h-rows-1)/2,w:rows*2,h:rows}
 }
 
-priv fn hunt_portrait(mut g: terminal.Grid,layer: Pictures,display: Display,box: Placement) {
+pub fn hunt_portrait(mut g: terminal.Grid,layer: Pictures,display: Display,box: Placement) {
     if display == .Plain {
         let x = box.x+box.w/2-7
         let y = box.y+box.h/2-2

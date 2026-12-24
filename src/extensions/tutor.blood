@@ -11,6 +11,7 @@ pub struct Strike {
 
 pub const HUNTS: u64 = 8
 pub struct Hunt {
+    game: Dungeon = Dungeon {}
     level: u64 = 0
     hits: u64 = 0
     revealed: bool = false
@@ -165,12 +166,16 @@ pub fn strike(ws: Workspace,mut e: Editor,action: str) {
     } else { e.note = "Miss   /   R retry" }
 }
 
-pub fn tutor(mut ws: Workspace,mut e: Editor) needs { std.sys.Fs, std.os.Libc, Linux } {
-    if e.tutorial { e.note = "Already in the tutor"; return }
+pub fn tutor(mut ws: Workspace,mut e: Editor,practice: bool = false) needs { std.sys.Fs, std.os.Libc, Linux } {
+    if e.tutorial && (e.hunt.game.level == 0) == practice {
+        if !practice { ws.split = false; ws.win = Windows {}; ws.desk.show = false }
+        e.note = "Already in the tutor"
+        return
+    }
     e.modal.count = 0
     checkpoint(mut e)
     for i in 0..ws.tabs.len() {
-        if ws.tabs[i].tutorial {
+        if ws.tabs[i].tutorial && (ws.tabs[i].hunt.game.level == 0) == practice {
             std.mem.swap(mut e,mut ws.tabs[i])
             ws.alt = i
             ws.split = false
@@ -181,5 +186,9 @@ pub fn tutor(mut ws: Workspace,mut e: Editor) needs { std.sys.Fs, std.os.Libc, L
         }
     }
     if ws.tabs.len() >= 24 { e.note = "Close a buffer first"; return }
-    park(mut ws,mut e,encounter(1),false)
+    if practice { park(mut ws,mut e,encounter(1),false); return }
+    let game = file_editor(.{path:"",baseline:""})
+    game.tutorial = true
+    game.hunt.game = dungeon(1)
+    park(mut ws,mut e,move game,false)
 }

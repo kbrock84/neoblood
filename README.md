@@ -23,11 +23,18 @@ Press Esc to return to normal mode. **Space shows the shortcut menu**. Use `Spac
 
 ## Blood Hunt
 
-![The Vesper Bat guarding the first movement lesson](docs/hunt.png)
+Press `t` on the welcome screen, `Space t` from a buffer or run `:Tutor`. Move the mint hunter (`@`) around eight turn-based dungeons. In the crypt, find a route to the gold star, then get next to the bat (`M`) and press `x` to strike. A hit interrupts an attack. Red tiles marked `!` show where the monster will hit next. Step off them or land a blow. Pick up `+` to heal.
 
-Press `t` on the welcome screen, `Space t` in a buffer or run `:Tutor`. Fight eight monsters in a scratch buffer. Corner the Vesper Bat with `j l k h`, then learn word jumps, editing, undo and redo, search, selections and pane controls. Each successful move takes one hit point. Press `Enter` after a kill. The Red King hides the answers until you press `?`.
+![The Vesper Bat stalking a hunter through the crypt](docs/dungeon.png)
 
-Press `Esc` to get back to normal mode and `R` to retry just this fight. `:q!` discards the hunt. Switching buffers keeps your progress in memory. Use `Space t` to come back. Use `NEOBLOOD_MOTION=0` for still portraits.
+A complete command takes one turn. Take as long as you like to plan. Try `3l` to run three tiles, `w` to jump between word stones or `dd` to slash a whole row in the Knight's room. Later you can blink through walls with `fA`, search for portals, cut a band of rows with `Vjd` and summon a twin with `Ctrl-W v`. Each room shows the moves you can use.
+
+- Press `?` for help or `Esc` to cancel a combo. `Enter` waits or advances after a kill.
+- Use `u` to rewind a turn, even after falling. `Ctrl-R` redoes it. `R` retries the room.
+- Switch buffers to keep your run in memory. `Space t` resumes. `q` leaves and discards the run.
+- Use `NEOBLOOD_MOTION=0` for still frames. Try 100 × 24 or larger for the full map and monster artwork.
+
+The dungeon gives Vim commands game effects. For hands-on editing with the real commands, open `:Practice` or `Space pt` for eight scratch-buffer drills.
 
 ## Five-minute tour
 
