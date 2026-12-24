@@ -1,7 +1,7 @@
 # Blood writes its local incremental store in .blood/. Keep it on Linux storage.
 .DEFAULT_GOAL := build
 .NOTPARALLEL:
-.PHONY: deps build dev run test check smoke ci measure diagrams delivery-plan delivery-test demo demo-clients workflow-test
+.PHONY: deps build dev run test check smoke ci measure diagrams delivery-plan delivery-test demo demo-clients demo-languages workflow-test
 
 BLOOD ?= blood
 BRAKI ?= braki
@@ -21,6 +21,10 @@ demo: build
 
 demo-clients:
 	bash tools/demo.sh install
+
+demo-languages:
+	bash tools/languages.sh
+	$(PYTHON) tools/test_languages.py
 
 workflow-test: build
 	$(PYTHON) tools/test_workflow.py

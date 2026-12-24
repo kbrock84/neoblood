@@ -86,6 +86,12 @@ Press `f` to browse the current directory. The editor keeps your changes and cur
 
 Trash moves a file to a hidden `.trash-` sibling. Show hidden files and move it back to restore. Close a file before moving it. Destinations are relative to the displayed directory. Operations refuse existing targets and symlink parents. Preview reads at most 8 KiB, binary mode shows up to 512 bytes, and copies are limited to 8 MiB. The workspace holds up to 25 editors.
 
+## Try the language servers
+
+On Linux x86-64 with Node.js 22+, npm, curl and unzip, run `make demo-languages` once. It installs clangd, Marksman, Pyright, TypeScript, Bash, YAML, JSON, HTML and CSS servers under `~/.local/share/neoblood/languages-v1`, then checks real symbols and diagnostics. Blood uses its own `blood lsp`. No shell edits are required. Marksman runs with .NET invariant globalization so it works on minimal WSL installations.
+
+Run `make demo`, press `f` and open `examples/pulse.c` or `examples/pulse.md`. Try `:symbols`, `:lsp` and `:hover` where supported. In C, change a variable name without saving and try `:lsp` again. You can also open either file directly with `./neoblood examples/pulse.c`. File type selects the tool. Settings under `servers` in your tools.json override the presets. Use language servers on trusted projects, as servers can load project settings and dependencies.
+
 ## Work with snapshots
 
 Open a Blood package, position the cursor, then use `:lsp` for diagnostics, `:hover`, `:definition`, `:symbols` or `:folds`. The dock shows results with their source. Each request starts a fresh server with the in-memory snapshot. Editing or changing tabs marks old results stale. Use `:git` for project status. Press `[` and `]` to scroll, `:tasks` to fold the dock, `:next` to switch tasks, `:cancel` to stop one and `:restart` to stop the worker before reconnecting. Up to eight tasks can be pending.

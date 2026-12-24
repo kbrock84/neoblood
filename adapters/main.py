@@ -17,10 +17,11 @@ HANDLERS.update({":plan": plan, ":flow": workflow, ":opencode": agent, ":acp": a
 LIMIT = 4 << 20
 
 
-def argv(group, name, default=None):
+def argv(group, name, default=None, fallback_key=None):
     path = Path.home() / ".config/neoblood/tools.json"
     config = json.loads(path.read_text()) if path.exists() else {}
-    items = config.get(group, {}).get(name, default)
+    entries = config.get(group, {})
+    items = entries.get(name, entries.get(fallback_key, default))
     if not isinstance(items, list) or not items or not all(isinstance(x, str) and x for x in items):
         raise ValueError(f"Configure {group}.{name} in ~/.config/neoblood/tools.json")
     return items
