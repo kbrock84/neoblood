@@ -6,7 +6,7 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
     let wide = project && g.cols >= 88
     // Keep the surrounding panes visible. Size from the unfiltered list so
     // the prompt stays put while typing, even during an async file search.
-    let w = std.num.min(if wide { 134u64 } else { 90u64 },g.cols-g.cols/6)
+    let w = std.num.min(if wide { 134u64 } else { 90u64 },std.num.max(34u64,g.cols-g.cols/6))
     let limit = if project { 16u64 } else { std.num.min(16u64,std.num.max(2u64,p.rows.len())) }
     let rows = std.num.min(limit,g.rows-g.rows/3-5)
     let x = (g.cols-w)/2
