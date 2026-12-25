@@ -83,7 +83,6 @@ priv fn grid_room(mut g: terminal.Grid,d: Dungeon,f: Field,plain: bool,ms: u64) 
             } else {
                 if danger && tag == "." { tag = "!" }
                 if tag == "a" && !plain { tag = "A" }
-                if !plain && tag == "@" { tag = "◆" }
                 label(mut g,x+(f.w-1)/2,y+f.h/2,1,tag,if p == s.hero { MINT } else if ward(s,p) { GOLD } else { map_ink(tag) },bg)
             }
         }

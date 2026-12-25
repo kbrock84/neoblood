@@ -23,7 +23,7 @@ Press Esc to return to normal mode. **Space shows the shortcut menu**. Use `Spac
 
 ## Blood Hunt
 
-Press `t` on the welcome screen, `Space t` from a buffer or run `:Tutor`. Blood Hunt is a turn-based roguelike. Your mint diamond starts five steps from striking distance. Type `5l` (lowercase L), then `x` to kill the bat. You just learned word jumps. Try `4w`, then `l` and `Enter` to descend.
+Press `t` on the welcome screen, `Space t` from a buffer or run `:Tutor`. Blood Hunt is a turn-based roguelike. Your mint-hooded hunter starts five steps from striking distance. Type `5l` (lowercase L), then `x` to kill the bat. You just learned word jumps. Try `4w`, then `l` and `Enter` to descend.
 
 ![The first floor of a Blood Hunt run with a full map](docs/dungeon.png)
 

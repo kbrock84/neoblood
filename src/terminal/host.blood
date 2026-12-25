@@ -89,11 +89,11 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
             dirty = true
             if layer.action_ms >= ATTACK_MS { e.hunt.game.started = 0 }
         }
-        // Idle poses never advance combat. Only redraw a living, visible
-        // opponent and stop entirely under overlays or with motion disabled.
+        // Keep the hunter breathing even when the opponent is off camera.
+        // Stop on defeat, room clear, overlays or reduced motion.
         let idle = layer.motion == .Animate && !moving && !overlay && display != .Plain &&
             w >= 60 && h >= 23 && e.hunt.game.level > 0 && e.hunt.game.state.hp > 0 &&
-            e.hunt.game.state.life > 0 && visible_tile(e.hunt.game,e.hunt.game.state.foe)
+            e.hunt.game.state.life > 0
         if idle && now >= layer.room.due {
             layer.room.pose = layer.room.pose%4+1
             layer.room.due = now+240000000

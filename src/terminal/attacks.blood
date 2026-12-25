@@ -143,16 +143,6 @@ priv fn center_of(d: Dungeon,p: u64) -> render.blood.V2 {
     point((p%WIDTH).to_f64()-(a%WIDTH).to_f64(),(p/WIDTH).to_f64()-(a/WIDTH).to_f64()).times(20.0).plus(point(10.0,10.0))
 }
 
-priv fn cursor_mark(mut c: render.blood.Canvas,p: render.blood.V2,ink: u32,r: f64) {
-    c.disc(p,9.0,ink,0.18)
-    for sign in [-1.0f64,1.0f64] {
-        let q = p.plus(point(sign*r,0.0))
-        streak(mut c,q,p.plus(point(0.0,r)),ink)
-        streak(mut c,q,p.plus(point(0.0,-r)),ink)
-    }
-    dotbox(mut c,p.x-2.0,p.y-2.0,5.0,5.0,ink)
-}
-
 pub fn room_frame(mut c: render.blood.Canvas,d: Dungeon,ms: u64,fresh: bool,small: bool = false,idle: u64 = 0) {
     c.cached(d,paint_room,fresh)
     let s = d.state
@@ -164,7 +154,7 @@ pub fn room_frame(mut c: render.blood.Canvas,d: Dungeon,ms: u64,fresh: bool,smal
     let t = ms.to_f64()/ATTACK_MS.to_f64()
     let old = center_of(d,last.hero)
     let dest = center_of(d,s.hero)
-    let player = if live && d.effect == "move" { along(old,dest,t*2.8) } else { dest }
+    let player = if live && d.effect == "move" { along(old,dest,t*1.3) } else { dest }
     let source = center_of(d,last.foe)
     let foe = center_of(d,s.foe)
     let enemy = if live && close_to(last.foe,s.foe) { along(source,foe,t*2.6) } else { foe }
@@ -201,7 +191,7 @@ pub fn room_frame(mut c: render.blood.Canvas,d: Dungeon,ms: u64,fresh: bool,smal
         }
         spell(mut c,d.level,source,old,t)
     }
-    if s.split { cursor_mark(mut c,center_of(d,s.twin),0xce9aff,6.0) }
+    if s.split { hunter(mut c,center_of(d,s.twin),.Ready,small,s.twin%WIDTH > s.hero%WIDTH,true) }
     if s.hp > 0 || (hit && ms < 105) {
         dotbox(mut c,foe.x-8.0,foe.y+6.0,16.0,3.0,0x080410,0.84)
         // Wingbeat, stride, anticipation and recoil settle between commands.
@@ -223,9 +213,10 @@ pub fn room_frame(mut c: render.blood.Canvas,d: Dungeon,ms: u64,fresh: bool,smal
     }
     if hurt { burst(mut c,dest,t,ROSE) }
     if live && hit && s.hp == 0 { burst(mut c,dest,t,GOLD) }
-    let color = if s.life == 0 || hurt { ROSE } else { MINT }
-    if small { dotbox(mut c,player.x-6.0,player.y-6.0,12.0,12.0,color) }
-    else { cursor_mark(mut c,player,color,if live { 6.0+(t*3.14).sin()*2.0 } else { 6.0 }) }
+    let left = if d.effect == "move" && last.hero%WIDTH != s.hero%WIDTH {
+        last.hero%WIDTH > s.hero%WIDTH
+    } else { s.foe%WIDTH < s.hero%WIDTH }
+    hunter(mut c,player,hunter_pose(d,ms,idle),small,left)
     if live && d.effect == "strike" && close_to(s.hero,last.foe) && t < 0.65 {
         let k = t*31.0
         streak(mut c,source.plus(point(-10.0,10.0)),source.plus(point(k-10.0,10.0-k)),TEXT)
