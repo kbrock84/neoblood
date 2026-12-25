@@ -26,10 +26,13 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
     let reported = CellPixels {}
     let querying = false
     let page = if start { Page.Welcome } else { Page.Edit }
-    let layer = Pictures { stream: render.blood.PixelStream.create(2100),
+    let layer = Pictures {
+        room: RoomLayer {stream:render.blood.PixelStream.create(2200),canvas:render.blood.Canvas.create(0,0,1.0)},
+        stream: render.blood.PixelStream.create(2100),
         canvas: render.blood.Canvas.create(0,0,1.0),
         motion: if (std.sys.Env.var("NEOBLOOD_MOTION") ?? "") == "0" { .Still } else { .Animate } }
     defer { if layer.stream.current != 0 { std.sys.Stdio.write_out(layer.stream.erase()) ?? () } }
+    defer { if layer.room.stream.current != 0 { std.sys.Stdio.write_out(layer.room.stream.erase()) ?? () } }
     let scr = terminal.Screen.from_caps(caps, .Dark, 80, 24)
     let ws = Workspace { registry: defaults() }
     let home = std.sys.Env.var("HOME") ?? ""
@@ -81,13 +84,17 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
         } else { querying = false }
         let now = std.perf.now_ns()
         let moving = e.hunt.game.started != 0 && layer.motion == .Animate && !overlay && w >= 36 && h >= 10
-        if moving || layer.action_ms < 300 {
+        if moving || layer.action_ms < ATTACK_MS {
             layer.action_ms = if moving { (now-e.hunt.game.started)/1000000 } else { 500u64 }
             dirty = true
-            if layer.action_ms >= 300 { e.hunt.game.started = 0 }
+            if layer.action_ms >= ATTACK_MS { e.hunt.game.started = 0 }
         }
         let changed = layer.advance(art,display,now)
+        let board = false
         if dirty || (changed && !pixels) || scr.cols != w || scr.rows != h {
+            if e.hunt.game.level > 0 || layer.room.bounds.w > 0 {
+                board = layer.room.redraw(e.hunt.game,w.to_u64(),h.to_u64(),display,layer.action_ms,!overlay)
+            }
             scr.fit(w, h)
             if w >= 88 { finder_preview(mut ws.picker) }
             if page == .Edit { workspace_paint(mut scr.grid,e,ws,layer,display) }
@@ -102,9 +109,10 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
             dirty = false
         }
         if pixels && changed { layer.present()? }
+        if board { layer.room.present()? }
         let wait = if scr.esc_due != 0 {
             if querying && partial_size(scr) { 150i32 } else { 26i32 }
-        } else if layer.action_ms < 300 { 30i32 }
+        } else if layer.action_ms < ATTACK_MS { 30i32 }
         else if layer.canvas.animate {
             let now = std.perf.now_ns()
             ((std.num.max(now,layer.due) - now + 999999)/1000000).to_i32()

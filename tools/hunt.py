@@ -9,7 +9,7 @@ from extensions import tm, send, expect, repo
 
 def explore():
     send("5", "Space", "t")
-    expect("Vesper Bat", "SEALS 1", "TURN 0", "@ YOU")
+    expect("Vesper Bat", "SEALS 1", "TURN 0", "MINT YOU")
     send("?")
     expect("Gold seals", "No timer")
     send("Escape")
@@ -66,7 +66,7 @@ def explore():
     tm("resize-window", "-x", "36", "-y", "10")
     expect("Move onto", "h left", "SEALS 1")
     tm("resize-window", "-x", "96", "-y", "10")
-    expect("SEALS 1", "strike next to M")
+    expect("SEALS 1", "strike up close")
     send("h3k2l")
     expect("Shield down")
     send("q")

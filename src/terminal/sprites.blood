@@ -1,0 +1,186 @@
+namespace neoblood
+
+// The playfield uses 20 logical pixels per tile. Round the origin, not
+// the sprite size, so a moving silhouette stays on the same pixel grid.
+pub fn dotbox(mut c: render.blood.Canvas,x: f64,y: f64,w: f64,h: f64,ink: u32,alpha: f64 = 1.0) {
+    c.panel(render.blood.rect(x.floor(),y.floor(),w,h),0.0,ink,alpha)
+}
+
+pub fn tile_center(p: u64) -> render.blood.V2 {
+    point((p%15*20+10).to_f64(),(p/15*20+10).to_f64())
+}
+
+// Shared ramps for ink, bone, blood, brass, steel, frost and witchfire.
+priv fn dye(id: u32) -> u32 {
+    match id {
+        '#' => 0x0a0611, 'n' => 0x231426, 'p' => 0x4a2346, 'v' => 0x874077,
+        'o' => 0x741437, 'r' => 0xcf183c, 'R' => 0xff4054, 's' => 0xff9881,
+        'u' => 0x875038, 'a' => 0xe78a35, 'g' => 0xffcd5a, 'y' => 0xfff3ae,
+        'b' => 0xbc8464, 't' => 0xf2cca3, 'w' => 0xfff5df,
+        'd' => 0x34314a, 'm' => 0x676782, 'l' => 0xb8bbd0,
+        'i' => 0x325485, 'c' => 0x59bcff, 'C' => 0xbfefff,
+        'k' => 0x0d3841, 'e' => 0x167973, 'j' => 0x37dbaa, 'h' => 0xb4ffe7,
+        _ => 0xff2f47
+    }
+}
+
+// Rows are centred on the anchor. Mirrored rows start at the outside edge.
+pub fn stamp(mut c: render.blood.Canvas,at: render.blood.V2,rows: Vec<str>,mirror: bool = false,
+    flash: bool = false,twin: bool = false) {
+    for j in 0..rows.len() {
+        let row = rows[j]
+        let half = row.len().to_f64()
+        let x = at.x-if mirror { half } else { half*0.5 }
+        let y = at.y-(rows.len()/2).to_f64()+j.to_f64()
+        for i in 0..row.len() {
+            let id = row.byte(i).to_u32()
+            if id == '.' { continue }
+            let ink = if flash && id != '#' { TEXT }
+                else if twin && (id == 'j' || id == 'h') { 0xd9afffu32 }
+                else if twin && (id == 'e' || id == 'k') { 0x693786u32 } else { dye(id) }
+            dotbox(mut c,x+i.to_f64(),y,1.0,1.0,ink)
+            if mirror { dotbox(mut c,at.x+half-i.to_f64()-1.0,y,1.0,1.0,ink) }
+        }
+    }
+}
+
+pub fn ranger(mut c: render.blood.Canvas,at: render.blood.V2,stride: bool,flash: bool,twin: bool) {
+    stamp(mut c,at,[
+        ".....######.......",
+        "....#ejhhjj#......",
+        "...#ejjjjjej#.....",
+        "..#kejjjeeeek#....",
+        "..#ejjek####k#...w",
+        "..#ejek######k#.wl",
+        "..#eke##h##h#k#.wl",
+        ".#kkee######ke#.lm",
+        ".#ekejekkkkej#..lm",
+        ".#eekkejjgje#..#lm",
+        "#jek#emdddmd#.#aga",
+        "#ee#tb#gugu#bt#.#.",
+        "#ek#ub#kddke##....",
+        if stride { "##k#kk#dm#mk#....." } else { "#kkek#md##dm#....." },
+        if stride { "...##uu##...#....." } else { ".##k#uu#..#uu#...." },
+        if stride { "....###..........." } else { "....####..####...." }
+    ],false,flash,twin)
+}
+
+pub fn creature(mut c: render.blood.Canvas,at: render.blood.V2,level: u64,cast: bool,flash: bool) {
+    let form: Vec<str> = []
+    match level {
+        1 => {
+            // Vesper folds the wings high, then dives with the jaws open.
+            form = [
+                if cast { ".##......." } else { "......#..." },
+                if cast { ".#R#..#..." } else { ".##...##.." },
+                if cast { ".#rR#.##.." } else { "#Rr#..#v#." },
+                if cast { "..#rR#v#.." } else { "#orR#.#p##" },
+                if cast { "..#or#pp##" } else { "#oorr#ppnn" },
+                "#ro#r#pnvv",
+                "#o#or#n###",
+                "##.##on#wy",
+                ".....#onRr",
+                if cast { ".....#p#ww" } else { "......#n#w" },
+                if cast { "......#w##" } else { "......#op#" },
+                if cast { "......#orr" } else { ".......##." },
+                if cast { ".......###" } else { ".........." }
+            ]
+        },
+        2 => {
+            form = [
+                ".##......",".#r##....",".#orR####","..#orudmd","..#oumdnd",
+                ".#nnmndmd",".#b#n##nn",".#bt#Rg##","..#bt##ub","..#ubtw##",
+                if cast { ".#rr#tw##" } else { ".#ro#tbww" },
+                if cast { "#ro#u#w#r" } else { "#ro#u#www" },
+                if cast { "#o#mb##Rr" } else { "#o#mbu###" },
+                ".#mdmnn##",".#bbu##..","##ttt#...","######..."
+            ]
+        },
+        3 => {
+            form = [
+                "....#####","..##stwwt",".#stbuuub",".#tb#rRRr","#bb#wwtwt",
+                "#tu#w#t#w","#tu##.#.#","#bo######",
+                if cast { "#br#nnnno" } else { "#bo#rrRRs" },
+                if cast { "#or#nnorr" } else { "#uo#w#t#w" },
+                if cast { "#bo#w#t#w" } else { "#bo#wtwww" },
+                "#tb#wtwww",".#ub#orrR",".#roubttt","#rrno####","#o##rro..","##..##..."
+            ]
+        },
+        4 => {
+            form = [
+                "......#Rr",".....#rro","....##o##","...#mlwll","...#lmmmd",
+                ".#.#mddld",".#a#m##m#","..#d#RR#r","...#dm#l#","..##dmdl#",
+                ".#llm#ddm","#lmmd#ogu","#dd#ro#ag",".##d#mdmd",".#md#ugga",
+                ".#rr#dmml","#ro#dd###","#o#mm#...","###dd#..."
+            ]
+            if cast {
+                for side in [-1.0f64,1.0f64] {
+                    stamp(mut c,at.plus(point(9.0*side,-5.0)),[".w.","wlm","wlm","wlm","wlm","wlm","aga",".u."])
+                }
+            }
+        },
+        5 => {
+            form = [
+                "....#...#","..#.#r##r","..#r#oRRR",".##rssttt",
+                ".#rstwwrr","#rbwwrRgg","#orwwrag#",
+                if cast { "#rbwwRgyy" } else { "#obwwro##" },
+                "#obttlro#",".#orbbtuu","..#roorrr",".#o#rroon",
+                ".#r.#no#o","..#..#r.#","......#.."
+            ]
+        },
+        6 => {
+            form = [
+                ".......##",".....##ww","...#.#tbb",".##t#bt##","#twb#ut#w",
+                "#bb##nbt#","#t#w#utbw","#b#n#or##",
+                if cast { ".#tw#r#w#" } else { ".#tw#rrww" },
+                if cast { ".#wo##w#n" } else { ".#wo##wwt" },
+                ".#orro#ww","..#orr###","..#ro#unu",".#oo#uttb",".#o#bn###","..##....."
+            ]
+        },
+        7 => {
+            form = [
+                "......###",".....#cCC","..#.#cicC","..#C#iiic",".#icic###",
+                ".#i#in#CC",".#i#in#ci","..#icinn#","...#cCcci",
+                if cast { "C#ci#iCcc" } else { "..#ii#icC" },
+                if cast { "cCi##nnic" } else { ".#Ci#inni" },
+                ".#i#iinin",".##ic#i#i","..#ci#n.#",".#Ci.#...","#i#......"
+            ]
+        },
+        _ => {
+            form = [
+                ".........g","..g...g..a","..a..#a#ag","..#agagrgy",
+                "...#agugga","...#uu###d","...#dn#Rg#","...#mdn##m",
+                "....#mlmdm","..##r#dmd#",".#gagr##ag","#uugrrRo#g",
+                "#ar#rrr#md","#r#bdro#ag","#o#tuoo#dd",".#ro#o#mm#",
+                if cast { "#RRo#dd#rR" } else { "#ro##dd#oo" },
+                "#o##mmm###","##.####..."
+            ]
+        }
+    }
+    stamp(mut c,at,form,true,flash)
+}
+
+// In a normal terminal each tile is only four to six dots tall. A tiny
+// silhouette keeps the eyes, crown and weapon from vanishing when sampled.
+pub fn miniature(mut c: render.blood.Canvas,at: render.blood.V2,id: u64,cast: bool,flash: bool) {
+    let rows = match id {
+        0 => ["kjhk","jkkj","eghw","kdka"],
+        1 => if cast { ["R##R","prrp","nwwn","r..r"] } else { ["r..r","RppR","owwo",".rr."] },
+        2 => ["a..a","ommo","gyyg","twwt"],
+        3 => ["bttb","wrrw",if cast { "r##r" } else { "twwt" },"obbo"],
+        4 => [".mmw","magm","dRRw","mddg"],
+        5 => [".rr.","wggw",if cast { "wyyw" } else { "w##w" },".oo."],
+        6 => ["twwt","w##w",if cast { "orro" } else { "otto" },"twwt"],
+        7 => [".Cc.","c##c","iCCi","c.ic"],
+        8 => ["gyyg","grrg","nwwn","rgar"],
+        _ => [".lv.","v##l","pmlm","p.dp"]
+    }
+    for j in 0..4u64 {
+        for i in 0..4u64 {
+            let key = rows[j].byte(i).to_u32()
+            if key != '.' {
+                dotbox(mut c,at.x-10.0+(i*5).to_f64(),at.y-10.0+(j*5).to_f64(),5.0,5.0,if flash { TEXT } else { dye(key) })
+            }
+        }
+    }
+}
