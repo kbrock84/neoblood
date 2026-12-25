@@ -50,7 +50,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
         if poll_desk(mut ws.desk,mut ws.picker) { dirty = true }
         if ws.picker.request != 0 && !ws.desk.alive {
             ws.picker.request = 0
-            ws.picker.hint = "Search disconnected"
+            ws.picker.hint = "Request disconnected"
             dirty = true
         }
         if dirty { checkpoint(mut e) }
@@ -82,6 +82,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
         let changed = layer.advance(art,display,std.perf.now_ns())
         if dirty || (changed && !pixels) || scr.cols != w || scr.rows != h {
             scr.fit(w, h)
+            if ws.picker.mode == "HOVER" && w >= 36 && h >= 10 { prepare_hover(mut ws.picker,scr.grid) }
             if w >= 88 { finder_preview(mut ws.picker) }
             if page == .Edit { workspace_paint(mut scr.grid,e,ws,pixels) }
             else { welcome(mut scr.grid,page,layer,display) }

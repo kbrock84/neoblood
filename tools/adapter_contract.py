@@ -87,6 +87,12 @@ async def check():
         await language.check(job)
         assert read.await_count == 3
         proc.wait.assert_awaited_once()
+        job.emit.assert_called_with("No documentation here", "hover")
+
+    messages[1]["result"] = {"contents": [{"language": "c", "value": "int x"}, "A count."]}
+    with patch.object(language, "read_lsp", side_effect=messages):
+        await language.check(job)
+        job.emit.assert_called_with("int x\nA count.", "hover")
 
     # A completed launcher can leave a helper attached to the same job.
     job.proc = SimpleNamespace(pid=12345, returncode=0, wait=AsyncMock())
