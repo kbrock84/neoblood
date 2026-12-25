@@ -1,0 +1,148 @@
+namespace neoblood
+
+@derive(Copy)
+priv struct Stone {
+    face: u32
+    light: u32
+    trim: u32
+    dark: u32
+    floor: u32
+    pit: u32
+    glow: u32
+}
+
+priv fn masonry(level: u64) -> Stone {
+    match level {
+        2 => .{face:0x64463c,light:0x936451,trim:0xbb8964,dark:0x39212b,floor:0x2d2025,pit:0x481225,glow:0xe23735},
+        3 => .{face:0x553650,light:0x7e5375,trim:0xaf7793,dark:0x32203c,floor:0x251c30,pit:0x44132a,glow:0xe44e7b},
+        4 => .{face:0x414357,light:0x65687d,trim:0x8f93a0,dark:0x252538,floor:0x1e1d29,pit:0x3c151f,glow:0xf65438},
+        5 => .{face:0x354155,light:0x537082,trim:0x72a0a9,dark:0x192234,floor:0x1b222e,pit:0x122441,glow:0x5081c4},
+        6 => .{face:0x655459,light:0x957576,trim:0xd5a98c,dark:0x3f2534,floor:0x2e1e2b,pit:0x4b0e28,glow:0xf02342},
+        7 => .{face:0x323e6a,light:0x50669b,trim:0x86b8df,dark:0x25223e,floor:0x1b1931,pit:0x2c2458,glow:0x60d7fc},
+        8 => .{face:0x582836,light:0x96404b,trim:0xe3a453,dark:0x2d1023,floor:0x28121c,pit:0x590921,glow:0xff492e},
+        _ => .{face:0x4f3849,light:0x775465,trim:0xa27473,dark:0x291a2c,floor:0x251b29,pit:0x4b1027,glow:0xf34d32}
+    }
+}
+
+priv fn slab(mut c: render.blood.Canvas,p: render.blood.V2,b: Stone,seed: u64,level: u64) {
+    let x = p.x-10.0
+    let y = p.y-10.0
+    dotbox(mut c,x,y,20.0,20.0,0x100e19)
+    dotbox(mut c,x+1.0,y+1.0,19.0,19.0,b.floor)
+    dotbox(mut c,x+2.0,y+1.0,16.0,1.0,b.light,0.19)
+    dotbox(mut c,x+1.0,y+2.0,1.0,16.0,b.light,0.13)
+    dotbox(mut c,x,y,20.0,20.0,b.light,(seed%5).to_f64()*0.025)
+    for n in 0..5u64 {
+        let dx = 2+(seed+n*7)%15
+        let dy = 2+(seed/9+n*13)%15
+        dotbox(mut c,x+dx.to_f64(),y+dy.to_f64(),if n == 0 { 2.0 } else { 1.0 },1.0,b.trim,0.14)
+    }
+    if level == 8 && (p.y == 90.0 || p.x == 150.0) {
+        dotbox(mut c,x,y,20.0,20.0,0x690d29)
+        for j in [1.0f64,18.0f64] {
+            dotbox(mut c,x,y+j,20.0,1.0,0xc1723b)
+            dotbox(mut c,x+9.0,y+j,3.0,1.0,0xffd37d)
+        }
+        stamp(mut c,p,["..o..",".o.o.","o.r.o",".o.o.","..o.."])
+    } else if seed%9 == 0 {
+        stamp(mut c,p.plus(point(4.0,4.0)),["....#","...#.","..##.","..#..","##.#.","....#"])
+    } else if seed%27 == 1 {
+        stamp(mut c,p,["...o.....","..oo.oo..",".oooroo..","..oooo..o","o..o.....",".....o..."])
+    } else if seed%25 == 2 {
+        stamp(mut c,p.plus(point(-3.0,3.0)),[".bbbu","buuuub","b##u##","ubbbb.",".u.u.."])
+    }
+}
+
+priv fn block(mut c: render.blood.Canvas,p: render.blood.V2,b: Stone,seed: u64) {
+    let x = p.x-10.0
+    let y = p.y-10.0
+    dotbox(mut c,x,y,20.0,20.0,0x100b15)
+    // Capstone over two offset courses. Chips catch the light along the lip.
+    for j in 0..3u64 {
+        let top = y+(j*6).to_f64()
+        let split: f64 = if j == 1 { 6.0 } else { 13.0 }
+        for i in 0..2u64 {
+            let left = x+if i == 0 { 0.0 } else { split }
+            let w = if i == 0 { split-1.0 } else { 19.0-split }
+            let color = if j == 0 { b.light } else if j == 1 { b.face } else { b.dark }
+            dotbox(mut c,left,top,w,5.0,color)
+            dotbox(mut c,left+1.0,top,w-2.0,1.0,if j == 0 { b.trim } else { b.light })
+            dotbox(mut c,left,top+4.0,w,1.0,b.dark,0.65)
+            let chip = ((seed+i*5+j*3)%4).to_f64()
+            dotbox(mut c,left+chip,top,1.0,2.0,b.dark,0.67)
+            dotbox(mut c,left+chip+1.0,top+2.0,1.0,1.0,b.dark,0.55)
+        }
+    }
+    dotbox(mut c,x,y+18.0,20.0,2.0,0x0f0916)
+}
+
+priv fn rift(mut c: render.blood.Canvas,p: render.blood.V2,b: Stone,seed: u64) {
+    let x = p.x-10.0
+    let y = p.y-10.0
+    dotbox(mut c,x,y,20.0,20.0,b.pit)
+    for n in 0..5u64 {
+        let dy = y+(n*4).to_f64()
+        let dx = ((seed/5+n*5)%13).to_f64()
+        dotbox(mut c,x+dx,dy,6.0,1.0,b.glow,0.46)
+        dotbox(mut c,x+dx+3.0,dy+1.0,3.0,1.0,b.glow,0.23)
+        dotbox(mut c,x+15.0-dx,dy+2.0,4.0,1.0,0x080615,0.66)
+    }
+    dotbox(mut c,x,y,2.0,20.0,b.glow,0.55)
+    dotbox(mut c,x+18.0,y,2.0,20.0,b.glow,0.55)
+}
+
+priv fn brazier(mut c: render.blood.Canvas,p: render.blood.V2,cold: bool) {
+    let fire = if cold { 0x237cffu32 } else { 0xff5422u32 }
+    for i in 1..18u64 { c.disc(p,1.0+(i*i).to_f64()*0.132,fire,0.049) }
+    stamp(mut c,p,[
+        if cold { "...c..." } else { "...a..." },
+        if cold { "..cC.c." } else { "..ag.a." },
+        if cold { ".cciCc." } else { ".aaraa." },
+        if cold { ".cCCwc." } else { ".agwga." },
+        if cold { ".iCwCi." } else { ".rgwgr." },
+        "#agggg#",".#uuu#.","..#u#..","..#u#..","...#..."
+    ])
+}
+
+// Each room has a different landmark worked into its masonry.
+priv fn landmark(mut c: render.blood.Canvas,level: u64,p: render.blood.V2) {
+    let rows: Vec<str> = []
+    match level {
+        1 => rows = ["#########","#aggggga#","#rooroor#","#roagaoo#","#rogwgoo#","#roagaoo#","#rooroou#","#rorrroo#","#ro###oo#","#o#...#o#","##.....##"],
+        2 => rows = ["#m######m#","nubbbbbuun","#nuuuuuun#","nu#u..#uun","nu.u##.uun","nu..##..un","nu.#..#.un","nubbbbbuun","#m######m#"],
+        3 => rows = ["roorrrroooor","rtwwtbtwwtbo","obwwbtbwwbur",".btbu.bwwbu.","..bt..bwtb..","..u....tt...",".......bt...","........t..."],
+        4 => rows = ["m.......m","lm.....ml",".lm###ml.","..lmmmw..","..dmgmd..","..dmmmd..",".ga#d#ag.","..u...u.."],
+        5 => rows = ["....c....","..#ici#..",".#iwwwi#.","#Cwg#gwC#",".#iwwwi#.","..#ici#..","....c...."],
+        6 => rows = ["....g....","...aga...","..aacaa..","..gcccg..",".grrgrrg.","grrgygrrg","grrgygrrg","ggggggggg","grrgcgrrg","grrgcgrrg","aaaaaaaaa"],
+        7 => rows = ["...CC...","..CccC..",".CciiCC.","CcicCCic","CiCCciic","CCciiicC",".CiiicC.","..CicC..","...CC..."],
+        _ => rows = ["aggggggggga","rooorrrooor","rogororogor","rogogygogor","rorgggggror","rooagagaoor","roorrorroor","rooorrrooor","rooororooor","roorrorrorr","rroorrororr",".rrooorrro.","..r...rr..."]
+    }
+    stamp(mut c,p,rows)
+}
+
+pub fn paint_room(mut c: render.blood.Canvas,level: u64,_next: bool) {
+    let d = dungeon(level)
+    let b = masonry(level)
+    c.background(PANEL)
+    for i in 0..135u64 {
+        let p = tile_center(i)
+        let seed = (i*157+i*i*23+level*97)%997
+        if tile(d,i) == '#' {
+            block(mut c,p,b,seed)
+            if (i%15 == 0 || i%15 == 14) && i/15%3 == 1 {
+                stamp(mut c,p,[".lllll.","lmmmmml","mdlmldm","mdm#mdm","mdlmldm","mdddddm",".mmdmm.","..dmd..","..dmd..","..dmd..",".mmmmm.","ldddddm"])
+            }
+        } else if tile(d,i) == '~' { rift(mut c,p,b,seed) }
+        else {
+            slab(mut c,p,b,seed,level)
+            for n in 0..3u64 {
+                let a = (3-n).to_f64()*0.14
+                let t = (n*3+2).to_f64()
+                if tile(d,i-15) == '#' { dotbox(mut c,p.x-10.0,p.y-10.0,20.0,t,0x070410,a) }
+                if tile(d,i-1) == '#' { dotbox(mut c,p.x-10.0,p.y-10.0,t,20.0,0x070410,a*0.65) }
+            }
+        }
+    }
+    for i in [1u64,7,13,121,127,133] { landmark(mut c,level,tile_center(i)) }
+    for i in [4u64,10,45,59,75,89,124,130] { brazier(mut c,tile_center(i),level == 5 || level == 7) }
+}

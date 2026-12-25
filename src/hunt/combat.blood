@@ -119,12 +119,11 @@ pub fn take_turn(mut d: Dungeon,dest: u64,action: str) {
         d.state.hp -= 1
         d.message = "Hit!   -1 HP   /   staggered"
     } else if in_range && shields(s) == shields(d.state) { d.message = "Shielded! Take the gold seals." }
-    else if strike { d.message = "Miss. Move next to M first." }
-    else if slice && shields(s) == shields(d.state) { d.message = "Miss. Align the rows with M." }
+    else if strike { d.message = "Miss. Step closer first." }
+    else if slice && shields(s) == shields(d.state) { d.message = "Miss. Aim at the monster row." }
     if !hit && threatened(s,dest,blast,d.level == HUNTS) {
         d.state.life -= 1
         d.message = "Wounded!   -1 life   /   u undo"
-        d.effect = "hurt"
     }
     d.state.time += 1
     if d.state.hp > 0 && d.state.life > 0 { step_foe(mut d,hit) }
