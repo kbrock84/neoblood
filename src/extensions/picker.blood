@@ -90,6 +90,12 @@ pub fn command_picker(mut p: Picker,r: Registry,mode: str) {
 // instead of leaking its last character to the document.
 pub fn picker_key(mut p: Picker,k: u32) -> bool {
     if k == ESC { p = Picker {}; return false }
+    if p.mode == "HOVER" {
+        if k == 'j' || k == 14 || k == terminal.KEY_DOWN { p.index += 1 }
+        else if k == 'k' || k == 16 || k == terminal.KEY_UP { p.index -= std.num.min(p.index,1u64) }
+        else if k == 'q' || k == 'K' || k == ENTER { p = Picker {} }
+        return false
+    }
     if k == 14 || k == terminal.KEY_DOWN {
         if p.index+1 < p.matches.len() { p.index += 1 }
         return false

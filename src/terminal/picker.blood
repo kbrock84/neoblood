@@ -1,6 +1,7 @@
 namespace neoblood
 
 pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
+    if p.mode == "HOVER" { draw_hover(mut g,p); return }
     let project = project_picker(p)
     let wide = project && g.cols >= 88
     // Keep the surrounding panes visible. Size from the unfiltered list so

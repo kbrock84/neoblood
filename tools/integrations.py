@@ -28,11 +28,11 @@ def command(cmd):
     send(cmd, "Enter")
 
 
-def expect(*parts, timeout=15):
+def expect(*parts, timeout=15, absent=""):
     end = monotonic() + timeout
     while monotonic() < end:
         grid = tm("capture-pane", "-p")
-        if all(s in grid for s in parts):
+        if all(s in grid for s in parts) and (not absent or absent not in grid):
             return grid
         sleep(.05)
     raise AssertionError((parts, grid))
@@ -91,7 +91,15 @@ with TemporaryDirectory(prefix="nb-bridge-") as tmp:
     source.write_text("namespace probe\n\npub fn main() -> u8 { broken }\n")
     start("src/main.blood")
     try:
-        send("A", "//local")
+        send("C-w", "v", "3G", "2w", "K")
+        expect("HOVER", "No documentation here", "VIEW   /", "EDIT   /")
+        send("Escape")
+        expect("Ctrl-W h j k l", "3:8", absent="HOVER")
+        send("Space", "ch")
+        expect("HOVER")
+        send("Escape")
+        expect("Ctrl-W h j k l", "3:8", absent="HOVER")
+        send("C-w", "o", "gg", "A", "//local")
         expect("INSERT", "//local")
         send("Escape")
         expect("NORMAL")
@@ -103,6 +111,10 @@ with TemporaryDirectory(prefix="nb-bridge-") as tmp:
         command(":restart")
         command(":symbols")
         expect("UTF-16", "Finished", "2 / 2")
+        command(":hover")
+        expect("HOVER", "No documentation here", "2 / 2", ":symbols")
+        send("Escape")
+        expect(":symbols", absent="HOVER")
         send(":q!", "Enter")
         expect("CLOSED")
         assert "pending" not in source.read_text()

@@ -119,11 +119,14 @@ async def check(job):
         await send(id=2, method="textDocument/"+name, params=params)
         items = await result(2)
         for item in (items if isinstance(items, list) else [items])[:64]:
-            if not item:
+            if name == "hover":
+                contents = (item or {}).get("contents")
+                parts = contents if isinstance(contents, list) else [contents]
+                text = "\n".join(part.get("value", "") if isinstance(part, dict) else part or ""
+                                 for part in parts)
+                job.emit(text.strip() or "No documentation here", "hover")
+            elif not item:
                 job.emit("No result")
-            elif "contents" in item:
-                value = item["contents"]
-                job.emit(value.get("value", "") if isinstance(value, dict) else value)
             elif "startLine" in item:
                 job.emit(f"L{item['startLine']+1} .. {item['endLine']+1}")
             else:

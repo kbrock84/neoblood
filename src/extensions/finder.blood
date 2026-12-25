@@ -13,6 +13,7 @@ priv fn buffer_row(mut p: Picker,e: Editor,idx: u64) {
 }
 
 pub fn finder(mut ws: Workspace,e: Editor,cmd: str) -> bool needs { Adapter } {
+    if cmd == ":hover" { request_hover(mut ws.desk,mut ws.picker,e); return true }
     if cmd == ":buffers" || cmd == ":ls" {
         ws.picker = Picker { mode:"BUFFERS" }
         buffer_row(mut ws.picker,e,0)
@@ -33,6 +34,11 @@ pub fn project_picker(p: Picker) -> bool {
 // Responses are addressed to one query, not to the currently visible list.
 pub fn search_reply(mut p: Picker,reply: Reply) {
     if reply.id != p.request || p.request == 0 { return }
+    if p.mode == "HOVER" {
+        if reply.tag == "hover" || reply.tag == "error" { p.hint = reply.text.clone() }
+        if reply.tag == "done" || reply.tag == "error" { p.request = 0 }
+        return
+    }
     if reply.tag == "hit" && p.rows.len() < 120 {
         let path = reply.before.clone()
         if !is_text(path) || path.contains("\n") || path.contains("\t") || path.is_empty() { return }

@@ -134,6 +134,34 @@ priv fn wrap(line: str,width: u64, method: ui.tokens.WidthMethod) -> Vec<str> {
     rows
 }
 
+priv fn hover_width(g: terminal.Grid) -> u64 { std.num.min(72u64,g.cols-g.cols/6) }
+priv fn hover_rows(g: terminal.Grid) -> u64 { std.num.min(12u64,(g.rows-3)/2-2) }
+
+pub fn prepare_hover(mut p: Picker,g: terminal.Grid) {
+    p.sample.clear()
+    for line in p.hint.split("\n") {
+        for row in wrap(line,hover_width(g),g.width_method) { p.sample.push(row.clone()) }
+    }
+    let count = p.sample.len()
+    p.index = std.num.min(p.index,count-std.num.min(hover_rows(g),count))
+}
+
+pub fn draw_hover(mut g: terminal.Grid,p: Picker) {
+    let w = hover_width(g)
+    let rows = std.num.min(hover_rows(g),p.sample.len())
+    // Follow the active caret and flip above it near the bottom.
+    let x = std.num.min(g.cursor_col,g.cols-w)
+    let y = if g.cursor_row+rows+3 <= g.rows-2 { g.cursor_row+1 } else { g.cursor_row-rows-2 }
+    terminal.hide_cursor(mut g)
+    fill(mut g,x,y,w,rows+2,PANEL)
+    fill(mut g,x,y,w,1,LINE)
+    fill(mut g,x,y,1,rows+2,CRIMSON)
+    label(mut g,x+2,y,w-3,"HOVER",ROSE,LINE)
+    for i in 0..rows { label(mut g,x+2,y+1+i,w-4,p.sample[p.index+i],TEXT,PANEL) }
+    let help = if rows == p.sample.len() { "Esc close" } else { "j/k scroll    Esc close" }
+    label(mut g,x+2,y+rows+1,w-3,help,SOFT,PANEL)
+}
+
 priv fn diff_rows(p: Proposal,w: u64,m: ui.tokens.WidthMethod) -> Vec<str> {
     let rows: Vec<str> = []
     for sign in ["-","+"] {

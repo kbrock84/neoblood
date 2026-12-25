@@ -230,7 +230,7 @@ pub fn task_command(mut d: Desk,mut e: Editor,cmd: str) -> bool needs { Adapter 
         launch(mut d,mut e,op,"")
         return true
     }
-    if op == ":plan" || op == ":opencode" || op == ":acp" || op == ":lsp" || op == ":hover" || op == ":definition" || op == ":symbols" ||
+    if op == ":plan" || op == ":opencode" || op == ":acp" || op == ":lsp" || op == ":definition" || op == ":symbols" ||
         op == ":folds" || op == ":extension" || op == ":git" {
         launch(mut d,mut e,op,arg)
         return true
@@ -272,6 +272,18 @@ priv fn connect_worker(mut d: Desk) -> bool needs { Adapter } {
 
 pub fn cancel_search(mut d: Desk,id: u64) {
     if id != 0 && d.alive { enqueue(mut d,.{id,op:":cancel",arg:"",path:"",source:"",rev:0,at:0}) }
+}
+
+// A transient language request belongs to the popup.
+// Cancelling the picker releases it and late replies cannot reopen it.
+pub fn request_hover(mut d: Desk,mut p: Picker,e: Editor) needs { Adapter } {
+    p = Picker { mode:"HOVER",hint:"Looking up documentation..." }
+    if d.pending.len() > 1048576 || running(d) >= 8 { p.hint = "Task queue full"; return }
+    if !connect_worker(mut d) { p.hint = "Missing adapters / Python 3"; return }
+    p.request = d.next
+    d.next += 1
+    let path = if is_demo(e) { "viewport.blood" } else { e.file.path.clone() }
+    enqueue(mut d,.{id:p.request,op:":hover",arg:"",path,source:e.doc.to_str(),rev:e.doc.rev(),at:cursor_at(e)})
 }
 
 pub fn refresh_search(mut d: Desk,mut p: Picker) needs { Adapter } {
