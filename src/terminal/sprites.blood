@@ -44,27 +44,6 @@ pub fn stamp(mut c: render.blood.Canvas,at: render.blood.V2,rows: Vec<str>,mirro
     }
 }
 
-pub fn ranger(mut c: render.blood.Canvas,at: render.blood.V2,stride: bool,flash: bool,twin: bool) {
-    stamp(mut c,at,[
-        ".....######.......",
-        "....#ejhhjj#......",
-        "...#ejjjjjej#.....",
-        "..#kejjjeeeek#....",
-        "..#ejjek####k#...w",
-        "..#ejek######k#.wl",
-        "..#eke##h##h#k#.wl",
-        ".#kkee######ke#.lm",
-        ".#ekejekkkkej#..lm",
-        ".#eekkejjgje#..#lm",
-        "#jek#emdddmd#.#aga",
-        "#ee#tb#gugu#bt#.#.",
-        "#ek#ub#kddke##....",
-        if stride { "##k#kk#dm#mk#....." } else { "#kkek#md##dm#....." },
-        if stride { "...##uu##...#....." } else { ".##k#uu#..#uu#...." },
-        if stride { "....###..........." } else { "....####..####...." }
-    ],false,flash,twin)
-}
-
 pub fn creature(mut c: render.blood.Canvas,at: render.blood.V2,level: u64,cast: bool,flash: bool) {
     let form: Vec<str> = []
     match level {

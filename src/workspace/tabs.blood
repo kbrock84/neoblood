@@ -212,11 +212,12 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
         // A hidden game cannot consume turns. Preserve real window controls
         // while a dock or split covers the board, including compact screens.
         let paused = ws.desk.show || ws.split
-        let idle = e.hunt.game.prefix.is_empty() && e.hunt.game.aim == 0 && !e.hunt.game.help
+        let idle = e.hunt.game.prefix.is_empty() && e.hunt.game.aim == 0 && !e.hunt.game.help && !e.hunt.game.atlas
         if !e.command.is_empty() || ws.win.prefix || (paused && k == 23) ||
             ((idle || paused) && (k == ':' || k == ' ' || k == 16 || k == 'q')) {
             reset_aim(mut e.hunt.game)
             e.hunt.game.help = false
+            e.hunt.game.atlas = false
             if k == 'q' && e.command.is_empty() && !ws.win.prefix {
                 e.command = if paused { ":only" } else { ":q!" }
                 return route_key(mut ws,mut e,ENTER)

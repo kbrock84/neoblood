@@ -23,16 +23,16 @@ Press Esc to return to normal mode. **Space shows the shortcut menu**. Use `Spac
 
 ## Blood Hunt
 
-Press `t` on the welcome screen, `Space t` from a buffer or run `:Tutor`. Move the mint-cloaked hunter around eight turn-based dungeons. In the crypt, find a route to the gold star, then get next to the bat and press `x` to strike. A hit interrupts an attack. Red tiles marked `!` show where the monster will hit next. Step off them or land a blow. Drink a red flask to heal.
+Press `t` on the welcome screen, `Space t` from a buffer or run `:Tutor`. Blood Hunt is a turn-based roguelike. Your mint diamond starts five steps from striking distance. Type `5l` (lowercase L), then `x` to kill the bat. You just learned word jumps. Try `4w`, then `l` and `Enter` to descend.
 
-![The Vesper Bat stalking a hunter through the crypt](docs/dungeon.png)
+![The first floor of a Blood Hunt run with a full map](docs/dungeon.png)
 
-A complete command takes one turn. Take as long as you like to plan. Try `3l` to run three tiles, `w` to jump between word stones or `dd` to slash a whole row in the Knight's room. Later you can blink through walls with `fA`, search for portals, cut a band of rows with `Vjd` and summon a twin with `Ctrl-W v`. Each room shows the moves you can use.
+The camera follows you across a generated 33 × 17 floor. Press `m` for the whole map. Find the gold seals, defeat the guardian and take the stairs (`>`). Each kill raises your level. New skills include `w` and `b` to jump between stones, `fA` and `FB` to blink to gates, `dd` to cut across a row, `/hex` and `n` to travel by portal, `Vjd` to sweep two rows, `Ctrl-W v` to summon a twin and `Ctrl-W w` to trade places. At level eight, `u` rewinds one living turn per floor. Later kills heal one life. The Red King returns every eighth floor.
 
-- Press `?` for help or `Esc` to cancel a combo. `Enter` waits or advances after a kill.
-- Use `u` to rewind a turn, even after falling. `Ctrl-R` redoes it. `R` retries the room.
-- Switch buffers to keep your run in memory. `Space t` resumes. `q` leaves and discards the run.
-- Use `NEOBLOOD_MOTION=0` for still frames. Try 100 × 24 or larger for the full map and monster artwork. At 60 × 23 and up, render.blood draws the room, hunter and eight different enemy attacks. Direct Kitty and Ghostty sessions show full pixel art. Color terminals without image support use miniature sprites. Smaller and plain terminals use symbols for the hunter (`@`), monster (`M`), star (`*`) and flask (`+`).
+- A complete command takes one turn. Watch for red tiles. Dodge or interrupt an attack with a hit. Move next to a monster to strike with `x`. Diagonals count.
+- `?` lists your skills. `Esc` cancels a combo. `Enter` waits or descends from unlocked stairs. In plain text, `@` marks you, `M` the monster, uppercase `W A H` and `*` the seals, and `+` a healing flask.
+- Wounds persist. Death ends your run. Press `Enter` for a fresh map and starting skills. Switch buffers to keep a live run in memory. `Space t` resumes it and `q` discards it.
+- Try 100 × 24 or larger for the side map. At 60 × 23 and up, render.blood draws the terrain, monsters and attacks. Direct Kitty and Ghostty sessions show full pixel art. Color terminals without image support use miniature sprites. Use `NEOBLOOD_MOTION=0` for still frames.
 
 The dungeon gives Vim commands game effects. For hands-on editing with the real commands, open `:Practice` or `Space pt` for eight scratch-buffer drills.
 

@@ -189,6 +189,6 @@ pub fn tutor(mut ws: Workspace,mut e: Editor,practice: bool = false) needs { std
     if practice { park(mut ws,mut e,encounter(1),false); return }
     let game = file_editor(.{path:"",baseline:""})
     game.tutorial = true
-    game.hunt.game = dungeon(1)
+    game.hunt.game = dungeon(1,std.perf.now_ns())
     park(mut ws,mut e,move game,false)
 }
