@@ -3,8 +3,11 @@ namespace neoblood
 pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
     let project = project_picker(p)
     let wide = project && g.cols >= 88
-    let w = std.num.min(if wide { 134u64 } else { 90u64 },g.cols-4)
-    let rows = std.num.min(16u64,g.rows-7)
+    // Keep the surrounding panes visible. Size from the unfiltered list so
+    // the prompt stays put while typing, even during an async file search.
+    let w = std.num.min(if wide { 134u64 } else { 90u64 },g.cols-g.cols/6)
+    let limit = if project { 16u64 } else { std.num.min(16u64,std.num.max(2u64,p.rows.len())) }
+    let rows = std.num.min(limit,g.rows-g.rows/3-5)
     let x = (g.cols-w)/2
     let y = (g.rows-rows-5)/2
     let total = p.matches.len()
@@ -15,7 +18,6 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
         else if mode == "SPACE" { "Type a shortcut    Backspace undo    Esc close" }
         else { "Type to filter    Ctrl-N/P move    Enter select    Esc close" }
     terminal.hide_cursor(mut g)
-    fill(mut g,0,1,g.cols,g.rows-3,BASE)
     fill(mut g,x,y,w,rows+5,PANEL)
     fill(mut g,x,y,w,1,LINE)
     fill(mut g,x,y,1,rows+5,CRIMSON)
