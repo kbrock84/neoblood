@@ -28,6 +28,9 @@ pub fn color(t: syntax.Tone) -> u32 {
         .Type => MINT
         .StringLit => GOLD
         .Number => 0xff976b
+        .Constant => 0xff976b
+        .Operator => 0xe78e98
+        .Property => 0xb6d7cf
         .Comment => SOFT
         .Function => 0xffcfa0
         _ => TEXT
@@ -36,8 +39,7 @@ pub fn color(t: syntax.Tone) -> u32 {
 
 priv fn language(e: Editor) -> str {
     if is_demo(e) { return "blood" }
-    let parts = e.file.path.split(".")
-    parts[parts.len() - 1].clone()
+    source_language(e.file.path)
 }
 
 // Find a visible slice ending at the cursor, always on a grapheme boundary.

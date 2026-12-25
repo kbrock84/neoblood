@@ -52,7 +52,10 @@ def run(root):
         send("Space", "fg", "Done")
         expect("GREP", "edit.braki:2", "build = run")
         check_colors()
-        matched = next(line for line in tm("capture-pane", "-ep").splitlines() if ":ok" in line)
+        # A floating picker leaves the source buffer visible above GREP.
+        # Match the colored preview token, excluding the plain result detail.
+        picker = tm("capture-pane", "-ep").split("GREP", 1)[1]
+        matched = next(line for line in picker.splitlines() if "\x1b[38;2;255;181;117m:ok" in line)
         background = matched.split(":ok")[0].rsplit("\x1b[48;2;", 1)[-1].split("m")[0]
         assert background == "36;10;17", matched
         send("Escape")

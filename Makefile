@@ -49,6 +49,7 @@ smoke: build
 	$(PYTHON) tools/workspace.py
 	$(PYTHON) tools/extensions.py
 	$(PYTHON) tools/braki.py
+	$(PYTHON) tools/highlight.py
 	$(PYTHON) tools/finder.py
 	$(PYTHON) tools/windows.py
 	$(PYTHON) tools/vim.py

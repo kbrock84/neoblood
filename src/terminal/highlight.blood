@@ -1,5 +1,11 @@
 namespace neoblood
 
+pub fn source_language(path: str) -> str {
+    let parts = path.split(".")
+    if parts.len() < 2 { return "txt" }
+    parts[parts.len()-1].clone()
+}
+
 // One lexer per view. All three surfaces consume the same half-open spans.
 pub struct Highlighter {
     lexer: syntax.Lexer
@@ -28,17 +34,26 @@ pub fn draw_source(mut g: terminal.Grid,h: Highlighter,s: str,x: u64,y: u64,widt
 }
 
 pub fn preview_source(mut g: terminal.Grid,path: str,lines: Vec<str>,first: u64,rows: u64,active: u64,x: u64,y: u64,width: u64) {
-    let lang = if path.lower().ends_with(".braki") { "braki" } else if path.ends_with(".blood") { "blood" } else { "txt" }
+    let h = highlighter(source_language(path))
     let end = std.num.min(lines.len(),first+rows)
-    if lang == "txt" {
+    if !h.braki && h.lexer.language == .Plain {
         for i in first..end {
             label(mut g,x,y+i-first,width,lines[i],TEXT,if i+1 == active { LINE } else { BASE })
         }
         return
     }
-    let h = highlighter(lang)
     for i in 0..end {
         highlight(mut h,lines[i])
         if i >= first { draw_source(mut g,h,lines[i],x,y+i-first,width,0,if i+1 == active { LINE } else { BASE }) }
+    }
+}
+
+test "C file previews and buffers retain multiline comments and mixed-case extensions" {
+    for path in ["src/main.c","include/api.h","lib.v1/IPC.H"] {
+        let h = highlighter(source_language(path))
+        highlight(mut h,"/* a comment")
+        highlight(mut h,"return NULL; */ int value;")
+        assert h.spans[0].tone == .Comment && h.spans[0].end == 15
+        assert h.spans[2].tone == .Type
     }
 }
