@@ -154,7 +154,10 @@ pub fn room_frame(mut c: render.blood.Canvas,d: Dungeon,ms: u64,fresh: bool,smal
     let t = ms.to_f64()/ATTACK_MS.to_f64()
     let old = center_of(d,last.hero)
     let dest = center_of(d,s.hero)
-    let player = if live && d.effect == "move" { along(old,dest,t*1.3) } else { dest }
+    // A counted walk can cross several camera windows. Start at the
+    // visible edge, keeping the original target for enemy attacks.
+    let entry = point(old.x.max(10.0).min(290.0),old.y.max(10.0).min(170.0))
+    let player = if live && d.effect == "move" { along(entry,dest,t*1.3) } else { dest }
     let source = center_of(d,last.foe)
     let foe = center_of(d,s.foe)
     let enemy = if live && close_to(last.foe,s.foe) { along(source,foe,t*2.6) } else { foe }
@@ -209,7 +212,7 @@ pub fn room_frame(mut c: render.blood.Canvas,d: Dungeon,ms: u64,fresh: bool,smal
     }
     let hurt = live && s.life < last.life
     if live && d.effect == "move" && t < 0.5 {
-        streak(mut c,along(old,player,t*2.0),player,0x238376)
+        streak(mut c,along(entry,player,t*2.0),player,0x238376)
     }
     if hurt { burst(mut c,dest,t,ROSE) }
     if live && hit && s.hp == 0 { burst(mut c,dest,t,GOLD) }
