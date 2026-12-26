@@ -205,7 +205,6 @@ priv fn viewer_key(mut ws: Workspace,mut e: Editor,k: u32) needs { std.sys.Fs, L
 }
 
 pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sys.Fs, std.os.Libc, Linux, Adapter } {
-    if e.review.detail { note_key(mut e,k); return true }
     if ws.desk.diff.open && ws.picker.mode.is_empty() { diff_key(mut ws,mut e,k); return true }
     if ws.viewer.open { viewer_key(mut ws,mut e,k); return true }
     if ws.win.prefix { pane_key(mut ws,mut e,k); return true }

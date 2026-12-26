@@ -62,7 +62,7 @@ pub fn next_note(mut e: Editor,back: bool) {
     let n = e.review.notes.len()
     let pos = e.review.selected
     let target = if back { n-1 } else { 0u64 }
-    if e.review.notes[pos].line == e.row+1 {
+    if e.review.detail || e.review.notes[pos].line == e.row+1 {
         target = if back { (pos+n-1)%n } else { (pos+1)%n }
     } else {
         for j in 0..n {
@@ -225,11 +225,4 @@ pub fn diff_key(mut ws: Workspace,mut e: Editor,k: u32) needs { Adapter } {
         }
     }
     ws.desk.diff.cursor = i
-}
-
-pub fn note_key(mut e: Editor,k: u32) {
-    if k == 'q' || k == ESC || k == ENTER { e.review.detail = false }
-    else if k == 'n' || k == 'p' { next_note(mut e,k == 'p') }
-    else if k == 'j' { e.review.scroll = std.num.min(e.review.scroll+1,320u64) }
-    else if k == 'k' && e.review.scroll > 0 { e.review.scroll -= 1 }
 }

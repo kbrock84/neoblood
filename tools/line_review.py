@@ -98,6 +98,8 @@ with TemporaryDirectory(prefix="nb-review-") as temp:
         expect("3/3", "Check bounds")
         send("jjjjjjjj")
         assert "last word" in " ".join(expect("word").split())
+        send("k")
+        expect("3/3", absent="word")
         send("p")
         expect("2/3", "Clamp the result")
         tm("resize-window", "-x", "116", "-y", "26")

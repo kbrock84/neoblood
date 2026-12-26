@@ -158,3 +158,14 @@ pub fn draw_diff(mut g: terminal.Grid,e: Editor,v: GitView) {
     label(mut g,1,h-1,w-2,"Esc back   j k move   u unified   s split   Space gd toggle",SOFT,BASE)
     if !e.command.is_empty() { command_line(mut g,e) }
 }
+
+pub fn note_key(mut e: Editor,k: u32,g: terminal.Grid) {
+    if k == 'q' || k == ESC || k == ENTER { e.review.detail = false; return }
+    if g.cols < 36 || g.rows < 10 { return }
+    if k == 'n' || k == 'p' { next_note(mut e,k == 'p'); return }
+    let rows = note_wrap(e.review.notes[e.review.selected].text,g.cols-4,g.width_method).len()
+    let max = rows-std.num.min(rows,g.rows-5)
+    let top = std.num.min(max,e.review.scroll)
+    if k == 'j' || k == terminal.KEY_DOWN { e.review.scroll = std.num.min(max,top+1) }
+    if (k == 'k' || k == terminal.KEY_UP) && top > 0 { e.review.scroll = top-1 }
+}
