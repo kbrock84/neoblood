@@ -8,7 +8,7 @@ const scenes={hunt:1,practice:2,edit:3,project:4,find:5,code:6,panes:7,tutor:8};
 const descriptions={
   hunt:'Click the game, then move with h j k l. Try 5l then x to kill the bat. Jump with 4w then l and Enter for floor two. Press m for the map, ? for help.',
   practice:'Follow the hints on screen. Start with j l k h then Enter. R retries a drill. Use the Ctrl-W button for window commands.',
-  edit:'Press i to insert, Esc to return to Normal mode, :w then Enter to save. u undoes. Space f b lists open buffers.',
+  edit:'Press i to type or paste, Esc to return to Normal mode, :w then Enter to save. u undoes. Space f b lists open buffers.',
   project:'Move with j k. Enter opens the file. v opens it in a split. Press / to filter, Esc to leave.',
   find:'Type a filename, use Ctrl-N or Ctrl-P to move, Enter to open. Try Space f g to search saved text.',
   panes:'Ctrl-W then l moves right, Ctrl-W then h moves left. Use the Ctrl-W button if your browser reserves that shortcut. Space w o keeps one pane.',
@@ -115,7 +115,7 @@ function start(){
       return;
     }
     $('#accessible').textContent=data.report;
-    const mode=['Normal','Blood Hunt','Practice','Insert','Command','Files','Find'][data.mode];
+    const mode=['Normal','Blood Hunt','Practice','Insert','Command','Files','Find','Menu'][data.mode];
     status.textContent=(data.file || mode)+(data.file?'  /  '+mode:'')+(data.dirty?'  [+]':'');
     guard.update(data);
     if(data.read<lastNavigation)return;
@@ -124,7 +124,7 @@ function start(){
     if(actual && actual!==scene){
       show(area.querySelector('[data-id="'+actual+'"]'));
       choose(actual,false,false);
-    }else if(!actual && (scene==='hunt'||scene==='practice')){
+    }else if(!actual && data.mode!==7 && (scene==='hunt'||scene==='practice')){
       choose('edit',false,false);
     }else if(data.mode===5 && scene!=='project'){
       choose('project',false,false);
@@ -192,6 +192,15 @@ function init(){
     choose(scene);
   };
   const keys=$('#touch');
+  function paste(event){
+    event.preventDefault();
+    const value=event.clipboardData?.getData('text/plain')?.replace(/\r\n?/g,'\n');
+    if(!value)return;
+    if(value.length>4092){status.textContent='Paste up to 4092 characters at a time';return}
+    const chars=Array.from(value,c=>c.codePointAt(0));
+    send([0x120000+chars.length,...chars]);
+  }
+  canvas.onpaste=keys.onpaste=paste;
   keys.oninput=e=>{
     if(e.isComposing)return;
     send([...keys.value].map(s=>s.codePointAt(0)));
