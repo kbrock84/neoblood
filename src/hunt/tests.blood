@@ -1,39 +1,137 @@
 namespace neoblood
 
-test "dungeon rooms have valid spawns and solid borders" {
-    for level in 1..HUNTS+1 {
-        let d = dungeon(level)
-        assert d.tiles.len() == 135
-        assert tile(d,d.state.hero) == '@' && tile(d,d.state.foe) == 'M'
-        for p in 0..135 {
-            if p < 15 || p >= 120 || p%15 == 0 || p%15 == 14 { assert !ground(d,p) }
+test "every chamber and reward is reachable without special commands" {
+    for seed in 1..65u64 {
+        let d = dungeon(1+seed%23,seed)
+        let s = d.state
+        let seen = Vec.zeroed_u8(AREA)
+        let queue: Vec<u64> = [s.hero]
+        seen[s.hero] = 1
+        let i = 0u64
+        while i < queue.len() {
+            let p = queue[i]
+            assert p >= WIDTH && p < AREA-WIDTH && p%WIDTH > 0 && p%WIDTH < WIDTH-1
+            i += 1
+            for q in [p-1,p+1,p-WIDTH,p+WIDTH] {
+                if seen[q] == 0 && ground(d,q) {
+                    seen[q] = 1
+                    queue.push(q)
+                }
+            }
         }
+        for p in [d.stairs,s.foe,s.vial,s.twin,s.a,s.b] { assert p == 0 || seen[p] == 1 }
+        for p in 0..AREA { assert !ground(d,p) || seen[p] == 1 }
+    }
+    assert dungeon(3,42).tiles == dungeon(3,42).tiles
+    assert dungeon(3,42).tiles != dungeon(3,46).tiles
+}
+
+test "learning the first command opens a route to the next guardian" {
+    for seed in 1..33u64 {
+        let d = dungeon(1,seed)
+        play(mut d,'w')
+        assert d.state.time == 0
+        play(mut d,'5')
+        play(mut d,'l')
+        assert d.state.windup && d.state.life == 5
+        play(mut d,'x')
+        assert rank(d) == 2 && d.state.life == 5
+        play(mut d,'4')
+        play(mut d,'w')
+        play(mut d,'l')
+        assert d.state.hero == d.stairs
+        play(mut d,ENTER)
+        assert d.depth == 2 && rank(d) == 2 && d.state.a != 0
+        play(mut d,'w')
+        assert shields(d.state) == 0
     }
 }
 
-test "partial commands and blocked steps never cost a turn" {
-    let d = dungeon(3)
-    play(mut d,'f')
-    play(mut d,'q')
-    assert d.state.time == 0
-    play(mut d,'f')
-    play(mut d,'A')
-    play(mut d,'j')
-    assert d.state.time == 1 && shields(d.state) == 1
-    play(mut d,'u')
-    assert shields(d.state) == 2
-    play(mut d,'j')
-    play(mut d,18)
-    assert d.state.time == 1 && shields(d.state) == 2
+test "the bat warns, rests and never punishes menus or incomplete commands" {
+    let d = dungeon(1)
+    play(mut d,'5')
+    play(mut d,'l')
+    play(mut d,'m')
+    play(mut d,'m')
+    play(mut d,'?')
+    play(mut d,ESC)
+    play(mut d,'2')
+    play(mut d,ESC)
+    assert d.state.time == 1 && threatened(d,d.state,d.state.hero)
+    play(mut d,ENTER)
+    assert d.state.life == 4
+    for _ in 0..3 { play(mut d,ENTER) }
+    assert d.state.life == 4 && d.state.windup
+    play(mut d,'h')
+    assert d.state.life == 4
 }
 
-test "a marked row damages a waiting hero but a dodge escapes" {
-    let d = dungeon(4)
-    for _ in 0..3 { play(mut d,ENTER) }
-    assert barrage(d)
+test "a run keeps wounds past the king and death erases skills and rewind" {
+    let d = dungeon(8,44,1)
+    d.state.hp = 0
+    d.state.hero = d.stairs
     play(mut d,ENTER)
-    assert d.state.life == 2
+    assert d.depth == 9 && d.seed == 44 && d.state.life == 1
+    d.state.time = 3
+    play(mut d,ENTER)
+    assert d.state.life == 0
     play(mut d,'u')
-    play(mut d,'j')
-    assert d.state.life == 3
+    assert d.state.life == 0
+    play(mut d,ENTER)
+    assert d.depth == 1 && rank(d) == 1 && d.state.life == 5 && d.state.time == 0 && d.seed != 44
+}
+
+test "gold seals teach the earned motions" {
+    let d = dungeon(3)
+    play(mut d,'f')
+    assert d.state.time == 0
+    play(mut d,'A')
+    assert shields(d.state) == 0
+    d = dungeon(4)
+    play(mut d,'d')
+    play(mut d,'d')
+    assert shields(d.state) == 0
+    d = dungeon(5)
+    let keys: Vec<u32> = ['/','h','e','x',ENTER,'n']
+    for k in keys { play(mut d,k) }
+    if d.state.b != 0 { play(mut d,'n') }
+    assert d.state.b == 0
+    d = dungeon(6)
+    let visual: Vec<u32> = ['V','j','d']
+    for k in visual { play(mut d,k) }
+    assert d.state.a == 0
+    d = dungeon(7)
+    for k in [23u32,'v',23u32,'w'] { play(mut d,k) }
+    assert d.state.b == 0 && d.state.split
+    d = dungeon(8)
+    play(mut d,'l')
+    play(mut d,'u')
+    assert d.state.time == 0 && !d.rewind
+    play(mut d,'l')
+    play(mut d,'u')
+    assert d.state.time == 1
+}
+
+test "landing on the twin exchanges positions without losing the anchor" {
+    let d = dungeon(7)
+    let spawn = d.state.hero
+    let twin = d.state.twin
+    play(mut d,23)
+    play(mut d,'v')
+    play(mut d,'3')
+    play(mut d,'w')
+    assert d.state.hero == twin && d.state.twin == spawn
+    play(mut d,23)
+    play(mut d,'w')
+    assert d.state.hero == spawn && d.state.twin == twin
+}
+
+test "camera contains the marker and always samples inside the world" {
+    let d = dungeon(8)
+    for p in 0..AREA {
+        if !ground(d,p) { continue }
+        d.state.hero = p
+        assert visible_tile(d,p)
+        assert world(d,134) < AREA && world(d,134)%WIDTH >= 14
+    }
 }

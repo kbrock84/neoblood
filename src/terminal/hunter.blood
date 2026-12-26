@@ -1,0 +1,132 @@
+namespace neoblood
+
+// The hunter lives on the same 20px tile as the monsters. Keep the boots
+// planted when breathing and give the cloak a separate follow-through.
+pub enum Stance {
+    Ready, Breathe, Flutter, Left, Pass, Right, Gather, Raise, Swing, Extend, Recover, Hurt, Fallen
+}
+
+pub fn hunter_pose(d: Dungeon,ms: u64,idle: u64) -> Stance {
+    if d.state.life == 0 { return .Fallen }
+    if ms < ATTACK_MS && d.effect != "rewind" {
+        if d.state.life < d.last.life && ms < 165 { return .Hurt }
+        if d.effect == "move" {
+            return match ms/48 {
+                0 => .Gather, 1 => .Left, 2 => .Pass, 3 => .Right,
+                4 => .Gather, 5 => .Left, 6 => .Recover, _ => .Ready
+            }
+        }
+        if d.effect == "strike" || d.effect == "cut" {
+            return match ms/60 {
+                0 => .Raise, 1 => .Swing, 2 => .Extend, 3 => .Recover,
+                4 => .Gather, _ => .Ready
+            }
+        }
+        if d.effect == "blink" || d.effect == "search" || d.effect == "swap" {
+            return match ms/80 {
+                0 => .Pass, 1 => .Right, 2 => .Gather, 3 => .Flutter, _ => .Ready
+            }
+        }
+    }
+    match idle { 2 => .Breathe, 3 => .Flutter, _ => .Ready }
+}
+
+priv fn tiny_hunter(pose: Stance) -> Vec<str> {
+    match pose {
+        .Breathe => [".hh.","j##w","ehgm","u.u."],
+        .Flutter => [".hj.","j##w","jhgl","e.uu"],
+        .Left => ["jh.w","e##l","jhg.","u..."],
+        .Right => [".jh.","j##w","ejgl","..u."],
+        .Pass => [".hjw","j##l","ehg.",".u.."],
+        .Gather => ["....",".jh.","j##w","eugl"],
+        .Raise => ["..hw",".j#l","jgg.","u.u."],
+        .Swing => [".jhw","j#w.","ehg.","u.u."],
+        .Extend => ["....",".jh.","j#gw","eu.u"],
+        .Recover => [".jh.","j##.","ejgw","u.u."],
+        .Hurt => [".ss.","r##w","Rrrl","u.u."],
+        .Fallen => ["....","....",".jj.","er#w"],
+        _ => [".hj.","j##w","ehgl","u.u."]
+    }
+}
+
+pub fn hunter(mut c: render.blood.Canvas,at: render.blood.V2,pose: Stance,small: bool,left: bool,twin: bool = false) {
+    dotbox(mut c,at.x-7.0,at.y+7.0,14.0,3.0,0x080410,0.84)
+    if small {
+        stamp(mut c,at,tiny_hunter(pose),false,false,twin,left,5.0)
+        return
+    }
+    if pose is .Fallen {
+        stamp(mut c,at.plus(point(0.0,5.0)),["...######......","..#jjhjje#.....",".#ejj####k#..gw","#kee##rr##gllww","###############"],false,false,twin,left)
+        return
+    }
+    let low = pose is .Gather || pose is .Extend || pose is .Hurt
+    let high = pose is .Breathe || pose is .Pass || pose is .Raise
+    let drift = pose is .Left || pose is .Right || pose is .Flutter || pose is .Swing
+    let dir = if left { -1.0f64 } else { 1.0f64 }
+    let lean = if pose is .Extend { 2.0 } else if pose is .Hurt || pose is .Raise { -1.0 } else { 0.0 }
+    let torso = at.plus(point(dir*lean,if low { 1.0 } else if high { -1.0 } else { 0.0 }))
+    let boots: Vec<str> = match pose {
+        .Left => ["##k#kk#dm#mk#.....","...##uu##...#.....","....###..........."],
+        .Right => ["#kkek#md##dm#.....","..###..###uu##....",".........####....."],
+        .Pass => ["#ekkk##mmd##......","...###.uu##.......","......####........"],
+        .Extend => ["#ekk##md###dm#....","...#uu#....#uu#...","..####......####.."],
+        _ => ["#kkek#md##dm#.....",".##k#uu#..#uu#....","....####..####...."]
+    }
+    stamp(mut c,at.plus(point(0.0,6.0)),boots,false,false,twin,left)
+    if high { stamp(mut c,at.plus(point(0.0,4.0)),["#ek#ub#kddke##...."],false,false,twin,left) }
+    stamp(mut c,torso.plus(point(0.0,-2.0)),[
+        ".....######.......",
+        "....#ejhhjj#......",
+        "...#ejjjjjej#.....",
+        "..#kejjjeeeek#....",
+        "..#ejjek####k#....",
+        "..#ejek######k#...",
+        if pose is .Hurt { "..#eke##s##s#k#..." } else { "..#eke##h##h#k#..." },
+        ".#kkee######ke#...",
+        ".#ekejekkkkej#....",
+        if drift { "#jeekkejjgje#....." } else { ".#eekkejjgje#....." },
+        if drift { "jekk#emdddmd#....." } else { "#jek#emdddmd#....." },
+        if drift { "ee##tb#gugu#bt#..." } else { "#ee#tb#gugu#bt#..." },
+        if drift { "k#.#ub#kddke##...." } else { "#ek#ub#kddke##...." }
+    ],false,false,twin,left)
+    // Each blade pose includes its hilt and the hand holding it.
+    let blade: Vec<str> = match pose {
+        .Raise => ["..w..","..wl.","..wl.","..lm.","..lm.","..lm.",".aga.",".bt#."],
+        .Swing => ["........w",".......wl","......wl.",".....lm..","....lm...","..gmm....","..aga....",".bt#g...."],
+        .Extend => [".g........","bawwwwwwww","#gllllllm."],
+        .Recover => ["#btg....","..agm...","..gml...","....lw..",".....lw.","......lw"],
+        .Hurt => ["w....","lw...",".lm..",".lm..","..lm.",".aga.","..tb#"],
+        _ => ["...w","..wl","..wl","..lm","..lm",".#lm","#aga","#.#."]
+    }
+    let offset = match pose {
+        .Raise => point(5.0,-4.0), .Swing => point(8.0,-2.0),
+        .Extend => point(9.0,2.0), .Recover => point(8.0,4.0),
+        .Hurt => point(6.0,0.0), _ => point(7.0,0.0)
+    }
+    stamp(mut c,torso.plus(point(dir*offset.x,offset.y)),blade,false,false,twin,left)
+}
+
+test "hunter animates at both resolutions and the last frame matches still mode" {
+    let c = render.blood.Canvas.create(40,40,40.0)
+    let d = dungeon(1)
+    play(mut d,'5')
+    play(mut d,'l')
+    for action in ["move","strike"] {
+        if action == "strike" { play(mut d,'x') }
+        for small in [false,true] {
+            let previous: Vec<u8> = []
+            for ms in [0u64,65,125,185,ATTACK_MS] {
+                c.background(PANEL)
+                hunter(mut c,point(20.0,20.0),hunter_pose(d,ms,0),small,false)
+                assert c.rgb != previous
+                previous = c.rgb.clone()
+            }
+            c.background(PANEL)
+            hunter(mut c,point(20.0,20.0),.Ready,small,false)
+            assert c.rgb == previous
+            c.background(PANEL)
+            hunter(mut c,point(20.0,20.0),.Ready,small,true)
+            assert c.rgb != previous
+        }
+    }
+}

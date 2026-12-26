@@ -11,206 +11,166 @@ pub struct Field {
 
 pub fn field(w: u64,h: u64) -> Field {
     let rim = if h < 14 { 0u64 } else { 1u64 }
-    let rows = if h >= 33 && w >= 118 { 3u64 } else if h >= 23 && w >= 60 { 2u64 } else { 1u64 }
-    let cols = if rows == 3 { 6u64 }
-        else { std.num.min(rows*2+if rows == 1 { 1u64 } else { 0u64 },w/15) }
+    let rows = if h >= 33 && w >= 127 { 3u64 } else if h >= 23 && w >= 60 { 2u64 } else { 1u64 }
+    let cols = if rows == 3 { 6u64 } else if rows == 2 { 4u64 } else { std.num.min(3u64,w/15) }
     let span = (13+2*rim)*cols
-    let left = if w >= span+20 && h >= 16 { 1u64 } else { (w-span)/2 }
+    let side = if w >= span+37 && h >= 23 { 37u64 } else { 0u64 }
     let bottom = if h >= 15 { 3u64 } else { 2u64 }
-    .{x:left,y:1+(h-1-bottom-(7+2*rim)*rows)/2,w:cols,h:rows,rim}
+    .{x:(w-span-side)/2,y:1+(h-1-bottom-(7+2*rim)*rows)/2,w:cols,h:rows,rim}
 }
 
-pub fn dungeon_box(w: u64,h: u64) -> Placement {
-    if w < 36 || h < 16 { return .{} }
-    let f = field(w,h)
-    let left = f.x+15*f.w+1
-    if left+18 > w { return .{} }
-    let rows = std.num.min(18u64,std.num.min((w-left)/2,h-10))
-    if rows < 8 { return .{} }
-    .{art:.Hunt,x:left+(w-left-2*rows)/2,y:3+(h-10-rows)/2,w:2*rows,h:rows}
+// Follow in short hops. Walking inside the camera window leaves the
+// underlying render.blood image in place, so only the sprites need patches.
+pub fn origin(d: Dungeon) -> u64 {
+    let p = d.state.hero
+    let x = std.num.min(WIDTH-15,(std.num.max(p%WIDTH,4u64)-4)/6*6)
+    let y = std.num.min(HEIGHT-9,(std.num.max(p/WIDTH,2u64)-2)/4*4)
+    y*WIDTH+x
 }
 
-pub fn fx(f: Field,p: u64) -> u64 { f.x+(p%15+f.rim-1)*f.w }
-pub fn fy(f: Field,p: u64) -> u64 { f.y+(p/15+f.rim-1)*f.h }
-
-priv fn stone(mut g: terminal.Grid,f: Field,x: u64,y: u64,p: u64,plain: bool) {
-    let brick = if (p*7+p/15)%5 < 2 { 0x542234u32 } else { 0x46202eu32 }
-    fill(mut g,x,y,f.w,f.h,brick)
-    if plain { label(mut g,x,y,f.w,"######",0xa85b70,brick); return }
-    label(mut g,x,y,f.w,"▀▀▀▀▀▀",0x853345,brick)
-    if f.h > 1 {
-        label(mut g,x,y+f.h-1,f.w,"▄▄▄▄▄▄",0x270e1b,brick)
-        label(mut g,x+f.w-1,y,1,"▌",0x783043,0x29111c)
-        if p == 3 || p == 11 || p == 123 || p == 131 {
-            label(mut g,x+1,y,2,"▟▙",GOLD,0x952232)
-            label(mut g,x+1,y+1,2,"▝▘",CRIMSON,0x350e18)
-        }
-    }
+pub fn world(d: Dungeon,i: u64) -> u64 { origin(d)+i/15*WIDTH+i%15 }
+pub fn visible_tile(d: Dungeon,p: u64) -> bool {
+    let a = origin(d)
+    p%WIDTH >= a%WIDTH && p%WIDTH < a%WIDTH+15 && p/WIDTH >= a/WIDTH && p/WIDTH < a/WIDTH+9
 }
 
-priv fn floor_tile(mut g: terminal.Grid,d: Dungeon,f: Field,p: u64,ms: u64,plain: bool) {
-    let x = fx(f,p)
-    let y = fy(f,p)
+pub fn fx(f: Field,i: u64) -> u64 { f.x+(i%15+f.rim-1)*f.w }
+pub fn fy(f: Field,i: u64) -> u64 { f.y+(i/15+f.rim-1)*f.h }
+
+pub fn glyph(d: Dungeon,p: u64) -> str {
+    let s = d.state
+    if p == s.hero { return "@" }
+    if p == s.foe && s.hp > 0 { return "M" }
+    if s.split && p == s.twin { return "&" }
+    if p == d.stairs { return ">" }
+    if p == s.vial { return "+" }
+    if ward(s,p) { return match tile(d,p) { 'w' => "W", 'A' => "A", 'h' => "H", _ => "*" } }
     let t = tile(d,p)
-    if t == '#' { stone(mut g,f,x,y,p,plain); return }
+    if t == 'A' { return "a" }
+    if t == 'w' && rank(d) == 1 { return "." }
+    std.text.from_scalar(t)
+}
+
+priv fn map_ink(tag: str) -> u32 {
+    if tag == "M" || tag == "!" { ROSE }
+    else if tag == "W" || tag == "*" || tag == ">" { GOLD }
+    else if tag == "@" || tag == "+" { MINT }
+    else if tag == "~" { 0x80213c }
+    else if tag == "#" || tag == "." { 0x613447 }
+    else { TEXT }
+}
+
+priv fn grid_room(mut g: terminal.Grid,d: Dungeon,f: Field,plain: bool,ms: u64) {
     let s = d.state
-    let r = p/15
-    let aimed = d.aim > 0 && r >= std.num.min(s.hero/15,d.aim) && r <= std.num.max(s.hero/15,d.aim)
-    let beam = ms < 255 && d.effect == "cut" && tile_gap(p%15,s.hero%15)*11 <= ms && r >= d.low && r <= d.high
-    let danger = s.hp > 0 && threatened(s,p,barrage(d),d.level == HUNTS)
-    let bg = if aimed { 0x573a24u32 } else if beam { 0x963043u32 }
-        else if t == '~' { 0x090708u32 } else if danger { 0x651327u32 }
-        else if p%2 == 0 { 0x1d161eu32 } else { 0x17131bu32 }
-    fill(mut g,x,y,f.w,f.h,bg)
-    let cx = x+(f.w-1)/2
-    let cy = y+f.h/2
-    if t == '~' {
-        label(mut g,x,cy,f.w,"~~~~~~",0x80213c,bg)
-    } else if danger { label(mut g,cx,cy,1,"!",ROSE,bg) }
-    else if p%4 == 1 { label(mut g,cx,cy,1,if plain { "." } else { "·" },0x573441,bg) }
-    let seal = ward(s,p)
-    let mark = if plain && seal && t == 'W' { "W" }
-        else if plain && seal && t == 'H' { if f.w >= 3 { "HEX" } else { "H" } }
-        else if t == 'A' || t == 'B' { std.text.from_scalar(t) }
-        else if t == 'H' || t == 'h' { if f.w >= 3 { "hex" } else { "h" } }
-        else if t == 'w' || t == 'W' { "w" }
-        else if p == s.vial { "+" } else if seal { "*" } else { "" }
-    if !mark.is_empty() {
-        let col = if seal { GOLD } else { MINT }
-        let pad = if seal { 0x542719u32 } else { 0x0c322eu32 }
-        if f.h > 1 && !plain { label(mut g,cx,y,1,if seal { "◆" } else { "˙" },col,bg) }
-        label(mut g,x+(f.w-mark.len())/2,cy,mark.len(),mark,col,pad)
-    }
-    if beam {
-        label(mut g,x,cy,f.w,if plain { "------" } else { "━━━━━━" },if ms < 100 { TEXT } else { GOLD },CRIMSON)
-    }
-}
-
-priv fn travel(a: u64,b: u64,ms: u64) -> u64 {
-    if ms >= 130 { return b }
-    (a*(130-ms)+b*ms+65)/130
-}
-
-priv fn actor(mut g: terminal.Grid,f: Field,x: u64,y: u64,who: str,col: u32,plain: bool,level: u64) {
-    let b = if who == "M" { 0x840e28u32 } else if who == "@" { 0x16413fu32 } else { 0x382838u32 }
-    let cx = x+(f.w-1)/2
-    if plain || f.h == 1 {
-        label(mut g,cx,y,1,who,col,b)
-        return
-    }
-    let top = y+f.h-2
-    if who == "&" {
-        label(mut g,cx-1,top,3,"▗▄▖",col,b)
-        label(mut g,cx-1,top+1,3,"▟&▙",col,b)
-    } else if who == "M" {
-        let crest = match level {
-            1 => "◥▄◤", 2 => "▛▀▜", 3 => "▼▼▼", 4 => "▐█▌",
-            5 => "◢●◣", 6 => "▟▙▟", 7 => "╱◆╲", _ => "▙▟▙"
-        }
-        label(mut g,cx-1,top,3,crest,if level == HUNTS { GOLD } else { CRIMSON },b)
-        label(mut g,cx-1,top+1,3,"▜M▛",col,b)
-    } else {
-        label(mut g,cx-1,top,3,"▗█▖",col,b)
-        label(mut g,cx-1,top+1,3,"▟@╱",col,b)
-    }
-}
-
-priv fn actors(mut g: terminal.Grid,d: Dungeon,f: Field,ms: u64,plain: bool) {
-    let s = d.state
-    let hx = fx(f,s.hero)
-    let hy = fy(f,s.hero)
-    let mx = fx(f,s.foe)
-    let my = fy(f,s.foe)
-    if s.split { actor(mut g,f,fx(f,s.twin),fy(f,s.twin),"&",SOFT,plain,d.level) }
-    if s.hp > 0 {
-        let x = if ms < 130 && d.target > 0 { travel(fx(f,d.target),mx,ms) } else { mx }
-        let y = if ms < 130 && d.target > 0 { travel(fy(f,d.target),my,ms) } else { my }
-        actor(mut g,f,x,y,"M",TEXT,plain,d.level)
-    } else {
-        label(mut g,mx,my,f.w,if ms < 260 { "*+*" } else { "x" },GOLD,PANEL)
-    }
-    if ms < 200 && d.effect == "strike" && close_to(s.hero,d.target) {
-        let x = fx(f,d.target)
-        let y = fy(f,d.target)
-        for j in 0..f.h {
-            label(mut g,x+f.h-1-j,y+j,1,if plain { "/" } else { "╱" },TEXT,CRIMSON)
-        }
-    }
-    // Sparks radiate from the impact tile. Each effect ends on a clean grid.
-    if ms < 265 && !plain && f.h > 1 && !d.history.is_empty() && d.effect != "rewind" {
-        let last = d.history[d.history.len()-1]
-        let hit = s.hp < last.hp
-        let wounded = s.life < last.life
-        if hit || wounded || shields(s) < shields(last) {
-            let seal = if last.a != 0 && !ward(s,last.a) { last.a } else { last.b }
-            let at = if hit { d.target } else if wounded { s.hero } else { seal }
-            let dx = 1+ms/55
-            let dy = 1+ms/120
-            let color = if wounded { ROSE } else if hit { CRIMSON } else { GOLD }
-            let cx = fx(f,at)+(f.w-1)/2
-            let cy = fy(f,at)+f.h/2
-            for px in [cx-dx,cx+dx] {
-                for py in [cy-dy,cy+dy] {
-                    label(mut g,px,py,1,if ms < 100 { "◆" } else { "·" },color,PANEL)
-                }
+    let start = 1-f.rim
+    for j in start..9-start {
+        for i in start..15-start {
+            let n = j*15+i
+            let p = world(d,n)
+            let x = fx(f,n)
+            let y = fy(f,n)
+            let r = p/WIDTH
+            let tag = glyph(d,p)
+            let danger = ground(d,p) && threatened(d,s,p)
+            let aim = d.aim > 0 && r >= std.num.min(s.hero/WIDTH,d.aim) && r <= std.num.max(s.hero/WIDTH,d.aim)
+            let beam = ms < 250 && d.effect == "cut" && r >= d.low && r <= d.high
+            let bg = if aim { 0x573a24u32 } else if beam || danger { 0x73172cu32 }
+                else if tag == "#" { 0x442232u32 } else if tag == "@" { 0x16413fu32 }
+                else if tag == "M" { 0x840e28u32 } else if p%2 == 0 { 0x1d161eu32 } else { 0x17131bu32 }
+            fill(mut g,x,y,f.w,f.h,bg)
+            if tag == "#" || tag == "~" {
+                label(mut g,x,y,f.w,if tag == "#" { "######" } else { "~~~~~~" },map_ink(tag),bg)
+            } else {
+                if danger && tag == "." { tag = "!" }
+                if tag == "a" && !plain { tag = "A" }
+                label(mut g,x+(f.w-1)/2,y+f.h/2,1,tag,if p == s.hero { MINT } else if ward(s,p) { GOLD } else { map_ink(tag) },bg)
             }
         }
     }
-    let x = hx
-    let y = hy
-    if ms < 150 && d.from > 0 && s.hero != d.from {
-        let ox = fx(f,d.from)
-        let oy = fy(f,d.from)
-        if d.effect == "move" {
-            x = travel(ox,hx,ms)
-            y = travel(oy,hy,ms)
-        } else {
-            label(mut g,ox,oy,f.w,"*+*",GOLD,LINE)
-            label(mut g,hx,hy,f.w,"*+*",MINT,LINE)
+}
+
+// A full floor, including destinations outside the camera. Compress pairs
+// of rows on the smallest terminals, keeping actors and objectives on top.
+priv fn atlas(mut g: terminal.Grid,d: Dungeon,x: u64,y: u64,compact: bool,plain: bool) {
+    let scale = if d.atlas && g.cols >= 68 { 2u64 } else { 1u64 }
+    let step = if compact { 2u64 } else { 1u64 }
+    for j in 0..(HEIGHT+step-1)/step {
+        for i in 0..WIDTH {
+            let p = j*step*WIDTH+i
+            let tag = glyph(d,p)
+            if compact && p+WIDTH < AREA {
+                let other = glyph(d,p+WIDTH)
+                if tag == "#" || tag == "~" || (tag == "." && ground(d,p+WIDTH)) || other == "@" ||
+                    (tag != "@" && (other == "M" || other == ">" || ward(d.state,p+WIDTH))) { tag = other; p += WIDTH }
+            }
+            let lit = visible_tile(d,p)
+            let bg = if tag == "#" { if lit { 0x5b313fu32 } else { 0x321c27u32 } }
+                else if tag == "~" { if lit { 0x530e23u32 } else { 0x300c18u32 } }
+                else if lit { 0x28212du32 } else { 0x100e14u32 }
+            let color = if ward(d.state,p) && p != d.state.foe { GOLD } else { map_ink(tag) }
+            if !plain {
+                if tag == "a" { tag = "A" }
+                if tag == "#" { tag = " " }
+                else if tag == "." { tag = "·" }
+                else if tag == "@" { tag = "◆" }
+            }
+            if scale == 2 { fill(mut g,x+i*2,y+j,2,1,bg) }
+            label(mut g,x+i*scale,y+j,1,tag,color,bg)
         }
     }
-    actor(mut g,f,x,y,"@",if s.life == 0 || (ms < 220 && !d.history.is_empty() && s.life < d.history[d.history.len()-1].life) { ROSE } else { MINT },plain,d.level)
 }
 
 priv fn field_help(mut g: terminal.Grid,d: Dungeon) {
-    let w = g.cols
-    let h = g.rows
     let lines = [
-        "Mint hunter   + healing flask",
-        "Gold seals shield the monster.",
-        "! red = dodge or hit this turn",
-        "h left   j down   k up   l right",
-        "3l run three steps   x strike",
-        "u undo   R retry   Enter wait",
-        "? close   q quit   :Practice",
-        "Move once per command. No timer.",
-        "A hit stops the enemy attack.",
-        "Strike from any adjacent tile.",
-        "Use Ctrl-R to redo a turn.",
-        "Space t comes back to your run."
+        "BLOOD HUNT    /    ? close   q leave run",
+        "One command per turn. No timer.",
+        "3l runs three right. Enter waits.",
+        "x strikes next to M, even diagonally.",
+        "Gold first. W stone, A gate, H hex.",
+        "! dodge or hit. + heals. m opens map.",
+        "Kill M, reach > and press Enter.",
+        "Death resets all skills and floors."
     ]
-    let span = std.num.min(62u64,w-2)
-    let x = (w-span)/2
-    let n = std.num.min(h-3,lines.len())
-    fill(mut g,x,1,span,h-2,PANEL)
-    for i in 0..n { label(mut g,x+1,i+1,span-2,lines[i],if i == 0 { GOLD } else { TEXT },PANEL) }
-    if h > 15 { label(mut g,x+1,14,span-2,d.tip,GOLD,PANEL) }
+    let x = (g.cols-std.num.min(50u64,g.cols))/2
+    let n = std.num.min(9u64,rank(d))
+    let top = std.num.min(lines.len(),g.rows-n)
+    for i in 0..top { label(mut g,x,i,g.cols-x,lines[i],if i == 0 { ROSE } else { TEXT },PANEL) }
+    for i in 1..n+1 {
+        let tip = ability(i)
+        label(mut g,x,top+i-1,g.cols-x,"${i}   $tip",if i == n { GOLD } else { MINT },PANEL)
+    }
 }
 
 priv fn cue(d: Dungeon) -> str {
     let s = d.state
-    if s.life == 0 { return "FALLEN   u rewind / R retry" }
-    if s.hp == 0 { return if d.level == HUNTS { "DAWN BREAKS   Enter replay" } else { "SLAIN   Enter next chamber" } }
+    if s.life == 0 { return "FALLEN   Enter new run" }
     if !d.prefix.is_empty() { return "INPUT   ${d.prefix}_" }
     if d.count != 0 { return "COUNT   ${d.count}_" }
     if d.aim != 0 { return "VISUAL   j/k extend   d cut" }
-    if barrage(d) { return if d.level == HUNTS { "Crossfire! Dodge or hit." } else { "Dodge the red row or land a hit!" } }
-    if close_to(s.hero,s.foe) && shields(s) == 0 { return "In reach! x strike or dodge" }
-    if s.life == 1 && d.message == d.lesson && s.vial != 0 { return "One life! Reach + or rewind." }
-    if s.split && shields(s) != 0 && d.message == d.lesson { return "Take both stars. Mint moves." }
-    if d.level == 8 && shields(s) == 0 && d.message == d.lesson { return "Line up dd or slice rows with V" }
-    if shields(s) == 0 && d.message == d.lesson && d.level != 4 && d.level != 6 { return "Strike up close with x." }
-    d.message.clone()
+    if s.hp == 0 {
+        if s.hero == d.stairs { return "Enter to descend" }
+        if !d.message.is_empty() && d.last.hp == 0 { return d.message.clone() }
+        if d.last.hp > 0 { let tip = ability(rank(d)); return "LEVEL UP   $tip" }
+        return "Find > stairs   m map"
+    }
+    if close_to(s.hero,s.foe) && shields(s) == 0 { return "In reach! x strike" }
+    if volley(d,s) { return if d.level == HUNTS { "Crossfire! Dodge or hit." } else { "Dodge the red row or hit!" } }
+    if s.windup { return "Dodge! Move off red tiles." }
+    if !d.message.is_empty() { return d.message.clone() }
+    if d.depth == 1 {
+        if s.time == 0 { return "Try 5l then x to slay the bat." }
+        return "Move next to M, then strike with x"
+    }
+    if shields(s) > 0 {
+        if d.depth == 2 && s.time == 0 { return "w to break the gold seal" }
+        if d.depth == 3 && s.time == 0 { return "fA to blink to the gold A" }
+        if d.depth == 4 { return "Line up with W, then dd" }
+        if d.depth == 5 && s.b != 0 && !s.searched { return "/hex Enter, repeat n to gold H" }
+        if d.depth == 6 { return "Vjd cuts your row and one below" }
+        if d.depth == 7 && s.b != 0 { return if s.split { "Ctrl-W w to swap" } else { "Ctrl-W v then Ctrl-W w to swap" } }
+        return "Take gold seals   m map"
+    }
+    "Slay M   x up close   m map"
 }
 
 pub fn dungeon_view(mut g: terminal.Grid,d: Dungeon,layer: Pictures,display: Display) {
@@ -218,68 +178,56 @@ pub fn dungeon_view(mut g: terminal.Grid,d: Dungeon,layer: Pictures,display: Dis
     let h = g.rows
     let f = field(w,h)
     let s = d.state
-    let box = dungeon_box(w,h)
     let plain = display == .Plain
-    let ms = layer.action_ms
+    let zone = biome_name(d)
+    let lv = rank(d)
+    let seals = shields(s)
     terminal.clear(mut g)
     terminal.hide_cursor(mut g)
     fill(mut g,0,0,w,h,PANEL)
-    if layer.room.bounds.w == 0 {
-        let start = 1-f.rim
-        for j in start..9-start {
-            for i in start..15-start { floor_tile(mut g,d,f,j*15+i,ms,plain) }
-        }
-        actors(mut g,d,f,ms,plain)
-    } else if display == .Cells {
-        room_cells(mut g,layer.room.canvas,d,f)
+    if d.help { field_help(mut g,d); return }
+    if d.atlas {
+        let x = (w-if w >= 68 { WIDTH*2 } else { WIDTH })/2
+        label(mut g,x,0,WIDTH,"F${d.depth}   $zone   m close",ROSE,PANEL)
+        atlas(mut g,d,x,1,h < HEIGHT+1,plain)
+        if h >= 20 { label(mut g,x,19,WIDTH,"M foe   * W A H seals   > stairs",GOLD,PANEL) }
+        return
     }
-    let life = if plain { "LIFE ${s.life}" } else if s.life == 3 { "♥ ♥ ♥" }
-        else if s.life == 2 { "♥ ♥ -" } else if s.life == 1 { "♥ - -" } else { "- - -" }
-    let seals = shields(s)
+    if layer.room.bounds.w == 0 { grid_room(mut g,d,f,plain,layer.action_ms) }
+    else if display == .Cells { room_cells(mut g,layer.room.canvas,d,f) }
     if w >= 66 && h >= 15 {
         label(mut g,0,0,14,"  BLOOD HUNT  ",PANEL,CRIMSON)
-        label(mut g,16,0,29,"${d.level}/8   ${d.name}",TEXT,PANEL)
-        label(mut g,w-24,0,14,"TURN ${s.time}",SOFT,PANEL)
-        label(mut g,w-8,0,8,life,ROSE,PANEL)
-    } else if h < 15 {
-        label(mut g,1,0,w-1,"${d.level}/8 HP ${s.hp} SEALS $seals   $life",TEXT,PANEL)
-    } else { label(mut g,1,0,w-1,"${d.level}/8  ${d.name}  $life",TEXT,PANEL) }
-    if box.w > 0 {
-        let x = f.x+f.w*15+1
-        let width = w-x
-        hunt_portrait(mut g,layer,display,box)
-        let title = match d.level {
-            1 => "THE CRYPT", 2 => "WORD BRIDGES", 3 => "BLINK GATES", 4 => "THE TRENCH",
-            5 => "HEX ISLES", 6 => "THE CHAPEL", 7 => "TWIN VAULTS", _ => "THE THRONE"
-        }
-        label(mut g,x,1,width,"//  $title",ROSE,PANEL)
-        label(mut g,x,h-7,width,"HP ${s.hp}   SEALS $seals",GOLD,PANEL)
-        label(mut g,x,h-5,width,if plain { "@ YOU   M FOE" }
-            else if s.split { "MINT YOU   TWIN" } else { "MINT YOU   + HEAL" },MINT,PANEL)
+        let title = if w < 78 { "FLOOR ${d.depth}" } else { "FLOOR ${d.depth}   /   $zone" }
+        label(mut g,16,0,w-49,title,TEXT,PANEL)
+        label(mut g,w-33,0,33,"LV $lv    TURN ${s.time}    LIFE ${s.life}/5",ROSE,PANEL)
+    } else {
+        label(mut g,0,0,w,"F${d.depth} LV $lv LIFE ${s.life} HP ${s.hp} SEALS $seals",TEXT,PANEL)
     }
-    let hint = cue(d)
-    let danger = s.hp > 0 && (s.life == 0 || barrage(d) || close_to(s.hero,s.foe))
-    let hot = if s.hp == 0 { MINT } else if danger { ROSE } else { GOLD }
-    fill(mut g,0,h-2,w,1,LINE)
-    label(mut g,1,h-2,w-1,hint,hot,LINE)
-    if w >= 66 { label(mut g,w-27,h-2,27,"? help    R retry    q exit",TEXT,LINE) }
+    let side = w >= f.w*15+37 && h >= 23
+    if side {
+        let x = f.x+f.w*15+3
+        let y = f.y+(f.h*9-18)/2
+        label(mut g,x,y,WIDTH,"//  FLOOR MAP     m expand",ROSE,PANEL)
+        atlas(mut g,d,x,y+1,false,plain)
+    }
+    let danger = s.life > 0 && (volley(d,s) || s.windup)
     if h >= 15 {
-        let state = if box.w == 0 { "HP ${s.hp}   SEALS $seals   " } else { "" }
-        let turn = if s.hp == 0 { "Room clear" } else if s.life == 0 { "Time stopped" }
-            else if danger { "! Attack incoming" } else { "Your move" }
-        label(mut g,1,h-3,w-1,"$state$turn",if danger { ROSE } else { MINT },PANEL)
-        if w >= 66 { label(mut g,w-38,h-3,38,"u rewind   Enter wait   ! danger",SOFT,PANEL) }
+        let state = if s.life == 0 { "Run ended   /   Floor ${d.depth}" }
+            else if s.hp == 0 { "SLAIN   /   > stairs   Enter descend" }
+            else { "${d.name}   HP ${s.hp}   SEALS $seals" }
+        label(mut g,1,h-3,w-1,state,if s.hp == 0 { MINT } else { TEXT },PANEL)
+        if w >= 66 {
+            label(mut g,w-26,h-3,26,if danger { "! Attack next turn" } else { "+ heal   > stairs   M foe" },if danger { ROSE } else { SOFT },PANEL)
+        }
     }
-    let short = match d.level {
-        1 => "h left j down k up l right x hit",
-        2 => "w next   b back   x hit   ? help",
-        3 => "fA right   FB left   x hit   ?",
-        4 => "dd cut row   u undo   Enter wait",
-        5 => "/hex Enter   n next   x hit   ?",
-        6 => "V select   j/k extend   d cut",
-        7 => "Ctrl-W v twin   Ctrl-W h/l swap",
-        _ => "w  fA  /hex  dd  Vjd  x   ? help"
-    }
-    label(mut g,1,h-1,w-1,if w >= 66 { d.tip.clone() } else { short },TEXT,PANEL)
-    if d.help { field_help(mut g,d) }
+    fill(mut g,0,h-2,w,1,LINE)
+    let span = if w >= 72 { w-25 } else { w-1 }
+    label(mut g,1,h-2,span,cue(d),if danger || s.life == 0 { ROSE } else { GOLD },LINE)
+    if w >= 72 { label(mut g,w-23,h-2,23,"m map   ? help   q exit",TEXT,LINE) }
+    let tip = if s.life == 0 { "Floor ${d.depth}   /   ${s.time} turns on this floor" }
+        else if s.hp == 0 && d.depth == 1 && s.hero <= 4*WIDTH+10 { "Try 4w then l and Enter" }
+        else if w < 44 && lv == 1 { "h left j down k up l right x hit" }
+        else { ability(std.num.min(lv,8u64)) }
+    label(mut g,1,h-1,w-1,tip,MINT,PANEL)
+    if w >= 72 && lv > 1 && s.life > 0 { label(mut g,w-30,h-1,30,"hjkl move   x hit   3l run",SOFT,PANEL) }
 }
