@@ -73,6 +73,8 @@ Build one versioned guest recipe, producing separate VM images and container ima
 
 Keep the current run snapshot, append-only ordered events, attempts, questions, reservations and timers in the database. Write large outputs to staging first, verify size and digest, then commit an immutable reference. Make incomplete uploads invisible. Sweep unreferenced uploads after a grace period. Keep logs bounded and separate from the decision stream. Back up metadata and the blobs referenced by the same snapshot.
 
+**Restoring an older backup.** Start in recovery mode with dispatch, client starts and approvals paused. Isolate the old owner, revoke old runner grants and issue a fresh deployment epoch that cannot be reused by restoring the database. Scope every lease and callback to that epoch. Inventory guests, disks, provider jobs, receipts and spend against the restore point, including resources with no surviving intent row. Fence out old writes and import verified receipts through reconciliation. Hold unresolved jobs and affected budgets. A missing request key after a restore is insufficient evidence to start again. Require operator clearance before resuming affected scopes.
+
 ## Small public contract
 
 Offer versioned HTTP with JSON over a private Unix socket locally and authenticated HTTPS remotely. A CLI can translate the same operations to JSON Lines for editor adapters. Scope every lookup, stream and artifact to its authorized principal and tenant. Separate submit, observe, decide and administer permissions.
@@ -130,7 +132,7 @@ For a change, one guest writes a candidate against a base commit. Export its dif
 
 | Boundary | Rule |
 | --- | --- |
-| Claim | Atomically claim a ready attempt with a monotonically increasing generation and server-side expiry. Persist intent before provisioning and again before each billable call. Reuse the execution key across lease changes. Use separate operation keys for VM creation and model submission. |
+| Claim | Atomically claim a ready attempt with a monotonically increasing generation and server-side expiry. Persist intent before provisioning and before starting each externally observable operation. Reuse the execution key across lease changes. Use separate operation keys for VM creation and model submission. |
 | Heartbeat lost | Stop issuing work on the expired lease. A new generation may reconcile. Reject stale writes and quarantine late artifacts. Fencing database writes cannot stop an old process from spending. Enforce guest deadlines independently. |
 | Finish or retry | Commit a result once per run, node, visit and attempt. A retried upload or acknowledgement cannot release a join twice. Retry only explicitly repeatable work with bounded attempts, backoff and a persisted wake time. A new attempt gets a new identity. External effects need [downstream idempotency](https://docs.temporal.io/activity-definition#idempotency). |
 | Human input | Store a question with run, attempt, exact action, target, manifest digest and expiry. Compare and consume the open question atomically. Reject stale or mismatched decisions. For planned gates release compute while waiting. For an in-session prompt use a bounded wait and terminate or suspend according to proven capabilities. |
@@ -138,6 +140,8 @@ For a change, one guest writes a candidate against a base commit. Export its dif
 | Cleanup | Label guests, disks and uploads with owner, execution key and expiry. Reconcile on startup and periodically. Use an independent infrastructure TTL or cleanup job for cloud resources even if the worker host is down. Alert on orphans and outstanding charges. |
 
 ### Provider and guest boundaries
+
+**Define what can be recovered.** An opaque agent CLI inside a VM may make many paid calls. Track the whole CLI session as one operation. Persist intent before launch and capture the guest and session IDs separately. Losing the session receipt or final output without authoritative lookup leaves the attempt unknown. A VM receipt alone cannot prove how many requests were made. Track individual model calls only when a provider or mandatory gateway can record and reconcile them. Reject a hard per-call limit unless that layer can enforce it and the guest cannot bypass it.
 
 Keep machine provisioning and agent execution independent. A runner matches a trusted installation profile against the request. The profile selects a guest driver, immutable image, network policy, identity and resource limits. The provider adapter implements `describe / submit / inspect / events / respond / cancel / collect` from the [harness contract](agent-harness.md#2-braki--executor). A VM can run OpenCode over ACP, Codex, Claude Code or Grok with approved tooling. A hosted adapter uses a provider receipt instead. No automatic model or account substitution.
 
@@ -149,10 +153,10 @@ Keep machine provisioning and agent execution independent. A runner matches a tr
 
 | Order | Owner and scope | Proof required |
 | --- | --- | --- |
-| 1 | Worker project · offline `task/v1`, SQLite volume, fake runner, CLI and recorded fixtures | Start via Compose, lose the start reply, recreate the service with its volume, reconnect from a second client and see one receipt. Inject an ambiguous acceptance and see one job or an explicit hold. |
+| 1 | Worker project · offline `task/v1`, SQLite volume, fake runner, CLI and recorded fixtures | Start via Compose, lose the start reply, recreate the service with its volume, reconnect from a second client and see one receipt. Inject an ambiguous acceptance and see one job or an explicit hold. Restore a backup taken before submission. Reject the old lease and reconcile the simulated charge without resubmission. |
 | 2 | Braki · extract the transition and checkpoint for a bounded fork/join, questions and timers | Compare with attached execution. Kill after two of four completions, restart and run only remaining work. Join once. Advance a fake clock through retry and expiry. Reject unsupported graph features at planning. |
 | 3 | Neoblood · durable endpoint and reconnect | Quit mid-run, reopen, replay duplicate events, answer once and reject a stale patch. Confirm existing attached cancellation and chat still work. |
 | 4 | Worker · trusted fixture container and first full VM runner | Run the same offline Blood tests on both. Prove isolation requirements cannot downgrade. Force a lost lease and host restart, verify stale completion rejection and zero leftover guests or disks. |
-| 5 | Worker and Braki · first approved cloud VM, then one agent adapter per PR | Exercise EC2 creation and deletion with fixed placement and a time limit. Then prove one approved model call, one candidate and four independent reviews. Repeat the driver suite on another cloud before claiming portability. |
+| 5 | Worker and Braki · first approved cloud VM, then one agent adapter per PR | Exercise EC2 creation and deletion with fixed placement and a time limit. Then prove one approved model call, one candidate and four independent reviews. Simulate an opaque CLI making several calls and losing its receipt. Reject unenforceable caps. Repeat the driver suite on another cloud before claiming portability. |
 
 **First end-to-end demo after steps 1–3.** One local install, no provider credentials. Submit a fixture from a terminal, disconnect, restart the service, attach from a different client, answer a waiting question and retrieve a verified artifact. Report cold start, queue delay, recovery time, repeated dispatches and resources left behind. Duplicate paid dispatches and leaked machines must both be zero. Defer HA, arbitrary plugins, warm pools and Wasm until the failure tests pass.
