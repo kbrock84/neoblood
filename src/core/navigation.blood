@@ -1,0 +1,396 @@
+namespace neoblood
+
+// Offsets are UTF-8 byte boundaries. A final line terminator does not create
+// a second destination for G, paragraph motions or section jumps.
+pub fn last_row(lines: Vec<str>) -> u64 {
+    let last = lines.len()-1
+    if last > 0 && lines[last].is_empty() { last-1 } else { last }
+}
+
+pub struct Destination {
+    pos: u64
+    inclusive: bool = false
+    whole: bool = false
+    jump: bool = true
+}
+
+priv fn section(lines: Vec<str>,row: u64,command: str,count: u64) -> Option<Destination> {
+    let forward = command.starts_with("]") || command == "}"
+    let para = command.len() == 1
+    let marker = if command == "][" || command == "[]" { "}" } else { "{" }
+    let last = last_row(lines)
+    let r = std.num.min(row,last)
+    for pass in 0..count {
+        let in_text = !lines[r].is_empty()
+        loop {
+            if (forward && r == last) || (!forward && r == 0) {
+                if pass+1 != count { return .None }
+                let col = if forward && para && !lines[r].is_empty() {
+                    std.text.prev_grapheme(lines[r],lines[r].len())
+                } else { 0u64 }
+                return .Some(.{pos:offset(lines,r,col),inclusive:forward && para})
+            }
+            r = if forward { r+1 } else { r-1 }
+            if para {
+                if in_text && lines[r].is_empty() { break }
+                if !lines[r].is_empty() { in_text = true }
+            } else if lines[r].starts_with(marker) { break }
+        }
+    }
+    .Some(.{pos:offset(lines,r,0)})
+}
+
+priv fn partner(c: u8) -> u8 {
+    if c == '(' { 41 } else if c == ')' { 40 }
+    else if c == '[' { 93 } else if c == ']' { 91 }
+    else if c == '{' { 125 } else if c == '}' { 123 } else { 0 }
+}
+
+priv fn opening(c: u8) -> bool { c == '(' || c == '[' || c == '{' }
+
+// Mask complete quoted strings while retaining byte offsets. An unmatched
+// quote (e.g. in prose) must not swallow the rest of the source file.
+priv fn structural_bytes(s: str) -> Vec<u8> {
+    let out = Vec.zeroed_u8(s.len())
+    let quote = 0u8
+    let start = 0u64
+    let escaped = false
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        out[i] = c
+        if c == 10 { quote = 0; escaped = false; continue }
+        if escaped { escaped = false; continue }
+        if c == 92 { escaped = true; continue }
+        if quote != 0 && quote == c {
+            for j in start..i { out[j] = 0 }
+            quote = 0
+        } else if quote == 0 && (c == 34 || c == 39 || c == 96) {
+            quote = c
+            start = i
+        }
+    }
+    out
+}
+
+// Starting just outside the cursor, balance nested delimiters in the
+// direction of the requested unmatched character.
+priv fn unmatched(s: str,at: u64,want: u8,count: u64) -> Option<u64> {
+    let back = opening(want)
+    let other = partner(want)
+    let tokens = structural_bytes(s)
+    let i = at
+    let depth = count
+    while (back && i > 0) || (!back && i+1 < s.len()) {
+        i = if back { i-1 } else { i+1 }
+        let ch = tokens[i]
+        if ch != want && ch != other { continue }
+        let j = i
+        while j > 0 && s.byte(j-1) == 92 { j -= 1 }
+        if (i-j)%2 != 0 { continue }
+        if ch == other { depth += 1 } else { depth -= 1 }
+        if depth == 0 { return .Some(i) }
+    }
+    .None
+}
+
+priv fn sentence(s: str,at: u64,back: bool,count: u64) -> u64 {
+    let starts: Vec<u64> = [0u64]
+    let i = 0u64
+    while i < s.len() {
+        let c = s.byte(i)
+        let blank = c == 10 && i+1 < s.len() && s.byte(i+1) == 10
+        i += 1
+        if blank { starts.push(i) }
+        else if c != '.' && c != '!' && c != '?' { continue }
+        while i < s.len() && (s.byte(i) == ')' || s.byte(i) == ']' || s.byte(i) == 34 || s.byte(i) == 39) { i += 1 }
+        if i < s.len() && blank_at(s,i) {
+            while i < s.len() && blank_at(s,i) { i += 1 }
+            if i < s.len() { starts.push(i) }
+        }
+    }
+    let n = count
+    for j in 0..starts.len() {
+        let pos = starts[if back { starts.len()-1-j } else { j }]
+        if (back && pos < at) || (!back && pos > at) {
+            n -= 1
+            if n == 0 { return pos }
+        }
+    }
+    if back { 0u64 } else if s.ends_with("\n") { s.len()-1 } else { s.len() }
+}
+
+// Vim's default tab stops are eight cells apart. Both | and vertical
+// motion count terminal cells, never UTF-8 bytes.
+priv fn cell_step(line: str,at: u64,next: u64,col: u64) -> u64 {
+    if line.byte(at) == 9 { return 8-col%8 }
+    ui.tokens.str_width_range_with(line,at,next,.Unicode,8)
+}
+
+pub fn virtual_column(line: str,byte: u64) -> u64 {
+    let col = 0u64
+    let at = 0u64
+    while at < byte && at < line.len() {
+        let next = std.text.next_grapheme(line,at)
+        col += cell_step(line,at,next,col)
+        at = next
+    }
+    col
+}
+
+pub fn column_byte(line: str,goal: u64) -> u64 {
+    let col = 0u64
+    let at = 0u64
+    while at < line.len() {
+        let next = std.text.next_grapheme(line,at)
+        if next == line.len() { break }
+        col += cell_step(line,at,next,col)
+        if col > goal { break }
+        at = next
+    }
+    at
+}
+
+pub fn code_motion(e: Editor,s: str,at: u64,key: str,count: u64,explicit: bool) -> Option<Destination> {
+    if key == "]m" || key == "[m" || key == "]M" || key == "[M" { return method_motion(s,at,key,count) }
+    if key == "{" || key == "}" || key == "[[" || key == "]]" || key == "[]" || key == "][" {
+        return section(s.split("\n"),e.row,key,count)
+    }
+    if key == "%" && !explicit {
+        let i = at
+        while i < s.len() && s.byte(i) != 10 {
+            let want = partner(s.byte(i))
+            if want != 0 {
+                let dest = unmatched(s,i,want,1) ?? return .None
+                return .Some(.{pos:dest,inclusive:true})
+            }
+            i += 1
+        }
+        return .None
+    }
+    if key == "[{" || key == "]}" || key == "[(" || key == "])" {
+        let pos = unmatched(s,at,key.byte(1),count) ?? return .None
+        return .Some(.{pos})
+    }
+    if key == "(" || key == ")" {
+        return .Some(.{pos:sentence(s,at,key == "(",count)})
+    }
+    if key == "ge" || key == "gE" {
+        let pos = at
+        for _ in 0..count {
+            if pos > 0 && !blank_at(s,pos) {
+                let kind = word(s,pos)
+                while pos > 0 {
+                    let prev = std.text.prev_grapheme(s,pos)
+                    if blank_at(s,prev) || (key == "ge" && word(s,prev) != kind) { break }
+                    pos = prev
+                }
+            }
+            while pos > 0 && blank_at(s,std.text.prev_grapheme(s,pos)) { pos = std.text.prev_grapheme(s,pos) }
+            if pos > 0 { pos = std.text.prev_grapheme(s,pos) }
+        }
+        return .Some(.{pos,inclusive:true,jump:false})
+    }
+    if !(key == "%" || key == "gg" || key == "G" || key == "+" || key == "-" || key == "_" ||
+        key == "g_" || key == "g0" || key == "g^" || key == "g$" || key == "|" ||
+        key == "H" || key == "M" || key == "L" || key == "gj" || key == "gk") { return .None }
+    let lines = s.split("\n")
+    let last = last_row(lines)
+    let r = std.num.min(e.row,last)
+    let jump = false
+    if key == "%" {
+        if count > 100 { return .None }
+        r = ((last+1)*count+99)/100-1
+        jump = true
+    } else if key == "gg" || key == "G" {
+        r = if explicit { std.num.min(count-1,last) } else if key == "G" { last } else { 0u64 }
+        jump = true
+    } else if key == "H" || key == "M" || key == "L" {
+        let first = scroll_row(e.modal.top,r,e.modal.height)
+        let end = std.num.min(last,first+e.modal.height-1)
+        r = if key == "H" { std.num.min(first+count-1,end) }
+            else if key == "M" { (first+end)/2 } else { end-std.num.min(end-first,count-1) }
+        jump = true
+    } else if key == "+" || key == "gj" { r = std.num.min(last,r+count) }
+    else if key == "-" || key == "gk" { r -= std.num.min(r,count) }
+    else if key == "_" || key == "g_" || key == "g$" { r = std.num.min(last,r+count-1) }
+    let line = lines[r]
+    let col = nonblank(line,0)
+    if key == "g0" { col = 0 }
+    if key == "g_" || key == "g$" {
+        col = line.len()
+        if key == "g_" { while col > 0 && blank_at(line,col-1) { col -= 1 } }
+        if col > 0 { col = std.text.prev_grapheme(line,col) }
+    }
+    if key == "gj" || key == "gk" { col = ui.doc.boundary(line,std.num.min(e.byte,line.len()),.Before) }
+    if key == "|" { col = column_byte(line,count-1) }
+    let whole = jump || key == "+" || key == "-" || key == "_"
+    .Some(.{pos:offset(lines,r,col),whole,jump,inclusive:key == "g_" || key == "g$"})
+}
+
+pub fn scroll_row(top: u64,row: u64,height: u64) -> u64 {
+    if row < top { row } else if row >= top+height { row+1-height } else { top }
+}
+
+pub struct ObjectRange { lo: u64, hi: u64, lines: bool = false }
+
+pub fn object_range(s: str,at: u64,key: u32,around: bool,count: u64) -> Option<ObjectRange> {
+    if key == 'p' {
+        let lines = s.split("\n")
+        let row = std.bytes.count_byte(s[0..at],10)
+        let last = last_row(lines)
+        if row > last { return .None }
+        let blank = lines[row].trim().is_empty()
+        let start = row
+        while start > 0 && lines[start-1].trim().is_empty() == blank { start -= 1 }
+        let end = row
+        for pass in 0..count {
+            if pass > 0 || (blank && around) {
+                while end <= last && lines[end].trim().is_empty() { end += 1 }
+            }
+            if end > last { break }
+            let empty = lines[end].trim().is_empty()
+            while end <= last && lines[end].trim().is_empty() == empty { end += 1 }
+            if around && !blank {
+                let stop = end
+                while end <= last && lines[end].trim().is_empty() { end += 1 }
+                if end == stop {
+                    while start > 0 && lines[start-1].trim().is_empty() { start -= 1 }
+                }
+            }
+        }
+        let hi = if end >= lines.len() { s.len() } else { offset(lines,end,0) }
+        return .Some(.{lo:offset(lines,start,0),hi,lines:true})
+    }
+    let left = at
+    let right = at
+    if key == 39 || key == 34 || key == 96 {
+        while left > 0 && s.byte(left-1) != 10 { left -= 1 }
+        let found = false
+        let i = left
+        while i < s.len() && s.byte(i) != 10 {
+            if s.byte(i) == 92 && i+1 < s.len() && s.byte(i+1) != 10 { i += 2; continue }
+            if s.byte(i).to_u32() == key {
+                if !found { left = i; found = true }
+                else if i >= at { right = i; break }
+                else { found = false }
+            }
+            i += 1
+        }
+        if right <= left || right == s.len() || s.byte(right).to_u32() != key { return .None }
+        if around {
+            right += 1
+            let end = right
+            while right < s.len() && (s.byte(right) == 32 || s.byte(right) == 9) { right += 1 }
+            if end == right { while left > 0 && (s.byte(left-1) == 32 || s.byte(left-1) == 9) { left -= 1 } }
+            return .Some(.{lo:left,hi:right})
+        }
+    } else {
+        let want = if key == 'b' || key == '(' || key == ')' { 40u8 }
+            else if key == 'B' || key == '{' || key == '}' { 123u8 }
+            else if key == '[' || key == ']' { 91u8 } else { return .None }
+        let from = if at < s.len() && s.byte(at) == want { at+1 } else { at }
+        left = unmatched(s,from,want,count) ?? return .None
+        right = unmatched(s,left,partner(want),1) ?? return .None
+        if right < at { return .None }
+    }
+    if around { .Some(.{lo:left,hi:right+1}) } else { .Some(.{lo:left+1,hi:right}) }
+}
+
+pub fn remember_jump(mut m: Modal,at: u64) {
+    m.jump = at
+    m.forward.clear()
+    if !m.past.is_empty() && m.past[m.past.len()-1] == at { return }
+    if m.past.len() >= 100 { let _ = m.past.remove(0) ?? return }
+    m.past.push(at)
+}
+
+pub fn jump_history(mut e: Editor,s: str,back: bool,count: u64) {
+    let pos = cursor_at(e)
+    for _ in 0..count {
+        if back {
+            let next = e.modal.past.pop() ?? break
+            e.modal.forward.push(pos)
+            pos = next
+        } else {
+            let next = e.modal.forward.pop() ?? break
+            e.modal.past.push(pos)
+            pos = next
+        }
+    }
+    seek(mut e,s,pos)
+}
+
+pub fn identifier_search(mut e: Editor,s: str,at: u64,reverse: bool,whole: bool,count: u64) {
+    let start = at
+    while start < s.len() && !word(s,start) && s.byte(start) != 10 { start = std.text.next_grapheme(s,start) }
+    if !word(s,start) { return }
+    while start > 0 && word(s,std.text.prev_grapheme(s,start)) { start = std.text.prev_grapheme(s,start) }
+    let end = start
+    while word(s,end) { end = std.text.next_grapheme(s,end) }
+    let term = s[start..end].clone()
+    e.modal.reverse_search = reverse
+    e.modal.whole_word = whole
+    seek(mut e,s,start)
+    search(mut e,term,reverse,count)
+}
+
+test "empty inner pairs, drafts and scroll jumps preserve cursor boundaries" {
+    let e = file_editor(.{path:"example",baseline:"ab()cd\nline2\nthird\nfourth\nfifth\n"})
+    for k in "f(vi(d".chars() { assert press(mut e,k) }
+    assert e.doc.to_str().starts_with("ab()cd")
+    assert press(mut e,ESC)
+    e.modal.height = 2
+    search(mut e,"fourth",false)
+    assert e.row == 3 && press(mut e,5) && e.row == 3
+    assert press(mut e,15) && e.row == 0
+    assert press(mut e,9) && e.row == 3
+}
+
+test "counted identifier search wraps and avoids partial words" {
+    let e = file_editor(.{path:"example",baseline:"foo foobar foo foo"})
+    for k in "998*".chars() { assert press(mut e,k) }
+    assert e.byte == 15
+}
+
+// Method jumps follow the outer brace level and its direct children, like
+// Vim's class-oriented bracket motions. Nested statements are skipped.
+priv fn method_motion(s: str,at: u64,key: str,count: u64) -> Option<Destination> {
+    let tokens = structural_bytes(s)
+    let back = key.starts_with("[")
+    let opening = key.ends_with("m")
+    let matches: Vec<u64> = []
+    let depth = 0u64
+    for i in 0..tokens.len() {
+        let ch = tokens[i]
+        if ch != '{' && ch != '}' { continue }
+        if ch == '}' && depth > 0 { depth -= 1 }
+        if depth == 0 || (depth == 1 && (ch == '{') == opening) {
+            if back && i < at { matches.push(i) }
+            if !back && i > at {
+                matches.push(i)
+                if matches.len() == count { break }
+            }
+        }
+        if ch == '{' { depth += 1 }
+        if back && i >= at { break }
+    }
+    if matches.len() < count { return .None }
+    let index = if back { matches.len()-count } else { count-1 }
+    .Some(.{pos:matches[index]})
+}
+
+test "method jumps skip quoted braces and nested statements" {
+    let e = file_editor(.{path:"a",baseline:"class A {\nfn a() {\nif x { value() }\n}\nfn b() {\n}\n}\n"})
+    for k in "]m]m]m".chars() { assert press(mut e,k) }
+    assert e.row == 4
+    for k in "[M[m".chars() { assert press(mut e,k) }
+    assert e.row == 1
+}
+
+test "a new search cancels the end-of-line column" {
+    let e = file_editor(.{path:"a",baseline:"abcde\n12345\nabc\n"})
+    assert press(mut e,'$')
+    search(mut e,"123",false)
+    assert press(mut e,'j')
+    assert e.row == 2 && e.byte == 0
+}

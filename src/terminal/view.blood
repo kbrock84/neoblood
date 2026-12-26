@@ -60,7 +60,7 @@ pub fn code(mut g: terminal.Grid, e: Editor, a: Layout) {
 pub fn paint_code(mut g: terminal.Grid,e: Editor,a: Layout,left_edge: u64,top_edge: u64,focused: bool,row: u64) {
     let x = a.rail+left_edge
     let lines = e.doc.to_str().split("\n")
-    let first = if row >= a.body { row - a.body + 1 } else { 0u64 }
+    let first = scroll_row(e.modal.top,row,a.body)
     let notes = show_notes(e) && a.body > 1 && a.code >= 12
     let extra = 0u64
     if notes {

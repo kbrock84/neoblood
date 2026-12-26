@@ -51,7 +51,7 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
         else if task.done && task.draft.doc.len() > 0 { "Ctrl-L pick ACP    :next" }
         else if task.state == "draft" { "Ctrl-L resume draft    :cancel    :next" }
         else if task.state == "ready" { "Ctrl-L chat    ^G reply    :cancel   :next" }
-        else if task.done { ":next    [ ] scroll    :tasks hide" }
+        else if task.done { ":next    dock j/k    :tasks hide" }
         else { ":cancel    :next    :tasks hide" }
     log_line(mut g,x,bottom-1,width,footer,tone)
     let end = bottom-2
@@ -110,7 +110,7 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     }
     if !e.insert && e.command.is_empty() {
         fill(mut g,0,h-1,w,1,BASE)
-        label(mut g,1,h-1,w-2,"\\ commands    :log details    :tasks hide    :next queue    [ ] scroll    :cancel stop",SOFT,BASE)
+        label(mut g,1,h-1,w-2,"\\ commands    :log details    :tasks hide    :next queue    dock j/k    :cancel stop",SOFT,BASE)
     }
     if waiting && !question { label(mut g,x+width-11,y,11," ? :next  ",BASE,GOLD) }
 

@@ -1,0 +1,14 @@
+diagram[Neoblood   /   Code navigation](down dark)
+key = [Vim keys | Counts and operators](round red 214x72)
+seek = [Cursor | Jump history](round teal 214x72)
+move = [Motion | Boundary or matching pair](round purple 214x72)
+span = [Text object | Inside or around](round purple 214x72)
+select = [Selection | UTF-8 byte range](round teal 214x72)
+edit = [Edit | Yank, delete or change](round red 214x72)
+grid(gap 84x64) {
+  {key}, {move}, {seek}
+  {span}, {select}, {edit}
+}
+{key} > {move} > {seek}
+{key} > {span} > {select} > {edit}
+{move} > {select}

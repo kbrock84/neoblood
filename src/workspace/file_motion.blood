@@ -1,0 +1,43 @@
+namespace neoblood
+
+priv fn file_byte(c: u8) -> bool {
+    c >= 128 || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+        c == '/' || c == '.' || c == '_' || c == '-' || c == '+' || c == '@'
+}
+
+// gf and gF only visit existing regular files. Prefer paths next to the
+// current document, then fall back to the workspace directory.
+pub fn visit_reference(mut ws: Workspace,mut e: Editor,with_line: bool) needs { std.sys.Fs, std.os.Libc, Linux } {
+    let text = e.doc.to_str().split("\n")[e.row].clone()
+    let start = e.byte
+    while start < text.len() && !file_byte(text.byte(start)) { start += 1 }
+    if start == text.len() { e.note = "No file under cursor"; return }
+    while start > 0 && file_byte(text.byte(start-1)) { start -= 1 }
+    let end = start
+    while end < text.len() && file_byte(text.byte(end)) { end += 1 }
+    let name = text[start..end].clone()
+    let row = 0u64
+    if with_line {
+        while end < text.len() && (text.byte(end) == ':' || text.byte(end) == 32) { end += 1 }
+        let first = end
+        while end < text.len() && text.byte(end) >= '0' && text.byte(end) <= '9' { end += 1 }
+        if end > first { row = std.num.parse_u64(text[first..end].clone()) ?? 0u64 }
+    }
+    let parent = std.path.parent(e.file.path) ?? "."
+    let local = if name.starts_with("/") || parent.is_empty() { name.clone() } else { "$parent/$name" }
+    for path in [local.clone(),name.clone()] {
+        let st = std.sys.Fs.lstat(path) ?? continue
+        if st.kind != .File { continue }
+        let show = ws.desk.show
+        let _ = window_command(mut ws,mut e,":edit $path")
+        ws.desk.show = show
+        if !ws.viewer.status.is_empty() { return }
+        e.modal.preferred = .None
+        if row > 0 {
+            e.row = std.num.min(row-1,last_row(e.doc.to_str().split("\n")))
+            e.byte = 0
+        }
+        return
+    }
+    e.note = "File not found / $name"
+}
