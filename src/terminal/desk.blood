@@ -44,6 +44,7 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     fill(mut g,x,y,width,1,LINE)
     label(mut g,x,y,10,"  $count / $tasks   ",BASE,tone)
     label(mut g,x+11,y,width-12,"$title  /  $state   $name",TEXT,LINE)
+    if agent && !question && task.state == "running" && width >= 40 { draw_beat(mut g,d,x+width-10,y) }
     let room = bottom-y
     if room < 4 { return }
     let footer = if question { ":yes  once      :no  decline" }
@@ -83,20 +84,13 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     let height = end-top
     if task.title == ":flow" && height >= 6 && !d.detail && task.state != "error" {
         timeline(mut g,task,x,top+1,width,height)
+    } else if agent {
+        draw_feed(mut g,d,x,top+1,width,height)
     } else {
         let rows: Vec<str> = []
         for line in task.log {
             let extra = wrap(line,width,g.width_method)
             for row in extra { rows.push(row.clone()) }
-        }
-        if !task.stream.is_empty() {
-            let last = task.stream.len()
-            let from = ui.doc.boundary(task.stream,last-std.num.min(last,8192u64),.After)
-            let recent = task.stream[from..last].clone()
-            for line in recent.split("\n") {
-                let extra = wrap(line,width,g.width_method)
-                for row in extra { rows.push(row.clone()) }
-            }
         }
         let skip = std.num.min(d.scroll,rows.len()-std.num.min(rows.len(),height))
         let stop = rows.len()-skip

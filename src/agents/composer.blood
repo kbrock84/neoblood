@@ -179,7 +179,7 @@ pub fn chat_leader(mut ws: Workspace) -> bool {
     if draft.insert || draft.modal.visual || !draft.command.is_empty() || !draft.modal.prefix.is_empty() { return false }
     ws.picker = Picker {mode:"SPACE",from_chat:true}
     for a in ws.registry.actions {
-        if (a.command == ":chats" || is_control(a.command) || a.command == ":attachments") && !a.keys.is_empty() {
+        if (a.command == ":chats" || is_control(a.command) || a.command == ":attachments" || a.command == ":tools") && !a.keys.is_empty() {
             ws.picker.rows.push(.{key:a.keys.clone(),title:a.title.clone(),command:a.command.clone()})
         }
     }

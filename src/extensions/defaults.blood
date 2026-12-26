@@ -35,6 +35,7 @@ pub fn defaults() -> Registry {
     register(mut r,"Chat","ai","Attach current line",":attach-line")
     register(mut r,"Chat","ab","Attach current file",":attach-file")
     register(mut r,"Chat","ax","Inspect or remove context",":attachments")
+    register(mut r,"Chat","ao","Expand or collapse tool call",":tools")
     register(mut r,"Chat","am","Choose model",":model")
     register(mut r,"Chat","ae","Choose reasoning effort",":effort")
     register(mut r,"Chat","ak","Insert agent skill",":skills")

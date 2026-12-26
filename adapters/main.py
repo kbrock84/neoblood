@@ -60,8 +60,12 @@ class Job:
         # interrupt unrelated sessions on the same adapter connection.
         if len(packet) > 524288:
             raise ValueError("Response exceeds 512 KiB")
-        self.sent += len(packet)
-        if tag in ("patch", "log", "prompt", "ask", "stream") and (self.sent > 524288 or
+        if tag in ("preview", "controls"):
+            if self.writer.transport.get_write_buffer_size() > LIMIT:
+                raise ValueError("Task output limit")
+        else:
+            self.sent += len(packet)
+        if tag in ("patch", "log", "prompt", "ask", "markdown", "tool") and (self.sent > 524288 or
                 self.writer.transport.get_write_buffer_size() > LIMIT):
             raise ValueError("Task output limit")
         self.writer.write(packet)
