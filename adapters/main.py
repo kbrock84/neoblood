@@ -131,10 +131,10 @@ async def main():
         while line := await reader.readline():
             request = json.loads(line)
             n, op = request["id"], request["op"]
-            if op == ":say":
+            if op in (":say", ":model", ":effort"):
                 job = jobs.get(n)
                 if job and job.followup and not job.followup.done():
-                    job.followup.set_result(request["arg"])
+                    job.followup.set_result(request)
             elif op in (":cancel", ":yes", ":no"):
                 job = jobs.get(n)
                 if job and op == ":cancel":

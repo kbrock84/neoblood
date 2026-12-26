@@ -139,6 +139,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
                 let left = (mods == terminal.MOD_CTRL && code == 'h') ||
                     (code == BACKSPACE && mods == 0 && scr.keys.at > 0 && scr.rx.view_of()[scr.keys.at-1] == 8)
                 if ws.desk.composing {
+                    if w >= 36 && h >= 10 && chat_completion(mut ws,code,mods) { dirty = true; continue }
                     if code == ' ' && mods == 0 && w >= 36 && h >= 10 && chat_leader(mut ws) { dirty = true; continue }
                     if left { chat_key(mut ws.desk,'h',terminal.MOD_CTRL) }
                     else if code == ESC || (w >= 36 && h >= 10) {

@@ -250,11 +250,17 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
         let returning = ws.picker.from_chat
         let last = ws.picker.request
         let query = ws.picker.query.clone()
+        let literal = ws.picker.literal.clone()
         if !picker_key(mut ws.picker,k) {
-            if ws.picker.mode.is_empty() { ws.desk.composing = returning; cancel_search(mut ws.desk,last) }
+            if ws.picker.mode.is_empty() {
+                ws.desk.composing = returning
+                cancel_search(mut ws.desk,last)
+                if returning && !literal.is_empty() { chat_paste(mut ws.desk,"$literal$query") }
+            }
             else if project_picker(ws.picker) && query != ws.picker.query { refresh_search(mut ws.desk,mut ws.picker) }
             return true
         }
+        if ws.picker.session != 0 { select_control(mut ws); return true }
         if project_picker(ws.picker) || ws.picker.mode == "BUFFERS" {
             finder_select(mut ws,mut e,k == 22)
             return true
@@ -271,15 +277,20 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
         }
         if ws.picker.mode == "ACP PROVIDERS" {
             let provider = choice.key.clone()
+            let after = ws.picker.after.clone()
             let review = ws.picker.review
             ws.picker = Picker {}
             if review { let _ = review_command(mut ws,mut e,":review $provider") }
-            else { choose_chat(mut ws.desk,mut e,provider) }
+            else {
+                choose_chat(mut ws.desk,mut e,provider)
+                if ws.desk.composing && is_control(after) { pick_control(mut ws,after) }
+            }
             return true
         }
         let command = choice.command.clone()
         if command.is_empty() { return true }
         ws.picker = Picker {}
+        if returning && is_control(command) { ws.desk.composing = true }
         e.command = move command
     } else if !e.insert && e.command.is_empty() && e.modal.prefix.is_empty() {
         if k == 23 { ws.win.prefix = true; e.modal.count = 0; e.modal.visual = false; return true }
@@ -312,6 +323,7 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
     }
     if e.command.starts_with(":") && (k == ENTER || activate) {
         let cmd = std.mem.take(mut e.command)
+        if is_control(cmd) { pick_control(mut ws,cmd); return true }
         if cmd == ":Tutor" || cmd == ":tutor" { tutor(mut ws,mut e); return true }
         if review_command(mut ws,mut e,cmd) { return true }
         if window_command(mut ws,mut e,cmd) { return true }

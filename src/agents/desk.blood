@@ -43,6 +43,7 @@ pub struct Task {
     provider: str = ""
     chat: bool = false
     draft: Editor = chat_draft()
+    controls: Vec<ChatOption> = []
     queued: str = ""
     notes: str = ""
 }
@@ -117,6 +118,11 @@ priv fn event(mut d: Desk, r: Reply) {
             d.tasks[i].done = true
             d.tasks[i].ask.clear()
         }
+        if r.tag == "controls" {
+            d.tasks[i].controls = std.json.decode<Vec<ChatOption>>(r.before) ?? []
+            return
+        }
+        if r.tag == "control_error" && i == d.selected { d.feedback = r.text.clone() }
         if r.tag == "notes" && d.tasks[i].title == ":review" { d.tasks[i].notes = r.before.clone() }
         if r.tag == "prompt" { d.tasks[i].queued.clear() }
         if r.tag == "ready" { d.tasks[i].state = "ready" }
@@ -165,7 +171,13 @@ pub fn poll_desk(mut d: Desk,mut picker: Picker) -> bool needs { Adapter } {
         start = i+1
         let r = std.json.decode<Reply>(raw) ?? { disconnect(mut d); return true }
         if d.diff.request != 0 && d.diff.request == r.id { diff_reply(mut d.diff,r) }
-        else if picker.request == r.id { search_reply(mut picker,r) } else { event(mut d,r) }
+        else if picker.request == r.id { search_reply(mut picker,r) } else {
+            event(mut d,r)
+            if picker.session == r.id && !d.tasks.is_empty() && d.tasks[d.selected].id == r.id &&
+                (r.tag == "controls" || r.tag == "ready" || d.tasks[d.selected].done) {
+                option_rows(mut picker,d.tasks[d.selected])
+            }
+        }
     }
     d.incoming.push_bytes(d.buffer.view_of()[start..n.to_u64()])
     if d.incoming.len() > 524288 { disconnect(mut d) }
@@ -336,7 +348,15 @@ pub fn refresh_search(mut d: Desk,mut p: Picker) needs { Adapter } {
     enqueue(mut d,.{id:p.request,op,arg:p.query.clone(),path:"",source:"",rev:0,at:0})
 }
 
-priv fn queue_message(mut d: Desk,op: str,text: str) {
+pub fn connect_chat(mut d: Desk) -> bool needs { Adapter } {
+    if d.pending.len() > 1048576 || running(d) >= 8 { d.feedback = "Task queue full"; return false }
+    if !connect_worker(mut d) { d.feedback = "Missing adapters / Python 3"; return false }
+    let provider = d.tasks[d.selected].provider.clone()
+    queue_message(mut d,":chat",provider)
+    true
+}
+
+pub fn queue_message(mut d: Desk,op: str,text: str) {
     let id = d.tasks[d.selected].id
     d.tasks[d.selected].state = "running"
     d.scroll = 0
