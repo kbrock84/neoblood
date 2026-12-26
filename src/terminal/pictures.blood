@@ -45,6 +45,7 @@ pub fn cell_pixels(value: str, report: bool = false) -> CellPixels {
 pub struct Placement {
     art: Artwork = Artwork.None
     tone: u32 = 0
+    lanes: u64 = 0
     cell: CellPixels = CellPixels {}
     x: u64 = 0
     y: u64 = 0
@@ -127,7 +128,8 @@ pub fn Pictures.advance(mut layer: Pictures, p: Placement, display: Display, now
             // Oversample when a terminal cannot report its pixel dimensions.
             let cell = if p.cell.w == 0 { CellPixels { w: 20, h: 40 } } else { p.cell }
             layer.canvas = render.blood.Canvas.create(p.w*cell.w,p.h*cell.h,(p.w*10).to_f64())
-            if p.art == .Pulse { draw_pulse(mut layer.canvas,p.w,p.tone) }
+            if p.lanes != 0 { draw_branches(mut layer.canvas,p.w,p.lanes) }
+            else if p.art == .Pulse { draw_pulse(mut layer.canvas,p.w,p.tone) }
             else { draw_flow(mut layer.canvas,p.w) }
             return true
         }
@@ -164,7 +166,14 @@ pub fn pulse(d: Desk,w: u64,h: u64) -> Placement {
     let tone = if t.title == ":flow" || t.title.starts_with("ACP ") || t.title == ":opencode" { CRIMSON } else if !t.ask.is_empty() || !t.edits.is_empty() { GOLD }
         else if t.state == "error" { ROSE } else if t.done { MINT } else { CRIMSON }
     let panel = std.num.min(66u64,w/2)
-    .{ art:.Pulse,x:w-panel+2,y:3,w:panel-4,h:3,tone }
+    // Four bits per stage keep the pixel layer independent of task lifetimes.
+    let lanes = 0u64
+    for b in t.branches {
+        let shift = b.stage*4
+        lanes += 1u64 << shift
+        if b.state != "done" { lanes |= 8u64 << shift }
+    }
+    .{ art:.Pulse,x:w-panel+2,y:3,w:panel-4,h:3,tone,lanes }
 }
 
 priv fn draw_pulse(mut c: render.blood.Canvas,cols: u64,color: u32) {
@@ -189,4 +198,31 @@ priv fn draw_pulse(mut c: render.blood.Canvas,cols: u64,color: u32) {
     }
     c.disc(point(length-9.0,y),4.0,color,1.0)
     c.ring(point(length-9.0,y),8.0,1.2,color,0.6)
+}
+
+// Show the same forks as the full view above the short task list.
+priv fn draw_branches(mut c: render.blood.Canvas,cols: u64,lanes: u64) {
+    c.background(PANEL)
+    let count = 0u64
+    while count < 5 && lanes >> (count*4) != 0 { count += 1 }
+    let step = cols.to_f64()*10.0/count.to_f64()
+    let mid = c.height.to_f64()*0.5/c.scale
+    let dy = std.num.min(13.0,mid*0.5)
+    for i in 0..count {
+        let state = (lanes >> (4*i)) & 15
+        let n = state & 7
+        let x = (i.to_f64()+0.5)*step
+        let tone = if state < 8 { CRIMSON } else { SOFT }
+        for k in 0..n {
+            let y = mid+(k.to_f64()-(n.to_f64()-1.0)*0.5)*dy
+            for side in [-1.0f64,1.0f64] {
+                if (side < 0.0 && i == 0) || (side > 0.0 && i+1 == count) { continue }
+                c.stroke(point(x+side*7.0,y),point(x+side*step*0.5,mid),1.5,tone,1.0)
+            }
+            if state < 8 {
+                c.disc(point(x,y),5.0,CRIMSON,1.0)
+                c.stroke(point(x-4.0,y+3.0),point(x+4.0,y-3.0),1.5,PANEL,1.0)
+            } else { c.ring(point(x,y),4.5,1.5,tone,1.0) }
+        }
+    }
 }

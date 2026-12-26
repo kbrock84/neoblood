@@ -290,6 +290,12 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
             if cmd == ":extensions" { ws.picker.hint = ws.registry.status.clone() }
             return true
         }
+        if cmd == ":parallel" || cmd.starts_with(":parallel ") {
+            e.command.clear()
+            let path = if cmd.len() > 10 { cmd[10..cmd.len()].clone() } else { "" }
+            start_parallel(mut ws.desk,mut e,ws.tabs,path)
+            return true
+        }
         if cmd == ":reload" {
             e.command.clear()
             reload_extensions(mut ws.registry)

@@ -243,3 +243,51 @@ Braki is optional. Use `make diagrams BRAKI=braki.exe` with the Windows CLI in W
 ## License
 
 Neoblood is licensed under [Apache 2.0](LICENSE). See the [Blood license](third_party/blood/LICENSE) and [third-party notices](third_party/blood/THIRD-PARTY-NOTICES.md) for the toolchain and libraries.
+
+## Full-screen agent workspace
+
+Build the Blood CLI with [attached run support](https://github.com/kbrock84/braki/pull/76)
+and put that `braki` on PATH. Older versions can still run the original repair
+demo. They cannot supply agent workspace events.
+
+Run `./neoblood --demo` at 108 columns by 28 rows or larger. Press **Space a f**
+and then **r**. Review the request and press **y**, then **Enter**. Three inspections run
+in parallel. Braki applies the guard in a temporary project and checks four
+terminal sizes concurrently. Approve `blood test` separately. Press **e** to
+inspect the proposed edit in the dock. Use `:accept` or `:reject`, then `u` to
+undo an accepted change. The demo needs Python 3, Blood, grep, wc and sed.
+It uses no model account.
+
+| Key | In the workspace |
+| --- | --- |
+| `g` / `t` | Graph / timeline. Small terminals use the timeline automatically. |
+| `h` / `l` | Previous / next stage |
+| `j` / `k` | Next / previous step |
+| `n` | Next editor task |
+| `y` then Enter / `d` | Allow the visible request once / deny |
+| `x` | Cancel the selected task |
+| `e` or Esc | Return to the editor while the run continues |
+| `w` | Start review of the saved .braki file in this buffer |
+
+**Space a t** toggles the same task dock. `:log` switches between steps and
+the output log. **Space a a** still opens OpenCode. The timeline uses elapsed
+time since dispatch, including waits between batches. Each bar shows Braki's
+reported duration. Braki checks permissions before dispatching a batch and
+reports its results together. A pending permission can hold the whole batch.
+
+For a trusted project, `:parallel path.braki` runs from the working directory.
+Save the workflow first, even if it is open in another buffer. Alternate names
+for the same active workflow cannot start a second attached run.
+The [three-provider example](examples/parallel-review.braki) needs installed,
+signed-in Codex, Claude and Grok CLIs. Braki checks executable versions before
+asking to start. Commands have your local permissions. Read-only agents can
+send project contents to their provider and incur charges. Check each prompt.
+The adapter accepts unconditional command and read-only agent graphs with
+up to five stages, four sibling steps per fork and a single join. Use short
+printable ASCII labels and prompts. Long or unsupported requests fail closed.
+This is an attached session with a 90-second decision limit and a 15-minute
+overall limit. Exiting ends the connection. There is no detached cloud job or
+automatic merge.
+
+`make agent-test` drives the built CLI and editor in tmux with local provider
+fixtures. `make ci` also checks the adapter contract without a Braki installation.

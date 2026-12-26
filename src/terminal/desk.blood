@@ -79,7 +79,18 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
         end -= 1
     }
     let height = end-top
-    if task.title == ":flow" && height >= 6 && !d.detail && task.state != "error" {
+    if !task.branches.is_empty() && height >= task.branches.len()+2 && !d.detail && task.state != "error" {
+        log_line(mut g,x,top+1,width,"BRAKI    /    Space a f   full view",ROSE)
+        for i in 0..task.branches.len() {
+            let b = task.branches[i]
+            let state = if b.elapsed > 0 { "${b.elapsed} ms" } else { b.state.clone() }
+            let mark = if i == task.cursor { ">" } else { " " }
+            let yrow = top+2+i
+            label(mut g,x+1,yrow,width-20,"$mark ${b.stage+1}  ${b.name}",TEXT,PANEL)
+            label(mut g,x+width-19,yrow,8,b.tool,SOFT,PANEL)
+            label(mut g,x+width-11,yrow,10,state,branch_ink(b),PANEL)
+        }
+    } else if task.title == ":flow" && height >= 6 && !d.detail && task.state != "error" {
         timeline(mut g,task,x,top+1,width,height)
     } else {
         let rows: Vec<str> = []
