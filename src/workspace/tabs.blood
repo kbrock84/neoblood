@@ -335,7 +335,12 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             ws.split = false
             ws.win = Windows {}
         }
-        if window_command(mut ws,mut e,cmd) { return true }
+        let mirror = e.hunt.level == 7
+        let step = if mirror { mirror_step(ws,cmd) } else { "" }
+        if window_command(mut ws,mut e,cmd) {
+            if mirror && e.hunt.level == 7 { strike(ws,mut e,step) }
+            return true
+        }
         e.command = cmd.clone()
         if cmd == ":help" || cmd == ":h" || cmd == ":commands" || cmd == ":extensions" {
             e.command.clear()

@@ -93,7 +93,7 @@ pub fn encounter(level: u64) -> Editor {
             h.goal = "Cross the mirror and come back."
             seed = "Two panes. One soul.\nLeft  <  |  >  Right"
             h.steps = [
-                .{keys:"Ctrl-W v",hint:"Ctrl + w, release, then v."},
+                .{keys:"Ctrl-W v",hint:"Split into left and right panes."},
                 .{keys:"Ctrl-W l",hint:"Move focus to the right pane."},
                 .{keys:"Ctrl-W h",hint:"Return to the left pane."},
                 .{keys:"Ctrl-W o",hint:"Keep only the focused pane."}
@@ -118,6 +118,31 @@ pub fn encounter(level: u64) -> Editor {
         file:FileBuffer {path:"",baseline:move seed}}
 }
 
+// Resolve the command selected by the user, including remapped shortcuts.
+// The practice drill credits movement only when focus changes sides.
+priv fn mirror_action(cmd: str) -> str {
+    if cmd == ":vsplit" || cmd == ":vs" || cmd == ":vsp" || cmd == ":wincmd v" { return "Ctrl-W v" }
+    if cmd == ":only" || cmd == ":on" || cmd == ":wincmd o" { return "Ctrl-W o" }
+    if cmd == ":wincmd l" { return "Ctrl-W l" }
+    if cmd == ":wincmd h" { return "Ctrl-W h" }
+    ""
+}
+
+pub fn mirror_step(ws: Workspace,cmd: str) -> str {
+    let action = mirror_action(cmd)
+    if action == "Ctrl-W v" { return action }
+    if !ws.split || !ws.win.mirror || ws.win.horizontal || ws.desk.show { return "" }
+    if (action == "Ctrl-W l" && ws.win.lower) || (action == "Ctrl-W h" && !ws.win.lower) { return "" }
+    action
+}
+
+pub fn mirror_hint(r: Registry,keys: str) -> str {
+    for item in r.actions {
+        if !item.keys.is_empty() && mirror_action(item.command) == keys { return "Space ${item.keys} / $keys" }
+    }
+    keys.clone()
+}
+
 // Observe the normal key dispatcher. A prefix, search draft or inserted
 // letter by itself never counts as a completed command.
 pub fn hunt_action(ws: Workspace,e: Editor,k: u32) -> str {
@@ -129,11 +154,7 @@ pub fn hunt_action(ws: Workspace,e: Editor,k: u32) -> str {
     if k == 18 { return "Ctrl-R" }
     if k < 32 || k > 126 { return "" }
     let key = std.text.from_scalar(k)
-    if ws.win.prefix {
-        if !ws.split && key != "v" { return "" }
-        if ws.split && (!ws.win.mirror || ws.win.horizontal || (key == "l" && ws.win.lower) || (key == "h" && !ws.win.lower)) { return "" }
-        return "Ctrl-W $key"
-    }
+    if ws.win.prefix { return mirror_step(ws,":wincmd $key") }
     "${e.modal.prefix}$key"
 }
 
