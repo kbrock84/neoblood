@@ -119,7 +119,39 @@ priv fn sentence(s: str,at: u64,back: bool,count: u64) -> u64 {
     if back { 0u64 } else if s.ends_with("\n") { s.len()-1 } else { s.len() }
 }
 
+// Vim's default tab stops are eight cells apart. Both | and vertical
+// motion count terminal cells, never UTF-8 bytes.
+priv fn cell_step(line: str,at: u64,next: u64,col: u64) -> u64 {
+    if line.byte(at) == 9 { return 8-col%8 }
+    ui.tokens.str_width_range_with(line,at,next,.Unicode,8)
+}
+
+pub fn virtual_column(line: str,byte: u64) -> u64 {
+    let col = 0u64
+    let at = 0u64
+    while at < byte && at < line.len() {
+        let next = std.text.next_grapheme(line,at)
+        col += cell_step(line,at,next,col)
+        at = next
+    }
+    col
+}
+
+pub fn column_byte(line: str,goal: u64) -> u64 {
+    let col = 0u64
+    let at = 0u64
+    while at < line.len() {
+        let next = std.text.next_grapheme(line,at)
+        if next == line.len() { break }
+        col += cell_step(line,at,next,col)
+        if col > goal { break }
+        at = next
+    }
+    at
+}
+
 pub fn code_motion(e: Editor,s: str,at: u64,key: str,count: u64,explicit: bool) -> Option<Destination> {
+    if key == "]m" || key == "[m" || key == "]M" || key == "[M" { return method_motion(s,at,key,count) }
     if key == "{" || key == "}" || key == "[[" || key == "]]" || key == "[]" || key == "][" {
         return section(s.split("\n"),e.row,key,count)
     }
@@ -190,16 +222,7 @@ pub fn code_motion(e: Editor,s: str,at: u64,key: str,count: u64,explicit: bool) 
         if col > 0 { col = std.text.prev_grapheme(line,col) }
     }
     if key == "gj" || key == "gk" { col = ui.doc.boundary(line,std.num.min(e.byte,line.len()),.Before) }
-    if key == "|" {
-        col = 0
-        let width = 0u64
-        while col < line.len() {
-            let next = std.text.next_grapheme(line,col)
-            width += if line.byte(col) == 9 { 8-width%8 } else { 1u64 }
-            if width >= count { break }
-            col = next
-        }
-    }
+    if key == "|" { col = column_byte(line,count-1) }
     let whole = jump || key == "+" || key == "-" || key == "_"
     .Some(.{pos:offset(lines,r,col),whole,jump,inclusive:key == "g_" || key == "g$"})
 }
@@ -327,4 +350,47 @@ test "counted identifier search wraps and avoids partial words" {
     let e = file_editor(.{path:"example",baseline:"foo foobar foo foo"})
     for k in "998*".chars() { assert press(mut e,k) }
     assert e.byte == 15
+}
+
+// Method jumps follow the outer brace level and its direct children, like
+// Vim's class-oriented bracket motions. Nested statements are skipped.
+priv fn method_motion(s: str,at: u64,key: str,count: u64) -> Option<Destination> {
+    let tokens = structural_bytes(s)
+    let back = key.starts_with("[")
+    let opening = key.ends_with("m")
+    let matches: Vec<u64> = []
+    let depth = 0u64
+    for i in 0..tokens.len() {
+        let ch = tokens[i]
+        if ch != '{' && ch != '}' { continue }
+        if ch == '}' && depth > 0 { depth -= 1 }
+        if depth == 0 || (depth == 1 && (ch == '{') == opening) {
+            if back && i < at { matches.push(i) }
+            if !back && i > at {
+                matches.push(i)
+                if matches.len() == count { break }
+            }
+        }
+        if ch == '{' { depth += 1 }
+        if back && i >= at { break }
+    }
+    if matches.len() < count { return .None }
+    let index = if back { matches.len()-count } else { count-1 }
+    .Some(.{pos:matches[index]})
+}
+
+test "method jumps skip quoted braces and nested statements" {
+    let e = file_editor(.{path:"a",baseline:"class A {\nfn a() {\nif x { value() }\n}\nfn b() {\n}\n}\n"})
+    for k in "]m]m]m".chars() { assert press(mut e,k) }
+    assert e.row == 4
+    for k in "[M[m".chars() { assert press(mut e,k) }
+    assert e.row == 1
+}
+
+test "a new search cancels the end-of-line column" {
+    let e = file_editor(.{path:"a",baseline:"abcde\n12345\nabc\n"})
+    assert press(mut e,'$')
+    search(mut e,"123",false)
+    assert press(mut e,'j')
+    assert e.row == 2 && e.byte == 0
 }

@@ -220,6 +220,12 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
             if k == 'c' { let _ = edit_extension(mut e,":comment") }
             return true
         }
+        if e.modal.prefix == "g" && (k == 'f' || k == 'F') {
+            e.modal.prefix.clear()
+            e.modal.count = 0
+            visit_reference(mut ws,mut e,k == 'F')
+            return true
+        }
         if e.modal.prefix == "g" && (k == 'c' || k == 'd' || k == 't' || k == 'T') {
             e.modal.prefix.clear()
             e.modal.count = 0

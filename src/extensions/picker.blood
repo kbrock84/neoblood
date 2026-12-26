@@ -80,6 +80,8 @@ pub fn command_picker(mut p: Picker,r: Registry,mode: str) {
         explain(mut p,"%  [{  ]}","Matching pair / enclosing block")
         explain(mut p,"[[ ]] [] ][","Jump between sections")
         explain(mut p,"* #  g* g#","Search identifier / literal")
+        explain(mut p,"[m ]m [M ]M","Method starts and ends")
+        explain(mut p,"gf gF","Open file / file and line")
         explain(mut p,"g; g,","Previous / next change")
         explain(mut p,"Ctrl-O/I","Jump backward / forward")
         explain(mut p,"zt zz zb","Position line at top / center / bottom")

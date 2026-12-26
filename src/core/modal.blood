@@ -9,6 +9,7 @@ pub struct Modal {
     count: u64 = 0
     top: u64 = 0
     height: u64 = 20
+    preferred: Option<u64> = .None
     factor: u64 = 1
     counted: bool = false
     serial: u64 = 0
@@ -69,6 +70,7 @@ priv fn history(mut e: Editor, redo: bool) {
 pub fn cursor_at(e: Editor) -> u64 { offset(e.doc.to_str().split("\n"),e.row,e.byte) }
 
 pub fn seek(mut e: Editor, s: str, at: u64) {
+    e.modal.preferred = .None
     let pos = ui.doc.boundary(s,std.num.min(s.len(),at),.Before)
     let lines = s[0..pos].clone().split("\n")
     e.row = lines.len()-1
@@ -225,6 +227,7 @@ pub fn normal(mut e: Editor, key: u32) {
         e.modal.count = std.num.min(999u64,e.modal.count*10+c.to_u64()-48)
         return
     }
+    if !op.is_empty() || (c != 'j' && c != 'k') { e.modal.preferred = .None }
     let number = e.modal.count
     let count = std.num.min(999u64,e.modal.factor*std.num.max(number,1u64))
     let action = c == 'd' || c == 'c' || c == 'y'
@@ -311,7 +314,10 @@ pub fn normal(mut e: Editor, key: u32) {
         return
     }
     if c == 'k' || c == 'j' {
-        e.row = if c == 'k' { e.row-std.num.min(count,e.row) } else { std.num.min(e.row+count,last_row(s.split("\n"))) }
+        let lines = s.split("\n")
+        if e.modal.preferred.is_none() { e.modal.preferred = .Some(virtual_column(lines[e.row],e.byte)) }
+        e.row = if c == 'k' { e.row-std.num.min(count,e.row) } else { std.num.min(e.row+count,last_row(lines)) }
+        e.byte = column_byte(lines[e.row],e.modal.preferred ?? 0u64)
         return
     }
     if op.is_empty() && (c == 'p' || c == 'P') {
@@ -407,7 +413,11 @@ pub fn normal(mut e: Editor, key: u32) {
                 hi = motion(s,prev,'$')
             }
         }
-        if op.is_empty() && c != 'x' { seek(mut e,s,hi); return }
+        if op.is_empty() && c != 'x' {
+            seek(mut e,s,hi)
+            if c == '$' { e.modal.preferred = .Some(8*MAX_FILE_BYTES) }
+            return
+        }
         if (c == 'e' || c == 'E') && hi < s.len() { hi = std.text.next_grapheme(s,hi) }
         if hi < lo { lo = hi; hi = at }
     } else { return }

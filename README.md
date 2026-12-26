@@ -92,6 +92,8 @@ File edits checkpoint into private `~/.neoblood-recovery` snapshots. After inter
 | `%`, `50%` | Matching delimiter or percentage of the buffer |
 | `[{` `]}`, `[(` `])` | Enclosing brace or parenthesis |
 | `[[` `]]`, `[]` `][` | Previous or next opening or closing brace in column one |
+| `[m` `]m`, `[M` `]M` | Previous or next method start or end in brace-based classes |
+| `gf` `gF` | Open the filename under the cursor, optionally at a `:line` suffix |
 | `+` `-` `_` `g_`, `ge` `gE`, `12\|` | Nonblank lines, previous word ends and columns |
 | `H` `M` `L`, `zt` `zz` `zb`, `Ctrl-E/Y` | Move within the visible window, reposition the current line or scroll |
 | `*` `#`, `g*` `g#`, `n` `N` | Search the identifier under the cursor, allow partial matches or repeat |

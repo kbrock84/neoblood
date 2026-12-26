@@ -95,6 +95,7 @@ pub fn press(mut e: Editor, c: u32) -> bool {
     let lines = s.split("\n")
     let line = lines[e.row]
     if c == ESC {
+        e.modal.preferred = .None
         if e.insert && !e.modal.inserted.is_empty() { e.modal.last = "i" }
         e.modal.visual = false
         e.modal.prefix.clear()

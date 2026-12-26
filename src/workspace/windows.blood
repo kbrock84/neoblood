@@ -30,6 +30,7 @@ pub fn split_windows(mut ws: Workspace, horizontal: bool, mirror: bool, e: Edito
 }
 
 priv fn restore_caret(mut e: Editor,row: u64,byte: u64) {
+    e.modal.preferred = .None
     e.row = std.num.min(row,e.doc.line_count()-1)
     let line = e.doc.to_str().split("\n")[e.row]
     let end = if line.is_empty() { 0u64 } else { std.text.prev_grapheme(line,line.len()) }

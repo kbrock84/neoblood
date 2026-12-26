@@ -48,6 +48,28 @@ with TemporaryDirectory(prefix="nb-vim-") as tmp:
         expect("CLOSED")
     finally:
         tm("kill-server")
+    (local / "link.txt").write_text("other.c:2\n")
+    (local / "other.c").write_text("int a;\nint b;\n")
+    for jump, cursor in [("gf", "1:1"), ("gF", "2:1")]:
+        tm("new-session", "-d", "-x", "115", "-y", "25",
+           f"export HOME={quote(tmp)}; {quote(str(repo / 'neoblood'))} src/link.txt; echo CLOSED; sleep 2")
+        try:
+            expect("NORMAL", "other.c:2")
+            if jump == "gF":
+                send("C-w", "v")
+                expect("VIEW   /", "EDIT   /")
+            send(jump)
+            expect("int b;", cursor, "2 TABS")
+            if jump == "gF":
+                expect("VIEW   /", "link.txt", "other.c:2", "int b;")
+        finally:
+            tm("kill-server")
+    for trace in ["4ljjx", "$jjx"]:
+        compare(editor.root,trace,first_line="longest\nx\nanother")
+    compare(editor.root, "$Fajx", first_line="abcde\n12345")
+    compare(editor.root, "ljx", first_line="界ab\n12345")
+    compare(editor.root, "ljx", first_line="\tab\n0123456789")
+    compare(editor.root, "3|x", first_line="界abcd")
     for trace in ["2fax", "fa;x", "$Fax", "t.x", "df.", "dt.", "Wx", "WD", "Vjd",
                   "dj", "jYp", "jdG", "2dG", "1dG", "dj.", "^ldTax", "$bdW", "999^x"]:
         compare(editor.root, trace)
