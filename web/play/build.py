@@ -20,8 +20,9 @@ def build(work):
     run('tar', '-xf', '-', input=archive)
     # Patch only the staged tree. A changed host interface must fail the build.
     run('patch', '-p1', '--batch', '--fuzz=0', '-i', here / 'host.patch')
-    for file in here.glob('*.blood'):
-        shutil.copy(file, work / 'src')
+    # Native Blood scans the whole repository. Only materialize these modules here.
+    for file in here.glob('*.blood.in'):
+        shutil.copy(file, work / 'src' / file.stem)
     run('blood', '--frozen', 'pkg', 'fetch')
     run('blood', 'build', 'neoblood', '--target', 'wasm32-unknown-unknown',
         '--emit', 'cdylib', '-o', 'neoblood.wasm')
