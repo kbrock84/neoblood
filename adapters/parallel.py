@@ -97,10 +97,11 @@ async def follow(job, graph, root, allow):
     finally:
         # Braki's signal handler tears down child jobs. Let it run before
         # the adapter's final process-group cleanup or temporary file removal.
+        # Stay within the 100 ms exit budget in nb_stop().
         if proc.returncode is None:
             try:
                 proc.terminate()
-                await asyncio.wait_for(proc.wait(), 2)
+                await asyncio.wait_for(proc.wait(), .05)
             except (ProcessLookupError, asyncio.TimeoutError):
                 pass
 
@@ -140,6 +141,7 @@ async def relay(job, proc, demo):
                     prompt = f"{agents[i]}@{model} may read and send project files (billable). Send once? " + event["prompt"]
                 else:
                     prompt = "Run once in " + ("temp" if demo else "project") + "? " + event["command"]
+                prompt = f"{names[i]} / {prompt}"
                 if not prompt.isascii() or not prompt.isprintable() or len(prompt) > 280:
                     raise ValueError("Request too long or not printable ASCII / refused")
                 job.emit("waiting", "waiting", i)
@@ -169,7 +171,14 @@ async def relay(job, proc, demo):
             if demo and names[i] == "Verify" and not {"passed=2", "failed=0"} <= set(result.split()):
                 raise ValueError("Expected two passing tests")
             finished.add(i)
-            job.emit("+ " + names[i] + "  " + result[:480], "finished", i, str(duration))
+            # Keep the per-node preview short. The dock has a scrollable,
+            # bounded log and Braki retains the full output in its run notes.
+            preview = result[:480] + (" ... [more in :log]" if len(result) > 480 else "")
+            job.emit("+ " + names[i] + "  " + preview, "finished", i, str(duration))
+            for pos in range(480, min(len(result), 8192), 1800):
+                job.emit(result[pos:min(pos + 1800, 8192)])
+            if len(result) > 8192:
+                job.emit("[Output clipped at 8192 characters / see Braki run notes]")
         elif kind == "ended":
             success = event["worked"] is True
             break
