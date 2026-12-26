@@ -81,6 +81,8 @@ These are proposed integrations. Validate API version, organization access, bill
 
 ## Jobs that outlive the editor
 
+The [durable worker proposal](durable-worker.md) details the supervisor, restart protocol and VM profiles. For durable runs the worker stores the Braki checkpoint and journal. The editor and CLI share that run ID.
+
 - **Choose who stays online.** Start with one local Braki supervisor, launched on demand, owning a private per-user run journal and one writer per run. Closing the UI detaches. A hosted step can continue while WSL is off. A local graph can advance only while its supervisor is running. For unattended multi-step work, later run the same Braki supervisor on a trusted remote worker. Transfer ownership before dispatch and fence the old owner. No second scheduler in Neoblood.
 - **Record intent before submission.** Store the execution key `run / step / attempt`, approved manifest digest, target and input commit before the network call. Track `queued → submitting → running → awaiting_input → running → completed`, plus failed, cancelled and unknown states. Run status is separate from review status.
 - **Recover without double billing.** After a lost receipt, reconcile using the provider's client key or a known handle. Verify ownership and input identity. If neither can be established, show `unknown` and require a human decision. Never blindly retry a submission, silently switch providers or count an unknown result as failure. A deliberate retry creates a new attempt. Reconnect by replaying journal events after the last sequence and reconciling gaps against provider state.

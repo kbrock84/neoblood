@@ -39,7 +39,7 @@ Exit with a fake peer covering fragmented input, denials, cancellation and disco
 
 ## 5. Braki workflow workspace
 
-Next focus is the [agent workspace](agent-harness.md). Start with a structured Braki run and an offline recovery test. Add provider adapters one at a time, keeping the same consent, cancellation and review controls across local and cloud work.
+Next focus is the [agent workspace](agent-harness.md). The [durable worker plan](durable-worker.md) covers unattended execution on local and cloud machines. Start with a structured Braki run and an offline recovery test. Add provider adapters one at a time, keeping the same consent, cancellation and review controls across local and cloud work.
 
 - Braki owns workflow steps, permissions, parallelism, retries and budgets. Neoblood displays plans, status, logs, pending questions, patch previews and a review queue. ACP owns conversation sessions. Do not dispatch the same job twice.
 - Start with the existing CLI and [delivery graph](../workflows/deliver.braki). Test refusal, failure, cancellation and ordered events. Exercise the same fixtures against the Blood port when available. If stable machine-readable questions, events or artifacts need new upstream support, propose a small focused PR to [Braki](https://github.com/kbrock84/braki) with a reproducer.

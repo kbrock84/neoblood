@@ -65,6 +65,7 @@ measure: build
 diagrams:
 	$(BRAKI) check - --safe < docs/architecture.braki
 	$(BRAKI) check - --safe < docs/agent-harness.braki
+	$(BRAKI) check - --safe < docs/durable-worker.braki
 	$(BRAKI) check - --safe < examples/review.braki
 	$(BRAKI) check - --safe < examples/repair.braki
 	$(BRAKI) check - --safe < workflows/deliver.braki
