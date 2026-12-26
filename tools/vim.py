@@ -59,9 +59,14 @@ with TemporaryDirectory(prefix="nb-vim-") as tmp:
                 send("C-w", "v")
                 expect("VIEW   /", "EDIT   /")
             send(jump)
-            expect("int b;", cursor, "2 TABS")
+            expect("int b;", cursor)
             if jump == "gF":
-                expect("VIEW   /", "link.txt", "other.c:2", "int b;")
+                # The pane controls can replace the tab count in a split.
+                expect("VIEW   /", "link.txt", "other.c:2", "EDIT   /", "src/other.c")
+                send("C-w", "w")
+                expect("EDIT   /   src/link.txt", "VIEW   /   src/other.c")
+            else:
+                expect("2 TABS")
         finally:
             tm("kill-server")
     for trace in ["4ljjx", "$jjx"]:
