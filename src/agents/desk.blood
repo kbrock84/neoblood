@@ -39,10 +39,15 @@ pub struct Task {
     ask: str = ""
     stream: str = ""
     edits: Vec<Proposal> = []
+    graph: str = ""
+    branches: Vec<Branch> = []
+    cursor: u64 = 0
     done: bool = false
 }
 
 pub struct Desk {
+    full: bool = false
+    chart: bool = false
     tasks: Vec<Task> = []
     selected: u64 = 0
     next: u64 = 1
@@ -70,6 +75,9 @@ priv fn disconnect(mut d: Desk) needs { Adapter } {
     d.incoming.clear()
     for i in 0..d.tasks.len() {
         if !d.tasks[i].done {
+            for j in 0..d.tasks[i].branches.len() {
+                if d.tasks[i].branches[j].state != "done" { d.tasks[i].branches[j].state = "stopped" }
+            }
             d.tasks[i].state = "disconnected"
             d.tasks[i].ask.clear()
             d.tasks[i].done = true
@@ -80,13 +88,17 @@ priv fn disconnect(mut d: Desk) needs { Adapter } {
 priv fn event(mut d: Desk, r: Reply) {
     for i in 0..d.tasks.len() {
         if d.tasks[i].id != r.id || d.tasks[i].done { continue }
+        if d.tasks[i].title == ":parallel" {
+            run_event(mut d.tasks[i],r)
+            if r.tag == "graph" || r.tag == "waiting" { return }
+        }
         if r.tag == "done" || r.tag == "error" || r.tag == "cancelled" {
             d.tasks[i].state = r.tag.clone()
             d.tasks[i].done = true
             d.tasks[i].ask.clear()
         }
         if r.tag == "ready" { d.tasks[i].state = "ready" }
-        if r.tag == "ask" { d.tasks[i].ask = r.text.clone() }
+        if r.tag == "ask" { d.visible_ask = 0; d.tasks[i].ask = r.text.clone() }
         if r.tag == "patch" && d.tasks[i].edits.len() < 8 &&
             is_text(r.after) && is_text(r.before) && r.before != r.after {
             let rev = d.tasks[i].rev
@@ -171,7 +183,8 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str) needs { Adapter } {
         "ACP $target"
     } else { op.clone() }
     d.tasks.push(.{id,owner:e.identity,rev:e.doc.rev(),title,path:path.clone()})
-    enqueue(mut d,.{id,op:op.clone(),arg:arg.clone(),path,source:e.doc.to_str(),rev:e.doc.rev(),at:cursor_at(e)})
+    let source = if op == ":parallel" && !arg.is_empty() { "" } else { e.doc.to_str() }
+    enqueue(mut d,.{id,op:op.clone(),arg:arg.clone(),path,source,rev:e.doc.rev(),at:cursor_at(e)})
 }
 
 priv fn decide(mut t: Task,mut e: Editor,accept: bool) {
@@ -197,6 +210,38 @@ priv fn decide(mut t: Task,mut e: Editor,accept: bool) {
 pub fn task_command(mut d: Desk,mut e: Editor,cmd: str) -> bool needs { Adapter } {
     let op = cmd.split(" ")[0].clone()
     let arg = if cmd.len() > op.len() { cmd[op.len()+1..cmd.len()].clone() } else { "" }
+    if op == ":agents" {
+        d.full = true
+        d.show = true
+        d.visible = 0
+        d.visible_ask = 0
+        e.note.clear()
+        return true
+    }
+    if op == ":parallel" {
+        if arg.is_empty() && (!is_demo(e) || e.doc.to_str() != demo().doc.to_str()) {
+            e.note = "Use --demo or :parallel path.braki"
+            return true
+        }
+        for task in d.tasks {
+            if task.title == ":parallel" && ((!task.done && (arg.is_empty() || task.graph == arg)) ||
+                (arg.is_empty() && !task.edits.is_empty())) {
+                e.note = "Run already active"
+                return true
+            }
+        }
+        let id = d.next
+        launch(mut d,mut e,op,arg)
+        if d.next != id {
+            d.full = true
+            d.visible = 0
+            d.visible_ask = 0
+            e.note.clear()
+            d.tasks[d.selected].graph = if arg.is_empty() { "Viewport guard" } else { arg.clone() }
+            if arg.is_empty() { e.patch = .None }
+        }
+        return true
+    }
     if op == ":say" {
         if !d.show || d.tasks.is_empty() || d.tasks[d.selected].state != "ready" || arg.is_empty() {
             e.note = "Select a ready chat to reply"

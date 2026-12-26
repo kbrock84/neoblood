@@ -22,6 +22,7 @@ pub fn defaults() -> Registry {
     register(mut r,"Git","gs","Working tree status",":git")
     register(mut r,"Review","aa","OpenCode chat",":chat opencode")
     register(mut r,"Review","ac","Codex chat",":chat codex")
+    register(mut r,"Review","af","Full agent workspace",":agents")
     register(mut r,"Review","at","Toggle task dock",":tasks")
     register(mut r,"Review","an","Next task",":next")
     register(mut r,"Braki","wr","Run demo repair",":flow")

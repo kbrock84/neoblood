@@ -67,7 +67,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
         let overlay = ws.desk.show || ws.viewer.open || !ws.picker.mode.is_empty() || divide_windows(ws,w.to_u64(),h.to_u64())
         let box = placement(page,e,w.to_u64(),h.to_u64())
         let art = if !overlay && (pixels || (display == .Cells && box.art == .Mark)) { box } else { Placement {} }
-        if pixels && ws.picker.mode.is_empty() && !ws.viewer.open && ws.desk.show {
+        if pixels && !ws.desk.full && ws.picker.mode.is_empty() && !ws.viewer.open && ws.desk.show {
             art = pulse(ws.desk,w.to_u64(),h.to_u64())
         }
         if art.art == .Flow || art.art == .Pulse {
@@ -90,7 +90,10 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
             ws.desk.visible = 0
             ws.desk.visible_ask = 0
             if !ws.viewer.open && ws.picker.mode.is_empty() && ws.desk.show && !ws.desk.tasks.is_empty() && w >= 36 && h >= 10 {
-                presented(mut ws.desk,scr.grid,pixels)
+                if ws.desk.full {
+                    let t = ws.desk.tasks[ws.desk.selected]
+                    if run_question_fits(t,scr.grid) { ws.desk.visible_ask = t.id }
+                } else { presented(mut ws.desk,scr.grid,pixels) }
             }
             dirty = false
         }
@@ -119,6 +122,16 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
                 continue
             }
             if ev is .Key { code, kind, mods, .. } && kind != terminal.KEY_RELEASE {
+                if ws.desk.full {
+                    if kind == terminal.KEY_REPEAT && code != 'h' && code != 'j' && code != 'k' && code != 'l' { continue }
+                    if mods == terminal.MOD_CTRL && code == 'c' { run_key(mut ws.desk,mut e,ESC) }
+                    else if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) == 0 &&
+                        (code == ESC || (w >= 36 && h >= 10)) {
+                        run_key(mut ws.desk,mut e,code)
+                    }
+                    dirty = true
+                    continue
+                }
                 if page == .Edit && !ws.picker.mode.is_empty() {
                     if w >= 36 && h >= 10 {
                         let key = if mods == terminal.MOD_CTRL && code == 'n' { 14u32 }
@@ -184,7 +197,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
                     }
                     if !workspace_key(mut ws,mut e,key) { return }
                 }
-            } else if ev is .Paste { span } && !ws.viewer.open && ws.picker.mode.is_empty() && e.insert {
+            } else if ev is .Paste { span } && !ws.desk.full && !ws.viewer.open && ws.picker.mode.is_empty() && e.insert {
                 let pasted = std.text.from_utf8_slice(scr.rx.view_span(span)) ?? ""
                 insert_text(mut e, pasted.replace("\r\n", "\n").replace("\r", "\n"))
             }

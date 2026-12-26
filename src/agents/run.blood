@@ -1,0 +1,111 @@
+namespace neoblood
+
+@derive(std.Json)
+struct RunNode { index: u64, stage: u64, name: str, tool: str = "local" }
+
+pub struct Branch {
+    index: u64
+    stage: u64
+    name: str
+    tool: str
+    state: str = "queued"
+    start: u64 = 0
+    elapsed: u64 = 0
+    output: str = ""
+}
+
+// A projection of one attached run, never a second scheduler.
+pub fn run_event(mut t: Task,r: Reply) {
+    if r.tag == "graph" {
+        let nodes = std.json.decode<Vec<RunNode>>(r.text) ?? return
+        if nodes.len() > 20 || !t.branches.is_empty() { return }
+        for a in nodes {
+            if a.stage > 4 || !is_text(a.name) { return }
+            t.branches.push(.{index:a.index,stage:a.stage,name:a.name.clone(),tool:a.tool.clone()})
+        }
+        return
+    }
+    for i in 0..t.branches.len() {
+        if r.tag == "error" || r.tag == "cancelled" {
+            if t.branches[i].state != "done" { t.branches[i].state = "stopped" }
+        } else if t.branches[i].index == r.at {
+            if r.tag == "waiting" {
+                t.cursor = i
+                t.branches[i].state = "waiting"
+            } else if r.tag == "started" {
+                t.branches[i].start = std.num.parse_u64(r.before) ?? 0
+                t.branches[i].state = "running"
+            } else if r.tag == "finished" {
+                t.branches[i].elapsed = std.num.parse_u64(r.before) ?? 0
+                t.branches[i].state = "done"
+                if is_text(r.text) { t.branches[i].output = r.text.clone() }
+            }
+        }
+    }
+}
+
+pub fn run_move(mut t: Task,k: u32) {
+    if t.branches.is_empty() { return }
+    let stage = t.branches[t.cursor].stage
+    if k == 'j' && t.cursor+1 < t.branches.len() { t.cursor += 1 }
+    if k == 'k' && t.cursor > 0 { t.cursor -= 1 }
+    if k == 'h' && stage > 0 {
+        while t.cursor > 0 && t.branches[t.cursor].stage >= stage { t.cursor -= 1 }
+        while t.cursor > 0 && t.branches[t.cursor-1].stage == stage-1 { t.cursor -= 1 }
+    }
+    if k == 'l' && t.branches[t.branches.len()-1].stage > stage {
+        while t.branches[t.cursor].stage == stage { t.cursor += 1 }
+    }
+}
+
+pub fn run_key(mut d: Desk,mut e: Editor,k: u32) needs { Adapter } {
+    if k == ESC || k == 'q' || k == 'e' { d.full = false; d.visible_ask = 0; return }
+    if k == 't' { d.chart = !d.chart; return }
+    if k == 'g' { d.chart = false; return }
+    if k == 'w' {
+        if e.dirty || !e.file.path.ends_with(".braki") {
+            e.note = "Open a saved .braki workflow"
+        } else { let _ = task_command(mut d,mut e,":parallel ${e.file.path}") }
+        return
+    }
+    if k == 'r' { let _ = task_command(mut d,mut e,":parallel"); return }
+    if d.tasks.is_empty() { return }
+    if k == 'n' {
+        d.visible_ask = 0
+        let _ = task_command(mut d,mut e,":next")
+        return
+    }
+    if k == 'x' { let _ = task_command(mut d,mut e,":cancel"); return }
+    if k == 'y' || k == 'd' {
+        if d.visible_ask != d.tasks[d.selected].id { return }
+        let _ = task_command(mut d,mut e,if k == 'y' { ":yes" } else { ":no" })
+        return
+    }
+    run_move(mut d.tasks[d.selected],k)
+}
+
+test "parallel events belong to their stage and never infer a join" {
+    let a = Task {id:1,owner:1,rev:0,path:"",title:":parallel"}
+    let r = Reply {id:1,tag:"graph",text:"",at:0,before:"",after:""}
+    let specs: Vec<RunNode> = [RunNode {index:9,stage:0,name:"Scope"},RunNode {index:2,stage:1,name:"Test"},RunNode {index:3,stage:1,name:"Check"},RunNode {index:7,stage:2,name:"Join"}]
+    r.text = std.json.encode(specs)
+    run_event(mut a,r)
+    r.tag = "started"
+    r.at = 2
+    run_event(mut a,r)
+    r.at = 3
+    run_event(mut a,r)
+    r.tag = "finished"
+    r.before = "31"
+    run_event(mut a,r)
+    assert a.branches[1].state == "running" && a.branches[2].elapsed == 31 && a.branches[3].state == "queued"
+    run_move(mut a,'l')
+    assert a.cursor == 1
+    run_move(mut a,'l')
+    assert a.cursor == 3
+    run_move(mut a,'h')
+    assert a.cursor == 1
+    r.tag = "cancelled"
+    run_event(mut a,r)
+    assert a.branches[1].state == "stopped" && a.branches[2].state == "done"
+}
