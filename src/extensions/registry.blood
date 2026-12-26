@@ -13,6 +13,7 @@ pub struct Registry {
     actions: Vec<Action> = []
     config: str = ""
     status: str = ""
+    custom_keys: bool = false
 }
 
 @derive(std.Json)
@@ -78,6 +79,7 @@ priv fn customize(mut r: Registry, data: str) -> bool {
         }
         if !found { return false }
     }
+    r.custom_keys = !settings.bindings.is_empty()
     validate(r)
 }
 
@@ -96,6 +98,7 @@ pub fn change_binding(mut r: Registry,cmd: str) -> str {
         for i in 0..r.actions.len() {
             if r.actions[i].keys == keys {
                 r.actions[i].keys.clear()
+                r.custom_keys = true
                 return "Unbound Space $keys"
             }
         }
@@ -107,7 +110,10 @@ pub fn change_binding(mut r: Registry,cmd: str) -> str {
         if r.actions[i].command != command { continue }
         let previous = r.actions[i].keys.clone()
         r.actions[i].keys = keys.clone()
-        if validate(r) { return "Space $keys  /  $command" }
+        if validate(r) {
+            r.custom_keys = true
+            return "Space $keys  /  $command"
+        }
         r.actions[i].keys = move previous
         return "Shortcut conflict / previous keys kept"
     }

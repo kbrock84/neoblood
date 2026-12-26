@@ -12,6 +12,7 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
     let prompt = p.query.clone()
     let help = if !p.hint.is_empty() { p.hint.clone() }
         else if project || mode == "BUFFERS" { "Enter open   Ctrl-V split   Ctrl-N/P move   Esc close" }
+        else if mode == "SPACE" && total > rows { "Up/Down more   Enter select   Backspace undo   Esc close" }
         else if mode == "SPACE" { "Type a shortcut    Backspace undo    Esc close" }
         else { "Type to filter    Ctrl-N/P move    Enter select    Esc close" }
     terminal.hide_cursor(mut g)

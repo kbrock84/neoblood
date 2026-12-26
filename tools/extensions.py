@@ -73,7 +73,7 @@ def demo():
         send(":bind w :wincmd l", "Enter")
         expect("Shortcut conflict")
         send("Space", "v", "Space", "rr", "j", "Space", "wh")
-        expect("VIEW", "EDIT", "1:1")
+        expect("VIEW", "EDIT", "1:1", "current bindings", absent="Space w  h j k l")
         send("Space", "rr")
         expect("2:1")
         send("Space", "wo", ":unbind rr", "Enter")
