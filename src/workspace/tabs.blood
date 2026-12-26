@@ -205,6 +205,8 @@ priv fn viewer_key(mut ws: Workspace,mut e: Editor,k: u32) needs { std.sys.Fs, L
 }
 
 pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sys.Fs, std.os.Libc, Linux, Adapter } {
+    if e.review.detail { note_key(mut e,k); return true }
+    if ws.desk.diff.open && ws.picker.mode.is_empty() { diff_key(mut ws,mut e,k); return true }
     if ws.viewer.open { viewer_key(mut ws,mut e,k); return true }
     if ws.win.prefix { pane_key(mut ws,mut e,k); return true }
     if k == 12 && !e.modal.visual && e.command.is_empty() && ws.picker.mode.is_empty() &&
@@ -264,8 +266,10 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
         }
         if ws.picker.mode == "ACP PROVIDERS" {
             let provider = choice.key.clone()
+            let review = ws.picker.review
             ws.picker = Picker {}
-            choose_chat(mut ws.desk,mut e,provider)
+            if review { let _ = review_command(mut ws,mut e,":review $provider") }
+            else { choose_chat(mut ws.desk,mut e,provider) }
             return true
         }
         let command = choice.command.clone()
@@ -306,6 +310,7 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
     if e.command.starts_with(":") && (k == ENTER || activate) {
         let cmd = std.mem.take(mut e.command)
         if cmd == ":Tutor" || cmd == ":tutor" { tutor(mut ws,mut e); return true }
+        if review_command(mut ws,mut e,cmd) { return true }
         if window_command(mut ws,mut e,cmd) { return true }
         e.command = cmd.clone()
         if cmd == ":help" || cmd == ":h" || cmd == ":commands" || cmd == ":extensions" {

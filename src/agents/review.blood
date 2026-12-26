@@ -1,0 +1,235 @@
+namespace neoblood
+
+@derive(std.Json)
+pub struct LineNote { line: u64, end: u64, text: str }
+
+pub struct LineReview {
+    job: u64 = 0
+    rev: u64 = 0
+    provider: str = ""
+    notes: Vec<LineNote> = []
+    hidden: bool = false
+    selected: u64 = 0
+    detail: bool = false
+    scroll: u64 = 0
+}
+
+@derive(std.Json)
+pub struct DiffLine { kind: str, a: u64, b: u64, left: str, right: str }
+
+pub struct DiffRow { index: u64, side: u64 = 0 }
+
+pub struct GitView {
+    open: bool = false
+    split: bool = false
+    request: u64 = 0
+    lines: Vec<DiffLine> = []
+    rows: Vec<DiffRow> = []
+    cursor: u64 = 0
+    column: u64 = 0
+    status: str = ""
+}
+
+pub fn show_notes(e: Editor) -> bool {
+    !e.review.hidden && !e.review.notes.is_empty() && e.review.rev == e.doc.rev()
+}
+
+// A result belongs to the requesting buffer and revision, even across tab changes.
+pub fn collect_notes(mut e: Editor,d: Desk) {
+    if e.review.job == 0 { return }
+    let id = e.review.job
+    for t in d.tasks {
+        if t.id != id { continue }
+        if !t.done { return }
+        e.review.job = 0
+        if t.owner != e.identity || t.rev != e.doc.rev() { e.note = "Review stale / buffer changed"; return }
+        if t.state != "done" || t.notes.is_empty() {
+            e.note = if t.log.is_empty() { "Review stopped" } else { t.log[t.log.len()-1].clone() }
+            return
+        }
+        let notes = std.json.decode<Vec<LineNote>>(t.notes) ?? { e.note = "Invalid review"; return }
+        e.review.notes = move notes
+        e.note = "${e.review.provider} / ${e.review.notes.len()} notes   Space rn next"
+        return
+    }
+    e.review.job = 0
+    e.note = "Review expired"
+}
+
+pub fn next_note(mut e: Editor,back: bool) {
+    if e.review.notes.is_empty() { e.note = "No notes / Space rv to review"; return }
+    if e.review.rev != e.doc.rev() { e.note = "Review stale / Space rv to refresh"; return }
+    let n = e.review.notes.len()
+    let pos = e.review.selected
+    let target = if back { n-1 } else { 0u64 }
+    if e.review.notes[pos].line == e.row+1 {
+        target = if back { (pos+n-1)%n } else { (pos+1)%n }
+    } else {
+        for j in 0..n {
+            let i = if back { n-1-j } else { j }
+            let line = e.review.notes[i].line
+            if (back && line < e.row+1) || (!back && line > e.row+1) { target = i; break }
+        }
+    }
+    e.review.scroll = 0
+    e.review.selected = target
+    e.review.hidden = false
+    e.modal.jump = cursor_at(e)
+    e.row = e.review.notes[target].line-1
+    e.byte = 0
+    e.note = e.review.notes[target].text.clone()
+}
+
+// A single paired diff backs both layouts. Unified changes show the complete
+// deletion run before any additions. Layout changes keep the selected pair.
+pub fn layout_diff(mut v: GitView,split: bool) {
+    let anchor = if v.cursor < v.rows.len() { v.rows[v.cursor].index } else { 0u64 }
+    v.split = split
+    v.rows.clear()
+    v.cursor = 0
+    let i = 0u64
+    while i < v.lines.len() {
+        if split || v.lines[i].kind != "change" {
+            v.rows.push(.{index:i})
+            i += 1
+            continue
+        }
+        let first = i
+        while i < v.lines.len() && v.lines[i].kind == "change" {
+            if v.lines[i].a != 0 { v.rows.push(.{index:i,side:1}) }
+            i += 1
+        }
+        for j in first..i {
+            if v.lines[j].b != 0 { v.rows.push(.{index:j,side:2}) }
+        }
+    }
+    for j in 0..v.rows.len() {
+        if v.rows[j].index == anchor { v.cursor = j }
+    }
+}
+
+pub fn diff_reply(mut v: GitView,r: Reply) {
+    if r.tag == "error" || r.tag == "cancelled" { v.status = r.text.clone(); v.request = 0 }
+    if r.tag != "diff" { return }
+    v.request = 0
+    let lines = std.json.decode<Vec<DiffLine>>(r.before) ?? { v.status = "Invalid diff"; return }
+    v.lines = move lines
+    v.status = if v.lines.is_empty() { "No changes against HEAD" } else { "" }
+    let split = v.split
+    layout_diff(mut v,split)
+}
+
+pub fn review_command(mut ws: Workspace,mut e: Editor,cmd: str) -> bool needs { Adapter } {
+    if cmd == ":note-open" {
+        if !show_notes(e) { next_note(mut e,false) }
+        if !show_notes(e) { return true }
+        if e.review.notes[e.review.selected].line != e.row+1 {
+            for i in 0..e.review.notes.len() {
+                if e.review.notes[i].line <= e.row+1 && e.review.notes[i].end >= e.row+1 {
+                    e.review.selected = i
+                    break
+                }
+            }
+        }
+        e.review.scroll = 0
+        e.review.detail = true
+        return true
+    }
+    if cmd == ":notes" {
+        if e.review.notes.is_empty() || e.review.rev != e.doc.rev() { next_note(mut e,false); return true }
+        e.review.hidden = !e.review.hidden
+        e.note = if e.review.hidden { "Notes hidden" } else { "Notes visible" }
+        return true
+    }
+    if cmd == ":note-next" || cmd == ":note-prev" { next_note(mut e,cmd == ":note-prev"); return true }
+    if cmd == ":review" {
+        ws.picker = Picker { mode:"ACP PROVIDERS",review:true }
+        refresh_search(mut ws.desk,mut ws.picker)
+        return true
+    }
+    if cmd.starts_with(":review ") {
+        if e.review.job != 0 { e.note = "Review already running"; return true }
+        let target = cmd[8..cmd.len()].trim().clone()
+        if target.is_empty() || e.doc.len() > 65536 { e.note = "Choose a provider / max 64 KiB"; return true }
+        let id = ws.desk.next
+        launch(mut ws.desk,mut e,":review",target)
+        if ws.desk.next == id { return true }
+        e.review = LineReview { job:id,rev:e.doc.rev(),provider:target.split(" ")[0].clone() }
+        ws.desk.show = false
+        ws.win.dock = false
+        e.note = "Reviewing with ${e.review.provider}..."
+        return true
+    }
+    if cmd != ":diff" && cmd != ":diff split" && cmd != ":diff unified" { return false }
+    if ws.desk.diff.open {
+        if cmd == ":diff" { close_diff(mut ws.desk) }
+        else { layout_diff(mut ws.desk.diff,cmd == ":diff split") }
+    } else if is_scratch(e) { e.note = "Git diff needs an open file" }
+    else { begin_diff(mut ws.desk,e,cmd == ":diff split" || (cmd == ":diff" && ws.desk.diff.split)) }
+    true
+}
+
+pub fn close_diff(mut d: Desk) {
+    let id = d.diff.request
+    cancel_search(mut d,id)
+    d.diff = GitView {split:d.diff.split}
+}
+
+pub fn diff_key(mut ws: Workspace,mut e: Editor,k: u32) needs { Adapter } {
+    if !e.command.is_empty() {
+        if k == ENTER {
+            let cmd = std.mem.take(mut e.command)
+            if cmd == ":q" { close_diff(mut ws.desk) }
+            else if cmd == ":notes" || cmd == ":diff" || cmd.starts_with(":diff ") { let _ = review_command(mut ws,mut e,cmd) }
+        } else if k == ESC { e.command.clear() }
+        else { edit_prompt(mut e.command,k) }
+        return
+    }
+    if k == ':' { e.command = ":"; return }
+    if k == ' ' {
+        let r = Registry {}
+        for a in ws.registry.actions {
+            if a.command.starts_with(":diff") || a.command == ":notes" {
+                register(mut r,"Review",a.keys,a.title,a.command)
+            }
+        }
+        command_picker(mut ws.picker,r,"SPACE")
+        return
+    }
+    if k == ESC || k == 'q' { close_diff(mut ws.desk); return }
+    if k == 9 || k == 's' || k == 'u' {
+        let split = k == 's' || (k == 9 && !ws.desk.diff.split)
+        layout_diff(mut ws.desk.diff,split)
+        return
+    }
+    let n = ws.desk.diff.rows.len()
+    if n == 0 { return }
+    let i = ws.desk.diff.cursor
+    if k == ENTER {
+        let line = ws.desk.diff.lines[ws.desk.diff.rows[i].index].b
+        if line != 0 { e.modal.jump = cursor_at(e); e.row = std.num.min(line-1,e.doc.line_count()-1); e.byte = 0 }
+        close_diff(mut ws.desk)
+        return
+    }
+    if k == 'j' || k == 4 { i = std.num.min(n-1,i+if k == 'j' { 1u64 } else { ws.page/2 }) }
+    if k == 'k' || k == 21 { i -= std.num.min(i,if k == 'k' { 1u64 } else { ws.page/2 }) }
+    if k == 'g' { i = 0 }
+    if k == 'G' { i = n-1 }
+    if k == 'h' { ws.desk.diff.column -= std.num.min(ws.desk.diff.column,8u64) }
+    if k == 'l' { ws.desk.diff.column = std.num.min(ws.desk.diff.column+8,1048576u64) }
+    if k == ']' || k == '[' {
+        let next = i
+        while (k == ']' && next+1 < n) || (k == '[' && next > 0) {
+            next = if k == ']' { next+1 } else { next-1 }
+            if ws.desk.diff.lines[ws.desk.diff.rows[next].index].kind == "hunk" { i = next; break }
+        }
+    }
+    ws.desk.diff.cursor = i
+}
+
+pub fn note_key(mut e: Editor,k: u32) {
+    if k == 'q' || k == ESC || k == ENTER { e.review.detail = false }
+    else if k == 'n' || k == 'p' { next_note(mut e,k == 'p') }
+    else if k == 'j' { e.review.scroll = std.num.min(e.review.scroll+1,320u64) }
+    else if k == 'k' && e.review.scroll > 0 { e.review.scroll -= 1 }
+}

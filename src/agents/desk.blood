@@ -44,9 +44,11 @@ pub struct Task {
     chat: bool = false
     draft: Editor = chat_draft()
     queued: str = ""
+    notes: str = ""
 }
 
 pub struct Desk {
+    diff: GitView = GitView {}
     composing: bool = false
     feedback: str = ""
     tasks: Vec<Task> = []
@@ -115,6 +117,7 @@ priv fn event(mut d: Desk, r: Reply) {
             d.tasks[i].done = true
             d.tasks[i].ask.clear()
         }
+        if r.tag == "notes" && d.tasks[i].title == ":review" { d.tasks[i].notes = r.before.clone() }
         if r.tag == "prompt" { d.tasks[i].queued.clear() }
         if r.tag == "ready" { d.tasks[i].state = "ready" }
         if r.tag == "ask" { d.tasks[i].ask = r.text.clone() }
@@ -161,7 +164,8 @@ pub fn poll_desk(mut d: Desk,mut picker: Picker) -> bool needs { Adapter } {
         d.incoming.clear()
         start = i+1
         let r = std.json.decode<Reply>(raw) ?? { disconnect(mut d); return true }
-        if picker.request == r.id { search_reply(mut picker,r) } else { event(mut d,r) }
+        if d.diff.request != 0 && d.diff.request == r.id { diff_reply(mut d.diff,r) }
+        else if picker.request == r.id { search_reply(mut picker,r) } else { event(mut d,r) }
     }
     d.incoming.push_bytes(d.buffer.view_of()[start..n.to_u64()])
     if d.incoming.len() > 524288 { disconnect(mut d) }
@@ -300,6 +304,15 @@ priv fn connect_worker(mut d: Desk) -> bool needs { Adapter } {
     d.alive = true
     d.buffer = Vec.zeroed_u8(65536)
     true
+}
+
+pub fn begin_diff(mut d: Desk,e: Editor,split: bool) needs { Adapter } {
+    d.diff = GitView {open:true,split,status:"Reading HEAD..."}
+    if !connect_worker(mut d) { d.diff.status = "Missing adapters / Python 3"; return }
+    let id = d.next
+    d.next += 1
+    d.diff.request = id
+    enqueue(mut d,.{id,op:":diff",arg:"",path:e.file.path.clone(),source:e.doc.to_str(),rev:e.doc.rev(),at:0})
 }
 
 pub fn cancel_search(mut d: Desk,id: u64) {

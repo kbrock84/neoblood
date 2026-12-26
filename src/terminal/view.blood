@@ -61,6 +61,18 @@ pub fn paint_code(mut g: terminal.Grid,e: Editor,a: Layout,left_edge: u64,top_ed
     let x = a.rail+left_edge
     let lines = e.doc.to_str().split("\n")
     let first = if row >= a.body { row - a.body + 1 } else { 0u64 }
+    let notes = show_notes(e) && a.body > 1 && a.code >= 12
+    let extra = 0u64
+    if notes {
+        let used = 1+note_rows(g,e,row+1,a.code,a.body-1)
+        let start = row
+        while start > first {
+            used += if has_note(e,start) { 2u64 } else { 1u64 }
+            if used > a.body { break }
+            start -= 1
+        }
+        first = start
+    }
     let lexer = syntax.start(language(e))
     let digits = "${lines.len()}"
     let gutter = std.num.max<u64>(2, digits.len())
@@ -84,7 +96,8 @@ pub fn paint_code(mut g: terminal.Grid,e: Editor,a: Layout,left_edge: u64,top_ed
         if i >= first + a.body { continue }
         syntax.lex_line(mut lexer, s, mut spans)
         if i < first { continue }
-        let y = top_edge + 1 + i - first
+        if i-first+extra >= a.body { continue }
+        let y = top_edge + 1 + i - first + extra
         let active = i == row
         let bg = if active { LINE } else { BASE }
         if active { fill(mut g, x, y, a.code, 1, bg) }
@@ -110,6 +123,11 @@ pub fn paint_code(mut g: terminal.Grid,e: Editor,a: Layout,left_edge: u64,top_ed
             if cells < width && end > a1 {
                 let _ = terminal.put_str_range(mut g,start+cells,y,width-cells,s,a1,end,ink(BASE,GOLD))
             }
+        }
+        if notes {
+            if marked_line(e,i+1) { label(mut g,x,y,1,"▏",ROSE,bg) }
+            let room = a.body-(i-first+extra+1)
+            extra += note_card(mut g,e,i+1,x,y+1,a.code,if active { room } else { std.num.min(1u64,room) })
         }
         if active && focused {
             let cells = ui.tokens.str_width_range_with(s, left, cursor, g.width_method, 4)
@@ -232,7 +250,9 @@ pub fn paint(mut g: terminal.Grid, e: Editor, pixels: bool = false) {
     if !e.command.is_empty() {
         return
     }
-    let help = if e.insert && is_scratch(e) { " Esc normal   Scratch only" }
+    let help = if !e.review.notes.is_empty() && e.review.rev != e.doc.rev() { " Review stale    Space rv refresh" }
+        else if show_notes(e) && !e.insert { " Space rn/rp notes   Space ro read   Space rt hide   Space gd diff" }
+        else if e.insert && is_scratch(e) { " Esc normal   Scratch only" }
         else if e.insert { " Esc normal   Ctrl-S save" }
         else if is_scratch(e) && !is_demo(e) { " Space keys   i insert   :q! discard" }
         else if !is_demo(e) && w < 60 { " Space keys   i insert   :w save   :q quit" }

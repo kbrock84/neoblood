@@ -1,0 +1,160 @@
+namespace neoblood
+
+priv const NOTE_BG: u32 = 0x2b1019
+
+pub fn has_note(e: Editor,line: u64) -> bool {
+    for n in e.review.notes { if n.line == line { return true } }
+    false
+}
+
+pub fn marked_line(e: Editor,line: u64) -> bool {
+    for n in e.review.notes { if n.line <= line && line <= n.end { return true } }
+    false
+}
+
+priv fn note_text(e: Editor,line: u64) -> str {
+    let pos = e.review.selected
+    if e.review.notes[pos].line != line {
+        for i in 0..e.review.notes.len() {
+            if e.review.notes[i].line == line { pos = i; break }
+        }
+    }
+    let n = e.review.notes[pos]
+    let mark = if n.end == line { "L$line" } else { "L$line-${n.end}" }
+    "$mark   ${n.text}"
+}
+
+priv fn note_wrap(text: str,width: u64,method: ui.tokens.WidthMethod) -> Vec<str> {
+    let rows: Vec<str> = []
+    let start = 0u64
+    let last = 0u64
+    let i = 0u64
+    let used = 0u64
+    while i < text.len() {
+        let end = std.text.next_grapheme(text,i)
+        let size = ui.tokens.str_width_range_with(text,i,end,method,4)
+        if used+size > width && i > start {
+            let cut = if last > start { last } else { i }
+            rows.push(text[start..cut].trim().clone())
+            start = cut
+            i = cut
+            used = 0
+            continue
+        }
+        if text.byte(i) == 32 { last = end }
+        used += size
+        i = end
+    }
+    rows.push(text[start..text.len()].clone())
+    rows
+}
+
+pub fn note_detail(mut g: terminal.Grid,e: Editor) {
+    let w = g.cols
+    let h = g.rows
+    let note = e.review.notes[e.review.selected]
+    let lines = note_wrap(note.text,w-4,g.width_method)
+    let body = h-5
+    let start = std.num.min(e.review.scroll,lines.len()-std.num.min(body,lines.len()))
+    terminal.clear(mut g)
+    terminal.hide_cursor(mut g)
+    fill(mut g,0,0,w,h,BASE)
+    fill(mut g,0,0,w,1,LINE)
+    label(mut g,1,0,w-2,"◆ AGENT NOTE  ${e.review.selected+1}/${e.review.notes.len()}   ${e.review.provider}",GOLD,LINE)
+    let range = if note.line == note.end { "L${note.line}" } else { "L${note.line}-${note.end}" }
+    label(mut g,2,1,w-3,range,ROSE,BASE)
+    for i in 0..std.num.min(body,lines.len()-start) {
+        label(mut g,2,3+i,w-4,lines[start+i],TEXT,BASE)
+    }
+    label(mut g,1,h-1,w-2,"Esc back   n/p notes   j/k scroll",SOFT,BASE)
+}
+
+// Notes consume terminal rows only. Buffer offsets, undo and file bytes never
+// include the card. Fold surrounding notes to keep the caret visible.
+pub fn note_rows(g: terminal.Grid,e: Editor,line: u64,width: u64,limit: u64) -> u64 {
+    if !has_note(e,line) || width < 12 || limit == 0 { return 0 }
+    std.num.min(limit,1+note_wrap(note_text(e,line),width-4,g.width_method).len())
+}
+
+pub fn note_card(mut g: terminal.Grid,e: Editor,line: u64,x: u64,y: u64,width: u64,limit: u64) -> u64 {
+    if width < 12 || limit == 0 || !has_note(e,line) { return 0 }
+    let text = note_text(e,line)
+    let lines = note_wrap(text,width-4,g.width_method)
+    let rows = std.num.min(limit,1+lines.len())
+    fill(mut g,x,y,width,rows,NOTE_BG)
+    fill(mut g,x,y,1,rows,CRIMSON)
+    let head = if rows == 1 { "◆ ${e.review.provider}   $text" } else { "◆  AGENT NOTE    /    ${e.review.provider}" }
+    label(mut g,x+2,y,width-3,head,GOLD,NOTE_BG)
+    for i in 1..rows {
+        label(mut g,x+3,y+i,width-4,lines[i-1],TEXT,NOTE_BG)
+    }
+    if rows > 1 && rows <= lines.len() { label(mut g,x+width-2,y+rows-1,1,"…",GOLD,NOTE_BG) }
+    rows
+}
+
+priv fn diff_cell(mut g: terminal.Grid,x: u64,y: u64,w: u64,num: u64,sign: str,text: str,col: u64,active: bool) {
+    let bg = if num == 0 { PANEL } else if sign == "-" { 0x36131c } else if sign == "+" { 0x0c2921 }
+        else if active { LINE } else { BASE }
+    let tone = if sign == "-" { ROSE } else if sign == "+" { MINT } else { SOFT }
+    fill(mut g,x,y,w,1,bg)
+    if active { fill(mut g,x,y,1,1,GOLD) }
+    if num == 0 { return }
+    label(mut g,x+1,y,6,"$num",tone,bg)
+    label(mut g,x+7,y,1,sign,tone,bg)
+    let s = text.replace("\t","    ")
+    let start = ui.doc.boundary(s,std.num.min(col,s.len()),.Before)
+    label(mut g,x+9,y,w-10,s[start..s.len()],if sign == " " { TEXT } else { tone },bg)
+}
+
+pub fn draw_diff(mut g: terminal.Grid,e: Editor,v: GitView) {
+    let w = g.cols
+    let h = g.rows
+    let mid = w/2
+    terminal.clear(mut g)
+    terminal.hide_cursor(mut g)
+    fill(mut g,0,0,w,h,BASE)
+    fill(mut g,0,0,w,2,PANEL)
+    label(mut g,0,0,12,"  GIT DIFF  ",BASE,CRIMSON)
+    let mode = if v.split { "SIDE BY SIDE" } else { "UNIFIED" }
+    let path = std.path.OsPath.from_str(e.file.path).display_safe()
+    label(mut g,13,0,w-14,"$mode   /   $path",TEXT,PANEL)
+    if v.split {
+        label(mut g,2,1,mid-2,"HEAD",ROSE,PANEL)
+        label(mut g,mid+2,1,w-mid-2,"BUFFER",MINT,PANEL)
+    } else { label(mut g,2,1,w-3,"HEAD   →   BUFFER",MINT,PANEL) }
+    let n = v.rows.len()
+    let body = h-4
+    let notes = show_notes(e)
+    let first = v.cursor-std.num.min(v.cursor,body/3)
+    let y = 2u64
+    if !v.status.is_empty() { label(mut g,2,3,w-4,v.status,GOLD,BASE) }
+    for i in first..n {
+        if y >= h-2 { break }
+        let item = v.rows[i]
+        let row = v.lines[item.index]
+        let active = i == v.cursor
+        if row.kind == "hunk" {
+            fill(mut g,0,y,w,1,LINE)
+            label(mut g,1,y,w-2,row.right,if active { GOLD } else { ROSE },LINE)
+            y += 1
+            continue
+        }
+        let same = row.kind == "context"
+        if v.split {
+            diff_cell(mut g,0,y,mid,row.a,if same { " " } else { "-" },if same { row.right.clone() } else { row.left.clone() },v.column,active)
+            diff_cell(mut g,mid,y,w-mid,row.b,if same { " " } else { "+" },row.right,v.column,active)
+        } else if item.side == 1 {
+            diff_cell(mut g,0,y,w,row.a,"-",row.left,v.column,active)
+        } else { diff_cell(mut g,0,y,w,row.b,if same { " " } else { "+" },row.right,v.column,active) }
+        y += 1
+        if notes && item.side != 1 && row.b != 0 && y < h-2 {
+            let x = if v.split { mid } else { 0u64 }
+            y += note_card(mut g,e,row.b,x,y,w-x,if active { h-2-y } else { 1u64 })
+        }
+    }
+    fill(mut g,0,h-2,w,1,LINE)
+    let index = if n > 0 { v.cursor+1 } else { 0u64 }
+    label(mut g,1,h-2,w-2,"$index/$n    Tab layout    Enter source    [ ] hunk    h l scroll",TEXT,LINE)
+    label(mut g,1,h-1,w-2,"Esc back   j k move   u unified   s split   Space gd toggle",SOFT,BASE)
+    if !e.command.is_empty() { command_line(mut g,e) }
+}
