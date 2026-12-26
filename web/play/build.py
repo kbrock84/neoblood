@@ -1,0 +1,40 @@
+"""Build the playground from the pinned editor, without altering the native checkout."""
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+here = Path(__file__).resolve().parent
+root = here.parents[1]
+public = here.parent / 'public'
+# The tutorial lives on PR #41 until the editor stack lands on main.
+source = '0ebeafe9ee9095ac83159c0a3b38792512df0370'
+
+
+def build(work):
+    def run(*args, **kwargs):
+        subprocess.run(args, cwd=work, check=True, **kwargs)
+
+    archive = subprocess.check_output(['git', 'archive', source, 'src', 'package.blood',
+                                       'package.lock'], cwd=root)
+    run('tar', '-xf', '-', input=archive)
+    # Patch only the staged tree. A changed host interface must fail the build.
+    run('patch', '-p1', '--batch', '--fuzz=0', '-i', here / 'host.patch')
+    # Native Blood scans the whole repository. Only materialize these modules here.
+    for file in here.glob('*.blood.in'):
+        shutil.copy(file, work / 'src' / file.stem)
+    run('blood', '--frozen', 'pkg', 'fetch')
+    run('blood', 'build', 'neoblood', '--target', 'wasm32-unknown-unknown',
+        '--emit', 'cdylib', '-o', 'neoblood.wasm')
+    run('node', here / 'test.mjs', work / 'neoblood.wasm')
+    shutil.copyfile(work / 'neoblood.wasm', public / 'neoblood.wasm')
+    notices = [root / 'LICENSE', *sorted((root / 'third_party' / 'blood').iterdir())]
+    (public / 'notices.txt').write_text(
+        'Neoblood browser edition · Blood · render.blood\n\n' +
+        '\n\n'.join(file.name + '\n' + file.read_text() for file in notices))
+
+
+if __name__ == '__main__':
+    (root / '.blood').mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=root / '.blood') as name:
+        build(Path(name))

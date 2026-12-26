@@ -1,0 +1,262 @@
+--- a/package.blood
++++ b/package.blood
+@@ -1,7 +1,6 @@
+ Package {
+     name: "neoblood"
+-    entry: "neoblood.main"
+     toolchain: "0.0.22"
+-    ffi: .Some { value: Ffi { symbols: ["nb_*"], linux: Link { c_sources: ["linux.c", "channel.c"] } } }
++    ffi: .Some { value: Ffi { symbols: ["nb_*"], common: Link { ld_flags: ["--allow-undefined"] } } }
+     deps: [
+         Dep { name: "terminal", source: .Blood, caps: [.Env], allow_ffi: true }
+--- a/src/workspace/file.blood
++++ b/src/workspace/file.blood
+@@ -47,12 +47,9 @@
+
+ pub fn directory_id(fd: i32) -> str needs { std.sys.Fs } {
+-    let st = std.sys.Fs.lstat("/proc/self/fd/$fd/.") ?? return ""
+-    "${st.dev}:${st.inode}"
++    "memory"
+ }
+
+ pub fn pinned(fd: i32,path: str) -> str {
+-    let parts = path.split("/")
+-    let leaf = parts[parts.len()-1]
+-    "/proc/self/fd/$fd/$leaf"
++    "/$path"
+ }
+
+@@ -84,47 +81,11 @@
+ }
+
+-// A hard link publishes the complete temporary file only if the name is
+-// still free. The deferred unlink removes just the staging name.
+-priv fn publish_new(path: str, raw: str) needs { std.sys.Fs, std.os.Libc, Linux } fails { FileError } {
+-    let tmp = std.sys.AtomicFile.create(path, 0o600) ?? fail FileError { message: "Cannot create file" }
+-    let (name, fd) = std.sys.AtomicFile.into_parts(move tmp)
+-    defer { let _ = try std.sys.Fs.remove_os(name) }
+-    defer { std.sys.close_quiet(move fd) }
+-    std.sys.Fs.write_all(fd, raw) ?? fail FileError { message: "Write failed" }
+-    std.sys.Fs.sync(fd, .Stable) ?? fail FileError { message: "File sync failed" }
+-    std.os.link_bytes(name.view_of(), path) ?? fail FileError { message: "Cannot create file or name taken" }
+-    std.os.sync_dir(std.path.parent(path) ?? ".") ?? fail FileError { message: "Created, sync failed. Check disk" }
+-}
+-
+ pub fn save_file(mut f: FileBuffer, text: str) needs { std.sys.Fs, std.os.Libc, Linux } fails { FileError } {
+-    if f.conflict { fail FileError { message: "Disk changed / :w NEW or :e!" } }
+-    let raw = encode_file(f, text)
+-    if raw.len() > MAX_FILE_BYTES { fail FileError { message: "Save exceeds 1 MiB limit" } }
+-    let parent = pin_parent(f.path)
+-    if parent < 0 { fail FileError { message: "Directory changed / save refused" } }
+-    defer { Linux.release(parent) }
+-    let identity = directory_id(parent)
+-    if identity.is_empty() || (!f.directory.is_empty() && f.directory != identity) {
+-        fail FileError { message: "Directory changed / save refused" }
+-    }
+-    let path = pinned(parent,f.path)
+-    if f.exists {
+-        let st = std.sys.Fs.lstat(path) ?? fail FileError { message: "File missing or inaccessible" }
+-        if !(st.kind is .File) { fail FileError { message: "File type changed" } }
+-        if st.mode & 0o222 == 0 { fail FileError { message: "Read-only file" } }
+-        let fd = std.sys.Fs.open(path, .WriteOnlyNoFollow) ?? fail FileError { message: "Read-only file" }
+-        std.sys.Fs.close(move fd) ?? fail FileError { message: "Close failed" }
+-        let now = std.sys.Fs.read_regular_bounded_nofollow(path, MAX_FILE_BYTES)
+-            ?? fail FileError { message: "Cannot check disk contents" }
+-        if !std.bytes.eq(now.view_of(), encode_file(f, f.baseline)) {
+-            fail FileError { message: "File changed on disk" }
+-        }
+-        if text == f.baseline { return }
+-        if Linux.replaceable(path) == 0 { fail FileError { message: "Metadata at risk / :w NEW" } }
+-        std.os.save_atomic(path, raw) ?? fail FileError { message: "Save failed. Check disk contents" }
+-    } else {
+-        publish_new(path, raw)?
+-        f.exists = true
+-    }
++    if !leaf_name(f.path) { fail FileError { message:"Use a plain filename" } }
++    let path = "/${f.path}"
++    if !f.exists && (std.sys.Fs.exists(path) ?? true) { fail FileError { message:"File exists" } }
++    if text.len() > MAX_FILE_BYTES { fail FileError { message:"File too large" } }
++    std.sys.write_text(path,text) ?? fail FileError { message:"Cannot write to memory" }
++    f.exists = true
+     f.baseline = text.clone()
+ }
+--- a/src/workspace/recovery.blood
++++ b/src/workspace/recovery.blood
+@@ -42,11 +42,5 @@
+
+ pub fn checkpoint(mut e: Editor) needs { std.sys.Fs, std.os.Libc, Linux } {
+-    if is_scratch(e) || e.recovery.slot.is_empty() || e.recovery.pending { return }
+-    if !e.dirty { forget(mut e); return }
+-    if e.recovery.written && e.recovery.saved == e.doc.rev() { return }
+-    let snap = Snapshot { base: e.file.baseline.clone(), text: e.doc.to_str(), existed: e.file.exists, conflict: e.file.conflict }
+-    std.os.save_atomic(e.recovery.slot,std.json.encode(snap)) ?? { if !e.note.starts_with("Save failed") { e.note = "Snapshot write failed" }; return }
+-    e.recovery.saved = e.doc.rev()
+-    e.recovery.written = true
++    // No recovery files outside this worker.
+ }
+
+--- a/src/workspace/tabs.blood
++++ b/src/workspace/tabs.blood
+@@ -60,8 +60,5 @@
+
+ pub fn same_file(a: str,b: str) -> bool needs { std.sys.Fs } {
+-    if a == b { return true }
+-    let x = std.sys.Fs.lstat(a) ?? return false
+-    let y = std.sys.Fs.lstat(b) ?? return false
+-    x.dev == y.dev && x.inode == y.inode
++    a == b
+ }
+
+@@ -93,5 +90,5 @@
+         for tab in ws.tabs { if same_file(src,tab.file.path) { return } }
+     }
+-    if Linux.file(kind,src,target) != 0 { ws.viewer.status = "Refused / check permissions, type or name"; return }
++    if memory_file(kind,src,target) != 0 { ws.viewer.status = "Refused / check permissions, type or name"; return }
+     browse(mut ws)
+     ws.viewer.status = "$op  /  $target"
+@@ -196,5 +193,5 @@
+         let path = selected(ws.viewer)
+         if path.is_empty() { return }
+-        let st = std.sys.Fs.lstat(path) ?? { ws.viewer.status = "Missing / R refresh"; return }
++        let st = std.sys.Fs.lstat("/$path") ?? { ws.viewer.status = "Missing / R refresh"; return }
+         if st.kind == .Dir {
+             ws.viewer.filter.clear()
+@@ -228,5 +225,5 @@
+         let t = e.hunt.game.state.time
+         play(mut e.hunt.game,k)
+-        if t != e.hunt.game.state.time { e.hunt.game.started = std.perf.now_ns() }
++        if t != e.hunt.game.state.time { e.hunt.game.started = 1u64 }
+         return true
+     }
+@@ -389,27 +386,4 @@
+ // No file from the project is interpreted as startup instructions.
+ pub fn preferences(mut ws: Workspace, save: bool) needs { Linux, std.sys.Fs, std.os.Libc } {
+-    let buf = Vec.zeroed_u8(4096)
+-    let lock = Linux.reserve(".",mut buf.items.slice_mut(0,4096))
+-    if lock < 0 { return }
+-    defer { Linux.release(lock) }
+-    let n = 0u64
+-    while n < buf.len() && buf[n] != 0 { n += 1 }
+-    let base = std.text.from_utf8_slice(buf.view_of()[0..n]) ?? return
+-    let path = "$base.layout"
+-    if save {
+-        let pref = Preferences { layout:ws.viewer.layout, hidden:ws.viewer.hidden, reverse:ws.viewer.reverse,
+-            ignore:ws.viewer.ignore.clone(), icons:ws.viewer.icons, amber:ws.viewer.accent == GOLD, split:ws.split }
+-        std.os.save_atomic(path,std.json.encode(pref)) ?? { ws.viewer.status = "Save failed"; return }
+-        ws.viewer.status = "Saved workspace layout"
+-        return
+-    }
+-    let data = std.sys.Fs.read_regular_bounded_nofollow(path,2048) ?? return
+-    let pref = std.json.decode<Preferences>(data.to_str() ?? return) ?? return
+-    ws.viewer.layout = pref.layout%3
+-    ws.viewer.hidden = pref.hidden
+-    ws.viewer.reverse = pref.reverse
+-    ws.viewer.ignore = pref.ignore.clone()
+-    ws.viewer.icons = pref.icons
+-    ws.viewer.accent = if pref.amber { GOLD } else { ROSE }
+-    ws.split = pref.split
+-}
++    if save { ws.viewer.status = "Session only" }
++}
+--- a/src/workspace/viewer.blood
++++ b/src/workspace/viewer.blood
+@@ -66,5 +66,5 @@
+     let id = directory_id(fd)
+     if id.is_empty() { v.status = "Cannot identify directory"; return }
+-    let entries = std.sys.Fs.list("/proc/self/fd/$fd/.") ?? { v.status = "Cannot read folder"; return }
++    let entries = std.sys.Fs.list("/") ?? { v.status = "Cannot read folder"; return }
+     v.directory = id.clone()
+     v.path = dir.clone()
+@@ -104,7 +104,7 @@
+     }
+     let data = Vec.zeroed_u8(8192)
+-    let got = Linux.peek(path,mut data.items.slice_mut(0,8192))
++    let got = memory_peek(path,mut data.items.slice_mut(0,8192))
+     if got < 0 { v.info = "Unreadable"; return }
+-    let perm = if st.mode & 0o222 == 0 { "read only" } else { "writable" }
++    let perm = "memory"
+     let size = if st.len > MAX_FILE_BYTES { "large" } else { "text" }
+     let len = st.len
+--- a/src/agents/desk.blood
++++ b/src/agents/desk.blood
+@@ -275,18 +275,5 @@
+ }
+
+-pub fn refresh_search(mut d: Desk,mut p: Picker) needs { Adapter } {
+-    cancel_search(mut d,p.request)
+-    p.request = 0
+-    p.shown.clear()
+-    p.sample.clear()
+-    p.rows.clear()
+-    p.matches.clear()
+-    p.index = 0
+-    if p.mode == "GREP" && p.query.is_empty() { p.hint = "Type text to search the project"; return }
+-    if d.pending.len() > 1048576 || !connect_worker(mut d) { p.hint = "Search unavailable / check Python 3"; return }
+-    p.request = d.next
+-    d.next += 1
+-    p.hint = "Searching..."
+-    let op = if p.mode == "GREP" { ":grep" } else { ":find" }
+-    enqueue(mut d,.{id:p.request,op,arg:p.query.clone(),path:"",source:"",rev:0,at:0})
+-}
++pub fn refresh_search(mut d: Desk,mut p: Picker) needs { Adapter, std.sys.Fs } {
++    memory_search(mut p)
++}
+--- a/src/extensions/finder.blood
++++ b/src/extensions/finder.blood
+@@ -13,5 +13,5 @@
+ }
+
+-pub fn finder(mut ws: Workspace,e: Editor,cmd: str) -> bool needs { Adapter } {
++pub fn finder(mut ws: Workspace,e: Editor,cmd: str) -> bool needs { Adapter, std.sys.Fs } {
+     if cmd == ":buffers" || cmd == ":ls" {
+         ws.picker = Picker { mode:"BUFFERS" }
+@@ -63,5 +63,5 @@
+     } else {
+         if !project_path(path) { ws.picker.hint = "Parent moved or linked"; return }
+-        let st = std.sys.Fs.lstat(path) ?? { ws.picker.hint = "File disappeared"; return }
++        let st = std.sys.Fs.lstat("/$path") ?? { ws.picker.hint = "File disappeared"; return }
+         if st.kind != .File { ws.picker.hint = "Expected a regular file"; return }
+         ws.viewer.status.clear()
+--- a/src/extensions/tutor.blood
++++ b/src/extensions/tutor.blood
+@@ -211,5 +211,5 @@
+     let game = file_editor(.{path:"",baseline:""})
+     game.tutorial = true
+-    game.hunt.game = dungeon(1,std.perf.now_ns())
++    game.hunt.game = dungeon(1,1u64)
+     park(mut ws,mut e,move game,false)
+ }
+--- a/src/hunt/controls.blood
++++ b/src/hunt/controls.blood
+@@ -64,5 +64,5 @@
+     let s = d.state
+     if s.life == 0 {
+-        if k == ENTER || k == 'R' { d = dungeon(1,std.perf.now_ns()) }
++        if k == ENTER || k == 'R' { d = dungeon(1,d.seed+1) }
+         return
+     }
+--- a/src/extensions/defaults.blood
++++ b/src/extensions/defaults.blood
+@@ -16,22 +16,7 @@
+     register(mut r,"Window","z","Toggle focus mode",":focus")
+     window_commands(mut r)
+-    register(mut r,"Code","cd","Diagnostics",":lsp")
+-    register(mut r,"Code","ch","Hover documentation",":hover")
+-    register(mut r,"Code","cg","Definition",":definition")
+-    register(mut r,"Code","cs","Document symbols",":symbols")
+-    register(mut r,"Code","cf","Folding ranges",":folds")
+-    register(mut r,"Git","gs","Working tree status",":git")
+-    register(mut r,"Review","aa","OpenCode chat",":chat opencode")
+-    register(mut r,"Review","ac","Codex chat",":chat codex")
+-    register(mut r,"Review","at","Toggle task dock",":tasks")
+-    register(mut r,"Review","an","Next task",":next")
+-    register(mut r,"Braki","wr","Run demo repair",":flow")
+-    register(mut r,"Braki","wp","Plan delivery",":plan")
+-    register(mut r,"Braki","wl","Toggle run details",":log")
+     register(mut r,"Blood","xg","Run width guard",":extension")
+     register(mut r,"Guide","xx","Installed extensions",":extensions")
+-    register(mut r,"Guide","xr","Reload extensions",":reload")
+     register(mut r,"Edit","s","Save buffer",":w")
+-    register(mut r,"Edit","","Recover snapshot",":recover")
+     register(mut r,"Edit","","Undo",":undo")
+     register(mut r,"Edit","","Redo",":redo")
