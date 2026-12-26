@@ -66,6 +66,10 @@ pub fn execute(mut e: Editor, command: str) -> bool needs { std.sys.Fs, std.os.L
     command == ":w"
 }
 
+pub fn mapped(e: Editor,key: u32) -> bool {
+    !e.insert && e.modal.mapping.len() == 8 && key == e.modal.mapping.byte(5).to_u32()
+}
+
 pub fn dispatch(mut e: Editor, key: u32) -> bool needs { std.sys.Fs, std.os.Libc, Linux } {
     if !e.command.is_empty() {
         if key == ENTER {
@@ -84,7 +88,7 @@ pub fn dispatch(mut e: Editor, key: u32) -> bool needs { std.sys.Fs, std.os.Libc
         e.command = std.text.from_scalar(key)
         return true
     }
-    if !e.insert && e.modal.mapping.len() == 8 && key == e.modal.mapping.byte(5).to_u32() {
+    if mapped(e,key) {
         return press(mut e,e.modal.mapping.byte(7).to_u32())
     }
     if is_demo(e) && !e.insert && e.modal.prefix.is_empty() && key == 'p' { return propose_sample(mut e) }

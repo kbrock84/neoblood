@@ -2,10 +2,12 @@
 import asyncio
 import json
 import os
+import shutil
 import stat
 import time
 from pathlib import Path
 import tempfile
+from review import parse_notes, review_prompt
 
 PRESETS = {
     "opencode": ["opencode", "acp"],
@@ -21,6 +23,23 @@ def client_env():
     paths = [os.environ.get("PATH", os.defpath), str(root / "bin"),
              str(modules / "@opencode/cli-linux-x64/bin"), str(modules / ".bin")]
     return dict(os.environ, PATH=os.pathsep.join(paths))
+
+
+def available_providers(entries):
+    """Resolve the same overrides and private client paths as agent(), without launching them."""
+    if not isinstance(entries, dict):
+        raise ValueError("Check agents in tools.json")
+    path = client_env()["PATH"]
+    for name, args in (PRESETS | entries).items():
+        if (not name or len(name) > 96 or not name.isprintable() or "@" in name or
+                any(c.isspace() for c in name) or not isinstance(args, list) or not args or
+                not all(isinstance(x, str) and x and "\0" not in x for x in args)):
+            continue
+        # Clients start in a private directory. A project-relative path cannot resolve there.
+        if "/" in args[0] and not os.path.isabs(args[0]):
+            continue
+        if shutil.which(args[0], path=path):
+            yield name
 
 
 def permission(params):
@@ -59,6 +78,8 @@ class Session:
         self.directory = Path(directory)
         self.file = self.directory / "buffer.txt"
         self.context = False
+        self.reviewing = job.req.get("op") == ":review"
+        self.answer = ""
         self.streaming = ""
         self.updated = 0
 
@@ -143,6 +164,12 @@ class Session:
             update = p["update"]
             kind = update.get("sessionUpdate")
             if kind == "agent_message_chunk" and update["content"]["type"] == "text":
+                if self.reviewing:
+                    if prompting:
+                        self.answer += update["content"]["text"]
+                        if len(self.answer) > 32768:
+                            raise ValueError("Review response too large")
+                    return
                 self.streaming += update["content"]["text"]
                 if len(self.streaming) >= 1800 or time.monotonic()-self.updated > .05:
                     self.flush()
@@ -152,7 +179,7 @@ class Session:
             return
         if valid and method == "session/request_permission":
             self.flush()
-            grant = permission(p) if prompting else None
+            grant = permission(p) if prompting and not self.reviewing else None
             outcome = {"outcome": "cancelled"}
             if grant:
                 option_id, question = grant
@@ -245,21 +272,28 @@ async def agent(job):
     args = job.argv("agents", name, PRESETS.get(name))
     with tempfile.TemporaryDirectory(prefix="nb-acp-") as directory:
         session = Session(job, directory)
-        session.context = text.startswith("@buffer ")
+        if session.reviewing:
+            text = review_prompt(r["source"], text)
+        session.context = not session.reviewing and text.startswith("@buffer ")
         if session.context:
             text = text[len("@buffer "):]
             session.stage(r["source"])
         await job.start(args, cwd=directory, env=client_env())
         await asyncio.wait_for(session.connect(name, model), 60)
+        if session.reviewing:
+            await asyncio.wait_for(session.prompt(text), 120)
+            notes = parse_notes(session.answer, r["source"])
+            job.emit(f"{len(notes)} line notes", "notes", before=json.dumps(notes, ensure_ascii=False))
+            return
         while True:
             if text:
-                job.emit("> " + text)
+                job.emit("> " + text, "prompt")
                 await asyncio.wait_for(session.prompt(text), 120)
             # A snapshot grants access for a single turn only.
             if r["op"] != ":chat" or session.context:
                 return
             job.followup = asyncio.get_running_loop().create_future()
-            job.emit("Ctrl-G  /  reply in this session", "ready")
+            job.emit("Ctrl-L  /  reply in this session", "ready")
             try:
                 async with asyncio.timeout(300):
                     text = await session.wait_for_prompt(job.followup)

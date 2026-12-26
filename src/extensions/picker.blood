@@ -13,6 +13,8 @@ pub struct Choice {
 pub struct Picker {
     mode: str = ""
     request: u64 = 0
+    review: bool = false
+    from_chat: bool = false
     shown: str = ""
     sample: Vec<str> = []
     query: str = ""
@@ -71,6 +73,7 @@ pub fn command_picker(mut p: Picker,r: Registry,mode: str) {
         explain(mut p,"Ctrl-W w","Cycle panes")
         explain(mut p,"Ctrl-W v/s","Vertical / horizontal split")
         explain(mut p,"Ctrl-W c/o","Close pane / keep only this one")
+        explain(mut p,"Ctrl-L/H","Chat or pick ACP / return to editor")
         explain(mut p,"Ctrl-G","Ask OpenCode or reply to chat")
         explain(mut p,"{ }","Previous / next paragraph")
         explain(mut p,"( )","Previous / next sentence")

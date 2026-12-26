@@ -193,7 +193,17 @@ Press the keys in sequence from normal mode. Each shortcut opens a separate conv
 | Codex | `Space a c` | `:chat codex` | `:acp codex` |
 | Claude Code | `Space a l` (lowercase L) | `:chat claude` | `:acp claude` |
 
-Wait for **ready**, press `Ctrl-G`, type your message and press Enter. Use `:next` to switch conversations and `Ctrl-G` to continue the selected chat. With no chat selected, `Ctrl-G` composes an OpenCode prompt. Scroll the focused task dock with `j` and `k`. End the selected conversation with `:cancel`. Sessions close after five idle minutes.
+Press **`Ctrl+L`** to move from the editor to the active chat and start typing. With no open conversation or draft, choose an ACP provider. Type to filter, use the arrow keys or `Ctrl+N` / `Ctrl+P` to move and press `Enter` to start a draft. The provider starts when you send.
+
+The picker lists installed clients and runnable `agents` entries from `~/.config/neoblood/tools.json`. Set an entry to `false` to disable it. The picker checks for an executable without starting it or checking sign-in.
+
+- **Insert** — `Enter` adds a line. `Esc` switches to Normal mode.
+- **Normal** — edit with motions and operators, `u` to undo, `Ctrl-R` to redo, or `i` to type again. **`Enter` sends** the draft. If the agent is busy, the draft stays in place.
+- **Return to the editor** with `Ctrl+H` from either mode or `Esc` from chat Normal mode. Each chat keeps its unsent draft in memory. The last window warns before closing with unsent drafts. `:q!` discards them. Press `Space a j` in editor or chat Normal mode to switch open chats. The picker shows session IDs, state and unsent drafts. `:next` still cycles through all tasks.
+
+[![Chat focus, Vim editing and message submission](docs/diagrams/chat.braki.svg)](docs/diagrams/chat.braki)
+
+`Ctrl-G` still opens the one-line prompt for a ready chat or a new OpenCode conversation. Scroll the focused task dock with `j` and `k`. End the selected conversation with `:cancel`. Sessions close after five idle minutes.
 
 To send your first question directly, try `:chat claude What is a Vim motion?`. Use `:chat NAME@MODEL` to choose an advertised model.
 
@@ -214,6 +224,25 @@ To connect an existing ChatGPT subscription with OpenCode v2 in WSL, run `openco
 - A completed turn can offer a change to the staged file. Review it with `:tasks`, then `:accept` or `:reject`. The provider cannot commit edits through this interface. The original document must still match and the entire diff must fit.
 - Start another task to work concurrently, switch with `:next`, or `:cancel`. Run the command again for a fresh connection. These commands end after one turn.
 
+## Review the current buffer
+
+| Keys | Command | Action |
+|---|---|---|
+| `Space rv` | `:review` | Choose an ACP provider. Enter sends the current buffer, including unsaved text, for review. |
+| `Space rn` / `Space rp` | `:note-next` / `:note-prev` | Visit individual notes, including several on one line. |
+| `Space ro` | `:note-open` | Read a note in full. Use `j` / `k` to scroll, `n` / `p` to switch and `Esc` to return. |
+| `Space rt` | `:notes` | Hide or show line notes. |
+| `Space gd` | `:diff` | Toggle the local Git comparison without contacting an agent. |
+| `Space gu` / `Space gv` | `:diff unified` / `:diff split` | Choose unified or side-by-side display. |
+
+In the diff, press `Tab` to switch layouts, `j` / `k` to move, `[` / `]` to jump between hunks, `h` / `l` to scroll sideways and `Enter` to return to the selected buffer line. `Esc` closes the view. Git compares the file at `HEAD` with the current buffer, including staged, unstaged and unsaved changes. An untracked file compares against an empty baseline. Reopen the view to refresh it. It needs a Git repository with a commit. Large comparisons report a size limit.
+
+Requesting a review starts a separate ACP session. For a direct review use `:review codex Focus on error handling`. This sends up to 64 KiB of numbered source text to the chosen provider. Neoblood grants no ACP file or tool permissions for review. Use trusted providers because the client process runs under your account.
+
+The provider returns up to 32 notes with one-based line numbers, optional inclusive end lines and plain text. Neoblood draws these notes in the terminal. They never enter the document, undo history, index or saved file. Editing the buffer hides the outdated notes. Run `Space rv` to refresh them.
+
+[![Local Git comparison and explicit ACP line review](docs/diagrams/line-review.braki.svg)](docs/diagrams/line-review.braki)
+
 ## Try the review layout
 
 Run `./neoblood --demo` to skip the welcome screen. The demo edits an in-memory scratch buffer. The guided Braki run uses a temporary project. Start with a wide terminal, then resize it to see the outline collapse and the activity pane move below the code.
@@ -226,7 +255,7 @@ The Braki diagram uses the cell size reported by your terminal. If the diagram l
 
 The sample code subtracts a six-cell gutter from a four-column viewport. Press `y` to accept the suggested fix, then `u` to undo. Press `p` to propose it again, `x` to change the line and `y` to try the old suggestion. The editor rejects the stale change. Use `n` to dismiss a proposal.
 
-The sample extension is compiled in. The ACP pane starts offline. Ctrl-G opens an OpenCode prompt. Press Enter to connect or send and Esc to discard a draft. Use W for the local Braki run.
+The sample extension is compiled in. The ACP pane starts offline. Use `Ctrl+L` to type a message, then `Esc` and `Enter` to send. Use W for the local Braki run.
 
 ## Architecture
 
