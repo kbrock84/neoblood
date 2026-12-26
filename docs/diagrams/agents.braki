@@ -1,0 +1,21 @@
+diagram[Neoblood   /   Who owns a run?](down dark)
+
+chat = group[ACP    /    in review](column gap 40 red) {
+  pane = [Chat dock | Prompt and permission](round red 224x72)
+  acp = [ACP client | Local provider process](round red 224x72)
+  answer = [Session | Direct conversation](round red 224x72)
+  {pane} <> {acp} <> {answer}
+}
+run = group[Braki    /    in review](column gap 40 purple) {
+  desk = [Workflow workspace | Timeline and decisions](round purple 224x72)
+  relay = [Attached relay | Braki over standard I/O](round purple 224x72)
+  cancel = [Disconnect | Cancel attached work](round purple 224x72)
+  {desk} <> {relay} > {cancel}
+}
+future = group[Durable    /    proposed](column gap 40 teal) {
+  client = [Reconnectable client | Run ID and event cursor](round teal 224x72)
+  service = [drip.blood | Journal and receipts](round teal 224x72)
+  restore = [Braki checkpoint | Resume workflow decisions](round teal 224x72)
+  {client} <> {service} <> {restore}
+}
+row(top gap 24) { {chat}, {run}, {future} }

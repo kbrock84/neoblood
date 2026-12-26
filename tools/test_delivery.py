@@ -18,6 +18,10 @@ def fixture():
     if Path(sys.argv[0]).name == "gh":
         if sys.argv[1:3] == ["pr", "create"]:
             assert "--draft" in sys.argv and "neoblood-ticket:42" in " ".join(sys.argv)
+            head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+            body = sys.argv[sys.argv.index("--body") + 1]
+            assert f"/{head}/docs/diagrams/architecture.braki.svg" in body
+            assert f"/tree/{head}/docs/diagrams" in body
             (state / "draft").touch()
             return
         assert sys.argv[1] == "api"

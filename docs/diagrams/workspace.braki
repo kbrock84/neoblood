@@ -1,0 +1,16 @@
+diagram[Neoblood   /   Workspace changes in review](down dark)
+keys = terminal[Space or Ctrl-W | Configurable bindings](round red 226x74)
+code = file[Source buffer | Braki or C](round red 226x74)
+hover = [Menu or hover | Shortcut or language help](round red 226x74)
+action = [Window action | Focus or resize](round purple 226x74)
+syntax = [Highlight spans | Tokens and styles](round purple 226x74)
+panel = [Floating surface | Keep panes visible](round purple 226x74)
+screen = monitor[Next frame | Preserve editor context](round teal 282x74)
+grid(gap 44x60) {
+  {keys}, {code}, {hover}
+  {action}, {syntax}, {panel}
+  ., {screen}, .
+}
+{keys} > {action} > {screen}
+{code} > {syntax} > {screen}
+{hover} > {panel} > {screen}
