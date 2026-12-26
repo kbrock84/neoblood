@@ -205,6 +205,20 @@ The picker lists installed clients and runnable `agents` entries from `~/.config
 
 [![Chat focus, Vim editing and message submission](docs/diagrams/chat.braki.svg)](docs/diagrams/chat.braki)
 
+### Model, effort and skills
+
+| Keys | Command | Action |
+|---|---|---|
+| `Space am` | `:model` | Filter the provider's models. The star marks its current choice. |
+| `Space ae` | `:effort` | Choose the active model's reasoning effort, if offered. |
+| `Space ak` | `:skills` | Insert a slash command supported by this session. |
+
+Use these shortcuts in editor or chat Normal mode. In chat Insert mode, type `/` at the start of a word for skills. Type to filter, move with the arrows or `Ctrl-N/P` and choose with `Enter`. Add arguments to the inserted command before sending. Press `Esc` in a typed slash picker to keep the literal path. Pasted text and URLs stay literal.
+
+Opening a provider picker from a local draft connects the selected client to read its options. The draft stays local until you send it. Changes apply to the current session. Neoblood reads [ACP configuration](https://agentclientprotocol.com/protocol/v1/session-config-options), legacy model lists and [slash commands](https://agentclientprotocol.com/protocol/v1/slash-commands) from the client. No effort setting appears for models that omit it.
+
+[![Session options and skills](docs/diagrams/options.braki.svg)](docs/diagrams/options.braki)
+
 `Ctrl-G` still opens the one-line prompt for a ready chat or a new OpenCode conversation. Scroll the focused task dock with `j` and `k`. End the selected conversation with `:cancel`. Sessions close after five idle minutes.
 
 To send your first question directly, try `:chat claude What is a Vim motion?`. Use `:chat NAME@MODEL` to choose an advertised model.

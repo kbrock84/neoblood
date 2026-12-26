@@ -1,0 +1,97 @@
+namespace neoblood
+
+@derive(std.Json)
+pub struct ChatOption { kind: str, value: str, title: str, detail: str, active: bool }
+
+pub fn is_control(cmd: str) -> bool {
+    cmd == ":model" || cmd == ":effort" || cmd == ":skills"
+}
+
+pub fn option_rows(mut p: Picker,t: Task) {
+    let kind = if p.mode == "MODELS" { "model" } else if p.mode == "EFFORT" { "effort" } else { "skill" }
+    let prior = if p.index < p.matches.len() { p.rows[p.matches[p.index]].path.clone() } else { "" }
+    p.rows.clear()
+    p.hint.clear()
+    if t.done { p.hint = "Session closed / Esc to return" }
+    else if t.state != "ready" && kind != "skill" { p.hint = "Waiting for ${t.provider} / Esc to return" }
+    else {
+        for opt in t.controls {
+            if opt.kind != kind { continue }
+            let mark = if opt.active { "*" } else { "" }
+            let info = if opt.detail.is_empty() && opt.title != opt.value && kind != "skill" { opt.value.clone() } else { opt.detail.clone() }
+            p.rows.push(.{key:mark,title:opt.title.clone(),detail:info,path:opt.value.clone()})
+        }
+        if p.rows.is_empty() {
+            p.hint = if t.state != "ready" { "Connecting to ${t.provider}..." }
+                else if kind == "effort" { "No effort control advertised for this model" }
+                else if kind == "skill" { "No slash commands advertised by ${t.provider}" }
+                else { "No models advertised by ${t.provider}" }
+        } else if kind == "skill" { p.hint = "Enter insert skill    Ctrl-N/P move    Esc cancel" }
+    }
+    filter_picker(mut p)
+    if !prior.is_empty() {
+        for j in 0..p.matches.len() {
+            if p.rows[p.matches[j]].path == prior { p.index = j; return }
+        }
+        p.query.clear()
+        p.matches.clear()
+        p.hint = "Options changed / type to choose again"
+    }
+}
+
+pub fn pick_control(mut ws: Workspace,cmd: str) needs { Adapter } {
+    ws.win.dock = false
+    if !ws.desk.composing {
+        focus_chat(mut ws.desk,mut ws.picker)
+        if ws.picker.mode == "ACP PROVIDERS" { ws.picker.after = cmd.clone(); return }
+    }
+    let i = ws.desk.selected
+    if ws.desk.tasks[i].done { ws.desk.feedback = "Session closed / Ctrl-H then Ctrl-L"; return }
+    if ws.desk.tasks[i].state == "draft" && !connect_chat(mut ws.desk) { return }
+    ws.picker = Picker { mode:if cmd == ":model" { "MODELS" } else if cmd == ":effort" { "EFFORT" } else { "SKILLS" },
+        session:ws.desk.tasks[i].id,from_chat:true }
+    option_rows(mut ws.picker,ws.desk.tasks[i])
+    ws.desk.composing = false
+}
+
+pub fn select_control(mut ws: Workspace) {
+    let i = ws.desk.selected
+    if ws.desk.tasks[i].id != ws.picker.session || ws.desk.tasks[i].done {
+        ws.picker.hint = "Session closed / Esc to return"
+        return
+    }
+    let value = ws.picker.rows[ws.picker.matches[ws.picker.index]].path.clone()
+    let mode = ws.picker.mode.clone()
+    ws.picker = Picker {}
+    ws.desk.composing = true
+    if mode == "SKILLS" {
+        if !ws.desk.tasks[i].draft.insert { let _ = press(mut ws.desk.tasks[i].draft,'a') }
+        chat_paste(mut ws.desk,"/$value ")
+    } else if ws.desk.tasks[i].state == "ready" {
+        queue_message(mut ws.desk,if mode == "MODELS" { ":model" } else { ":effort" },value)
+    }
+}
+
+// Normal-mode / searches the draft. URLs and pasted prompts pass through.
+pub fn chat_completion(mut ws: Workspace,code: u32,mods: u8) -> bool needs { Adapter } {
+    if mods != 0 || code != '/' { return false }
+    let draft = ws.desk.tasks[ws.desk.selected].draft
+    if !draft.insert { return false }
+    let at = cursor_at(draft)
+    if at > 0 && draft.doc.to_str().byte(at-1) > 32 { return false }
+    pick_control(mut ws,":skills")
+    if ws.picker.mode == "SKILLS" { ws.picker.literal = "/" }
+    else { chat_paste(mut ws.desk,"/") }
+    true
+}
+
+test "late skill metadata preserves the highlighted model" {
+    let t = Task {id:1,owner:0,rev:0,path:"",title:"Agent",state:"ready"}
+    for name in ["a","b"] { t.controls.push(.{kind:"model",value:name.clone(),title:name.clone(),detail:"",active:false}) }
+    let p = Picker {mode:"MODELS"}
+    option_rows(mut p,t)
+    p.index = 1
+    t.controls.push(.{kind:"skill",value:"foo",title:"/foo",detail:"",active:false})
+    option_rows(mut p,t)
+    assert p.index == 1
+}
