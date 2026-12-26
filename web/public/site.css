@@ -9,10 +9,10 @@ a:hover,button:hover,span:not(.rim span),p a{color:var(--red)}
 .scene,.embers,.scene:after{position:absolute;inset:0;pointer-events:none;z-index:-1}
 .embers,.scene:after{z-index:1}
 .scene:after{content:"";background:repeating-linear-gradient(transparent 0 3px,#0001 3px 4px)}
-canvas{width:100%;height:100%;object-fit:cover;object-position:74% center;image-rendering:pixelated}
-header,.rim,footer{display:flex;justify-content:space-between;align-items:center}
-header,.rim{position:absolute;left:var(--edge);right:var(--edge)}
-header{top:5.5%}
+#valley{width:100%;height:100%;object-fit:cover;object-position:74% center;image-rendering:pixelated}
+.hero header,.rim,footer{display:flex;justify-content:space-between;align-items:center}
+.hero header,.rim{position:absolute;left:var(--edge);right:var(--edge)}
+.hero header{top:5.5%}
 .brand,nav,.links,.primary,.eyebrow,.rim span,.see{display:flex;align-items:center}
 .brand{font:900 17px Arial,sans-serif;letter-spacing:2.5px;gap:12px}
 nav{gap:clamp(18px,3vw,54px);font-size:14px}
@@ -62,20 +62,20 @@ footer{max-width:none;padding:38px 0;font-size:13px}
 @media(max-width:900px){
 .hero{max-height:none}
 .intro{width:54%}
-canvas{object-position:65% center}
+#valley{object-position:65% center}
 .scene:after{background:linear-gradient(90deg,#040405c9 0%,#050405ad 54%,transparent 75%)}
 .links{gap:22px}
 }
 @media(max-width:720px){
 .hero{height:max(100svh,780px,138vw);align-items:end}
-header{top:24px}
+.hero header{top:24px}
 nav,.links{font-size:13px;gap:18px}
 .git{padding:0;border:none}
 .brand{font-size:13px;letter-spacing:1px;gap:7px}
 nav a:first-child{display:none}
 .scene:after{background:none}
 .scene{height:59%;mask-image:linear-gradient(black 65%,transparent)}
-canvas{object-position:100% 40%;width:100%;height:100%;object-fit:cover;position:absolute;right:0;min-width:190%}
+#valley{object-position:100% 40%;width:100%;height:100%;object-fit:cover;position:absolute;right:0;min-width:190%}
 .intro{width:100%;margin-bottom:104px}
 .intro p{font-size:clamp(13px,3.55vw,18px);margin:43px 0 25px}
 .primary{padding:14px;gap:8px}

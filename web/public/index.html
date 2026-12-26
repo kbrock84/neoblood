@@ -8,7 +8,7 @@
 <meta name="description" content="A keyboard-first terminal editor written in Blood. Edit files, review changes with agents and run Braki workflows. See how Blood, render.blood and Drip fit together.">
 <link rel="canonical" href="https://neoblood.dev/">
 <meta property="og:title" content="NEOBLOOD">
-<meta property="og:description" content="A modal terminal editor written in Blood. The first cut is playable.">
+<meta property="og:description" content="A modal terminal editor written in Blood. Play Blood Hunt and try the editor in your browser.">
 <meta property="og:image" content="https://neoblood.dev/cover.png">
 <meta property="og:url" content="https://neoblood.dev/">
 <meta name="twitter:card" content="summary_large_image">
@@ -16,6 +16,8 @@
 <link rel="stylesheet" href="/site.css">
 <script defer src="/valley.js"></script>
 <script defer src="/site.js"></script>
+<script type="module" src="/play.js"></script>
+<link rel="stylesheet" href="/play.css">
 </head>
 <body>
 <main>
@@ -23,7 +25,7 @@
   <div class="scene" aria-hidden="true"><canvas id="valley" width="960" height="600"></canvas><div class="embers"></div></div>
   <header>
     <a href="/" class="brand"><img src="/mark.svg" width="26" height="36" alt=""> NEOBLOOD</a>
-    <nav><a href="#next">Preview</a><a href="#stack">Stack</a><a href="#run">Install</a>
+    <nav><a href="#next">Play</a><a href="#stack">Stack</a><a href="#run">Install</a>
     <a class="git" href="https://github.com/kbrock84/neoblood">GitHub <span>↗</span></a></nav>
   </header>
   <div class="intro">
@@ -31,15 +33,15 @@
     <h1><img src="/name.svg" alt="Neoblood" width="612" height="160"></h1>
     <div class="cut" aria-hidden="true"><b></b><b></b><b></b><b></b></div>
     <p>A modal terminal editor written in <a href="https://blood-lang.org/">Blood</a>.</p>
-    <div class="links"><a class="primary" href="#run"><strong>&gt;_</strong> Run the demo</a>
-    <a class="see" href="#tutor">Try the tutor <span>↓</span></a></div>
+    <div class="links"><a class="primary" href="#tutor"><strong>&gt;_</strong> Play in browser</a>
+    <a class="see" href="#run">Install locally <span>↓</span></a></div>
   </div>
   <div class="rim"><span>01 <em></em> The first cut</span><button id="motion" hidden>Ⅱ &nbsp; Pause motion</button></div>
 </section>
 <section class="inside" id="next">
-  <div class="eyebrow" id="tutor">02 <em></em> In review</div>
+  <div class="eyebrow" id="tutor">02 <em></em> Playground · preview</div>
   <h2>Take your first turn<span>.</span></h2>
-  <div class="switch" aria-label="Development previews" role="group">
+  <div class="switch" aria-label="Playground examples" role="group">
     <button data-id="hunt" aria-pressed="true">Tutor</button>
     <button data-id="practice" aria-pressed="false">Practice</button>
     <button data-id="chat" aria-pressed="false">Chat</button>
@@ -47,14 +49,31 @@
     <button data-id="review" aria-pressed="false">Review</button>
     <button data-id="parallel" aria-pressed="false">Parallel runs</button>
   </div>
+  <div id="playground" hidden>
+    <div class="playbar">
+      <span id="status" aria-live="polite">Loading Blood WASM…</span>
+      <button id="capture">Screenshot</button>
+      <button id="expand">Expand</button>
+      <button id="reset">Reset</button>
+    </div>
+    <div class="stage">
+      <canvas id="terminal" tabindex="0" role="application" aria-label="Neoblood terminal. Click or focus to play. Tab leaves the terminal." aria-describedby="hint"></canvas>
+      <pre id="accessible" class="sr-only" aria-live="polite"></pre>
+      <aside id="helper" hidden aria-label="Local agent simulation"></aside>
+    </div>
+    <div id="pad" aria-label="Terminal keys"></div>
+    <input id="touch" aria-label="Type terminal keys" placeholder="Type terminal keys…" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <p id="hint"></p>
+    <p class="privacy">Blood WASM · Files live in this tab until reset or reload. The agent demo uses local rules. No accounts, uploads or live providers. <a href="/notices.txt">Licenses</a></p>
+  </div>
   <figure>
     <a href="/hunt.png"><img class="shot" src="/hunt.png" width="1000" height="480" alt="Blood Hunt in the Frost Vault. The hunter faces the Vesper Bat with the floor map on the right." loading="lazy"></a>
     <figcaption aria-live="polite"><strong>Blood Hunt</strong>Press <kbd>t</kbd> at startup. In a buffer, use <kbd>Space t</kbd> or <kbd>:Tutor</kbd>. Move five tiles right with <kbd>5l</kbd> (lowercase L), then strike with <kbd>x</kbd>. The bat waits for your move.</figcaption>
   </figure>
   <p class="tip">The kill unlocks word jumps. Press <kbd>4w</kbd>, then <kbd>l</kbd> and <kbd>Enter</kbd> to descend. Each new floor has its own layout. Press <kbd>m</kbd> for the full map. When you fall, <kbd>Enter</kbd> starts a fresh run.</p>
   <details id="preview-build">
-    <summary>Run <span>Blood Hunt</span> locally</summary>
-    <p>Use the <a href="#run">Linux or WSL build tools</a> below. This preview lives on its own branch. Run these commands once in a fresh directory.</p>
+    <summary>Desktop build · <span>Blood Hunt</span></summary>
+    <p>Use the <a href="#run">Linux or WSL build tools</a> below for the desktop version. This preview lives on its own branch. Run these commands once in a fresh directory.</p>
     <div class="snippet"><pre><code>git clone --depth 1 --branch feat/endless-hunt https://github.com/kbrock84/neoblood.git neoblood-endless-hunt
 cd neoblood-endless-hunt
 make
