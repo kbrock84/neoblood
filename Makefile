@@ -52,6 +52,7 @@ smoke: build
 	$(PYTHON) tools/windows.py
 	$(PYTHON) tools/vim.py
 	$(PYTHON) tools/integrations.py
+	$(PYTHON) tools/line_review.py
 	$(PYTHON) tools/workflow_contract.py
 	$(PYTHON) tools/smoke.py
 	$(PYTHON) tools/welcome.py

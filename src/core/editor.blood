@@ -14,6 +14,7 @@ pub struct Editor {
     command: str = ""
     dirty: bool = false
     identity: u64 = 0
+    review: LineReview = LineReview {}
     modal: Modal = Modal {}
     recovery: Recovery = Recovery {}
 }

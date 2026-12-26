@@ -11,6 +11,7 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
     let mode = p.mode.clone()
     let prompt = p.query.clone()
     let help = if !p.hint.is_empty() { p.hint.clone() }
+        else if p.review { "Enter sends buffer / Esc cancel" }
         else if mode == "ACP PROVIDERS" { if w < 54 { "Enter chat   Esc close" } else { "Type to filter   Up/Down move   Enter chat   Esc close" } }
         else if project || mode == "BUFFERS" { "Enter open   Ctrl-V split   Ctrl-N/P move   Esc close" }
         else if mode == "SPACE" { "Type a shortcut    Backspace undo    Esc close" }
@@ -20,7 +21,7 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
     fill(mut g,x,y,w,rows+5,PANEL)
     fill(mut g,x,y,w,1,LINE)
     fill(mut g,x,y,1,rows+5,CRIMSON)
-    label(mut g,x+2,y,w-11,mode,ROSE,LINE)
+    label(mut g,x+2,y,w-11,if p.review { "REVIEW BUFFER" } else { mode },ROSE,LINE)
     label(mut g,x+w-9,y,9,"$total",SOFT,LINE)
     label(mut g,x+2,y+1,w-3,"> $prompt",TEXT,PANEL)
     if total == 0 && p.request == 0 && p.hint.is_empty() { label(mut g,x+2,y+3,w-3,"No matches   /   Ctrl-U clear",SOFT,PANEL) }
@@ -39,7 +40,7 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
     }
     if p.index < total {
         let item = p.rows[p.matches[p.index]]
-        let detail = if mode == "ACP PROVIDERS" { "Draft only / connect on send" }
+        let detail = if p.review { "Share buffer for line notes" } else if mode == "ACP PROVIDERS" { "Draft only / connect on send" }
             else if project && !item.detail.is_empty() { item.detail.clone() }
             else if project || w > 64 || item.detail.is_empty() { item.title.clone() } else { item.detail.clone() }
         label(mut g,x+2,y+rows+2,w-3,detail,ROSE,PANEL)

@@ -48,6 +48,11 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
     let dirty = true
     loop {
         if poll_desk(mut ws.desk,mut ws.picker) { dirty = true }
+        if e.review.job != 0 { collect_notes(mut e,ws.desk) }
+        if ws.desk.diff.request != 0 && !ws.desk.alive {
+            ws.desk.diff.request = 0
+            ws.desk.diff.status = "Git disconnected"
+        }
         if ws.picker.request != 0 && !ws.desk.alive {
             ws.picker.request = 0
             ws.picker.hint = "Search disconnected"
@@ -64,10 +69,10 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
         ws.win.dock_below = w < 94
         if !ws.desk.show { ws.win.dock = false }
         if ws.refresh { preview(mut ws.viewer); ws.refresh = false }
-        let overlay = ws.desk.show || ws.viewer.open || !ws.picker.mode.is_empty() || divide_windows(ws,w.to_u64(),h.to_u64())
+        let overlay = e.review.detail || ws.desk.diff.open || ws.desk.show || ws.viewer.open || !ws.picker.mode.is_empty() || divide_windows(ws,w.to_u64(),h.to_u64())
         let box = placement(page,e,w.to_u64(),h.to_u64())
         let art = if !overlay && (pixels || (display == .Cells && box.art == .Mark)) { box } else { Placement {} }
-        if pixels && ws.picker.mode.is_empty() && !ws.viewer.open && ws.desk.show {
+        if pixels && !e.review.detail && !ws.desk.diff.open && ws.picker.mode.is_empty() && !ws.viewer.open && ws.desk.show {
             art = pulse(ws.desk,w.to_u64(),h.to_u64())
         }
         if art.art == .Flow || art.art == .Pulse {
@@ -89,7 +94,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
             if scr.present(frame) > 0 { std.sys.Stdio.write_out(scr.out)? }
             ws.desk.visible = 0
             ws.desk.visible_ask = 0
-            if !ws.viewer.open && ws.picker.mode.is_empty() && ws.desk.show && !ws.desk.tasks.is_empty() && w >= 36 && h >= 10 {
+            if !e.review.detail && !ws.desk.diff.open && !ws.viewer.open && ws.picker.mode.is_empty() && ws.desk.show && !ws.desk.tasks.is_empty() && w >= 36 && h >= 10 {
                 presented(mut ws.desk,scr.grid,pixels)
             }
             dirty = false
@@ -100,7 +105,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
         } else if layer.canvas.animate {
             let now = std.perf.now_ns()
             ((std.num.max(now,layer.due) - now + 999999)/1000000).to_i32()
-        } else if ws.desk.alive && (running(ws.desk) > 0 || ws.picker.request != 0) { 25i32 } else { 100i32 }
+        } else if ws.desk.alive && (running(ws.desk) > 0 || ws.desk.diff.request != 0 || ws.picker.request != 0) { 25i32 } else { 100i32 }
         let ready = std.os.term_poll(0i32, 1i16, wait)
         if ready == -4i32 { continue }
         if ready < 0 { break }
@@ -119,6 +124,11 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
                 continue
             }
             if ev is .Key { code, kind, mods, .. } && kind != terminal.KEY_RELEASE {
+                if e.review.detail {
+                    note_key(mut e,code,scr.grid)
+                    dirty = true
+                    continue
+                }
                 // The legacy decoder normalizes both ^H (08) and Backspace (7f).
                 // Distinguish them only for leftward navigation in the chat UI.
                 let left = (mods == terminal.MOD_CTRL && code == 'h') ||
@@ -175,7 +185,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
                     dirty = true
                     continue
                 }
-                if !ws.viewer.open && ws.picker.mode.is_empty() && mods & terminal.MOD_CTRL != 0 && code == 's' { let _ = execute(mut e, ":w") }
+                if !e.review.detail && !ws.desk.diff.open && !ws.viewer.open && ws.picker.mode.is_empty() && mods & terminal.MOD_CTRL != 0 && code == 's' { let _ = execute(mut e, ":w") }
                 if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) == 0 || (mods == terminal.MOD_CTRL && code == 'l') || (mods == terminal.MOD_CTRL && (code == 'o' || code == 'r' || code == 'g' || code == 'p' || code == 'w' || code == 'd' || code == 'u' || code == 'f' || code == 'b') && !e.insert) {
                     if w < 36 || h < 10 {
                         if !ws.tabs.is_empty() { continue }

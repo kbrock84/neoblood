@@ -74,6 +74,12 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,pixels: bool
     let w = g.cols
     let h = g.rows
     if w < 36 || h < 10 { paint(mut g,e,false); return }
+    if e.review.detail { note_detail(mut g,e); return }
+    if ws.desk.diff.open {
+        draw_diff(mut g,e,ws.desk.diff)
+        if !ws.picker.mode.is_empty() { draw_picker(mut g,ws.picker) }
+        return
+    }
     if ws.viewer.open {
         terminal.hide_cursor(mut g)
         draw_files(mut g,ws.viewer)
