@@ -54,6 +54,7 @@ smoke: build
 	$(PYTHON) tools/integrations.py
 	$(PYTHON) tools/chat_options.py
 	$(PYTHON) tools/chat_context.py
+	$(PYTHON) tools/chat_feed.py
 	$(PYTHON) tools/line_review.py
 	$(PYTHON) tools/workflow_contract.py
 	$(PYTHON) tools/smoke.py

@@ -38,7 +38,7 @@ pub struct Task {
     state: str = "running"
     log: Vec<str> = []
     ask: str = ""
-    stream: str = ""
+    feed: Feed = Feed {}
     edits: Vec<Proposal> = []
     done: bool = false
     provider: str = ""
@@ -54,6 +54,9 @@ pub struct Desk {
     diff: GitView = GitView {}
     composing: bool = false
     feedback: str = ""
+    layout: FeedLayout = FeedLayout {}
+    beat: u64 = 0
+    reveal: str = ""
     tasks: Vec<Task> = []
     selected: u64 = 0
     next: u64 = 1
@@ -75,6 +78,7 @@ pub fn running(d: Desk) -> u64 {
 }
 
 priv fn append_log(mut t: Task,text: str) {
+    if agent_task(t) { feed_log(mut t.feed,text); return }
     for line in text.split("\n") {
         if t.log.len() >= 192 { let _ = t.log.remove(0) ?? break }
         t.log.push(line.clone())
@@ -104,6 +108,7 @@ priv fn disconnect(mut d: Desk) needs { Adapter } {
     for i in 0..d.tasks.len() {
         if !d.tasks[i].done && d.tasks[i].state != "draft" {
             restore_prompt(mut d.tasks[i])
+            finish_feed(mut d.tasks[i].feed)
             d.tasks[i].state = "disconnected"
             d.tasks[i].ask.clear()
             d.tasks[i].done = true
@@ -116,6 +121,7 @@ priv fn event(mut d: Desk, r: Reply) {
         if d.tasks[i].id != r.id || d.tasks[i].done { continue }
         if r.tag == "done" || r.tag == "error" || r.tag == "cancelled" {
             restore_prompt(mut d.tasks[i])
+            finish_feed(mut d.tasks[i].feed)
             d.tasks[i].state = r.tag.clone()
             d.tasks[i].done = true
             d.tasks[i].ask.clear()
@@ -137,16 +143,9 @@ priv fn event(mut d: Desk, r: Reply) {
             let rev = d.tasks[i].rev
             d.tasks[i].edits.push(.{base:rev,start:r.at,before:r.before.clone(),after:r.after.clone()})
         }
-        if r.tag == "stream" {
-            if d.tasks[i].stream.len()+r.text.len() > 65536 {
-                d.tasks[i].stream = "[earlier output trimmed]\n"
-            }
-            d.tasks[i].stream.push(r.text)
+        if r.tag == "preview" || r.tag == "markdown" || r.tag == "tool" {
+            feed_event(mut d.tasks[i].feed,r)
             return
-        }
-        if !d.tasks[i].stream.is_empty() {
-            let chunk = std.mem.take(mut d.tasks[i].stream)
-            append_log(mut d.tasks[i],chunk)
         }
         if !r.text.is_empty() && is_text(r.text) {
             append_log(mut d.tasks[i],r.text)
@@ -209,6 +208,7 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str) needs { Adapter } {
     if e.identity == 0 { e.identity = id }
     d.selected = d.tasks.len()
     d.show = true
+    d.reveal.clear()
     d.scroll = 0
     d.detail = false
     // A new draft is local. Focus alone must not start a provider or attach a file.
@@ -365,6 +365,7 @@ pub fn connect_chat(mut d: Desk) -> bool needs { Adapter } {
 pub fn queue_message(mut d: Desk,op: str,text: str,attach: bool = false) {
     let id = d.tasks[d.selected].id
     d.tasks[d.selected].state = "running"
+    d.reveal.clear()
     d.scroll = 0
     let refs: Vec<Attachment> = []
     if attach {

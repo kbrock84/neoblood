@@ -205,6 +205,14 @@ The picker lists installed clients and runnable `agents` entries from `~/.config
 
 [![Chat focus, Vim editing and message submission](docs/diagrams/chat.braki.svg)](docs/diagrams/chat.braki)
 
+### Follow an agent turn
+
+A red heartbeat moves while the visible agent works and pauses for decisions. Each ACP tool call has a single folding row with its live status. Press `Space ao` or `:tools` in the editor, or `Space ao` in chat Normal mode. Filter by title, then press `Enter` to expand or collapse its output. The picker opens with the newest call first. Folding a row never grants permission. Review the separate permission prompt with `:yes` or `:no`.
+
+The transcript formats streamed Markdown with headings, emphasis, lists, tables, quotes, inline code and fenced source. On Ubuntu use `sudo apt install python3-markdown-it python3-pygments` for rich text. Neoblood uses the language after the opening fence to choose a lexer. Unrecognized languages stay in a plain code block. With missing dependencies, the agent remains usable in plain text. The terminal never executes embedded links, HTML or control codes.
+
+[![Agent transcript](docs/diagrams/transcript.braki.svg)](docs/diagrams/transcript.braki)
+
 ### Send code to a chat
 
 `Space aj` lists open conversations and **New chat**. Type `new` and press `Enter` to choose a provider without replacing a draft.

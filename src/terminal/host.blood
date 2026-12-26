@@ -86,6 +86,9 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
             art.cell = if cell.w > 0 { cell } else { reported }
         } else { querying = false }
         let changed = layer.advance(art,display,std.perf.now_ns())
+        let beat = page == .Edit && layer.motion == .Animate && w >= 40 && h >= 12 &&
+            !ws.viewer.open && !e.review.detail && ws.picker.mode.is_empty() && !ws.desk.diff.open &&
+            heartbeat(mut ws.desk,std.perf.now_ns())
         if dirty || (changed && !pixels) || scr.cols != w || scr.rows != h {
             scr.fit(w, h)
             if ws.desk.composing && h >= 10 {
@@ -94,6 +97,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
             }
             if ws.picker.mode == "ATTACH FILE" { preview_context(mut ws,e) }
             else if w >= 88 { finder_preview(mut ws.picker) }
+            if w >= 36 && h >= 10 { prepare_feed(mut ws.desk,scr.grid,pixels) }
             if page == .Edit { workspace_paint(mut scr.grid,e,ws,pixels) }
             else { welcome(mut scr.grid,page,layer,display) }
             frame += 1
@@ -104,6 +108,11 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
                 presented(mut ws.desk,scr.grid,pixels)
             }
             dirty = false
+        } else if beat {
+            let y = if w >= 94 { 1u64 } else { std.num.max(4u64,h.to_u64()/2-2) }
+            draw_beat(mut scr.grid,ws.desk,w.to_u64()-10,y)
+            frame += 1
+            if scr.present(frame) > 0 { std.sys.Stdio.write_out(scr.out)? }
         }
         if pixels && changed { layer.present()? }
         let wait = if scr.esc_due != 0 {
