@@ -10,10 +10,12 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from discover import discover
 from workflow import plan, workflow
+from parallel import parallel
 from providers import agent
 from language import check, extension, git_status
 
 HANDLERS = {name: check for name in (":lsp", ":symbols", ":hover", ":definition", ":folds")}
+HANDLERS[":parallel"] = parallel
 HANDLERS.update({":find": discover, ":grep": discover, ":chat": agent, ":plan": plan, ":flow": workflow, ":opencode": agent, ":acp": agent, ":extension": extension, ":git": git_status})
 LIMIT = 4 << 20
 
@@ -79,7 +81,8 @@ class Job:
         try:
             op = self.req["op"]
             # Interactive chats have separate idle and per-turn deadlines.
-            await asyncio.wait_for(HANDLERS[op](self), None if op == ":chat" else 120)
+            timeout = None if op == ":chat" else 900 if op == ":parallel" else 120
+            await asyncio.wait_for(HANDLERS[op](self), timeout)
             self.emit("+ Finished", "done")
         except asyncio.CancelledError:
             self.emit("Cancelled", "cancelled")
