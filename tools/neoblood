@@ -2,10 +2,6 @@
 # Keep the project as the working directory so search and LSP use its root.
 set -euo pipefail
 root=$(dirname "$(dirname "$(readlink -f -- "$0")")")
-tools="$HOME/.local/share/neoblood/clients-v1"
-if [[ -d "$tools/node_modules" ]]; then
-    export PATH="$PATH:$tools/bin:$tools/node_modules/@opencode/cli-linux-x64/bin:$tools/node_modules/.bin"
-fi
 if [[ $# == 1 && $1 != -* && -d $1 ]]; then
     CDPATH= cd -- "$1"
     set -- .

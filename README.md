@@ -29,7 +29,7 @@ Run `make demo` in Ubuntu. A 120 × 28 terminal gives the editing and review pan
 2. Read each request and type `:yes` or `:no`. Braki runs the approved steps, inspects the sample, asks about the change and tests the fix. Try `:log`, `:tasks` and `:cancel`. Typing still edits the buffer while work proceeds.
 3. Review the red and green lines. Use `:accept` to apply, `u` to undo or `:reject` to discard. Any intervening edit invalidates the proposal.
 4. Press `Space e` to explore the project, `v` to open a split and `\` for commands. Try `:extension`, `:lsp` on a Blood package and `:git` inside a repository.
-5. Try `:opencode` or `:acp codex` to check a provider connection. A prompt is a separate, explicit action. See the [provider setup](#opencode-and-acp).
+5. Try `:opencode`, `:acp codex` or `:acp claude` to check a provider connection. A prompt is a separate, explicit action. See the [provider setup](#opencode-and-acp).
 
 ![Braki run after two passing tests with inline review](docs/workbench.png)
 
@@ -169,22 +169,34 @@ Run `:extension audit` to choose a configured command. Language tools start on r
 
 ## OpenCode and ACP
 
-Use `Ctrl-G` from normal mode to compose `:chat opencode `. Type a prompt and press Enter. To choose a different agent, type `:chat codex` or `:chat NAME@MODEL`. A bare connection sends no prompt. Wait for **ready** and press `Ctrl-G` to reply through `:say` on the same session. Scroll with `[` and `]`. End the conversation with `:cancel`. Sessions close after five idle minutes. Starting Neoblood never starts an agent.
+Press the keys in sequence from normal mode. Each shortcut opens a separate conversation without sending a prompt. Starting Neoblood never starts an agent.
+
+| Provider | Connect | Chat command | Check connection and list models |
+| --- | --- | --- | --- |
+| OpenCode | `Space a a` | `:chat opencode` | `:opencode` |
+| Codex | `Space a c` | `:chat codex` | `:acp codex` |
+| Claude Code | `Space a l` (lowercase L) | `:chat claude` | `:acp claude` |
+
+Wait for **ready**, press `Ctrl-G`, type your message and press Enter. Use `:next` to switch conversations and `Ctrl-G` to continue the selected chat. With no chat selected, `Ctrl-G` composes an OpenCode prompt. Scroll with `[` and `]`. End the selected conversation with `:cancel`. Sessions close after five idle minutes.
+
+To send your first question directly, try `:chat claude What is a Vim motion?`. Use `:chat NAME@MODEL` to choose an advertised model.
 
 Prompts only include the text you type by default. For a single edit turn type `:chat opencode @buffer Suggest a fix`. This stages a copy, ends the session after the turn and lets you review a change with `:accept` or `:reject`. Follow-ups cannot add a buffer. Use trusted providers. Local agent tools run with your system privileges.
 
 
 ![Live two-turn ACP conversation in Neoblood](docs/agent.png)
 
-On Linux x86-64, run `make demo-clients` once with Linux Node.js 22+ and npm, then `make demo`. This installs optional clients in `~/.local/share/neoblood/clients-v1`. It leaves shell startup files untouched. Already installed clients take priority. A direct launch uses your existing PATH.
+On Linux x86-64, run `make demo-clients` once with Linux Node.js 22+ and npm, then `make demo`. This installs optional clients in `~/.local/share/neoblood/clients-v1`. It leaves shell startup files untouched. ACP checks your PATH first, then the private clients, even when you launch `./neoblood` directly.
 
-Run `:opencode` or `:acp codex` to verify the provider and list advertised models without sending a prompt. Sign in through the provider CLI. To connect an existing ChatGPT subscription with OpenCode v2 in WSL, run `opencode auth login openai --method chatgpt-token-sharing` and complete the browser approval. Check `opencode auth list`, then use `:opencode` to inspect model IDs and `:chat opencode@MODEL` to choose one. In `tools.json`, optional `"agents": {"local": ["/path/to/client", "acp"]}` entries add named providers. Use trusted executables only. Each one runs as you, in a fresh temporary directory. This isolates session state and staged edits, but is not an OS sandbox.
+Sign in through each provider CLI in the same Linux account. Check `codex login status` and `claude auth status`. Run `python3 tools/live_acp.py codex claude` to test both connections without sending a prompt. Omit the names to include OpenCode. A connection check does not verify model access.
+
+To connect an existing ChatGPT subscription with OpenCode v2 in WSL, run `opencode auth login openai --method chatgpt-token-sharing` and complete the browser approval. Check `opencode auth list`, then use `:opencode` to inspect model IDs and `:chat opencode@MODEL` to choose one. In `tools.json`, optional `"agents": {"local": ["/path/to/client", "acp"]}` entries add named providers. Use trusted executables only. Each one runs as you, in a fresh temporary directory. This isolates session state and staged edits, but is not an OS sandbox.
 
 - `:opencode Explain incremental parsing` starts a new turn with just that text. Select a model with `:acp opencode@MODEL prompt`.
 - `:acp local @buffer Review this code` includes up to 64 KiB of the active buffer. Omit `@buffer` to send no file. Check for sensitive data first.
 - Follow streamed text and tool activity. Answer a visible request with `:yes` for one use or `:no` to deny. Ambiguous options, oversized prompts and persistent grants are refused.
 - A completed turn can offer a change to the staged file. Review it with `:tasks`, then `:accept` or `:reject`. The provider cannot commit edits through this interface. The original document must still match and the entire diff must fit.
-- Start another task to work concurrently, switch with `:next`, or `:cancel`. Run the command again for a fresh connection. These commands end after one turn. Use `python3 tools/live_acp.py` for an opt-in handshake with both presets and no model prompt.
+- Start another task to work concurrently, switch with `:next`, or `:cancel`. Run the command again for a fresh connection. These commands end after one turn.
 
 ## Try the review layout
 

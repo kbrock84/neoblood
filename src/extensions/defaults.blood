@@ -21,6 +21,7 @@ pub fn defaults() -> Registry {
     register(mut r,"Code","cf","Folding ranges",":folds")
     register(mut r,"Git","gs","Working tree status",":git")
     register(mut r,"Review","aa","OpenCode chat",":chat opencode")
+    register(mut r,"Review","al","Claude Code chat",":chat claude")
     register(mut r,"Review","ac","Codex chat",":chat codex")
     register(mut r,"Review","at","Toggle task dock",":tasks")
     register(mut r,"Review","an","Next task",":next")
