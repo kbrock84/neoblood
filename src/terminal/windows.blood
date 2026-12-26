@@ -51,5 +51,5 @@ pub fn draw_windows(mut g: terminal.Grid,ws: Workspace,e: Editor) {
     fill(mut g,0,h-2,w,1,LINE)
     label(mut g,0,h-2,10,"  $mode  ",BASE,MINT)
     label(mut g,12,h-2,w-12,"${e.row+1}:${e.byte+1}   $note",TEXT,LINE)
-    label(mut g,1,h-1,w-2,"Ctrl-W h j k l  move    <> +- resize    = equal    o only    Space  keys",SOFT,BASE)
+    label(mut g,1,h-1,w-2,"Space w  h j k l move   n cycle   <> +- resize   = equal   o only   /   Ctrl-W h j k l",SOFT,BASE)
 }

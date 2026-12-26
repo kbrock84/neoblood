@@ -239,7 +239,10 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
         let last = ws.picker.request
         let query = ws.picker.query.clone()
         if !picker_key(mut ws.picker,k) {
-            if ws.picker.mode.is_empty() { cancel_search(mut ws.desk,last) }
+            if ws.picker.mode.is_empty() {
+                e.modal.count = 0
+                cancel_search(mut ws.desk,last)
+            }
             else if project_picker(ws.picker) && query != ws.picker.query { refresh_search(mut ws.desk,mut ws.picker) }
             return true
         }
@@ -254,7 +257,7 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
         e.command = move command
     } else if !e.insert && e.command.is_empty() && e.modal.prefix.is_empty() {
         if k == 23 { ws.win.prefix = true; e.modal.visual = false; return true }
-        if ws.win.dock && ws.desk.show && k != ':' && k != 7 {
+        if ws.win.dock && ws.desk.show && k != ':' && k != 7 && k != ' ' {
             if k == ESC { ws.win.dock = false }
             else if k == 'q' { ws.win.dock = false; ws.desk.show = false }
             else if k == 'k' || k == ']' { ws.desk.scroll += 1 }
@@ -282,6 +285,11 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
     }
     if e.command.starts_with(":") && (k == ENTER || activate) {
         let cmd = std.mem.take(mut e.command)
+        if !cmd.starts_with(":wincmd ") { e.modal.count = 0 }
+        if cmd.starts_with(":bind ") || cmd.starts_with(":unbind ") {
+            e.note = change_binding(mut ws.registry,cmd)
+            return true
+        }
         if cmd == ":Tutor" || cmd == ":tutor" { tutor(mut ws,mut e); return true }
         if window_command(mut ws,mut e,cmd) { return true }
         e.command = cmd.clone()
@@ -301,7 +309,11 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
         if cmd == ":focus" { e.command.clear(); e.focus = !e.focus; return true }
         if finder(mut ws,e,cmd) { e.command.clear(); return true }
         if edit_extension(mut e,cmd) { e.command.clear(); return true }
-        if task_command(mut ws.desk,mut e,cmd) { e.command.clear(); return true }
+        if task_command(mut ws.desk,mut e,cmd) {
+            if !ws.desk.show { ws.win.dock = false }
+            e.command.clear()
+            return true
+        }
         if cmd == ":files" || cmd == ":Ex" || cmd == ":Explore" { e.command.clear(); browse(mut ws); return true }
     }
     if (ws.desk.show || ws.split) && !e.insert && e.command.is_empty() && e.patch.is_some() && (k == 'y' || k == 'n' || (e.modal.mapping.len() == 8 && k == e.modal.mapping.byte(5).to_u32())) { e.note = "Use :only to review demo"; return true }

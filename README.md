@@ -17,7 +17,7 @@ neoblood README.md   # open a file directly
 neoblood --demo      # agent and workflow demo
 ```
 
-Press Esc to return to normal mode. **Space shows the shortcut menu**. Use `Space t` to practice, `Space ?` to search the guide, `Ctrl-P` to find a file and `Ctrl-W` to reveal pane controls. These are sequences. Release the modifier before typing the next letter.
+Press Esc to return to normal mode. **Space shows the shortcut menu**. Use `Space t` to practice, `Space ?` to search the guide, `Ctrl-P` to find a file and `Space w` to reveal pane controls. These are sequences. Release each key before pressing the next.
 
 ![The built-in shortcuts](docs/keys.png)
 
@@ -98,6 +98,8 @@ Run `./neoblood` for the welcome screen. Press `n` for a memory-only scratch buf
 
 ## Extensions and shortcuts
 
+Use `:bind rr :wincmd l` to move focus right with `Space r r` for this session. `:unbind rr` removes the shortcut. `:reload` restores the [saved keymap and extension commands](docs/extensions.md).
+
 Press `Space` once to see the next keys. Press `Space ?` to search the key guide or `\` for commands. Type to filter, move with the arrows or Ctrl-N / Ctrl-P, then press Enter. Esc backs out. `:extensions` shows contributions and `:reload` loads your [personal keymap](docs/extensions.md). Try `vj` then `Space cc` to comment two lines. Undo the whole change with `u`.
 
 ## Find anything
@@ -112,23 +114,23 @@ Project search needs Python 3.11+. Install ripgrep (`rg`) for fast results and f
 
 ![Focus on the right after opening a C file on the left](docs/windows.png)
 
-Try `:vs examples/pulse.c` from the demo. The new file is on the left. Press Ctrl-W, release it and press l to go right. Ctrl-W h returns to the left. The active pane is marked EDIT. The other pane shows VIEW until you enter it.
+Try `:vs examples/pulse.c` from the demo. The new file is on the left. Press `Space w l` to go right and `Space w h` to go left. The active pane is marked EDIT. The other pane shows VIEW until you enter it.
 
 | Keys | Action |
 | --- | --- |
-| `Ctrl-W v` or `:vs [file]` | Open two panes side by side |
-| `Ctrl-W s` or `:sp [file]` | Stack two panes |
-| `Ctrl-W h j k l` | Focus left, down, up or right |
-| `Ctrl-W >` or `Ctrl-W <` | Widen or narrow the focused pane by one column |
-| `Ctrl-W +` or `Ctrl-W -` | Grow or shrink the focused pane by one row |
-| `Ctrl-W =` | Return to equal sizes |
-| `Ctrl-W w` or `Ctrl-W p` | Cycle focus, including a visible task dock |
-| `Ctrl-W c` or `:close` | Close the focused view |
-| `Ctrl-W o` or `:only` | Keep just the current editor visible |
+| `Space w v`, `Space v` or `:vs [file]` | Open two panes side by side |
+| `Space w s`, `Space h` or `:sp [file]` | Stack two panes |
+| `Space w h j k l` | Focus left, down, up or right |
+| `Space w >` or `Space w <` | Widen or narrow the focused pane by one column |
+| `Space w +` or `Space w -` | Grow or shrink the focused pane by one row |
+| `Space w =` | Return to equal sizes |
+| `Space w n` | Cycle focus, including a visible task dock |
+| `Space w c` or `:close` | Close the focused view |
+| `Space w o` or `:only` | Keep just the current editor visible |
 | `:e FILE` | Open a file in the focused pane |
 | `:bn`, `:bp`, `:b#` | Next, previous or alternate buffer |
 
-Use a count before Ctrl-W to resize by several cells. For example, press 8, then Ctrl-W, then > to add eight columns. The divider keeps its proportion as the terminal changes size.
+Use `8 Space w >` to add eight columns. Press `Space w` to see your active shortcuts, including when the task dock has focus. `Space w d` now toggles run details (`:log`). The original Ctrl-W shortcuts still work, including `Ctrl-W w` to cycle panes. The divider keeps its proportion as the terminal changes size.
 
 The layout supports two editor views. A split without a filename shares the document and undo history and keeps separate cursor positions. A narrow terminal temporarily shows the active buffer only. While split, `:q` and `:q!` close a view and keep buffers in `Space fb`. When you focus the task dock, use j/k to scroll, n for the next task, and Esc to resume editing. Hiding the dock leaves tasks running.
 

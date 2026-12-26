@@ -79,6 +79,45 @@ def resize(root):
         tm("kill-server")
 
 
+def leader(root):
+    tm("new-session", "-d", "-x", "120", "-y", "26",
+       f"HOME={quote(str(root))} {quote(str(repo / 'neoblood'))} first.c")
+    try:
+        expect("NORMAL")
+        send("Space", "w")
+        expect("Focus right", "Grow width", "Cycle panes")
+        send("v", "8", "Space", "w>")
+        divider(col=68)
+        send("Space", "wl")
+        divider(col=68, role="EDIT")
+        send("Space", "wh", "Space", "w=")
+        divider(col=60)
+        send("6", "Space", "w", "Escape")
+        expect("NORMAL", absent="SPACE")
+        send("Space", "w<")
+        divider(col=59)
+        send("Space", "wo", "Space", "ws", "3", "Space", "w+")
+        divider(row=15)
+        send("Space", "wj", "Space", "w-")
+        divider(row=16, role="EDIT")
+        send("Space", "wk")
+        divider(row=16)
+        send("Space", "wn")
+        divider(row=16, role="EDIT")
+        send("Space", "wc")
+        expect("Window closed", absent="VIEW   /")
+        send("Space", "at", "Space", "wl")
+        expect("Esc edit")
+        send("Space", "wh")
+        expect("NORMAL", absent="Esc edit")
+        send("Space", "wn")
+        expect("Esc edit")
+        send("Space", "at", "Space", "at")
+        expect("NORMAL", "TASKS", absent="Esc edit")
+    finally:
+        tm("kill-server")
+
+
 def run(root):
     first, second = root / "first.c", root / "other.c"
     first.write_text("alpha\nbeta\ngamma\n")
@@ -142,6 +181,7 @@ def run(root):
 with TemporaryDirectory(prefix="nb-windows-") as tmp:
     editor.root = Path(tmp)
     run(editor.root)
+    leader(editor.root)
     resize(editor.root)
     (editor.root / "third.c").write_text("third\n")
     tm("new-session", "-d", "-x", "120", "-y", "26",

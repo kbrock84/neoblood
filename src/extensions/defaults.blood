@@ -26,7 +26,7 @@ pub fn defaults() -> Registry {
     register(mut r,"Review","an","Next task",":next")
     register(mut r,"Braki","wr","Run demo repair",":flow")
     register(mut r,"Braki","wp","Plan delivery",":plan")
-    register(mut r,"Braki","wl","Toggle run details",":log")
+    register(mut r,"Braki","wd","Toggle run details",":log")
     register(mut r,"Blood","xg","Run width guard",":extension")
     register(mut r,"Guide","xx","Installed extensions",":extensions")
     register(mut r,"Guide","xr","Reload extensions",":reload")
