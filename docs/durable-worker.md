@@ -37,7 +37,7 @@ advance(plan, checkpoint, accepted facts, recorded time)
   -> updated checkpoint, ready attempts, questions, wake time, final result
 ```
 
-Run this transition outside the database transaction, without shell, provider or network calls. Commit its output only if the run revision and owner epoch still match. Otherwise discard it and reload. In one transaction save the checkpoint, consume facts, append ordered events, reserve limits and insert ready work. A row in the ready table is the dispatch intent. The next poll can recover it even if the service dies before notifying a runner.
+Run this transition outside the database transaction, without shell, provider or network calls. Commit its output only if the run revision and owner epoch still match. A cancellation, new accepted fact, revoked scope or changed decision increments that revision. Check question and plan expiries against service time at commit. Discard a stale transition and reload. In one transaction save the checkpoint, consume facts, append ordered events, reserve limits and insert ready work. A row in the ready table is the dispatch intent. The next poll can recover it even if the service dies before notifying a runner.
 
 Store the plan digest, engine version, waiting nodes, chosen edges, per-node visit counts, pending batch and join membership, result references, open questions, timers, reservations and last applied fact. Pin plan and engine for the run. If the version is unavailable, pause for operator action. Require a tested migration before changing checkpoint versions.
 
@@ -104,6 +104,14 @@ Example single-task plan request from CI. The snapshot and profile must already 
 
 A workflow request adds a pinned graph and inputs under `braki/v1`. Planning resolves graph imports against an approved snapshot with code execution disabled. A local preview lists bytes and destinations before any remote upload. A remote plan must bind exactly those bytes. The service rejects mismatches and has no authority to expand repository scope.
 
+### Approve resolved input
+
+A static graph can only pin a template for a step that consumes previous results. [Braki expands arguments and serializes upstream values for script stdin](https://github.com/kbrock84/braki/blob/1beeee3f53e047a2c40b66fac234645d7a647813/blood/cli/run_values.blood). An approved script name alone cannot authorize sending those values to a different account.
+
+1. At readiness, resolve the actual argument vector, prompt, input tree, stdin and tool scope from committed predecessor results. Require access to every input at the chosen destination. If a profile cannot receive the full required input, hold the step and show why. Do not silently remove fields or expand access.
+2. Freeze the exact bytes in the private artifact store. Bind their digests, target, limits and `run / node / visit / attempt` to one manifest. Present the resolved scope to the user unless a recorded policy already covers it. Store decisions against that manifest. Any change requires reevaluation. Resume using the same bytes.
+3. Before each external operation, atomically recheck run status, current epoch and lease, consent, expiry, quota and manifest digest while recording the intent. Cancel wins if committed first. If the intent won, the call may already be in flight. Reconcile or cancel it and block descendants. Never turn an ambiguous result into a fresh dispatch.
+
 ### Runner contract
 
 Keep the runner API private. A runner advertises its pool and installed capabilities. The service intersects those claims with administrator policy before matching an attempt.
@@ -154,7 +162,7 @@ Keep machine provisioning and agent execution independent. A runner matches a tr
 | Order | Owner and scope | Proof required |
 | --- | --- | --- |
 | 1 | Worker project · offline `task/v1`, SQLite volume, fake runner, CLI and recorded fixtures | Start via Compose, lose the start reply, recreate the service with its volume, reconnect from a second client and see one receipt. Inject an ambiguous acceptance and see one job or an explicit hold. Restore a backup taken before submission. Reject the old lease and reconcile the simulated charge without resubmission. |
-| 2 | Braki · extract the transition and checkpoint for a bounded fork/join, questions and timers | Compare with attached execution. Kill after two of four completions, restart and run only remaining work. Join once. Advance a fake clock through retry and expiry. Reject unsupported graph features at planning. |
+| 2 | Braki · extract the transition and checkpoint for a bounded fork/join, questions and timers | Compare with attached execution. Kill after two of four completions, restart and run only remaining work. Join once. Advance a fake clock through retry and expiry. Reject unsupported graph features at planning. Repeat a node on a new visit, race cancellation against dispatch, expire an approval, and block an undeclared data transfer across profiles. |
 | 3 | Neoblood · durable endpoint and reconnect | Quit mid-run, reopen, replay duplicate events, answer once and reject a stale patch. Confirm existing attached cancellation and chat still work. |
 | 4 | Worker · trusted fixture container and first full VM runner | Run the same offline Blood tests on both. Prove isolation requirements cannot downgrade. Force a lost lease and host restart, verify stale completion rejection and zero leftover guests or disks. |
 | 5 | Worker and Braki · first approved cloud VM, then one agent adapter per PR | Exercise EC2 creation and deletion with fixed placement and a time limit. Then prove one approved model call, one candidate and four independent reviews. Simulate an opaque CLI making several calls and losing its receipt. Reject unenforceable caps. Repeat the driver suite on another cloud before claiming portability. |
