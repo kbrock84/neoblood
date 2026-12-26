@@ -66,6 +66,8 @@ def demo():
         send("Enter", "Space", "s")
         expect("Saved")
         assert file.read_text() == "first\nsecond\n"
+        send(":bind", "Enter")
+        expect("Use :bind KEYS")
         send(":bind rr :wincmd l", "Enter")
         expect("Space rr  /  :wincmd l")
         send(":bind w :wincmd l", "Enter")

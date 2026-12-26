@@ -156,7 +156,7 @@ pub fn window_command(mut ws: Workspace,mut e: Editor,cmd: str) -> bool needs { 
     if op == ":wincmd" {
         if arg.len() == 1 && "hjklwpWvscoq><+-=".contains(arg) {
             pane_key(mut ws,mut e,arg.byte(0).to_u32())
-        } else { e.note = "Use :wincmd and a pane key" }
+        } else { e.modal.count = 0; e.note = "Use :wincmd and a pane key" }
         return true
     }
     if op == ":sp" || op == ":split" || op == ":vs" || op == ":vsplit" || op == ":vsp" || op == ":e" || op == ":edit" {
@@ -198,6 +198,7 @@ pub fn window_command(mut ws: Workspace,mut e: Editor,cmd: str) -> bool needs { 
     }
     if cmd == ":only" || cmd == ":on" || cmd == ":close" || cmd == ":cl" ||
         ((cmd == ":q" || cmd == ":q!") && (ws.split || ws.win.dock)) {
+        e.modal.visual = false
         close_window(mut ws,mut e,cmd == ":only" || cmd == ":on")
         return true
     }

@@ -98,8 +98,6 @@ Run `./neoblood` for the welcome screen. Press `n` for a memory-only scratch buf
 
 ## Extensions and shortcuts
 
-Use `:bind rr :wincmd l` to move focus right with `Space r r` for this session. `:unbind rr` removes the shortcut. `:reload` restores the [saved keymap and extension commands](docs/extensions.md).
-
 Press `Space` once to see the next keys. Press `Space ?` to search the key guide or `\` for commands. Type to filter, move with the arrows or Ctrl-N / Ctrl-P, then press Enter. Esc backs out. `:extensions` shows contributions and `:reload` loads your [personal keymap](docs/extensions.md). Try `vj` then `Space cc` to comment two lines. Undo the whole change with `u`.
 
 ## Find anything
@@ -112,6 +110,8 @@ Project search needs Python 3.11+. Install ripgrep (`rg`) for fast results and f
 
 ## Move between panes
 
+Use `:bind rr :wincmd l` to move focus right with `Space r r` for this session. `:unbind rr` removes the shortcut. `:reload` restores the [saved keymap and extension commands](docs/extensions.md).
+
 ![Focus on the right after opening a C file on the left](docs/windows.png)
 
 Try `:vs examples/pulse.c` from the demo. The new file is on the left. Press `Space w l` to go right and `Space w h` to go left. The active pane is marked EDIT. The other pane shows VIEW until you enter it.
@@ -120,7 +120,7 @@ Try `:vs examples/pulse.c` from the demo. The new file is on the left. Press `Sp
 | --- | --- |
 | `Space w v`, `Space v` or `:vs [file]` | Open two panes side by side |
 | `Space w s`, `Space h` or `:sp [file]` | Stack two panes |
-| `Space w h j k l` | Focus left, down, up or right |
+| `Space w` then `h`, `j`, `k` or `l` | Focus left, down, up or right |
 | `Space w >` or `Space w <` | Widen or narrow the focused pane by one column |
 | `Space w +` or `Space w -` | Grow or shrink the focused pane by one row |
 | `Space w =` | Return to equal sizes |
