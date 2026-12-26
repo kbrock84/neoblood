@@ -7,7 +7,20 @@ import time
 from pathlib import Path
 import tempfile
 
-PRESETS = {"opencode": ["opencode", "acp"], "codex": ["codex-acp"]}
+PRESETS = {
+    "opencode": ["opencode", "acp"],
+    "codex": ["codex-acp"],
+    "claude": ["claude-agent-acp"],
+}
+
+
+def client_env():
+    # Private clients are a fallback for ACP only, including direct binary launches.
+    root = Path.home() / ".local/share/neoblood/clients-v1"
+    modules = root / "node_modules"
+    paths = [os.environ.get("PATH", os.defpath), str(root / "bin"),
+             str(modules / "@opencode/cli-linux-x64/bin"), str(modules / ".bin")]
+    return dict(os.environ, PATH=os.pathsep.join(paths))
 
 
 def permission(params):
@@ -236,7 +249,7 @@ async def agent(job):
         if session.context:
             text = text[len("@buffer "):]
             session.stage(r["source"])
-        await job.start(args, cwd=directory)
+        await job.start(args, cwd=directory, env=client_env())
         await asyncio.wait_for(session.connect(name, model), 60)
         while True:
             if text:
