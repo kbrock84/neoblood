@@ -1,0 +1,17 @@
+diagram[Neoblood   /   Inside the terminal](down dark)
+blood = [Blood | Language and toolchain](round red 202x72)
+render = [render.blood | Terminal graphics](round purple 202x72)
+editor = [Neoblood | Modal editing](round red 202x72)
+agent = [ACP | Provider sessions](round teal 202x72)
+workflow = [Braki | Workflow execution](round teal 202x72)
+worker = [Drip | Worker prototype](round purple 202x72)
+grid(gap 108x76) {
+  {blood}, {editor}, {agent}
+  {render}, {workflow}, {worker}
+}
+{blood} -Builds> {editor}
+{blood} -Builds> {render}
+{render} -Draws> {editor}
+{editor} -Chat> {agent}
+{editor} -Runs> {workflow}
+{workflow} -Planned> {worker}
