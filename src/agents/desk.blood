@@ -40,9 +40,15 @@ pub struct Task {
     stream: str = ""
     edits: Vec<Proposal> = []
     done: bool = false
+    provider: str = ""
+    chat: bool = false
+    draft: Editor = chat_draft()
+    queued: str = ""
 }
 
 pub struct Desk {
+    composing: bool = false
+    feedback: str = ""
     tasks: Vec<Task> = []
     selected: u64 = 0
     next: u64 = 1
@@ -59,8 +65,30 @@ pub struct Desk {
 
 pub fn running(d: Desk) -> u64 {
     let n = 0u64
-    for t in d.tasks { if !t.done || !t.ask.is_empty() || !t.edits.is_empty() { n += 1 } }
+    for t in d.tasks { if (!t.done && t.state != "draft") || !t.ask.is_empty() || !t.edits.is_empty() { n += 1 } }
     n
+}
+
+priv fn append_log(mut t: Task,text: str) {
+    for line in text.split("\n") {
+        if t.log.len() >= 192 { let _ = t.log.remove(0) ?? break }
+        t.log.push(line.clone())
+    }
+}
+
+// The adapter acknowledges a prompt only after the provider is connected.
+// Keep an intervening edit intact if the connection fails first.
+priv fn restore_prompt(mut t: Task) {
+    if t.queued.is_empty() { return }
+    let text = std.mem.take(mut t.queued)
+    if t.draft.doc.len() > 0 {
+        append_log(mut t,"Unsent draft / $text")
+        return
+    }
+    let typing = t.draft.insert
+    t.draft = chat_draft()
+    insert_text(mut t.draft,text)
+    if !typing { let _ = press(mut t.draft,ESC) }
 }
 
 priv fn disconnect(mut d: Desk) needs { Adapter } {
@@ -69,7 +97,8 @@ priv fn disconnect(mut d: Desk) needs { Adapter } {
     d.pending.clear()
     d.incoming.clear()
     for i in 0..d.tasks.len() {
-        if !d.tasks[i].done {
+        if !d.tasks[i].done && d.tasks[i].state != "draft" {
+            restore_prompt(mut d.tasks[i])
             d.tasks[i].state = "disconnected"
             d.tasks[i].ask.clear()
             d.tasks[i].done = true
@@ -81,10 +110,12 @@ priv fn event(mut d: Desk, r: Reply) {
     for i in 0..d.tasks.len() {
         if d.tasks[i].id != r.id || d.tasks[i].done { continue }
         if r.tag == "done" || r.tag == "error" || r.tag == "cancelled" {
+            restore_prompt(mut d.tasks[i])
             d.tasks[i].state = r.tag.clone()
             d.tasks[i].done = true
             d.tasks[i].ask.clear()
         }
+        if r.tag == "prompt" { d.tasks[i].queued.clear() }
         if r.tag == "ready" { d.tasks[i].state = "ready" }
         if r.tag == "ask" { d.tasks[i].ask = r.text.clone() }
         if r.tag == "patch" && d.tasks[i].edits.len() < 8 &&
@@ -101,16 +132,10 @@ priv fn event(mut d: Desk, r: Reply) {
         }
         if !d.tasks[i].stream.is_empty() {
             let chunk = std.mem.take(mut d.tasks[i].stream)
-            for line in chunk.split("\n") {
-                if d.tasks[i].log.len() >= 192 { let _ = d.tasks[i].log.remove(0) ?? break }
-                d.tasks[i].log.push(line.clone())
-            }
+            append_log(mut d.tasks[i],chunk)
         }
         if !r.text.is_empty() && is_text(r.text) {
-            for line in r.text.split("\n") {
-                if d.tasks[i].log.len() >= 192 { let _ = d.tasks[i].log.remove(0) ?? break }
-                d.tasks[i].log.push(line.clone())
-            }
+            append_log(mut d.tasks[i],r.text)
         }
         return
     }
@@ -152,12 +177,12 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str) needs { Adapter } {
     if d.pending.len() > 1048576 || running(d) >= 8 { e.note = "Task queue full"; return }
     if d.tasks.len() >= 24 {
         let drop = 0u64
-        while drop < d.tasks.len() && (!d.tasks[drop].done || !d.tasks[drop].edits.is_empty()) { drop += 1 }
+        while drop < d.tasks.len() && (!d.tasks[drop].done || !d.tasks[drop].edits.is_empty() || d.tasks[drop].draft.doc.len() > 0) { drop += 1 }
         if drop == d.tasks.len() { e.note = "Review or cancel old tasks first"; return }
         let _ = d.tasks.remove(drop) ?? return
         if d.selected > drop || d.selected >= d.tasks.len() { d.selected -= 1 }
     }
-    if !connect_worker(mut d) { e.note = "Missing adapters / Python 3"; return }
+    if op != ":compose" && !connect_worker(mut d) { e.note = "Missing adapters / Python 3"; return }
     let id = d.next
     d.next += 1
     if e.identity == 0 { e.identity = id }
@@ -165,12 +190,16 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str) needs { Adapter } {
     d.show = true
     d.scroll = 0
     d.detail = false
+    // A new draft is local. Focus alone must not start a provider or attach a file.
+    if op == ":compose" {
+        d.tasks.push(.{id,owner:e.identity,rev:0,title:"ACP $arg",path:"",provider:arg.clone(),chat:true,state:"draft"})
+        return
+    }
     let path = if is_demo(e) { "viewport.blood" } else { e.file.path.clone() }
-    let title = if op == ":acp" || op == ":chat" {
-        let target = arg.split(" ")[0].clone()
-        "ACP $target"
-    } else { op.clone() }
-    d.tasks.push(.{id,owner:e.identity,rev:e.doc.rev(),title,path:path.clone()})
+    let provider = if op == ":acp" || op == ":chat" { arg.split(" ")[0].clone() }
+        else if op == ":opencode" { "opencode" } else { "" }
+    let title = if op == ":acp" || op == ":chat" { "ACP $provider" } else { op.clone() }
+    d.tasks.push(.{id,owner:e.identity,rev:e.doc.rev(),title,path:path.clone(),provider,chat:op == ":chat"})
     enqueue(mut d,.{id,op:op.clone(),arg:arg.clone(),path,source:e.doc.to_str(),rev:e.doc.rev(),at:cursor_at(e)})
 }
 
@@ -203,10 +232,7 @@ pub fn task_command(mut d: Desk,mut e: Editor,cmd: str) -> bool needs { Adapter 
             return true
         }
         if arg.starts_with("@buffer ") { e.note = "Start a new :acp turn to share a file"; return true }
-        let id = d.tasks[d.selected].id
-        d.tasks[d.selected].state = "running"
-        d.scroll = 0
-        enqueue(mut d,.{id,op:":say",arg:arg.clone(),path:"",source:"",rev:0,at:0})
+        queue_message(mut d,":say",arg)
         return true
     }
     if op == ":chat" {
@@ -252,6 +278,12 @@ pub fn task_command(mut d: Desk,mut e: Editor,cmd: str) -> bool needs { Adapter 
     }
     if op == ":cancel" || op == ":yes" || op == ":no" {
         if d.tasks[i].done { e.note = "Already finished"; return true }
+        if op == ":cancel" && d.tasks[i].state == "draft" {
+            d.tasks[i].state = "cancelled"
+            d.tasks[i].done = true
+            d.tasks[i].draft = chat_draft()
+            return true
+        }
         if op != ":cancel" && (!d.show || d.tasks[i].ask.is_empty() || (op == ":yes" && d.visible_ask != d.tasks[i].id)) { e.note = "No visible question"; return true }
         let id = d.tasks[i].id
         enqueue(mut d,.{id,op:op.clone(),arg:"",path:"",source:"",rev:0,at:0})
@@ -287,6 +319,35 @@ pub fn refresh_search(mut d: Desk,mut p: Picker) needs { Adapter } {
     p.request = d.next
     d.next += 1
     p.hint = "Searching..."
-    let op = if p.mode == "GREP" { ":grep" } else { ":find" }
+    let op = if p.mode == "ACP PROVIDERS" { ":providers" } else if p.mode == "GREP" { ":grep" } else { ":find" }
     enqueue(mut d,.{id:p.request,op,arg:p.query.clone(),path:"",source:"",rev:0,at:0})
+}
+
+priv fn queue_message(mut d: Desk,op: str,text: str) {
+    let id = d.tasks[d.selected].id
+    d.tasks[d.selected].state = "running"
+    d.scroll = 0
+    enqueue(mut d,.{id,op:op.clone(),arg:text.clone(),path:"",source:"",rev:0,at:0})
+}
+
+pub fn send_chat(mut d: Desk) needs { Adapter } {
+    let i = d.selected
+    let state = d.tasks[i].state.clone()
+    if d.tasks[i].done { d.feedback = "Session closed / Ctrl-H then Ctrl-L"; return }
+    if state != "ready" && state != "draft" { d.feedback = "Wait for ready / draft kept"; return }
+    let text = d.tasks[i].draft.doc.to_str()
+    if text.trim().is_empty() { d.feedback = "Empty message"; return }
+    if text.starts_with("@buffer ") { d.feedback = "Use :chat to attach a file"; return }
+    if text.len() > 65536 { d.feedback = "Message exceeds 64 KiB"; return }
+    if d.pending.len() > 1048576 || (state == "draft" && running(d) >= 8) { d.feedback = "Task queue full"; return }
+    if state == "draft" {
+        if !connect_worker(mut d) { d.feedback = "Missing adapters / Python 3"; return }
+        let provider = d.tasks[i].provider.clone()
+        queue_message(mut d,":chat","$provider $text")
+    } else {
+        queue_message(mut d,":say",text)
+    }
+    d.tasks[i].queued = move text
+    d.tasks[i].draft = chat_draft()
+    d.tasks[i].draft.insert = false
 }

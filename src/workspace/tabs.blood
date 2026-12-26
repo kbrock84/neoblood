@@ -207,6 +207,12 @@ priv fn viewer_key(mut ws: Workspace,mut e: Editor,k: u32) needs { std.sys.Fs, L
 pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sys.Fs, std.os.Libc, Linux, Adapter } {
     if ws.viewer.open { viewer_key(mut ws,mut e,k); return true }
     if ws.win.prefix { pane_key(mut ws,mut e,k); return true }
+    if k == 12 && !e.modal.visual && e.command.is_empty() && ws.picker.mode.is_empty() &&
+        e.modal.prefix.is_empty() && e.modal.count == 0 { // Ctrl-L
+        ws.win.dock = false
+        focus_chat(mut ws.desk,mut ws.picker)
+        return true
+    }
     if !e.insert && !ws.win.dock && e.command.is_empty() && ws.picker.mode.is_empty() {
         if e.modal.prefix == "gc" {
             e.modal.prefix.clear()
@@ -234,10 +240,11 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
     }
     let activate = !ws.picker.mode.is_empty()
     if activate {
+        let returning = ws.picker.from_chat
         let last = ws.picker.request
         let query = ws.picker.query.clone()
         if !picker_key(mut ws.picker,k) {
-            if ws.picker.mode.is_empty() { cancel_search(mut ws.desk,last) }
+            if ws.picker.mode.is_empty() { ws.desk.composing = returning; cancel_search(mut ws.desk,last) }
             else if project_picker(ws.picker) && query != ws.picker.query { refresh_search(mut ws.desk,mut ws.picker) }
             return true
         }
@@ -246,6 +253,21 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
             return true
         }
         let choice = ws.picker.rows[ws.picker.matches[ws.picker.index]]
+        if choice.command == ":chats" {
+            chat_list(mut ws.picker,ws.desk,returning)
+            return true
+        }
+        if ws.picker.mode == "OPEN CHATS" {
+            let id = choice.index
+            switch_chat(mut ws,id)
+            return true
+        }
+        if ws.picker.mode == "ACP PROVIDERS" {
+            let provider = choice.key.clone()
+            ws.picker = Picker {}
+            choose_chat(mut ws.desk,mut e,provider)
+            return true
+        }
         let command = choice.command.clone()
         if command.is_empty() { return true }
         ws.picker = Picker {}
@@ -266,6 +288,9 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
         if k == 7 && !e.modal.visual { // Ctrl-G
             if ws.desk.show && !ws.desk.tasks.is_empty() && ws.desk.tasks[ws.desk.selected].state == "ready" {
                 e.command = ":say "
+            } else if ws.desk.show && !ws.desk.tasks.is_empty() && ws.desk.tasks[ws.desk.selected].state == "draft" {
+                ws.win.dock = false
+                focus_chat(mut ws.desk,mut ws.picker)
             } else if ws.desk.show && !ws.desk.tasks.is_empty() &&
                 (ws.desk.tasks[ws.desk.selected].title.starts_with("ACP ") || ws.desk.tasks[ws.desk.selected].title == ":opencode") {
                 e.note = "Wait for ready or use :chat PROVIDER"
@@ -296,15 +321,24 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
             e.note = ws.registry.status.clone()
             return true
         }
+        if cmd == ":chats" { e.command.clear(); chat_list(mut ws.picker,ws.desk,false); return true }
         if cmd == ":focus" { e.command.clear(); e.focus = !e.focus; return true }
         if finder(mut ws,e,cmd) { e.command.clear(); return true }
         if edit_extension(mut e,cmd) { e.command.clear(); return true }
         if task_command(mut ws.desk,mut e,cmd) { e.command.clear(); return true }
         if cmd == ":files" || cmd == ":Ex" || cmd == ":Explore" { e.command.clear(); browse(mut ws); return true }
     }
-    if (ws.desk.show || ws.split) && !e.insert && e.command.is_empty() && e.patch.is_some() && (k == 'y' || k == 'n' || (e.modal.mapping.len() == 8 && k == e.modal.mapping.byte(5).to_u32())) { e.note = "Use :only to review demo"; return true }
+    // Apply the hidden-review guard to the effective key, including remaps.
+    if (ws.desk.show || ws.split) && !e.insert && e.command.is_empty() && e.patch.is_some() {
+        let key = if mapped(e,k) { e.modal.mapping.byte(7).to_u32() } else { k }
+        if key == 'y' || key == 'n' { e.note = "Use :only to review demo"; return true }
+    }
+    let discard = e.command == ":q!"
     if dispatch(mut e,if activate { ENTER } else { k }) { return true }
-    if ws.tabs.is_empty() { return false }
+    if ws.tabs.is_empty() {
+        if !discard && unsent_chat(ws.desk) { e.note = "Unsent chat / Ctrl-L resume or :q! discard"; return true }
+        return false
+    }
     unlock(mut e)
     e = ws.tabs.pop() ?? return false
     ws.split = false

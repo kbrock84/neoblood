@@ -10,7 +10,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from discover import discover
 from workflow import plan, workflow
-from providers import agent
+from providers import agent, available_providers
 from language import check, extension, git_status
 
 HANDLERS = {name: check for name in (":lsp", ":symbols", ":hover", ":definition", ":folds")}
@@ -18,10 +18,22 @@ HANDLERS.update({":find": discover, ":grep": discover, ":chat": agent, ":plan": 
 LIMIT = 4 << 20
 
 
-def argv(group, name, default=None, fallback_key=None):
+def configured(group):
     path = Path.home() / ".config/neoblood/tools.json"
     config = json.loads(path.read_text()) if path.exists() else {}
-    entries = config.get(group, {})
+    return config.get(group, {})
+
+
+async def providers(job):
+    for name in available_providers(configured("agents")):
+        job.emit(name, "provider")
+
+
+HANDLERS[":providers"] = providers
+
+
+def argv(group, name, default=None, fallback_key=None):
+    entries = configured(group)
     items = entries.get(name, entries.get(fallback_key, default))
     if not isinstance(items, list) or not items or not all(isinstance(x, str) and x for x in items):
         raise ValueError(f"Configure {group}.{name} in ~/.config/neoblood/tools.json")
@@ -44,7 +56,7 @@ class Job:
         packet = json.dumps(dict(id=self.req["id"], text=clean, tag=tag, at=at,
                                  before=before, after=after), ensure_ascii=False).encode() + b"\n"
         self.sent += len(packet)
-        if tag in ("patch", "log", "ask", "stream") and (self.sent > 524288 or
+        if tag in ("patch", "log", "prompt", "ask", "stream") and (self.sent > 524288 or
                 self.writer.transport.get_write_buffer_size() > LIMIT):
             raise ValueError("Task output limit")
         self.writer.write(packet)

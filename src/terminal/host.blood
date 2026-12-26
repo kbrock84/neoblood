@@ -119,9 +119,23 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
                 continue
             }
             if ev is .Key { code, kind, mods, .. } && kind != terminal.KEY_RELEASE {
+                // The legacy decoder normalizes both ^H (08) and Backspace (7f).
+                // Distinguish them only for leftward navigation in the chat UI.
+                let left = (mods == terminal.MOD_CTRL && code == 'h') ||
+                    (code == BACKSPACE && mods == 0 && scr.keys.at > 0 && scr.rx.view_of()[scr.keys.at-1] == 8)
+                if ws.desk.composing {
+                    if code == ' ' && mods == 0 && w >= 36 && h >= 10 && chat_leader(mut ws) { dirty = true; continue }
+                    if left { chat_key(mut ws.desk,'h',terminal.MOD_CTRL) }
+                    else if code == ESC || (w >= 36 && h >= 10) {
+                        chat_key(mut ws.desk,code,mods)
+                    }
+                    dirty = true
+                    continue
+                }
                 if page == .Edit && !ws.picker.mode.is_empty() {
                     if w >= 36 && h >= 10 {
-                        let key = if mods == terminal.MOD_CTRL && code == 'n' { 14u32 }
+                        let key = if left && ws.picker.mode == "ACP PROVIDERS" { ESC }
+                            else if mods == terminal.MOD_CTRL && code == 'n' { 14u32 }
                             else if mods == terminal.MOD_CTRL && code == 'p' { 16u32 }
                             else if mods == terminal.MOD_CTRL && code == 'u' { 21u32 }
                             else if mods == terminal.MOD_CTRL && code == 'v' { 22u32 }
@@ -129,7 +143,11 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
                             else if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) != 0 { continue }
                             else { code }
                         if !workspace_key(mut ws,mut e,key) { return }
-                    } else if code == ESC { cancel_search(mut ws.desk,ws.picker.request); ws.picker = Picker {} }
+                    } else if code == ESC {
+                        ws.desk.composing = ws.picker.from_chat
+                        cancel_search(mut ws.desk,ws.picker.request)
+                        ws.picker = Picker {}
+                    }
                     dirty = true
                     continue
                 }
@@ -138,7 +156,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
                     let _ = press(mut e, ESC)
                     if !workspace_key(mut ws,mut e,'q') { return }
                 }
-                if page == .Welcome && w >= 36 && h >= 10 && (code == ':' || code == 'i' || (mods == terminal.MOD_CTRL && code == 'p')) {
+                if page == .Welcome && w >= 36 && h >= 10 && (code == ':' || code == 'i' || (mods == terminal.MOD_CTRL && (code == 'p' || code == 'l'))) {
                     page = .Edit
                 }
                 if page != .Edit {
@@ -158,11 +176,11 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
                     continue
                 }
                 if !ws.viewer.open && ws.picker.mode.is_empty() && mods & terminal.MOD_CTRL != 0 && code == 's' { let _ = execute(mut e, ":w") }
-                if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) == 0 || (mods == terminal.MOD_CTRL && (code == 'o' || code == 'r' || code == 'g' || code == 'p' || code == 'w' || code == 'd' || code == 'u' || code == 'f' || code == 'b') && !e.insert) {
+                if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) == 0 || (mods == terminal.MOD_CTRL && code == 'l') || (mods == terminal.MOD_CTRL && (code == 'o' || code == 'r' || code == 'g' || code == 'p' || code == 'w' || code == 'd' || code == 'u' || code == 'f' || code == 'b') && !e.insert) {
                     if w < 36 || h < 10 {
                         if !ws.tabs.is_empty() { continue }
                         if code == ESC { e.command.clear(); let _ = press(mut e,ESC); dirty = true }
-                        if code == 'q' && !e.insert && e.command.is_empty() && !e.dirty { return }
+                        if code == 'q' && !e.insert && e.command.is_empty() && !e.dirty && !unsent_chat(ws.desk) { return }
                         continue
                     }
                     let key = if mods == terminal.MOD_CTRL { code-'a'+1 }
@@ -171,7 +189,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
                         else if code == terminal.KEY_UP { 'k' }
                         else if code == terminal.KEY_DOWN { 'j' }
                         else { code }
-                    if e.insert && key != code { continue }
+                    if e.insert && key != code && key != 12 { continue }
                     if ws.viewer.open && ws.viewer.confirm && key == 'y' {
                         let target = ws.viewer.path.len()+ws.viewer.query.len()+1
                         if std.num.max(target,selected(ws.viewer).len())*2+33 > w.to_u64() {
@@ -184,6 +202,10 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
                     }
                     if !workspace_key(mut ws,mut e,key) { return }
                 }
+            } else if ev is .Paste { span } && ws.desk.composing {
+                let pasted = std.text.from_utf8_slice(scr.rx.view_span(span)) ?? ""
+                chat_paste(mut ws.desk,pasted)
+                dirty = true
             } else if ev is .Paste { span } && !ws.viewer.open && ws.picker.mode.is_empty() && e.insert {
                 let pasted = std.text.from_utf8_slice(scr.rx.view_span(span)) ?? ""
                 insert_text(mut e, pasted.replace("\r\n", "\n").replace("\r", "\n"))

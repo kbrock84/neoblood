@@ -33,6 +33,20 @@ pub fn project_picker(p: Picker) -> bool {
 // Responses are addressed to one query, not to the currently visible list.
 pub fn search_reply(mut p: Picker,reply: Reply) {
     if reply.id != p.request || p.request == 0 { return }
+    if p.mode == "ACP PROVIDERS" {
+        if reply.tag == "provider" {
+            let id = reply.text.clone()
+            let title = if id == "opencode" { "OpenCode" } else if id == "codex" { "Codex" }
+                else if id == "claude" { "Claude Code" } else { id.clone() }
+            p.rows.push(.{key:id,title})
+        } else if reply.tag == "done" || reply.tag == "error" {
+            p.request = 0
+            p.hint = if reply.tag == "error" { reply.text.clone() }
+                else if p.rows.is_empty() { "No ACP clients / check tools.json" } else { "" }
+            filter_picker(mut p)
+        }
+        return
+    }
     if reply.tag == "hit" && p.rows.len() < 120 {
         let path = reply.before.clone()
         if !is_text(path) || path.contains("\n") || path.contains("\t") || path.is_empty() { return }

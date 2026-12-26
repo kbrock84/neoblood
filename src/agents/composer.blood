@@ -1,0 +1,167 @@
+namespace neoblood
+
+// Each chat owns an ordinary scratch document, including its own undo and registers.
+pub fn chat_draft() -> Editor {
+    Editor { doc:ui.doc.Document.new("",.{edits:512,bytes:262144}),focus:true,insert:true }
+}
+
+pub fn unsent_chat(d: Desk) -> bool {
+    for t in d.tasks {
+        if !t.queued.is_empty() || t.draft.doc.len() > 0 { return true }
+    }
+    false
+}
+
+// A live conversation (including a local draft) wins over a new provider.
+pub fn focus_chat(mut d: Desk,mut p: Picker) needs { Adapter } {
+    if d.tasks.is_empty() || !d.tasks[d.selected].chat || d.tasks[d.selected].done {
+        // An explicitly selected closed draft needs its own recovery path.
+        let recovery = !d.tasks.is_empty() && d.tasks[d.selected].done && d.tasks[d.selected].draft.doc.len() > 0
+        let i = d.tasks.len()
+        while !recovery && i > 0 {
+            i -= 1
+            if d.tasks[i].chat && !d.tasks[i].done {
+                d.selected = i
+                enter_chat(mut d)
+                return
+            }
+        }
+        p = Picker { mode:"ACP PROVIDERS" }
+        refresh_search(mut d,mut p)
+        return
+    }
+    enter_chat(mut d)
+}
+
+pub fn choose_chat(mut d: Desk,mut e: Editor,provider: str) needs { Adapter } {
+    // Never carry a closed session's draft to a different provider.
+    let next = d.next
+    let resume = 0u64
+    let target = provider.clone()
+    if !d.tasks.is_empty() {
+        let t = d.tasks[d.selected]
+        if t.done && t.draft.doc.len() > 0 && t.provider.split("@")[0] == provider {
+            resume = t.id
+            target = t.provider.clone()
+        }
+    }
+    launch(mut d,mut e,":compose",target)
+    if d.next == next { return }
+    if resume != 0 {
+        let draft = chat_draft()
+        for i in 0..d.tasks.len() {
+            if d.tasks[i].id == resume { std.mem.swap(mut draft,mut d.tasks[i].draft); break }
+        }
+        d.tasks[d.selected].draft = move draft
+    }
+    enter_chat(mut d)
+}
+
+priv fn enter_chat(mut d: Desk) {
+    d.show = true
+    d.composing = true
+    d.feedback.clear()
+    d.visible = 0
+    d.visible_ask = 0
+    let i = d.selected
+    if !d.tasks[i].draft.insert { let _ = press(mut d.tasks[i].draft,'a') }
+}
+
+pub fn chat_paste(mut d: Desk,text: str) {
+    let i = d.selected
+    if d.tasks[i].draft.insert {
+        insert_text(mut d.tasks[i].draft,text.replace("\r\n","\n").replace("\r","\n"))
+    }
+}
+
+pub fn chat_key(mut d: Desk,code: u32,mods: u8) needs { Adapter, std.sys.Fs, std.os.Libc, Linux } {
+    let i = d.selected
+    d.feedback.clear()
+    if mods == terminal.MOD_CTRL && (code == 'c' || code == 'h') {
+        if code == 'h' {
+            d.composing = false
+            if d.tasks[i].draft.insert { return }
+        }
+        d.tasks[i].draft.command.clear()
+        let _ = press(mut d.tasks[i].draft,ESC)
+        return
+    }
+    let key = if mods == terminal.MOD_CTRL && code == 'r' { 18u32 }
+        else if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) != 0 { return }
+        else if code == terminal.KEY_LEFT { 'h' }
+        else if code == terminal.KEY_RIGHT { 'l' }
+        else if code == terminal.KEY_UP { 'k' }
+        else if code == terminal.KEY_DOWN { 'j' }
+        else { code }
+    if key != code && (d.tasks[i].draft.insert || !d.tasks[i].draft.command.is_empty()) { return }
+    let normal = !d.tasks[i].draft.insert && !d.tasks[i].draft.modal.visual &&
+        d.tasks[i].draft.command.is_empty() && d.tasks[i].draft.modal.prefix.is_empty()
+    if normal && d.tasks[i].draft.modal.count == 0 && key == ESC {
+        let _ = press(mut d.tasks[i].draft,ESC)
+        d.composing = false
+        return
+    }
+    if normal && key == ENTER {
+        if d.tasks[i].draft.modal.count == 0 { send_chat(mut d) }
+        else { let _ = press(mut d.tasks[i].draft,ESC) }
+        return
+    }
+    // Consume the entire Ex command. Dropping just the colon could turn
+    // the final Enter of :w or :q into an unintended send.
+    if key == ENTER && d.tasks[i].draft.command.starts_with(":") {
+        let cmd = std.mem.take(mut d.tasks[i].draft.command)
+        let _ = press(mut d.tasks[i].draft,ESC)
+        if cmd == ":q" { d.composing = false }
+        else { d.feedback = "Use Ctrl-H to run commands in the editor" }
+        return
+    }
+    let _ = dispatch(mut d.tasks[i].draft,key)
+}
+
+// Use stable task IDs. A session can finish while its row is highlighted.
+pub fn chat_list(mut p: Picker,d: Desk,from_chat: bool) {
+    p = Picker { mode:"OPEN CHATS",from_chat }
+    for i in 0..d.tasks.len() {
+        let t = d.tasks[i]
+        if !t.chat || t.done { continue }
+        let mark = if i == d.selected { "*" } else { " " }
+        let draft = if t.draft.doc.len() > 0 { "  +draft" } else { "" }
+        p.rows.push(.{key:"$mark #${t.id}",title:t.provider.clone(),detail:"${t.state}$draft",index:t.id})
+    }
+    if p.rows.is_empty() { p.hint = "No open chats / Ctrl-L to start" }
+    filter_picker(mut p)
+}
+
+pub fn switch_chat(mut ws: Workspace,id: u64) {
+    for i in 0..ws.desk.tasks.len() {
+        let t = ws.desk.tasks[i]
+        if t.id == id && t.chat && !t.done {
+            ws.desk.selected = i
+            ws.desk.scroll = 0
+            ws.win.dock = false
+            ws.picker = Picker {}
+            enter_chat(mut ws.desk)
+            return
+        }
+    }
+    let back = ws.picker.from_chat
+    chat_list(mut ws.picker,ws.desk,back)
+    ws.picker.hint = "Session ended / choose another"
+}
+
+// Keep the configured :chats shortcut available in chat Normal mode without
+// forwarding an incomplete leader sequence to the underlying file.
+pub fn chat_leader(mut ws: Workspace) -> bool {
+    let draft = ws.desk.tasks[ws.desk.selected].draft
+    if draft.insert || draft.modal.visual || !draft.command.is_empty() || !draft.modal.prefix.is_empty() { return false }
+    for a in ws.registry.actions {
+        if a.command == ":chats" && !a.keys.is_empty() {
+            ws.picker = Picker {mode:"SPACE",from_chat:true}
+            ws.picker.rows.push(.{key:a.keys.clone(),title:a.title.clone(),command:a.command.clone()})
+            filter_picker(mut ws.picker)
+            ws.desk.composing = false
+            return true
+        }
+    }
+    false
+}

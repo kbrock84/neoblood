@@ -159,7 +159,7 @@ pub fn Pictures.present(mut layer: Pictures) needs { std.sys.Stdio } fails { std
 
 // A single heartbeat on task transitions. No timer or redraw while idle.
 pub fn pulse(d: Desk,w: u64,h: u64) -> Placement {
-    if !d.show || d.tasks.is_empty() || w < 112 || h < 24 { return .{} }
+    if d.composing || !d.show || d.tasks.is_empty() || w < 112 || h < 24 { return .{} }
     let t = d.tasks[d.selected]
     let tone = if t.title == ":flow" || t.title.starts_with("ACP ") || t.title == ":opencode" { CRIMSON } else if !t.ask.is_empty() || !t.edits.is_empty() { GOLD }
         else if t.state == "error" { ROSE } else if t.done { MINT } else { CRIMSON }
