@@ -59,6 +59,10 @@ pub fn run_move(mut t: Task,k: u32) {
 }
 
 pub fn run_key(mut d: Desk,mut e: Editor,k: u32) needs { Adapter } {
+    // A held key produces independent presses in ordinary terminals.
+    // Requiring Enter avoids sending the next request on auto-repeat.
+    let armed = d.armed
+    d.armed = 0
     if k == ESC || k == 'q' || k == 'e' { d.full = false; d.visible_ask = 0; return }
     if k == 't' { d.chart = !d.chart; return }
     if k == 'g' { d.chart = false; return }
@@ -76,9 +80,12 @@ pub fn run_key(mut d: Desk,mut e: Editor,k: u32) needs { Adapter } {
         return
     }
     if k == 'x' { let _ = task_command(mut d,mut e,":cancel"); return }
-    if k == 'y' || k == 'd' {
-        if d.visible_ask != d.tasks[d.selected].id { return }
-        let _ = task_command(mut d,mut e,if k == 'y' { ":yes" } else { ":no" })
+    if k == 'y' || k == 'd' || k == ENTER {
+        let id = d.tasks[d.selected].id
+        if d.visible_ask != id { return }
+        if k == 'y' { d.armed = id }
+        else if k == 'd' { let _ = task_command(mut d,mut e,":no") }
+        else if armed == id { let _ = task_command(mut d,mut e,":yes") }
         return
     }
     run_move(mut d.tasks[d.selected],k)

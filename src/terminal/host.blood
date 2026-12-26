@@ -95,6 +95,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
                     if run_question_fits(t,scr.grid) { ws.desk.visible_ask = t.id }
                 } else { presented(mut ws.desk,scr.grid,pixels) }
             }
+            if ws.desk.armed != ws.desk.visible_ask { ws.desk.armed = 0 }
             dirty = false
         }
         if pixels && changed { layer.present()? }

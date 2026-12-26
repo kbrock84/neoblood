@@ -251,7 +251,7 @@ and put that `braki` on PATH. Older versions can still run the original repair
 demo. They cannot supply agent workspace events.
 
 Run `./neoblood --demo` at 108 columns by 28 rows or larger. Press **Space a f**
-and then **r**. Review the request and press **y** once. Three inspections run
+and then **r**. Review the request and press **y**, then **Enter**. Three inspections run
 in parallel. Braki applies the guard in a temporary project and checks four
 terminal sizes concurrently. Approve `blood test` separately. Press **e** to
 inspect the proposed edit in the dock. Use `:accept` or `:reject`, then `u` to
@@ -264,7 +264,7 @@ It uses no model account.
 | `h` / `l` | Previous / next stage |
 | `j` / `k` | Next / previous step |
 | `n` | Next editor task |
-| `y` / `d` | Allow the visible request once / deny |
+| `y` then Enter / `d` | Allow the visible request once / deny |
 | `x` | Cancel the selected task |
 | `e` or Esc | Return to the editor while the run continues |
 | `w` | Start review of the saved .braki file in this buffer |

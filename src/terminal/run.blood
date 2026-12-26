@@ -188,13 +188,15 @@ pub fn draw_run(mut g: terminal.Grid,d: Desk,e: Editor) {
                 if offset >= t.ask.len() { break }
                 label(mut g,2,bar-3+j,cols,t.ask[offset..std.num.min(t.ask.len(),offset+cols)],GOLD,PANEL)
             }
-            label(mut g,0,bar,w,"  y Allow once     d Deny        ",PANEL,GOLD)
+            fill(mut g,0,bar,w,1,LINE)
+            let hint = if d.armed == t.id { " Enter confirm once   d Deny " } else { " y Allow once + Enter   d Deny " }
+            label(mut g,0,bar,w,hint,PANEL,GOLD)
         } else { label(mut g,0,bar,w," e  Review question in editor  ",PANEL,GOLD) }
         return
     }
     if total > 0 {
         let b = t.branches[t.cursor]
-        label(mut g,2,bottom,detail,"${b.name} / ${b.state}",branch_ink(b),PANEL)
+        label(mut g,2,bottom,detail,"${b.name} / ${b.state}    e :log for output",branch_ink(b),PANEL)
         let lines = b.output.split("\n")
         for i in 0..std.num.min(lines.len(),bar-bottom-1) {
             label(mut g,2,bottom+1+i,detail,lines[i],TEXT,PANEL)

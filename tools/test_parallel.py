@@ -62,7 +62,11 @@ fi
     expect("Cancelled")
     send("r")
     expect("Snapshot", "Allow once")
+    send("y")
+    expect("Enter confirm once")
     send("yy")
+    expect("Enter confirm once", "temporary demo copy")
+    send("Enter")
     expect("9/10 done", "blood test", "Allow once")
     send("t")
     expect("4 Standard", "5 Verify")
@@ -71,7 +75,7 @@ fi
     tm("resize-window", "-x", "136", "-y", "34")
     send("g")
     expect("02 / x3", "04 / x4")
-    send("y")
+    send("y", "Enter")
     expect("10/10 done", "Patch ready")
     send("h", "j")
     expect("Narrow / done")
@@ -85,18 +89,22 @@ fi
     expect("Start project workflow")
     for phrase in ["echo scope", "gpt@", "claude@", "grok@"]:
         assert not list(tmp.glob("started-*"))
-        send("y")
-        expect(phrase, "Allow once")
-    send("y")
+        send("y", "Enter")
+        screen = expect(phrase, "Allow once")
+        if phrase == "grok@":
+            assert screen.count("▌waiting") == 1 and screen.count("approved") == 2, screen
+        send("yy")
+        expect(phrase, "Enter confirm once")
+    send("Enter")
     expect("echo checked", "4/5 done")
     assert len(list(tmp.glob("started-*"))) == 3
-    send("y")
+    send("y", "Enter")
     expect("5/5 done")
     send("e", ":parallel review.braki", "Enter")
     expect("Start project workflow")
-    send("y")
+    send("y", "Enter")
     expect("echo scope")
-    send("y")
+    send("y", "Enter")
     expect("gpt@")
     tm("resize-window", "-x", "36", "-y", "10")
     expect("Review question in editor")
@@ -105,8 +113,33 @@ fi
     expect("gpt@", "Allow once")
     send("d")
     expect("Declined")
-    send("e", "q")
-    expect("CLOSED")
+    # Verify teardown while a real command is running, including editor exit.
+    (tmp / "slow.braki").write_text('run("Slow", "python3 wait.py")')
+    (tmp / "wait.py").write_text("import os,time,pathlib; pathlib.Path('pid').write_text(str(os.getpid())); time.sleep(15)")
+    for ending in [False, True]:
+        send("e", ":parallel slow.braki", "Enter")
+        expect("Start project workflow")
+        send("y", "Enter")
+        expect("python3 wait.py")
+        send("y", "Enter")
+        for _ in range(100):
+            if (tmp / "pid").exists() and (tmp / "pid").stat().st_size:
+                break
+            sleep(.025)
+        pid = int((tmp / "pid").read_text())
+        (tmp / "pid").unlink()
+        if ending:
+            send("e", "q")
+            expect("CLOSED")
+        else:
+            send("x")
+            expect("Cancelled")
+        for _ in range(50):
+            if not Path(f"/proc/{pid}").exists():
+                break
+            sleep(.02)
+        assert not Path(f"/proc/{pid}").exists(), "workflow child survived shutdown"
+
 
 
 with TemporaryDirectory(prefix="nb-agents-") as folder:

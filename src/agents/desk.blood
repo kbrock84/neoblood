@@ -47,6 +47,7 @@ pub struct Task {
 
 pub struct Desk {
     full: bool = false
+    armed: u64 = 0
     chart: bool = false
     tasks: Vec<Task> = []
     selected: u64 = 0
@@ -98,7 +99,10 @@ priv fn event(mut d: Desk, r: Reply) {
             d.tasks[i].ask.clear()
         }
         if r.tag == "ready" { d.tasks[i].state = "ready" }
-        if r.tag == "ask" { d.visible_ask = 0; d.tasks[i].ask = r.text.clone() }
+        if r.tag == "ask" {
+            if i == d.selected { d.visible_ask = 0; d.armed = 0 }
+            d.tasks[i].ask = r.text.clone()
+        }
         if r.tag == "patch" && d.tasks[i].edits.len() < 8 &&
             is_text(r.after) && is_text(r.before) && r.before != r.after {
             let rev = d.tasks[i].rev
@@ -300,8 +304,14 @@ pub fn task_command(mut d: Desk,mut e: Editor,cmd: str) -> bool needs { Adapter 
         if op != ":cancel" && (!d.show || d.tasks[i].ask.is_empty() || (op == ":yes" && d.visible_ask != d.tasks[i].id)) { e.note = "No visible question"; return true }
         let id = d.tasks[i].id
         enqueue(mut d,.{id,op:op.clone(),arg:"",path:"",source:"",rev:0,at:0})
+        if op == ":yes" {
+            for b in mut d.tasks[i].branches {
+                if b.state == "waiting" { b.state = "approved" }
+            }
+        }
         d.tasks[i].ask.clear()
         d.visible_ask = 0
+        d.armed = 0
         return true
     }
     false
