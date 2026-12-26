@@ -64,6 +64,7 @@ measure: build
 # Validation only. Never start an agent or execute a workflow.
 diagrams:
 	$(BRAKI) check - --safe < docs/architecture.braki
+	$(BRAKI) check - --safe < docs/agent-harness.braki
 	$(BRAKI) check - --safe < examples/review.braki
 	$(BRAKI) check - --safe < examples/repair.braki
 	$(BRAKI) check - --safe < workflows/deliver.braki

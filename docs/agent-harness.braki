@@ -1,0 +1,24 @@
+// Design only. No commands, agents or file imports.
+diagram[Neoblood   /   Agent workspace](down dark)
+
+surface = group[Neoblood   /   Human control](red row gap 36) {
+  plan = terminal[Plan | Task, target and context](round red 224x72)
+  watch = monitor[Run dock | Progress and decisions](round red 224x72)
+  review = file[Review | Diff, evidence and handoff](round red 224x72)
+}
+engine = group[Braki](purple row gap 36) {
+  gate = [Policy | Scope, budgets and consent](round purple 224x72)
+  graph = [Scheduler | Steps, retries and joins](round purple 224x72)
+  history = [Run journal | Handles, events and artifacts](round purple 224x72)
+  {gate} > {graph} > {history}
+}
+execution = group[One executor per step](teal row gap 36) {
+  native = terminal[Local | OpenCode ACP or CLI](round teal 224x72)
+  hosted = network[Provider cloud | Grok, Claude or Codex](round teal 224x72)
+  remote = desktop[Your worker | Isolated checkout](round teal 224x72)
+}
+
+{plan} -approve> {gate}
+{watch} <events and replies> {graph}
+{history} -candidate> {review}
+{graph} <job and result> {execution}
