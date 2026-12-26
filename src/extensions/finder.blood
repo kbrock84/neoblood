@@ -27,7 +27,7 @@ pub fn finder(mut ws: Workspace,e: Editor,cmd: str) -> bool needs { Adapter } {
 }
 
 pub fn project_picker(p: Picker) -> bool {
-    p.mode == "FIND FILES" || p.mode == "GREP"
+    p.mode == "ATTACH FILE" || p.mode == "FIND FILES" || p.mode == "GREP"
 }
 
 // Responses are addressed to one query, not to the currently visible list.
@@ -108,7 +108,7 @@ pub fn finder_preview(mut p: Picker) needs { std.sys.Fs, Linux } {
 }
 
 // Recheck the entire relative path after asynchronous discovery.
-priv fn project_path(path: str) -> bool needs { std.sys.Fs } {
+pub fn project_path(path: str) -> bool needs { std.sys.Fs } {
     if path.is_empty() || path.starts_with("/") { return false }
     for i in 0..path.len() {
         if path.byte(i) != 47 { continue }

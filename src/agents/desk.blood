@@ -10,6 +10,7 @@ pub extern service Adapter {
 @derive(std.Json)
 struct Request {
     id: u64
+    attachments: Vec<Attachment> = []
     op: str
     arg: str
     path: str
@@ -43,6 +44,7 @@ pub struct Task {
     provider: str = ""
     chat: bool = false
     draft: Editor = chat_draft()
+    attachments: Vec<Attachment> = []
     controls: Vec<ChatOption> = []
     queued: str = ""
     notes: str = ""
@@ -124,7 +126,10 @@ priv fn event(mut d: Desk, r: Reply) {
         }
         if r.tag == "control_error" && i == d.selected { d.feedback = r.text.clone() }
         if r.tag == "notes" && d.tasks[i].title == ":review" { d.tasks[i].notes = r.before.clone() }
-        if r.tag == "prompt" { d.tasks[i].queued.clear() }
+        if r.tag == "prompt" && !d.tasks[i].queued.is_empty() {
+            d.tasks[i].queued.clear()
+            d.tasks[i].attachments.clear()
+        }
         if r.tag == "ready" { d.tasks[i].state = "ready" }
         if r.tag == "ask" { d.tasks[i].ask = r.text.clone() }
         if r.tag == "patch" && d.tasks[i].edits.len() < 8 &&
@@ -193,7 +198,7 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str) needs { Adapter } {
     if d.pending.len() > 1048576 || running(d) >= 8 { e.note = "Task queue full"; return }
     if d.tasks.len() >= 24 {
         let drop = 0u64
-        while drop < d.tasks.len() && (!d.tasks[drop].done || !d.tasks[drop].edits.is_empty() || d.tasks[drop].draft.doc.len() > 0) { drop += 1 }
+        while drop < d.tasks.len() && (!d.tasks[drop].done || !d.tasks[drop].edits.is_empty() || has_draft(d.tasks[drop])) { drop += 1 }
         if drop == d.tasks.len() { e.note = "Review or cancel old tasks first"; return }
         let _ = d.tasks.remove(drop) ?? return
         if d.selected > drop || d.selected >= d.tasks.len() { d.selected -= 1 }
@@ -297,6 +302,7 @@ pub fn task_command(mut d: Desk,mut e: Editor,cmd: str) -> bool needs { Adapter 
         if op == ":cancel" && d.tasks[i].state == "draft" {
             d.tasks[i].state = "cancelled"
             d.tasks[i].done = true
+            d.tasks[i].attachments.clear()
             d.tasks[i].draft = chat_draft()
             return true
         }
@@ -356,11 +362,15 @@ pub fn connect_chat(mut d: Desk) -> bool needs { Adapter } {
     true
 }
 
-pub fn queue_message(mut d: Desk,op: str,text: str) {
+pub fn queue_message(mut d: Desk,op: str,text: str,attach: bool = false) {
     let id = d.tasks[d.selected].id
     d.tasks[d.selected].state = "running"
     d.scroll = 0
-    enqueue(mut d,.{id,op:op.clone(),arg:text.clone(),path:"",source:"",rev:0,at:0})
+    let refs: Vec<Attachment> = []
+    if attach {
+        for item in d.tasks[d.selected].attachments { refs.push(.{name:item.name.clone(),text:item.text.clone()}) }
+    }
+    enqueue(mut d,.{id,op:op.clone(),arg:text.clone(),path:"",source:"",rev:0,at:0,attachments:move refs})
 }
 
 pub fn send_chat(mut d: Desk) needs { Adapter } {
@@ -376,9 +386,9 @@ pub fn send_chat(mut d: Desk) needs { Adapter } {
     if state == "draft" {
         if !connect_worker(mut d) { d.feedback = "Missing adapters / Python 3"; return }
         let provider = d.tasks[i].provider.clone()
-        queue_message(mut d,":chat","$provider $text")
+        queue_message(mut d,":chat","$provider $text",true)
     } else {
-        queue_message(mut d,":say",text)
+        queue_message(mut d,":say",text,true)
     }
     d.tasks[i].queued = move text
     d.tasks[i].draft = chat_draft()

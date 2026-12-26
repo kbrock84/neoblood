@@ -48,7 +48,7 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     if room < 4 { return }
     let footer = if question { ":yes  once      :no  decline" }
         else if ready { ":accept    :reject    :next" }
-        else if task.done && task.draft.doc.len() > 0 { "Ctrl-L pick ACP    :next" }
+        else if task.done && has_draft(task) { "Ctrl-L pick ACP    :next" }
         else if task.state == "draft" { "Ctrl-L resume draft    :cancel    :next" }
         else if task.state == "ready" { "Ctrl-L chat    ^G reply    :cancel   :next" }
         else if task.done { ":next    dock j/k    :tasks hide" }

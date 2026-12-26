@@ -15,6 +15,7 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
         else if p.review { "Enter sends buffer / Esc cancel" }
         else if mode == "ACP PROVIDERS" && is_control(p.after) { "Enter connect for choices   Esc close" }
         else if mode == "ACP PROVIDERS" { if w < 54 { "Enter chat   Esc close" } else { "Type to filter   Up/Down move   Enter chat   Esc close" } }
+        else if mode == "ATTACH FILE" { "Enter attach snapshot    Esc keep typed text" }
         else if project || mode == "BUFFERS" { "Enter open   Ctrl-V split   Ctrl-N/P move   Esc close" }
         else if mode == "SPACE" { "Type a shortcut    Backspace undo    Esc close" }
         else { "Type to filter    Ctrl-N/P move    Enter select    Esc close" }
@@ -44,6 +45,7 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
         let item = p.rows[p.matches[p.index]]
         let detail = if p.review { "Share buffer for line notes" } else if mode == "ACP PROVIDERS" && is_control(p.after) { "Connect to read options / no prompt" }
             else if mode == "ACP PROVIDERS" { "Draft only / connect on send" }
+            else if mode == "OPEN CHATS" && item.index == 0 { "New chat / choose an ACP provider" }
             else if p.session != 0 && mode != "SKILLS" { item.path.clone() }
             else if p.session != 0 && !item.detail.is_empty() { item.detail.clone() }
             else if project && !item.detail.is_empty() { item.detail.clone() }

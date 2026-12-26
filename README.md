@@ -205,6 +205,24 @@ The picker lists installed clients and runnable `agents` entries from `~/.config
 
 [![Chat focus, Vim editing and message submission](docs/diagrams/chat.braki.svg)](docs/diagrams/chat.braki)
 
+### Send code to a chat
+
+`Space aj` lists open conversations and **New chat**. Type `new` and press `Enter` to choose a provider without replacing a draft.
+
+| Keys | Command | Stage in the active draft |
+|---|---|---|
+| `Space as` | `:attach` | Exact Visual selection, or the current line in Normal mode |
+| `Space ai` | `:attach-line` | Current line with a line reference |
+| `Space ab` | `:attach-file` | Entire active buffer, including unsaved edits |
+| `@` in chat Insert mode | | Search project files and attach one with `Enter` |
+| `Space ax` | `:attachments` | Inspect staged names and sizes. `Enter` removes one. |
+
+When there is no active conversation, choose a provider first. The composer shows the count and latest reference. Use `Esc` in the file picker to keep literal text. Attached source is a snapshot taken when you select it. Files open in other tabs include unsaved changes. Check the staged files before sharing.
+
+Write a message and press `Esc` then `Enter`. Up to eight snapshots totaling 64 KiB accompany only that message. Neoblood sends named [embedded ACP resources](https://agentclientprotocol.com/protocol/v1/content) when supported and labeled text otherwise. Attachments grant no filesystem permissions. The provider can retain conversation history. For a one-shot editable copy, use the separate `:chat PROVIDER @buffer PROMPT` command.
+
+[![Staging source context](docs/diagrams/context.braki.svg)](docs/diagrams/context.braki)
+
 ### Model, effort and skills
 
 | Keys | Command | Action |
