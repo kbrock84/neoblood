@@ -31,7 +31,7 @@ async def exchange():
     ask = dict(type="question", kind="permission", id=2, step=0, agent="gpt",
                prompt="Review the code", edits=False, model="")
     run = dict(type="started", step=0)
-    done = dict(type="finished", step=0, seconds=0.1, result="ok", code=None)
+    done = dict(type="finished", step=0, seconds=0.1, result="x" * 9000, code=None)
     end = dict(type="ended", worked=True)
     good = [start, ask, run, done, end]
     for events in [good, [start, run], [start, ask, run, end], [start, ask, run, done],
@@ -51,7 +51,9 @@ async def exchange():
         else:
             assert events is good
             assert job.ask.await_count == 2
-            assert job.emit.call_args.args[1] == "finished"
+            assert "Review / gpt@" in job.ask.call_args.args[0]
+            assert "more in :log" in job.emit.call_args_list[3].args[0]
+            assert "Braki run notes" in job.emit.call_args.args[0]
 
 
 contract()
