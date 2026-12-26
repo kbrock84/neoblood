@@ -1,0 +1,10 @@
+Package {
+    name: "probe"
+    entry: "probe.main"
+    toolchain: "0.0.23"
+    grants: [Grant { via: ["sql.sqlite", "bsqlite"], caps: [.Clock, .Fs, .Stdio] }]
+    deps: [
+        Dep { name: "sql", source: .Blood, caps: [.Clock] }
+        Dep { name: "sql.sqlite", source: .Blood, caps: [.Fs, .Clock, .Stdio] }
+    ]
+}
