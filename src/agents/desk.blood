@@ -222,30 +222,6 @@ pub fn task_command(mut d: Desk,mut e: Editor,cmd: str) -> bool needs { Adapter 
         e.note.clear()
         return true
     }
-    if op == ":parallel" {
-        if arg.is_empty() && (!is_demo(e) || e.doc.to_str() != demo().doc.to_str()) {
-            e.note = "Use --demo or :parallel path.braki"
-            return true
-        }
-        for task in d.tasks {
-            if task.title == ":parallel" && ((!task.done && (arg.is_empty() || task.graph == arg)) ||
-                (arg.is_empty() && !task.edits.is_empty())) {
-                e.note = "Run already active"
-                return true
-            }
-        }
-        let id = d.next
-        launch(mut d,mut e,op,arg)
-        if d.next != id {
-            d.full = true
-            d.visible = 0
-            d.visible_ask = 0
-            e.note.clear()
-            d.tasks[d.selected].graph = if arg.is_empty() { "Viewport guard" } else { arg.clone() }
-            if arg.is_empty() { e.patch = .None }
-        }
-        return true
-    }
     if op == ":say" {
         if !d.show || d.tasks.is_empty() || d.tasks[d.selected].state != "ready" || arg.is_empty() {
             e.note = "Select a ready chat to reply"

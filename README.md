@@ -276,6 +276,8 @@ reported duration. Braki checks permissions before dispatching a batch and
 reports its results together. A pending permission can hold the whole batch.
 
 For a trusted project, `:parallel path.braki` runs from the working directory.
+Save the workflow first, even if it is open in another buffer. Alternate names
+for the same active workflow cannot start a second attached run.
 The [three-provider example](examples/parallel-review.braki) needs installed,
 signed-in Codex, Claude and Grok CLIs. Braki checks executable versions before
 asking to start. Commands have your local permissions. Read-only agents can

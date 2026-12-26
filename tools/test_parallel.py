@@ -28,6 +28,34 @@ def expect(*parts):
     raise AssertionError((parts, screen))
 
 
+def saved_workflow():
+    graph = tmp / "job.braki"
+    graph.write_text('run("Old", "echo old")\n')
+    (tmp / "alias.braki").hardlink_to(graph)
+    (tmp / "other.txt").write_text("parked\n")
+    tm("new-session", "-d", "-x", "136", "-y", "34",
+       f'export HOME="$PWD"; {quote(str(repo / "neoblood"))} job.braki')
+    expect("NORMAL")
+    send("A", "unsaved", "Escape")
+    expect("unsaved", "NORMAL")
+    send(":parallel ./job.braki", "Enter")
+    expect("Save this workflow first", "unsaved")
+    send("Space", "af", "w")
+    expect("No attached runs", "Save this workflow first")
+    send("e", ":e other.txt", "Enter")
+    expect("parked")
+    send(":parallel alias.braki", "Enter")
+    expect("Save this workflow first", "parked")
+    send(":other", "Enter", "u", "Space", "af", "w")
+    expect("Start project workflow", "R-1 / job.braki")
+    send("e", ":parallel ./job.braki", "Enter")
+    expect("Run already active")
+    send("Space", "af")
+    expect("Start project workflow", "R-1 / job.braki")
+    send("d")
+    expect("Declined")
+
+
 def run():
     home = Path(os.environ.get("BLOOD_HOME", Path.home() / ".blood"))
     # No credentials or real provider on the search path before these fixtures.
@@ -144,6 +172,10 @@ fi
 
 with TemporaryDirectory(prefix="nb-agents-") as folder:
     tmp = Path(folder)
+    try:
+        saved_workflow()
+    finally:
+        tm("kill-server")
     try:
         run()
     finally:

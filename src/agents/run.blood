@@ -58,7 +58,42 @@ pub fn run_move(mut t: Task,k: u32) {
     }
 }
 
-pub fn run_key(mut d: Desk,mut e: Editor,k: u32) needs { Adapter } {
+// Both :parallel and the workspace's w key run the saved graph. Compare
+// file identity across parked tabs and aliases before starting a process.
+pub fn start_parallel(mut d: Desk,mut e: Editor,tabs: Vec<Editor>,path: str) needs { Adapter, std.sys.Fs } {
+    if path.is_empty() {
+        if !is_demo(e) || e.doc.to_str() != demo().doc.to_str() {
+            e.note = "Use --demo or :parallel path.braki"
+            return
+        }
+    } else {
+        if e.dirty && same_file(e.file.path,path) { e.note = "Save this workflow first"; return }
+        for tab in tabs {
+            if tab.dirty && same_file(tab.file.path,path) { e.note = "Save this workflow first"; return }
+        }
+        let st = std.sys.Fs.lstat(path) ?? { e.note = "Workflow unavailable"; return }
+        if st.kind != .File || !path.ends_with(".braki") { e.note = "Expected a regular .braki file"; return }
+    }
+    for task in d.tasks {
+        if task.title != ":parallel" { continue }
+        if (!task.done && (path.is_empty() || same_file(task.graph,path))) ||
+            (path.is_empty() && !task.edits.is_empty()) {
+            e.note = "Run already active"
+            return
+        }
+    }
+    let id = d.next
+    launch(mut d,mut e,":parallel",path)
+    if d.next == id { return }
+    d.full = true
+    d.visible = 0
+    d.visible_ask = 0
+    e.note.clear()
+    d.tasks[d.selected].graph = if path.is_empty() { "Viewport guard" } else { path.clone() }
+    if path.is_empty() { e.patch = .None }
+}
+
+pub fn run_key(mut d: Desk,mut e: Editor,tabs: Vec<Editor>,k: u32) needs { Adapter, std.sys.Fs } {
     // A held key produces independent presses in ordinary terminals.
     // Requiring Enter avoids sending the next request on auto-repeat.
     let armed = d.armed
@@ -67,12 +102,12 @@ pub fn run_key(mut d: Desk,mut e: Editor,k: u32) needs { Adapter } {
     if k == 't' { d.chart = !d.chart; return }
     if k == 'g' { d.chart = false; return }
     if k == 'w' {
-        if e.dirty || !e.file.path.ends_with(".braki") {
+        if !e.file.path.ends_with(".braki") {
             e.note = "Open a saved .braki workflow"
-        } else { let _ = task_command(mut d,mut e,":parallel ${e.file.path}") }
+        } else { start_parallel(mut d,mut e,tabs,e.file.path.clone()) }
         return
     }
-    if k == 'r' { let _ = task_command(mut d,mut e,":parallel"); return }
+    if k == 'r' { start_parallel(mut d,mut e,tabs,""); return }
     if d.tasks.is_empty() { return }
     if k == 'n' {
         d.visible_ask = 0
