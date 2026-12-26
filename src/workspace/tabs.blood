@@ -260,8 +260,6 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
             else if k == 'n' { let _ = task_command(mut ws.desk,mut e,":next") }
             return true
         }
-        if k == ']' && ws.desk.show { ws.desk.scroll += 3; return true }
-        if k == '[' && ws.desk.show { ws.desk.scroll -= std.num.min(ws.desk.scroll,3u64); return true }
         if k == 16 { return finder(mut ws,e,":find") }
         if k == 7 && !e.modal.visual { // Ctrl-G
             if ws.desk.show && !ws.desk.tasks.is_empty() && ws.desk.tasks[ws.desk.selected].state == "ready" {

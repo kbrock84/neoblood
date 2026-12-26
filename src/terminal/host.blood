@@ -61,6 +61,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
         if ws.win.horizontal && divide_windows(ws,w.to_u64(),h.to_u64()) || (ws.desk.show && w < 94) {
             ws.page = std.num.max(ws.page/2,2u64)
         }
+        e.modal.height = ws.page
         ws.win.dock_below = w < 94
         if !ws.desk.show { ws.win.dock = false }
         if ws.refresh { preview(mut ws.viewer); ws.refresh = false }
@@ -158,7 +159,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
                     continue
                 }
                 if !ws.viewer.open && ws.picker.mode.is_empty() && mods & terminal.MOD_CTRL != 0 && code == 's' { let _ = execute(mut e, ":w") }
-                if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) == 0 || (mods == terminal.MOD_CTRL && (code == 'o' || code == 'r' || code == 'g' || code == 'p' || code == 'w' || code == 'd' || code == 'u' || code == 'f' || code == 'b') && !e.insert) {
+                if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) == 0 || (mods == terminal.MOD_CTRL && (code == 'i' || code == 'e' || code == 'y' || code == 'o' || code == 'r' || code == 'g' || code == 'p' || code == 'w' || code == 'd' || code == 'u' || code == 'f' || code == 'b') && !e.insert) {
                     if w < 36 || h < 10 {
                         if !ws.tabs.is_empty() { continue }
                         if code == ESC { e.command.clear(); let _ = press(mut e,ESC); dirty = true }
@@ -166,6 +167,10 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
                         continue
                     }
                     let key = if mods == terminal.MOD_CTRL { code-'a'+1 }
+                        else if code == terminal.KEY_HOME { '0' }
+                        else if code == terminal.KEY_END { '$' }
+                        else if code == terminal.KEY_PAGE_UP { 2u32 }
+                        else if code == terminal.KEY_PAGE_DOWN { 6u32 }
                         else if code == terminal.KEY_LEFT { 'h' }
                         else if code == terminal.KEY_RIGHT { 'l' }
                         else if code == terminal.KEY_UP { 'k' }

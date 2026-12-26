@@ -84,7 +84,23 @@ Saving an existing file checks its contents against the last load or save before
 
 File edits checkpoint into private `~/.neoblood-recovery` snapshots. After interruption use `:recover` or explicitly discard with `:forget!`. For a disk conflict, write a new copy with `:w NEW` and reload with `:e!`. Saves refuse hard links, extended attributes and ownership changes. A concurrent writer can still race the final rename. Recovery is unavailable if another session holds the slot or the state directory is inaccessible.
 
-The demo keeps one named register, one mark, a previous jump and one session mapping. Repeat covers simple edits. Search is literal. Vim regexes, macros and persistent histories are outside this slice.
+### Code navigation
+
+| Keys | Destination |
+|---|---|
+| `{` `}`, `(` `)` | Previous or next paragraph and sentence. Empty lines separate paragraphs. |
+| `%`, `50%` | Matching delimiter or percentage of the buffer |
+| `[{` `]}`, `[(` `])` | Enclosing brace or parenthesis |
+| `[[` `]]`, `[]` `][` | Previous or next opening or closing brace in column one |
+| `+` `-` `_` `g_`, `ge` `gE`, `12\|` | Nonblank lines, previous word ends and columns |
+| `H` `M` `L`, `zt` `zz` `zb`, `Ctrl-E/Y` | Move within the visible window, reposition the current line or scroll |
+| `*` `#`, `g*` `g#`, `n` `N` | Search the identifier under the cursor, allow partial matches or repeat |
+| `ma` `'a`, `Ctrl-O` `Ctrl-I`, `g;` `g,` | Set a mark, visit its line, traverse jumps or visit previous and next changes |
+| `dip` `yap` `ci(` `di"` `va{` | Delete a paragraph, yank it with whitespace, edit pairs or select a block |
+
+[![Code motions, selections and edits](docs/diagrams/motions.braki.svg)](docs/diagrams/motions.braki)
+
+Named marks and the last 100 jumps are local to the buffer. The demo keeps one named register and one session mapping. Repeat covers simple edits. Search is literal. Vim regexes, macros and persistent histories are outside this slice.
 
 ## Try the welcome screen
 
@@ -177,7 +193,7 @@ Press the keys in sequence from normal mode. Each shortcut opens a separate conv
 | Codex | `Space a c` | `:chat codex` | `:acp codex` |
 | Claude Code | `Space a l` (lowercase L) | `:chat claude` | `:acp claude` |
 
-Wait for **ready**, press `Ctrl-G`, type your message and press Enter. Use `:next` to switch conversations and `Ctrl-G` to continue the selected chat. With no chat selected, `Ctrl-G` composes an OpenCode prompt. Scroll with `[` and `]`. End the selected conversation with `:cancel`. Sessions close after five idle minutes.
+Wait for **ready**, press `Ctrl-G`, type your message and press Enter. Use `:next` to switch conversations and `Ctrl-G` to continue the selected chat. With no chat selected, `Ctrl-G` composes an OpenCode prompt. Scroll the focused task dock with `j` and `k`. End the selected conversation with `:cancel`. Sessions close after five idle minutes.
 
 To send your first question directly, try `:chat claude What is a Vim motion?`. Use `:chat NAME@MODEL` to choose an advertised model.
 

@@ -55,4 +55,16 @@ with TemporaryDirectory(prefix="nb-vim-") as tmp:
         compare(editor.root, trace, first_line="obj.method(a, b).c.d.e.f.g")
     for trace in ["Inew", "^cwnew", "^s!", "wCword"]:
         compare(editor.root, trace, ends_in_insert=True)
+    blocks = '  start\nx y z\n\n\n  foo() {\n  y();\n}\n   \nlast\n\n{\n  nest(a, (b))\n}\n'
+    for trace in ["}jja!", "2}ja!", "G{ka!", "d}", "2Gld}", "5G%x", "6G[{x", "6G]}x",
+                  "5G]]x", "5G][x", "12G[[x", "12G%rX", "12G0d%", "12G0gex", "dgg", "4|x",
+                  "+x", "4+x", "2G-x", "Gx", "5Gg_x", "2G4_x", "45%0x", "V}d"]:
+        compare(editor.root, trace, first_line=blocks, ends_in_insert=trace.endswith("!"))
+    for trace in ["*x", "*#x", "2*x", "g*x", "g#x", "wviwd"]:
+        compare(editor.root,trace,first_line="alpha one alpha_two alpha alpha")
+    for trace in ["f(da(", "f(di(", "f(vi(d", "f[di]", 'f"di"', "f{da}", "f(di)"]:
+        compare(editor.root,trace,first_line='call(one, (nested)) [index] "abc" { return 1; }')
+    compare(editor.root, "f(di(", first_line='f(")", ok)')
+    for trace in ["dip", "yydip", "dap", "vipd", "d}", "}jkd{", "2}kdd", "d2}"]:
+        compare(editor.root,trace,first_line="first\nsecond\n\nthird\nfourth\n\nfifth")
 print("Vim character, word, operator and visual-line traces passed.")

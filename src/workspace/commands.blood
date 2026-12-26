@@ -4,6 +4,7 @@ namespace neoblood
 pub fn execute(mut e: Editor, command: str) -> bool needs { std.sys.Fs, std.os.Libc, Linux } {
     if command.starts_with("/") || command.starts_with("?") {
         let term = if command.len() == 1 { e.modal.find.clone() } else { command[1..command.len()].clone() }
+        if command.len() > 1 { e.modal.whole_word = false }
         e.modal.reverse_search = command.starts_with("?")
         search(mut e,term,e.modal.reverse_search)
         return true

@@ -2,9 +2,13 @@ namespace neoblood
 
 // Keep group boundaries alongside ui.doc's bounded splice history. We never
 // retain a second copy of a document for undo.
+pub struct Mark { name: u32, pos: u64 }
+
 pub struct Modal {
     prefix: str = ""
     count: u64 = 0
+    top: u64 = 0
+    height: u64 = 20
     factor: u64 = 1
     counted: bool = false
     serial: u64 = 0
@@ -17,7 +21,12 @@ pub struct Modal {
     reverse_search: bool = false
     anchor: u64 = 0
     find: str = ""
-    mark: u64 = 0
+    marks: Vec<Mark> = []
+    whole_word: bool = false
+    changes: Vec<u64> = []
+    change_index: u64 = 0
+    past: Vec<u64> = []
+    forward: Vec<u64> = []
     jump: u64 = 0
     slot: u32 = 0
     named: u32 = 0
@@ -66,28 +75,34 @@ pub fn seek(mut e: Editor, s: str, at: u64) {
     e.byte = lines[e.row].len()
 }
 
-pub fn search(mut e: Editor, term: str, back: bool) {
+pub fn search(mut e: Editor, term: str, back: bool, count: u64 = 1) {
     if term.is_empty() { return }
     e.modal.find = term.clone()
     let text = e.doc.to_str()
     let bytes = std.bytes.of_str(text)
     let from = cursor_at(e)
+    let hits: Vec<u64> = []
     let pos = from
     loop {
         if back { pos = if pos == 0 { text.len() } else { std.text.prev_grapheme(text,pos) } }
         else { pos = if pos == text.len() { 0u64 } else { std.text.next_grapheme(text,pos) } }
         if pos+term.len() <= text.len() && std.bytes.eq(bytes.view_of()[pos..pos+term.len()],term) {
-            e.modal.jump = from
-            seek(mut e,text,pos)
-            e.note = "/$term"
-            return
+            if e.modal.whole_word && ((pos > 0 && word(text,std.text.prev_grapheme(text,pos))) || word(text,pos+term.len())) {
+                if pos == from { break }
+                continue
+            }
+            hits.push(pos)
+            if hits.len() >= count { break }
         }
         if pos == from { break }
     }
-    e.note = "No match"
+    if hits.is_empty() { e.note = "No match"; return }
+    remember_jump(mut e.modal,from)
+    seek(mut e,text,hits[(std.num.max(count,1u64)-1)%hits.len()])
+    e.note = "/$term"
 }
 
-priv fn word(s: str, i: u64) -> bool {
+pub fn word(s: str, i: u64) -> bool {
     if i >= s.len() { return false }
     let b = s.byte(i)
     b >= 128 || b == '_' || (b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
@@ -146,10 +161,23 @@ pub fn normal(mut e: Editor, key: u32) {
         return
     }
     if op == "\"" { e.modal.slot = c; return }
-    if op == "m" { e.modal.mark = at; e.note = "Mark $k"; return }
-    if op == "'" || c == 15 {
-        let dest = if c == 15 { e.modal.jump } else { e.modal.mark }
-        e.modal.jump = at
+    if op == "m" {
+        e.note = "Mark $k"
+        for i in 0..e.modal.marks.len() {
+            if e.modal.marks[i].name == c { e.modal.marks[i].pos = at; return }
+        }
+        if e.modal.marks.len() < 64 { e.modal.marks.push(.{name:c,pos:at}) }
+        return
+    }
+    if op == "'" || op == "`" {
+        let dest = e.modal.jump
+        if c != 39 && c != 96 {
+            let found = false
+            for mark in e.modal.marks { if mark.name == c { found = true; dest = mark.pos; break } }
+            if !found { e.note = "Mark not set"; return }
+        }
+        remember_jump(mut e.modal,at)
+        if op == "'" { dest = nonblank(s,motion(s,ui.doc.boundary(s,std.num.min(dest,s.len()),.Before),'0')) }
         seek(mut e,s,dest)
         return
     }
@@ -200,12 +228,16 @@ pub fn normal(mut e: Editor, key: u32) {
     let number = e.modal.count
     let count = std.num.min(999u64,e.modal.factor*std.num.max(number,1u64))
     let action = c == 'd' || c == 'c' || c == 'y'
-    if op.is_empty() && ((action && !e.modal.visual) || "gmr'\"".contains(k)) {
+    if (pending || op.is_empty()) && (c == '[' || c == ']' || c == 'g' || c == 'z') {
+        e.modal.prefix = "$op$k"
+        return
+    }
+    if op.is_empty() && ((action && !e.modal.visual) || c == 96 || "gmr'\"".contains(k)) {
         if action { e.modal.factor = count; e.modal.counted = number > 0; e.modal.count = 0 }
         e.modal.prefix = k.clone()
         return
     }
-    if (op == "d" || op == "c" || op == "y") && (c == 'i' || c == 'a') {
+    if (pending || (op.is_empty() && e.modal.visual)) && (c == 'i' || c == 'a') {
         e.modal.prefix = "$op$k"
         return
     }
@@ -223,11 +255,47 @@ pub fn normal(mut e: Editor, key: u32) {
         e.modal.linewise = c == 'V'
         return
     }
-    if pending && (c == 'j' || c == 'k' || c == 'G') {
-        let dest = if c == 'j' { std.num.min(e.row+count,e.doc.line_count()-1) }
-            else if c == 'k' { e.row-std.num.min(e.row,count) }
-            else if explicit { std.num.min(count-1,e.doc.line_count()-1) } else { e.doc.line_count()-1 }
-        if dest == e.row && c != 'G' { return }
+    if op.is_empty() && (c == 15 || c == 9) { jump_history(mut e,s,c == 15,count); return }
+    if (op.is_empty() || op == "g") && (c == '*' || c == '#') {
+        identifier_search(mut e,s,at,c == '#',op.is_empty(),count)
+        return
+    }
+    if op.is_empty() && (c == 5 || c == 25) {
+        let last = last_row(s.split("\n"))
+        e.modal.top = scroll_row(e.modal.top,e.row,e.modal.height)
+        if c == 5 { e.modal.top = std.num.min(e.modal.top+count,last) }
+        else { e.modal.top -= std.num.min(e.modal.top,count) }
+        e.row = std.num.clamp<u64>(e.row,e.modal.top,e.modal.top+e.modal.height-1)
+        return
+    }
+    if op == "g" && (c == ';' || c == ',') && !e.modal.changes.is_empty() {
+        let n = e.modal.changes.len()
+        let idx = e.modal.change_index
+        idx = if c == ';' { idx-std.num.min(count,idx) } else { std.num.min(n-1,idx+count) }
+        e.modal.change_index = idx
+        seek(mut e,s,e.modal.changes[idx])
+        return
+    }
+    if op == "z" {
+        if c == 'z' || c == 't' || c == 'b' {
+            let above = if c == 't' { 0u64 } else if c == 'z' { e.modal.height/2 } else { e.modal.height-1 }
+            e.modal.top = e.row-std.num.min(e.row,above)
+        }
+        return
+    }
+    let operator = !op.is_empty() && (op.starts_with("d") || op.starts_with("c") || op.starts_with("y"))
+    let key_name = if operator { op[1..op.len()].clone() } else { op.clone() }
+    key_name.push(if c == ENTER { "+" } else { k.clone() })
+    let dest = code_motion(e,s,at,key_name,count,explicit)
+    if !operator && dest is .Some(m) {
+        if m.jump { remember_jump(mut e.modal,at) }
+        seek(mut e,s,m.pos)
+        return
+    }
+    if pending && (c == 'j' || c == 'k') {
+        let dest = if c == 'j' { std.num.min(e.row+count,last_row(s.split("\n"))) }
+            else { e.row-std.num.min(e.row,count) }
+        if dest == e.row { return }
         e.modal.anchor = at
         e.modal.linewise = true
         e.modal.visual = true
@@ -239,21 +307,14 @@ pub fn normal(mut e: Editor, key: u32) {
     }
     if c == 'n' || c == 'N' {
         let find = e.modal.find.clone()
-        search(mut e,find,(c=='N') != e.modal.reverse_search)
-        return
-    }
-    if op == "g" && c == 'g' || c == 'G' {
-        e.modal.jump = at
-        e.row = if number > 0 { std.num.min(number-1,e.doc.line_count()-1) }
-            else if c == 'G' { e.doc.line_count()-1 } else { 0u64 }
-        e.byte = 0
+        search(mut e,find,(c=='N') != e.modal.reverse_search,count)
         return
     }
     if c == 'k' || c == 'j' {
-        e.row = if c == 'k' { e.row-std.num.min(count,e.row) } else { std.num.min(e.row+count,e.doc.line_count()-1) }
+        e.row = if c == 'k' { e.row-std.num.min(count,e.row) } else { std.num.min(e.row+count,last_row(s.split("\n"))) }
         return
     }
-    if c == 'p' || c == 'P' {
+    if op.is_empty() && (c == 'p' || c == 'P') {
         let clip = if e.modal.slot != 0 && e.modal.slot == e.modal.named { e.modal.saved.clone() } else { e.modal.register.clone() }
         e.modal.slot = 0
         let pos = if clip.ends_with("\n") {
@@ -292,7 +353,34 @@ pub fn normal(mut e: Editor, key: u32) {
             hi = std.num.min(s.len(),motion(s,hi,'$')+1)
         } else if hi < s.len() { hi = std.text.next_grapheme(s,hi) }
         e.modal.visual = false
-    } else if op.len() == 2 && c == 'w' {
+    } else if operator && dest is .Some(m) {
+        lo = std.num.min(at,m.pos)
+        hi = std.num.max(at,m.pos)
+        if m.whole {
+            whole = true
+            lo = motion(s,lo,'0')
+            hi = std.num.min(s.len(),motion(s,hi,'$')+1)
+        } else if m.inclusive {
+            if hi < s.len() { hi = std.text.next_grapheme(s,hi) }
+        } else if hi > lo && s.byte(hi-1) == 10 {
+            let start = motion(s,lo,'0')
+            if lo <= nonblank(s,start) { lo = start; whole = true }
+            else { hi -= 1 }
+        }
+        if hi <= lo { return }
+    } else if (op.ends_with("a") || op.ends_with("i")) && c != 'w' {
+        let obj = object_range(s,at,c,op.ends_with("a"),count) ?? return
+        lo = obj.lo
+        hi = obj.hi
+        whole = obj.lines
+        if !operator && e.modal.visual {
+            if hi == lo { e.modal.visual = false; return }
+            e.modal.anchor = lo
+            e.modal.linewise = whole
+            seek(mut e,s,if hi > lo { std.text.prev_grapheme(s,hi) } else { lo })
+            return
+        }
+    } else if (op.len() == 2 || e.modal.visual && (op == "i" || op == "a")) && c == 'w' {
         while lo > 0 && word(s,std.text.prev_grapheme(s,lo)) { lo = std.text.prev_grapheme(s,lo) }
         while word(s,hi) { hi = std.text.next_grapheme(s,hi) }
         if op.ends_with("a") { while hi < s.len() && s.byte(hi) == 32 { hi += 1 } }
@@ -323,6 +411,12 @@ pub fn normal(mut e: Editor, key: u32) {
         if (c == 'e' || c == 'E') && hi < s.len() { hi = std.text.next_grapheme(s,hi) }
         if hi < lo { lo = hi; hi = at }
     } else { return }
+    if e.modal.visual && (op == "i" || op == "a") && hi > lo {
+        e.modal.anchor = lo
+        e.modal.linewise = whole
+        seek(mut e,s,std.text.prev_grapheme(s,hi))
+        return
+    }
     if !(verb == "d" || verb == "x" || verb == "y" || verb == "c") { return }
     e.modal.register = s[lo..hi].clone()
     if whole && !e.modal.register.ends_with("\n") { e.modal.register.push("\n") }

@@ -39,7 +39,15 @@ pub fn update(mut e: Editor, edit: ui.doc.Edit, advance: bool) {
     let .Some(d) = e.doc.apply(rev, edit) else { return }
     let s = e.doc.to_str()
     e.modal.visual = false
-    if replace { record_change(mut e); e.modal.last.clear() }
+    if replace {
+        if e.modal.undo.is_empty() || e.modal.undo[e.modal.undo.len()-1] != e.modal.serial {
+            if e.modal.changes.len() >= 100 { let _ = e.modal.changes.remove(0) ?? return }
+            e.modal.changes.push(d.at)
+            e.modal.change_index = e.modal.changes.len()
+        }
+        record_change(mut e)
+        e.modal.last.clear()
+    }
     let pos = ui.doc.boundary(s, d.at + if advance { d.inserted_len } else { 0u64 }, .After)
     let prefix = s[0..pos].clone().split("\n")
     e.row = prefix.len() - 1
@@ -108,7 +116,7 @@ pub fn press(mut e: Editor, c: u32) -> bool {
     e.modal.serial += 1
     if e.modal.prefix.is_empty() && c == 'q'  { return request_quit(mut e) }
     if e.modal.prefix.is_empty() && c == ' ' { e.focus = !e.focus }
-    if e.modal.prefix.is_empty() && (c == 'i' || c == 'a') {
+    if !e.modal.visual && e.modal.prefix.is_empty() && (c == 'i' || c == 'a') {
         if c == 'a' && e.byte < line.len() { e.byte = std.text.next_grapheme(line, e.byte) }
         e.modal.visual = false
         e.modal.inserted.clear()
@@ -136,6 +144,7 @@ pub fn press(mut e: Editor, c: u32) -> bool {
             }
         } else { for k in keys.chars() { normal(mut e,k) } }
     } else { normal(mut e,c); if e.insert { e.modal.inserted.clear() } }
+    e.modal.top = scroll_row(e.modal.top,e.row,e.modal.height)
     let current = e.doc.to_str().split("\n")[e.row]
     let last = if current.is_empty() { 0u64 } else { std.text.prev_grapheme(current, current.len()) }
     if e.insert { return true }
