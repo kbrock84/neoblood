@@ -1,17 +1,19 @@
 diagram[Neoblood   /   Chat controls](down dark)
 
-editor = [Editor | Normal mode](round red 198x72)
-insert = [Chat   /   Insert | Type or paste text](round purple 198x72)
-line = [New line | Keep typing](round teal 198x72)
-back = [Editor | Keep the draft](round red 198x72)
-normal = [Chat   /   Normal | Edit with Vim motions](round purple 198x72)
+editor = [Editor | Ctrl+L to focus chat](round red 198x72)
+picker = [No open chat | Pick an ACP provider](round teal 198x72)
+draft = [Chat   /   Insert | Enter adds a line](round purple 198x72)
+normal = [Chat   /   Normal | Space a j switches chats](round purple 198x72)
 send = [Send | Selected ACP session](round teal 198x72)
+back = [Editor | Keep the draft](round red 198x72)
 
-grid(gap 98x74) {
-  {editor}, {insert}, {line}
-  {back}, {normal}, {send}
+grid(gap 110x74) {
+  {picker}, {editor}, {back}
+  {draft}, {normal}, {send}
 }
-{editor} -Shift+L> {insert} -Enter> {line}
-{insert} -Esc> {normal}
-{normal} -Shift+H> {back}
+{editor} -No chat> {picker}
+{picker} -Enter> {draft}
+{editor} -Resume> {draft}
+{draft} -Esc> {normal}
 {normal} -Enter> {send}
+{normal} -Ctrl+H> {back}

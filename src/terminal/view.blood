@@ -136,7 +136,7 @@ priv fn activity(mut g: terminal.Grid, e: Editor, x: u64, y: u64, w: u64, h: u64
     if w >= 39 { label(mut g,x+w-16,y,15,"W  Run Braki",ROSE,PANEL) }
     let diagram = h + 3 >= FLOW_HEIGHT && w >= 36
     let row = y+2
-    if h >= 3 { label(mut g,x+2,row,w-4,"Shift-L    Chat input",TEXT,PANEL) }
+    if h >= 3 { label(mut g,x+2,row,w-4,"Ctrl-L    Chat / select ACP",TEXT,PANEL) }
     if h >= 4 { label(mut g,x+2,row+1,w-4,"Space ac   Codex",SOFT,PANEL) }
     if h >= 5 { label(mut g,x+2,row+2,w-4,"Space al   Claude Code",SOFT,PANEL) }
     if h >= 7 { label(mut g,x+2,row+3,w-4,"Text only unless you add @buffer",ROSE,PANEL) }

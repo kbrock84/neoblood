@@ -2,6 +2,7 @@
 import asyncio
 import json
 import os
+import shutil
 import stat
 import time
 from pathlib import Path
@@ -21,6 +22,23 @@ def client_env():
     paths = [os.environ.get("PATH", os.defpath), str(root / "bin"),
              str(modules / "@opencode/cli-linux-x64/bin"), str(modules / ".bin")]
     return dict(os.environ, PATH=os.pathsep.join(paths))
+
+
+def available_providers(entries):
+    """Resolve the same overrides and private client paths as agent(), without launching them."""
+    if not isinstance(entries, dict):
+        raise ValueError("Check agents in tools.json")
+    path = client_env()["PATH"]
+    for name, args in (PRESETS | entries).items():
+        if (not name or len(name) > 96 or not name.isprintable() or "@" in name or
+                any(c.isspace() for c in name) or not isinstance(args, list) or not args or
+                not all(isinstance(x, str) and x and "\0" not in x for x in args)):
+            continue
+        # Clients start in a private directory. A project-relative path cannot resolve there.
+        if "/" in args[0] and not os.path.isabs(args[0]):
+            continue
+        if shutil.which(args[0], path=path):
+            yield name
 
 
 def permission(params):
@@ -259,7 +277,7 @@ async def agent(job):
             if r["op"] != ":chat" or session.context:
                 return
             job.followup = asyncio.get_running_loop().create_future()
-            job.emit("Shift-L  /  reply in this session", "ready")
+            job.emit("Ctrl-L  /  reply in this session", "ready")
             try:
                 async with asyncio.timeout(300):
                     text = await session.wait_for_prompt(job.followup)

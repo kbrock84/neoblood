@@ -319,7 +319,7 @@ pub fn refresh_search(mut d: Desk,mut p: Picker) needs { Adapter } {
     p.request = d.next
     d.next += 1
     p.hint = "Searching..."
-    let op = if p.mode == "GREP" { ":grep" } else { ":find" }
+    let op = if p.mode == "ACP PROVIDERS" { ":providers" } else if p.mode == "GREP" { ":grep" } else { ":find" }
     enqueue(mut d,.{id:p.request,op,arg:p.query.clone(),path:"",source:"",rev:0,at:0})
 }
 
@@ -333,7 +333,7 @@ priv fn queue_message(mut d: Desk,op: str,text: str) {
 pub fn send_chat(mut d: Desk) needs { Adapter } {
     let i = d.selected
     let state = d.tasks[i].state.clone()
-    if d.tasks[i].done { d.feedback = "Session closed / H then L for a new chat"; return }
+    if d.tasks[i].done { d.feedback = "Session closed / Ctrl-H then Ctrl-L"; return }
     if state != "ready" && state != "draft" { d.feedback = "Wait for ready / draft kept"; return }
     let text = d.tasks[i].draft.doc.to_str()
     if text.trim().is_empty() { d.feedback = "Empty message"; return }
