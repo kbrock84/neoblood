@@ -49,7 +49,7 @@ priv fn resize_window(mut ws: Workspace,mut e: Editor,k: u32,amount: u64) {
     if !divide_windows(ws,ws.cols,ws.rows) { e.note = "Terminal too small for both panes"; return }
     let stacked = ws.win.horizontal
     if stacked != (k == '+' || k == '-') {
-        e.note = if stacked { "Ctrl-W + or - changes height" } else { "Ctrl-W > or < changes width" }
+        e.note = if stacked { "Space w + or - changes height" } else { "Space w > or < changes width" }
         return
     }
     let span = if stacked { ws.rows-2 } else { ws.cols }
@@ -65,6 +65,18 @@ priv fn resize_window(mut ws: Workspace,mut e: Editor,k: u32,amount: u64) {
 pub fn window_commands(mut r: Registry) {
     register(mut r,"Window","v","Split side by side",":vsplit")
     register(mut r,"Window","h","Split above and below",":split")
+    register(mut r,"Window","wh","Focus left",":wincmd h")
+    register(mut r,"Window","wj","Focus below",":wincmd j")
+    register(mut r,"Window","wk","Focus above",":wincmd k")
+    register(mut r,"Window","wl","Focus right",":wincmd l")
+    register(mut r,"Window","wn","Cycle panes and task dock",":wincmd w")
+    register(mut r,"Window","wv","Split vertically",":wincmd v")
+    register(mut r,"Window","ws","Split horizontally",":wincmd s")
+    register(mut r,"Window","w>","Grow width",":wincmd >")
+    register(mut r,"Window","w<","Shrink width",":wincmd <")
+    register(mut r,"Window","w+","Grow height",":wincmd +")
+    register(mut r,"Window","w-","Shrink height",":wincmd -")
+    register(mut r,"Window","w=","Equalize panes",":wincmd =")
     register(mut r,"Window","wo","Keep focused window",":only")
     register(mut r,"Window","wc","Close window",":close")
     register(mut r,"Buffers","bp","Previous buffer",":bp")
@@ -115,6 +127,7 @@ priv fn close_window(mut ws: Workspace,mut e: Editor,keep: bool) needs { std.sys
 
 pub fn pane_key(mut ws: Workspace,mut e: Editor,key: u32) needs { std.sys.Fs, std.os.Libc, Linux } {
     ws.win.prefix = false
+    e.modal.visual = false
     let amount = std.num.max(1u64,e.modal.count)
     e.modal.count = 0
     if key == '>' || key == '<' || key == '+' || key == '-' || key == '=' {
@@ -134,12 +147,18 @@ pub fn pane_key(mut ws: Workspace,mut e: Editor,key: u32) needs { std.sys.Fs, st
         else if prev { ws.win.dock = false }
     } else if ws.split {
         if toggle || (next && !ws.win.lower) || (prev && ws.win.lower) { swap_window(mut ws,mut e) }
-    } else if k != ESC { e.note = "Ctrl-W v or s to split" }
+    } else if k != ESC { e.note = "Space w v or s to split" }
 }
 
 pub fn window_command(mut ws: Workspace,mut e: Editor,cmd: str) -> bool needs { std.sys.Fs, std.os.Libc, Linux } {
     let op = cmd.split(" ")[0].clone()
     let arg = if cmd.len() > op.len() { cmd[op.len()+1..cmd.len()].clone() } else { "" }
+    if op == ":wincmd" {
+        if arg.len() == 1 && "hjklwpWvscoq><+-=".contains(arg) {
+            pane_key(mut ws,mut e,arg.byte(0).to_u32())
+        } else { e.modal.count = 0; e.note = "Use :wincmd and a pane key" }
+        return true
+    }
     if op == ":sp" || op == ":split" || op == ":vs" || op == ":vsplit" || op == ":vsp" || op == ":e" || op == ":edit" {
         let split = op != ":e" && op != ":edit"
         if arg.is_empty() {
@@ -179,6 +198,7 @@ pub fn window_command(mut ws: Workspace,mut e: Editor,cmd: str) -> bool needs { 
     }
     if cmd == ":only" || cmd == ":on" || cmd == ":close" || cmd == ":cl" ||
         ((cmd == ":q" || cmd == ":q!") && (ws.split || ws.win.dock)) {
+        e.modal.visual = false
         close_window(mut ws,mut e,cmd == ":only" || cmd == ":on")
         return true
     }

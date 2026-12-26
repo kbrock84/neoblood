@@ -24,7 +24,7 @@ pub fn welcome(mut g: terminal.Grid, page: Page, layer: Pictures, display: Displ
         label(mut g,x,y+3,32,"Esc    Normal    u     Undo",TEXT,BASE)
         label(mut g,x,y+4,32,"Space  Keys      q     Quit",TEXT,BASE)
         label(mut g,x,y+5,32,"Ctrl-P Find      Space e  Files",MINT,BASE)
-        label(mut g,x,y+6,32,"Ctrl-W Panes     :help    Guide",GOLD,BASE)
+        label(mut g,x,y+6,32,"Space w Panes    :help    Guide",GOLD,BASE)
         label(mut g,x,y+8,32,"Esc    Back to start",SOFT,BASE)
         return
     }
