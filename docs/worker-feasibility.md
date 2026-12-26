@@ -33,7 +33,9 @@ blood pkg fetch
 mkdir -p .blood
 blood check && blood lint && blood build --release -o .blood/worker
 python3 verify.py
-# Optional, when built on Ubuntu 26.04 with Docker available
+# Repeat the two-process claim test with a fresh database each time
+for trial in $(seq 1 50); do python3 verify.py Recovery.test_competing_claims || break; done
+# Optional, as a non-root user when built on Ubuntu 26.04 with Docker available
 docker pull ubuntu:26.04
 bash containers.sh
 ```

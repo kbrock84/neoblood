@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run from experiments/worker on Linux after building the executable.
 set -eu
+if [ "$(id -u)" = 0 ]; then echo "Run as a non-root user" >&2; exit 1; fi
 data=$(mktemp -d)
 trap 'rm -f "$data/worker.db" "$data/worker.db-wal" "$data/worker.db-shm"; rmdir "$data"' EXIT
 step() {
