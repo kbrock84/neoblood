@@ -55,7 +55,7 @@ with TemporaryDirectory(prefix="nb-context-") as tmp:
     try:
         expect("NORMAL")
         send("jA changed", "Escape")
-        expect("Modified", "café changed")
+        expect("NORMAL", "Modified", "café changed")
         send("03lvhhh", "Space", "as")
         expect("ACP PROVIDERS", "Codex")
         send("Enter")
