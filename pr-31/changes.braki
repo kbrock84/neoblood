@@ -1,0 +1,18 @@
+diagram[Change overview   /   15 files](down dark)
+group[Changed paths    /    c0882822a7](column gap 12 purple) {
+  row(gap 16) {
+    [src/terminal | 6 files](round teal 296x65)
+    [Root files | 2 files](round teal 296x65)
+  }
+  row(gap 16) {
+    [src/extensions | 2 files](round teal 296x65)
+    [tools | 2 files](round teal 296x65)
+  }
+  row(gap 16) {
+    [docs | 1 file](round teal 296x65)
+    [src/core | 1 file](round teal 296x65)
+  }
+  row(gap 16) {
+    [src/workspace | 1 file](round teal 296x65)
+  }
+}

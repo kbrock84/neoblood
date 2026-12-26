@@ -1,0 +1,7 @@
+diagram[Change overview   /   9 files](down dark)
+group[Changed paths    /    44de88e7db](column gap 12 purple) {
+  row(gap 16) {
+    [web/public | 8 files](round teal 296x65)
+    [web | 1 file](round teal 296x65)
+  }
+}
