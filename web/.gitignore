@@ -1,1 +1,4 @@
 .wrangler/
+
+/public/neoblood.wasm
+/public/notices.txt
