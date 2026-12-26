@@ -181,7 +181,7 @@ In Normal mode, press **`Shift+L`** to focus the selected chat and start typing.
 
 - **Insert** — `Enter` adds a line. `Esc` switches to Normal mode.
 - **Normal** — edit with motions and operators, `u` to undo, `Ctrl-R` to redo, or `i` to type again. **`Enter` sends** the draft. If the agent is busy, the draft stays in place.
-- **Return to the editor** with `Shift+H` or `Esc` from chat Normal mode. Each chat keeps its unsent draft in memory. Use `:next` to switch conversations and `Shift+L` to resume.
+- **Return to the editor** with `Shift+H` or `Esc` from chat Normal mode. Each chat keeps its unsent draft in memory. The last window warns before closing with unsent drafts. `:q!` discards them. Use `:next` to switch conversations and `Shift+L` to resume.
 
 [![Chat focus, Vim editing and message submission](docs/diagrams/chat.braki.svg)](docs/diagrams/chat.braki)
 

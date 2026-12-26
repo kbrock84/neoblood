@@ -5,6 +5,13 @@ pub fn chat_draft() -> Editor {
     Editor { doc:ui.doc.Document.new("",.{edits:512,bytes:262144}),focus:true,insert:true }
 }
 
+pub fn unsent_chat(d: Desk) -> bool {
+    for t in d.tasks {
+        if !t.queued.is_empty() || t.draft.doc.len() > 0 { return true }
+    }
+    false
+}
+
 pub fn focus_chat(mut d: Desk,mut e: Editor) needs { Adapter } {
     let target = ""
     let found = false
@@ -71,7 +78,7 @@ pub fn chat_key(mut d: Desk,code: u32,mods: u8) needs { Adapter, std.sys.Fs, std
     if key != code && (d.tasks[i].draft.insert || !d.tasks[i].draft.command.is_empty()) { return }
     let normal = !d.tasks[i].draft.insert && !d.tasks[i].draft.modal.visual &&
         d.tasks[i].draft.command.is_empty() && d.tasks[i].draft.modal.prefix.is_empty()
-    if normal && (key == 'H' || key == ESC) {
+    if normal && d.tasks[i].draft.modal.count == 0 && (key == 'H' || key == ESC) {
         let _ = press(mut d.tasks[i].draft,ESC)
         d.composing = false
         return
@@ -81,7 +88,14 @@ pub fn chat_key(mut d: Desk,code: u32,mods: u8) needs { Adapter, std.sys.Fs, std
         else { let _ = press(mut d.tasks[i].draft,ESC) }
         return
     }
-    // Only searches use command-line dispatch. Never run file commands in a draft.
-    if !d.tasks[i].draft.insert && d.tasks[i].draft.command.is_empty() && d.tasks[i].draft.modal.prefix.is_empty() && key == ':' { return }
+    // Consume the entire Ex command. Dropping just the colon could turn
+    // the final Enter of :w or :q into an unintended send.
+    if key == ENTER && d.tasks[i].draft.command.starts_with(":") {
+        let cmd = std.mem.take(mut d.tasks[i].draft.command)
+        let _ = press(mut d.tasks[i].draft,ESC)
+        if cmd == ":q" { d.composing = false }
+        else { d.feedback = "Use H to run commands in the editor" }
+        return
+    }
     let _ = dispatch(mut d.tasks[i].draft,key)
 }

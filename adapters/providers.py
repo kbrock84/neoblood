@@ -253,7 +253,7 @@ async def agent(job):
         await asyncio.wait_for(session.connect(name, model), 60)
         while True:
             if text:
-                job.emit("> " + text)
+                job.emit("> " + text, "prompt")
                 await asyncio.wait_for(session.prompt(text), 120)
             # A snapshot grants access for a single turn only.
             if r["op"] != ":chat" or session.context:

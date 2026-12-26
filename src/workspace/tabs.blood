@@ -208,7 +208,8 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
     if ws.viewer.open { viewer_key(mut ws,mut e,k); return true }
     if ws.win.prefix { pane_key(mut ws,mut e,k); return true }
     if k == 'L' && !e.insert && !e.modal.visual && e.command.is_empty() && ws.picker.mode.is_empty() &&
-        e.modal.prefix.is_empty() && e.modal.count == 0 {
+        e.modal.prefix.is_empty() && e.modal.count == 0 &&
+        (ws.win.dock || !mapped(e,k)) {
         ws.win.dock = false
         focus_chat(mut ws.desk,mut e)
         return true
@@ -311,9 +312,17 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
         if task_command(mut ws.desk,mut e,cmd) { e.command.clear(); return true }
         if cmd == ":files" || cmd == ":Ex" || cmd == ":Explore" { e.command.clear(); browse(mut ws); return true }
     }
-    if (ws.desk.show || ws.split) && !e.insert && e.command.is_empty() && e.patch.is_some() && (k == 'y' || k == 'n' || (e.modal.mapping.len() == 8 && k == e.modal.mapping.byte(5).to_u32())) { e.note = "Use :only to review demo"; return true }
+    // Apply the hidden-review guard to the effective key, including remaps.
+    if (ws.desk.show || ws.split) && !e.insert && e.command.is_empty() && e.patch.is_some() {
+        let key = if mapped(e,k) { e.modal.mapping.byte(7).to_u32() } else { k }
+        if key == 'y' || key == 'n' { e.note = "Use :only to review demo"; return true }
+    }
+    let discard = e.command == ":q!"
     if dispatch(mut e,if activate { ENTER } else { k }) { return true }
-    if ws.tabs.is_empty() { return false }
+    if ws.tabs.is_empty() {
+        if !discard && unsent_chat(ws.desk) { e.note = "Unsent chat / L resume or :q! discard"; return true }
+        return false
+    }
     unlock(mut e)
     e = ws.tabs.pop() ?? return false
     ws.split = false

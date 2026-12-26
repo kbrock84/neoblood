@@ -24,6 +24,7 @@ pub fn draw_composer(mut g: terminal.Grid,d: Desk) {
     label(mut g,0,h-2,10,"  $mode  ",BASE,tone)
     let action = if draft.insert { "Enter newline   Esc normal" }
         else if draft.modal.visual { "Esc normal" }
+        else if draft.command.starts_with(":") { ":q editor   Esc cancel" }
         else if !draft.command.is_empty() { "Enter search   Esc cancel" }
         else if !draft.modal.prefix.is_empty() || draft.modal.count > 0 { "Esc cancel motion" }
         else if w < 42 { "Enter send   H editor" } else { "Enter send   i edit   H editor" }

@@ -169,7 +169,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
                     if w < 36 || h < 10 {
                         if !ws.tabs.is_empty() { continue }
                         if code == ESC { e.command.clear(); let _ = press(mut e,ESC); dirty = true }
-                        if code == 'q' && !e.insert && e.command.is_empty() && !e.dirty { return }
+                        if code == 'q' && !e.insert && e.command.is_empty() && !e.dirty && !unsent_chat(ws.desk) { return }
                         continue
                     }
                     let key = if mods == terminal.MOD_CTRL { code-'a'+1 }
