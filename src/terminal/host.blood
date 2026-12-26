@@ -119,6 +119,13 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
                 continue
             }
             if ev is .Key { code, kind, mods, .. } && kind != terminal.KEY_RELEASE {
+                if ws.desk.composing {
+                    if code == ESC || (w >= 36 && h >= 10) {
+                        chat_key(mut ws.desk,code,mods)
+                    }
+                    dirty = true
+                    continue
+                }
                 if page == .Edit && !ws.picker.mode.is_empty() {
                     if w >= 36 && h >= 10 {
                         let key = if mods == terminal.MOD_CTRL && code == 'n' { 14u32 }
@@ -138,7 +145,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
                     let _ = press(mut e, ESC)
                     if !workspace_key(mut ws,mut e,'q') { return }
                 }
-                if page == .Welcome && w >= 36 && h >= 10 && (code == ':' || code == 'i' || (mods == terminal.MOD_CTRL && code == 'p')) {
+                if page == .Welcome && w >= 36 && h >= 10 && (code == ':' || code == 'L' || code == 'i' || (mods == terminal.MOD_CTRL && code == 'p')) {
                     page = .Edit
                 }
                 if page != .Edit {
@@ -184,6 +191,10 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
                     }
                     if !workspace_key(mut ws,mut e,key) { return }
                 }
+            } else if ev is .Paste { span } && ws.desk.composing {
+                let pasted = std.text.from_utf8_slice(scr.rx.view_span(span)) ?? ""
+                chat_paste(mut ws.desk,pasted)
+                dirty = true
             } else if ev is .Paste { span } && !ws.viewer.open && ws.picker.mode.is_empty() && e.insert {
                 let pasted = std.text.from_utf8_slice(scr.rx.view_span(span)) ?? ""
                 insert_text(mut e, pasted.replace("\r\n", "\n").replace("\r", "\n"))

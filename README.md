@@ -177,7 +177,15 @@ Press the keys in sequence from normal mode. Each shortcut opens a separate conv
 | Codex | `Space a c` | `:chat codex` | `:acp codex` |
 | Claude Code | `Space a l` (lowercase L) | `:chat claude` | `:acp claude` |
 
-Wait for **ready**, press `Ctrl-G`, type your message and press Enter. Use `:next` to switch conversations and `Ctrl-G` to continue the selected chat. With no chat selected, `Ctrl-G` composes an OpenCode prompt. Scroll with `[` and `]`. End the selected conversation with `:cancel`. Sessions close after five idle minutes.
+In Normal mode, press **`Shift+L`** to focus the selected chat and start typing. With no chat yet, this opens an OpenCode draft locally. The provider starts when you send.
+
+- **Insert** — `Enter` adds a line. `Esc` switches to Normal mode.
+- **Normal** — edit with motions and operators, `u` to undo, `Ctrl-R` to redo, or `i` to type again. **`Enter` sends** the draft. If the agent is busy, the draft stays in place.
+- **Return to the editor** with `Shift+H` or `Esc` from chat Normal mode. Each chat keeps its unsent draft in memory. Use `:next` to switch conversations and `Shift+L` to resume.
+
+[![Chat focus, Vim editing and message submission](docs/diagrams/chat.braki.svg)](docs/diagrams/chat.braki)
+
+`Ctrl-G` still opens the one-line prompt for a ready chat or a new OpenCode conversation. From the editor, scroll with `[` and `]`. End the selected conversation with `:cancel`. Sessions close after five idle minutes.
 
 To send your first question directly, try `:chat claude What is a Vim motion?`. Use `:chat NAME@MODEL` to choose an advertised model.
 
@@ -210,7 +218,7 @@ The Braki diagram uses the cell size reported by your terminal. If the diagram l
 
 The sample code subtracts a six-cell gutter from a four-column viewport. Press `y` to accept the suggested fix, then `u` to undo. Press `p` to propose it again, `x` to change the line and `y` to try the old suggestion. The editor rejects the stale change. Use `n` to dismiss a proposal.
 
-The sample extension is compiled in. The ACP pane starts offline. Ctrl-G opens an OpenCode prompt. Press Enter to connect or send and Esc to discard a draft. Use W for the local Braki run.
+The sample extension is compiled in. The ACP pane starts offline. Use `Shift+L` to type a message, then `Esc` and `Enter` to send. Use W for the local Braki run.
 
 ## Architecture
 

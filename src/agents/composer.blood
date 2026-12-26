@@ -1,0 +1,87 @@
+namespace neoblood
+
+// Each chat owns an ordinary scratch document, including its own undo and registers.
+pub fn chat_draft() -> Editor {
+    Editor { doc:ui.doc.Document.new("",.{edits:512,bytes:262144}),focus:true,insert:true }
+}
+
+pub fn focus_chat(mut d: Desk,mut e: Editor) needs { Adapter } {
+    let target = ""
+    let found = false
+    let resume = 0u64
+    if !d.tasks.is_empty() {
+        let t = d.tasks[d.selected]
+        found = t.chat && !t.done
+        if t.done && t.draft.doc.len() > 0 { resume = t.id }
+        target = t.provider.clone()
+    }
+    if !found && resume == 0 {
+        for i in 0..d.tasks.len() {
+            if d.tasks[i].chat && !d.tasks[i].done && (target.is_empty() || d.tasks[i].provider == target) {
+                d.selected = i
+                found = true
+            }
+        }
+    }
+    if !found {
+        let next = d.next
+        launch(mut d,mut e,":compose",if target.is_empty() { "opencode" } else { target.clone() })
+        if d.next == next { return }
+        // A session may time out while typing. Keep its history and move only
+        // the unsent draft into a fresh, local chat with the same provider.
+        if resume != 0 {
+            let draft = chat_draft()
+            for i in 0..d.tasks.len() {
+                if d.tasks[i].id == resume { std.mem.swap(mut draft,mut d.tasks[i].draft); break }
+            }
+            d.tasks[d.selected].draft = move draft
+        }
+    }
+    d.show = true
+    d.composing = true
+    d.feedback.clear()
+    d.visible = 0
+    d.visible_ask = 0
+    let i = d.selected
+    if !d.tasks[i].draft.insert { let _ = press(mut d.tasks[i].draft,'a') }
+}
+
+pub fn chat_paste(mut d: Desk,text: str) {
+    let i = d.selected
+    if d.tasks[i].draft.insert {
+        insert_text(mut d.tasks[i].draft,text.replace("\r\n","\n").replace("\r","\n"))
+    }
+}
+
+pub fn chat_key(mut d: Desk,code: u32,mods: u8) needs { Adapter, std.sys.Fs, std.os.Libc, Linux } {
+    let i = d.selected
+    d.feedback.clear()
+    if mods == terminal.MOD_CTRL && code == 'c' {
+        d.tasks[i].draft.command.clear()
+        let _ = press(mut d.tasks[i].draft,ESC)
+        return
+    }
+    let key = if mods == terminal.MOD_CTRL && code == 'r' { 18u32 }
+        else if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) != 0 { return }
+        else if code == terminal.KEY_LEFT { 'h' }
+        else if code == terminal.KEY_RIGHT { 'l' }
+        else if code == terminal.KEY_UP { 'k' }
+        else if code == terminal.KEY_DOWN { 'j' }
+        else { code }
+    if key != code && (d.tasks[i].draft.insert || !d.tasks[i].draft.command.is_empty()) { return }
+    let normal = !d.tasks[i].draft.insert && !d.tasks[i].draft.modal.visual &&
+        d.tasks[i].draft.command.is_empty() && d.tasks[i].draft.modal.prefix.is_empty()
+    if normal && (key == 'H' || key == ESC) {
+        let _ = press(mut d.tasks[i].draft,ESC)
+        d.composing = false
+        return
+    }
+    if normal && key == ENTER {
+        if d.tasks[i].draft.modal.count == 0 { send_chat(mut d) }
+        else { let _ = press(mut d.tasks[i].draft,ESC) }
+        return
+    }
+    // Only searches use command-line dispatch. Never run file commands in a draft.
+    if !d.tasks[i].draft.insert && d.tasks[i].draft.command.is_empty() && d.tasks[i].draft.modal.prefix.is_empty() && key == ':' { return }
+    let _ = dispatch(mut d.tasks[i].draft,key)
+}

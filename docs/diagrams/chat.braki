@@ -1,0 +1,17 @@
+diagram[Neoblood   /   Chat controls](down dark)
+
+editor = [Editor | Normal mode](round red 198x72)
+insert = [Chat   /   Insert | Type or paste text](round purple 198x72)
+line = [New line | Keep typing](round teal 198x72)
+back = [Editor | Keep the draft](round red 198x72)
+normal = [Chat   /   Normal | Edit with Vim motions](round purple 198x72)
+send = [Send | Selected ACP session](round teal 198x72)
+
+grid(gap 98x74) {
+  {editor}, {insert}, {line}
+  {back}, {normal}, {send}
+}
+{editor} -Shift+L> {insert} -Enter> {line}
+{insert} -Esc> {normal}
+{normal} -Shift+H> {back}
+{normal} -Enter> {send}

@@ -22,7 +22,7 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     let width = if wide { std.num.min(66u64,w/2) } else { w }
     let x = w-width
     let y = if wide { 1u64 } else { std.num.max(4u64,h/2-2) }
-    let bottom = h-2
+    let bottom = if d.composing { chat_top(g,d)+1 } else { h-2 }
     fill(mut g,0,1,w,h-3,BASE)
     code(mut g,e,.{code:if wide { x } else { w },body:if wide { h-3 } else { y-1 }})
     fill(mut g,x,y,width,bottom-y,PANEL)
@@ -48,7 +48,9 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     if room < 4 { return }
     let footer = if question { ":yes  once      :no  decline" }
         else if ready { ":accept    :reject    :next" }
-        else if task.state == "ready" { "^G reply    :cancel  end    :next" }
+        else if task.done && task.draft.doc.len() > 0 { "L resume draft in new chat    :next" }
+        else if task.state == "draft" { "L resume draft    :cancel    :next" }
+        else if task.state == "ready" { "L chat    ^G reply    :cancel   :next" }
         else if task.done { ":next    [ ] scroll    :tasks hide" }
         else { ":cancel    :next    :tasks hide" }
     log_line(mut g,x,bottom-1,width,footer,tone)
@@ -163,6 +165,7 @@ priv fn diff_rows(p: Proposal,w: u64,m: ui.tokens.WidthMethod) -> Vec<str> {
 
 // Bind an approval to the actual visible task, never the command buffer.
 pub fn presented(mut d: Desk,g: terminal.Grid,pixels: bool) {
+    if d.composing { return }
     let w = if g.cols >= 94 { std.num.min(66u64,g.cols/2) } else { g.cols }
     let y = if g.cols >= 94 { 1u64 } else { std.num.max(4u64,g.rows/2-2) }
     let top = if pixels && pulse(d,g.cols,g.rows).art == .Pulse { y+5 } else { y }

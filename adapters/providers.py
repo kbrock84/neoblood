@@ -259,7 +259,7 @@ async def agent(job):
             if r["op"] != ":chat" or session.context:
                 return
             job.followup = asyncio.get_running_loop().create_future()
-            job.emit("Ctrl-G  /  reply in this session", "ready")
+            job.emit("Shift-L  /  reply in this session", "ready")
             try:
                 async with asyncio.timeout(300):
                     text = await session.wait_for_prompt(job.followup)

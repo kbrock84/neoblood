@@ -207,6 +207,12 @@ priv fn viewer_key(mut ws: Workspace,mut e: Editor,k: u32) needs { std.sys.Fs, L
 pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sys.Fs, std.os.Libc, Linux, Adapter } {
     if ws.viewer.open { viewer_key(mut ws,mut e,k); return true }
     if ws.win.prefix { pane_key(mut ws,mut e,k); return true }
+    if k == 'L' && !e.insert && !e.modal.visual && e.command.is_empty() && ws.picker.mode.is_empty() &&
+        e.modal.prefix.is_empty() && e.modal.count == 0 {
+        ws.win.dock = false
+        focus_chat(mut ws.desk,mut e)
+        return true
+    }
     if !e.insert && !ws.win.dock && e.command.is_empty() && ws.picker.mode.is_empty() {
         if e.modal.prefix == "gc" {
             e.modal.prefix.clear()
@@ -266,6 +272,9 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
         if k == 7 && !e.modal.visual { // Ctrl-G
             if ws.desk.show && !ws.desk.tasks.is_empty() && ws.desk.tasks[ws.desk.selected].state == "ready" {
                 e.command = ":say "
+            } else if ws.desk.show && !ws.desk.tasks.is_empty() && ws.desk.tasks[ws.desk.selected].state == "draft" {
+                ws.win.dock = false
+                focus_chat(mut ws.desk,mut e)
             } else if ws.desk.show && !ws.desk.tasks.is_empty() &&
                 (ws.desk.tasks[ws.desk.selected].title.starts_with("ACP ") || ws.desk.tasks[ws.desk.selected].title == ":opencode") {
                 e.note = "Wait for ready or use :chat PROVIDER"

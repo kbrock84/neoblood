@@ -71,6 +71,7 @@ pub fn command_picker(mut p: Picker,r: Registry,mode: str) {
         explain(mut p,"Ctrl-W w","Cycle panes")
         explain(mut p,"Ctrl-W v/s","Vertical / horizontal split")
         explain(mut p,"Ctrl-W c/o","Close pane / keep only this one")
+        explain(mut p,"L","Chat input / Esc then Enter sends / H returns")
         explain(mut p,"Ctrl-G","Ask OpenCode or reply to chat")
         explain(mut p,"[ ]","Scroll task output")
         explain(mut p,":yes :no","Allow once / decline")
