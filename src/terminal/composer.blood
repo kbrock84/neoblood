@@ -24,6 +24,11 @@ pub fn draw_composer(mut g: terminal.Grid,d: Desk) {
     paint_code(mut g,draft,.{code:width,body:h-top-3},x,top,true,draft.row)
     fill(mut g,0,h-2,w,2,BASE)
     label(mut g,0,h-2,10,"  $mode  ",BASE,tone)
+    if !task.attachments.is_empty() {
+        let n = task.attachments.len()
+        let path = task.attachments[n-1].name.clone()
+        label(mut g,x,top-1,width," ◆ $n  @$path   /   Space ax",GOLD,LINE)
+    }
     let action = if draft.insert { "Enter newline   Esc normal" }
         else if draft.modal.visual { "Esc normal" }
         else if draft.command.starts_with(":") { ":q editor   Esc cancel" }
@@ -34,8 +39,8 @@ pub fn draw_composer(mut g: terminal.Grid,d: Desk) {
     let help = if !task.ask.is_empty() { "Permission pending / Ctrl-H to review" }
         else if !d.feedback.is_empty() { d.feedback.clone() }
         else if task.done { "Session closed / Ctrl-H then Ctrl-L" }
-        else if draft.insert { "Ctrl-H editor    / skills    Esc normal" }
-        else { "Space am model    ae effort    ak skills    aj chats" }
+        else if draft.insert { "Ctrl-H editor    / skills    @ files    Esc normal" }
+        else { "Space am model    ae effort    ak skills    aj chats    ax context" }
     label(mut g,1,h-1,w-2,help,if d.feedback.is_empty() { SOFT } else { GOLD },BASE)
     if !draft.command.is_empty() { command_line(mut g,draft) }
 }

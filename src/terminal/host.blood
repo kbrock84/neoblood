@@ -92,7 +92,8 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
                 let body = h.to_u64()-3-chat_top(scr.grid,ws.desk)
                 ws.desk.tasks[ws.desk.selected].draft.modal.height = body
             }
-            if w >= 88 { finder_preview(mut ws.picker) }
+            if ws.picker.mode == "ATTACH FILE" { preview_context(mut ws,e) }
+            else if w >= 88 { finder_preview(mut ws.picker) }
             if page == .Edit { workspace_paint(mut scr.grid,e,ws,pixels) }
             else { welcome(mut scr.grid,page,layer,display) }
             frame += 1
