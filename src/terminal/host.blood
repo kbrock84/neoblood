@@ -5,7 +5,8 @@ namespace neoblood
 priv fn partial_size(scr: terminal.Screen) -> bool {
     let bytes = scr.rx.view_of()
     let i = scr.keys.at
-    if bytes.len < i+2 || bytes.len > i+11 { return false }
+    if bytes.len < i+2 || bytes.len > i+128 { return false }
+    if bytes.len >= i+3 && bytes[i] == 27 && bytes[i+1] == '[' && bytes[i+2] == '?' { return true }
     bytes[i] == 27 && bytes[i+1] == '[' &&
         (bytes.len == i+2 || (bytes[i+2] == '6' && (bytes.len == i+3 || bytes[i+3] == ';')))
 }
@@ -20,11 +21,19 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
     defer { std.sys.Stdio.write_out("\x1b[0m\x1b[?2004l\x1b[?25h\x1b[?1049l") ?? () }
     std.sys.Stdio.write_out("\x1b[?1049h\x1b[?25l\x1b[?2004h")?
     let caps = terminal.caps_from_env()
-    let display = display_mode(caps)
-    let pixels = display == .Pixels
-    let manual = if pixels { cell_pixels(std.sys.Env.var("RENDER_CELL") ?? "") } else { CellPixels {} }
+    let mode = std.sys.Env.var("NEOBLOOD_GRAPHICS") ?? "auto"
+    let display = display_mode(caps,mode)
+    let direct = display == .Cells && caps.mux == .None && !caps.in_screen
+    let probing = direct && !caps.remote && mode == "auto"
+    let sixel = direct && mode == "sixel"
+    let image = SixelLayer { stream: render.blood.SixelStream.create() }
+    let manual = cell_pixels(std.sys.Env.var("RENDER_CELL") ?? "")
     let reported = CellPixels {}
-    let querying = false
+    let querying = (probing || sixel) && manual.w == 0
+    let probe_until = std.perf.now_ns()+1500000000
+    // WSL can omit both WT_SESSION and the pixel fields of TIOCGWINSZ.
+    if probing { std.sys.Stdio.write_out("\x1b[c")? }
+    if querying { std.sys.Stdio.write_out("\x1b[16t")? }
     let page = if start { Page.Welcome } else { Page.Edit }
     let layer = Pictures {
         room: RoomLayer {stream:render.blood.PixelStream.create(2200),canvas:render.blood.Canvas.create(0,0,1.0)},
@@ -71,6 +80,19 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
         ws.win.dock_below = w < 94
         if !ws.desk.show { ws.win.dock = false }
         if ws.refresh { preview(mut ws.viewer); ws.refresh = false }
+        if (probing || (querying && display == .Cells)) && std.perf.now_ns() > probe_until {
+            probing = false
+            querying = false
+        }
+        let resized = scr.cols != w || scr.rows != h
+        let wire = if manual.w > 0 { manual } else if reported.w > 0 { reported } else { tty_pixels(size) }
+        if sixel && display == .Cells && wire.w > 0 {
+            display = .Pixels
+            layer.place = Placement {}
+            terminal.invalidate(mut scr.grid)
+            dirty = true
+        }
+        let pixels = display == .Pixels
         let overlay = e.review.detail || ws.desk.diff.open || (e.hunt.game.level != 0 && (e.hunt.game.help || e.hunt.game.atlas || ws.split)) || ws.desk.show || ws.viewer.open || !ws.picker.mode.is_empty() || divide_windows(ws,w.to_u64(),h.to_u64())
         let box = placement(page,e,w.to_u64(),h.to_u64())
         let art = if !overlay && (pixels || (display == .Cells && (box.art == .Mark || box.art == .Hunt))) { box } else { Placement {} }
@@ -78,14 +100,14 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
             art = pulse(ws.desk,w.to_u64(),h.to_u64())
         }
         if art.art == .Flow || art.art == .Pulse {
-            let cell = if manual.w > 0 { manual } else { tty_pixels(size) }
+            let cell = if sixel { wire } else if manual.w > 0 { manual } else { tty_pixels(size) }
             // WSL can relay Kitty graphics while omitting pixel sizes from winsize.
-            if cell.w == 0 && (layer.place.art != art.art || scr.cols != w || scr.rows != h) {
+            if cell.w == 0 && (layer.place.art != art.art || resized) {
                 std.sys.Stdio.write_out("\x1b[16t")?
                 querying = true
             }
             art.cell = if cell.w > 0 { cell } else { reported }
-        } else { querying = false }
+        } else if pixels && !sixel { querying = false }
         let now = std.perf.now_ns()
         let moving = e.hunt.game.started != 0 && layer.motion == .Animate && !overlay && w >= 36 && h >= 10
         if moving || layer.action_ms < ATTACK_MS {
@@ -109,11 +131,12 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
         let beat = page == .Edit && layer.motion == .Animate && w >= 40 && h >= 12 &&
             !ws.desk.full && !ws.viewer.open && !e.review.detail && ws.picker.mode.is_empty() && !ws.desk.diff.open &&
             heartbeat(mut ws.desk,now)
-        if dirty || (changed && !pixels) || scr.cols != w || scr.rows != h {
+        if dirty || (changed && !pixels) || resized {
             if e.hunt.game.level > 0 || layer.room.bounds.w > 0 {
                 board = layer.room.redraw(e.hunt.game,w.to_u64(),h.to_u64(),display,layer.action_ms,!overlay)
             }
             scr.fit(w, h)
+            if sixel && image.moved(image_region(layer)) { terminal.invalidate(mut scr.grid) }
             if ws.desk.composing && h >= 10 {
                 let body = h.to_u64()-3-chat_top(scr.grid,ws.desk)
                 ws.desk.tasks[ws.desk.selected].draft.modal.height = body
@@ -142,10 +165,22 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
             frame += 1
             if scr.present(frame) > 0 { std.sys.Stdio.write_out(scr.out)? }
         }
-        if pixels && changed { layer.present()? }
-        if board { layer.room.present()? }
+        if sixel && pixels {
+            if !image.draw(layer,wire,h.to_u64(),changed || board || resized)? {
+                // An oversized or unmeasured raster must not leave a blank pane.
+                sixel = false
+                display = .Cells
+                layer.place = Placement {}
+                terminal.invalidate(mut scr.grid)
+                dirty = true
+                continue
+            }
+        } else {
+            if pixels && changed { layer.present()? }
+            if board { layer.room.present()? }
+        }
         let wait = if scr.esc_due != 0 {
-            if querying && partial_size(scr) { 150i32 } else { 26i32 }
+            if (querying || probing) && partial_size(scr) { 150i32 } else { 26i32 }
         } else if layer.action_ms < ATTACK_MS { 30i32 }
         else if layer.canvas.animate {
             let now = std.perf.now_ns()
@@ -161,11 +196,22 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
         loop {
             let ev = scr.read_event(input.view_of())
             if ev is .None { break }
+            if probing && ev is .DeviceAttrs {
+                probing = false
+                sixel = render.blood.supports_sixel(scr.rx.view_of(),scr.keys.at)
+                dirty = true
+                continue
+            }
             if querying && ev is .Unknown { span } {
                 if span.len > 12 { continue }
                 let reply = std.text.from_utf8_slice(scr.rx.view_span(span)) ?? ""
                 let cell = cell_pixels(reply,true)
-                if cell.w > 0 { reported = cell; querying = false }
+                if cell.w > 0 {
+                    if sixel && cell != reported { image.last = Placement {}; terminal.invalidate(mut scr.grid) }
+                    reported = cell
+                    querying = false
+                    dirty = true
+                }
                 continue
             }
             if ev is .Key { code, kind, mods, .. } && kind != terminal.KEY_RELEASE {

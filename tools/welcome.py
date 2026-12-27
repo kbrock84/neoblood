@@ -176,6 +176,42 @@ with session(80, 24, NEOBLOOD_GRAPHICS="0") as fd:
     assert "▀".encode() in read(fd, 0.75), "missing half-block animation"
 
 
+# Captured from Windows Terminal over WSL. Resolve both queries even when
+# the environment lacks WT_SESSION and the responses span separate reads.
+sixel = b'\x1bP0;1;0q"1;1;'
+da1 = b"\x1b[?61;4;6;7;14;21;22;23;24;28;32;42;52c"
+win = dict(TERM="xterm-256color", TERM_PROGRAM="", WT_SESSION="", NEOBLOOD_MOTION="0")
+with session(100, 24, quit_keys=b":q!\r", **win) as fd:
+    data = wait_for(fd, b"Tutor")
+    assert b"\x1b[c" in data and b"\x1b[16t" in data and sixel not in data
+    os.write(fd, da1[:8])
+    time.sleep(.05)
+    os.write(fd, da1[8:] + b"\x1b[6;20;")
+    time.sleep(.05)
+    os.write(fd, b"10t")
+    splash = wait_for(fd, b"\x1b\\\x1b8")
+    assert sixel + b"900;300#" in splash and b"\x1b_G" not in splash
+    os.write(fd, b"t")
+    board_packet = wait_for(fd, b"\x1b\\\x1b8")
+    assert sixel + b"600;360#" in board_packet and b"\x1b_G" not in board_packet
+    os.write(fd, b"?")
+    hidden = wait_for(fd, b"Gold first")
+    assert sixel not in hidden
+    os.write(fd, b"\x1b")
+    assert sixel + b"600;360#" in wait_for(fd, b"\x1b\\\x1b8")
+    resize(fd, 50, 15)
+    assert sixel not in read(fd, .24)
+
+with session(100, 24, NEOBLOOD_GRAPHICS="sixel", RENDER_CELL="10x20", **win) as fd:
+    data = wait_for(fd, b"\x1b\\\x1b8")
+    assert sixel + b"900;300#" in data and b"\x1b[16t" not in data
+
+with session(100, 24, **win) as fd:
+    wait_for(fd, b"Tutor")
+    os.write(fd, b"\x1b[6;20;10t\x1b[?6c?")
+    assert sixel not in wait_for(fd, b"Esc back")
+
+
 with session(NO_COLOR="1") as fd:
     data = wait_for(fd, b"Key guide")
     assert b"_G" not in data and "▀".encode() not in data
