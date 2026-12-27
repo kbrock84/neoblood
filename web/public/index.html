@@ -40,23 +40,29 @@
   <div class="eyebrow">02 <em></em> Inside the editor</div>
   <h2>Keep your hands on the keys<span>.</span></h2>
   <div class="switch" aria-label="Editor previews">
-    <button data-id="project" aria-pressed="true">Files</button>
+    <button data-id="panes" aria-pressed="true">Splits</button>
+    <button data-id="tutor" aria-pressed="false">Tutor</button>
+    <button data-id="project" aria-pressed="false">Files</button>
+    <button data-id="find" aria-pressed="false">Find</button>
+    <button data-id="code" aria-pressed="false">Extensions</button>
     <button data-id="agent" aria-pressed="false">Agents</button>
     <button data-id="workbench" aria-pressed="false">Braki</button>
   </div>
   <figure>
-    <a id="enlarge" href="/project.png"><img id="shot" src="/project.png" width="1140" height="480" alt="Neoblood file browser with a source preview"></a>
-    <figcaption aria-live="polite">Press f to browse. Filter with / and open a split with v. Your unsaved edits stay in their tab.</figcaption>
+    <a id="enlarge" href="/panes.png"><img id="shot" src="/panes.png" width="1140" height="460" alt="C and Blood buffers side by side with the right pane focused"></a>
+    <figcaption aria-live="polite">Press d at startup, type :vs examples/pulse.c and press Enter. Press Ctrl-W then l to move right. Ctrl-W then h takes you back.</figcaption>
   </figure>
 </section>
 <section id="run">
   <div class="eyebrow">03 <em></em> Linux &nbsp;/&nbsp; WSL</div>
   <h2>Draw first blood<span>.</span></h2>
-  <p>Try the development build in a scratch buffer. Bring <a href="https://github.com/anomalyco/blood/releases/tag/v0.0.19">Blood 0.0.19</a>, Clang 16+, Make and Git on Linux x86-64.</p>
-  <div class="snippet"><pre><code>git clone -b demo/07-live-acp https://github.com/kbrock84/neoblood.git
+  <p>The first five demos are on main. Build with <a href="https://github.com/anomalyco/blood/releases/tag/v0.0.22">Blood 0.0.22</a>, Clang 16+, Make and Git on Linux x86-64 (Intel Haswell, AMD Zen or newer). Project search and integrations need Python 3.11+.</p>
+  <div class="snippet"><pre><code>git clone https://github.com/kbrock84/neoblood.git
 cd neoblood
-make demo</code></pre><button hidden id="copy">Copy</button></div>
-  <p>Press <kbd>q</kbd> to leave. For the optional language servers, ACP clients and Braki, see the <a href="https://github.com/kbrock84/neoblood/tree/demo/07-live-acp#readme">setup guide ↗</a></p>
+make
+./neoblood</code></pre><button hidden id="copy">Copy</button></div>
+  <p>From the splash, press <kbd>t</kbd> for the tutor or <kbd>d</kbd> for the demo. Press <kbd>Space</kbd> for shortcuts and <kbd>Esc</kbd> to close the menu. Type <kbd>:q</kbd> then Enter to quit. Use <kbd>:q!</kbd> to discard edits to the lesson.</p>
+  <p>For the optional language servers, ACP clients and Braki, see the <a href="https://github.com/kbrock84/neoblood/tree/main#readme">setup guide ↗</a></p>
 </section>
 </main>
 <footer><a class="brand" href="/"><img src="/mark.svg" alt="" width="22" height="30"> NEOBLOOD</a><a href="https://github.com/kbrock84/neoblood">Source on GitHub ↗</a></footer>
