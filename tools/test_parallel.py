@@ -28,6 +28,27 @@ def expect(*parts):
     raise AssertionError((parts, screen))
 
 
+def studio_workflow():
+    # No approval is implied by a Studio launch. The filename stays one argument.
+    graph = tmp / "studio check.braki"
+    graph.write_text('run("Check", "echo studio-ready")\n')
+    editor = quote(str(repo / "neoblood"))
+    name = quote(graph.name)
+    tm("new-session", "-d", "-x", "136", "-y", "34",
+       f'export HOME="$PWD"; {editor} --workflow {name}; {editor} --workflow-tui {name}')
+    expect("Start project workflow", graph.name)
+    send("y", "Enter")
+    expect("echo studio-ready", "Allow once")
+    send("d")
+    expect("Declined")
+    send("e", ":q", "Enter")
+    expect("REVIEW", "echo studio-ready")
+    send("n")
+    expect("q close")
+    send("q")
+    expect("NORMAL", graph.name)
+
+
 def saved_workflow():
     graph = tmp / "job.braki"
     graph.write_text('run("Old", "echo old")\n')
@@ -172,6 +193,10 @@ fi
 
 with TemporaryDirectory(prefix="nb-agents-") as folder:
     tmp = Path(folder)
+    try:
+        studio_workflow()
+    finally:
+        tm("kill-server")
     try:
         saved_workflow()
     finally:

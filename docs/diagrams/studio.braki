@@ -1,0 +1,26 @@
+diagram[Workflow Studio   /   Review on this machine](down dark)
+draft = [Browser draft | IndexedDB on this device](round purple 240x76)
+studio = [Bloodgraph Studio | Canvas and Braki source](round red 246x76)
+wasm = [Blood WASM | Compile and validate](round purple 240x76)
+bridge = [Bloodgraph CLI | Paired loopback session](round teal 250x76)
+disk = file[Project folder | Versioned .braki files](round teal 240x76)
+editor = terminal[Neoblood | Open saved workflow](round red 240x76)
+agent = [Agent workspace | Approve each request](round red 240x76)
+tui = [Full Braki review | Approve the whole plan](round red 240x76)
+runner = [Braki runner | Local tools and agents](round teal 244x76)
+grid(gap 72x66) {
+    {draft}, {studio}, {wasm}
+    ., {bridge}, {disk}
+    ., {editor}, .
+    {agent}, ., {tui}
+    ., {runner}, .
+}
+{studio} > {draft}
+{studio} > {wasm}
+{studio} -Pair> {bridge}
+{bridge} -Sync> {disk}
+{bridge} -Review> {editor}
+{editor} > {agent}
+{editor} > {tui}
+{agent} > {runner}
+{tui} > {runner}

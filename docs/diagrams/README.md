@@ -10,6 +10,12 @@ Neoblood owns editing, window focus and drawing. External tools propose changes 
 
 [Full-size SVG](architecture.braki.svg)
 
+## Bloodgraph Studio
+
+[![A local pairing opens the saved workflow in Neoblood. Terminal review gates execution.](studio.braki.svg)](studio.braki)
+
+[Full-size SVG](studio.braki.svg)
+
 ## Navigation and language tools
 
 [Resize panes](https://github.com/kbrock84/neoblood/pull/23) and [Space shortcuts](https://github.com/kbrock84/neoblood/pull/47) share window actions. [Braki syntax](https://github.com/kbrock84/neoblood/pull/29) and [C highlighting](https://github.com/kbrock84/neoblood/pull/39) feed the editor. [Floating menus](https://github.com/kbrock84/neoblood/pull/40) preserve the underlying panes. The [public tour](https://github.com/kbrock84/neoblood/pull/21) covers the earlier merged demos.
