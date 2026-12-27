@@ -427,7 +427,9 @@ Neoblood is licensed under [Apache 2.0](LICENSE). See the [Blood license](third_
 
 ## Full-screen agent workspace
 
-Run `make with-braki` or put a Blood CLI with [attached run support](https://github.com/kbrock84/braki/pull/76) on PATH. Older versions can still run the original repair
+Build the Blood CLI with [attached run support](https://github.com/kbrock84/braki/pull/76)
+using `make with-braki`, or put a compatible `braki` on PATH.
+Older versions can still run the original repair
 demo. They cannot supply agent workspace events.
 
 Run `./neoblood --demo` at 108 columns by 28 rows or larger. Press **Space a f**
