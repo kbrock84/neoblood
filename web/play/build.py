@@ -7,8 +7,8 @@ import tempfile
 here = Path(__file__).resolve().parent
 root = here.parents[1]
 public = here.parent / 'public'
-# Build the integrated editor and game from PR #80 with the matching browser host.
-source = 'f4d10364a0aca63cff2e566e97884f4991ffaf66'
+# Build the integrated editor and game from PR #90 with the matching browser host.
+source = 'd2ab1326e95d2c1efcfe03208b8b7bfbf74ef4cf'
 
 
 def build(work):
