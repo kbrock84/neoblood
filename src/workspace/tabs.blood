@@ -273,7 +273,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             return true
         }
         if e.modal.prefix.is_empty() {
-            if k == 'K' { return task_command(mut ws.desk,mut e,":hover") }
+            if k == 'K' { return finder(mut ws,e,":hover") }
             if k == 4 || k == 21 || k == 6 || k == 2 {
                 let page = window_page(ws,e)
                 let amount = if k == 4 || k == 21 { page/2 } else { page-1 }
