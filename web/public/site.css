@@ -108,38 +108,85 @@ kbd{font:inherit;color:var(--paper);white-space:nowrap}
 
 #agents{padding-block:clamp(54px,6vw,104px)}
 #agents h2{margin:22px 0 16px}
-#agents .lede{max-width:78ch;font-size:clamp(15px,1.2vw,20px)}
+#agents .lede{max-width:88ch;font-size:clamp(15px,1.15vw,20px);color:#d6c9c8}
 .workflow{margin-top:28px;border:1px solid #48202a;background:#0c080b}
-.flow-head,.prompt,.try-flow,.gallery-head{display:flex;align-items:center;gap:18px}
-.flow-head,.prompt{padding:12px 22px;font-size:13px}
-.flow-head{color:#e0c3c7;border-bottom:1px solid #41171f}
-.flow-head b,.prompt b{letter-spacing:.1em;color:#ff6576;text-transform:uppercase;flex:none}
-.flow-head a{margin-left:auto}
+.flow-head,.try-flow,.gallery-head{display:flex;align-items:center;gap:18px}
+.flow-head{padding:13px 22px;font-size:13px;color:#e0c3c7;border-bottom:1px solid #41171f}
+.flow-head b{margin-right:auto;color:var(--paper);font-size:15px}
+.flow-head button{color:#ff6879}
+.flow-head button:hover{color:var(--paper)}
+.flow-head a{border-left:1px solid #572132;padding-left:18px}
 .flow-graph{
-  display:grid;grid-template-columns:1fr .45fr 1.5fr .45fr 1fr;align-items:center;
-  padding:22px 5%;background:radial-gradient(#55202c66 .7px,transparent 1px) 0 0/18px 18px,#080608
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr) .32fr) minmax(0,1fr);
+  align-items:center;padding:55px 3% 25px;
+  background:radial-gradient(#55202c66 .7px,transparent 1px) 0 0/18px 18px,#080608
 }
-.command,.reviewers button{
-  background:#190e13;border:1px solid #63313c;border-left:3px solid var(--red);
-  padding:12px 18px;min-width:0;line-height:1.4
-}
-.command strong,.reviewers b{color:var(--paper);font-size:16px}
-.command code{display:block;color:var(--dim);font-size:13px;margin-top:5px}
-.command:last-child{border-left-color:#91e8ca}
-/* The cards size the row. Wide SVGs must not stretch it to their intrinsic ratio. */
-.fork{display:block;contain:size;width:100%;height:100%;fill:none;stroke:#e33551}
+/* Keep each lane exactly one third of a fork. The SVG stretches only between columns. */
+.flow-stage{display:grid;grid-auto-rows:72px;align-content:center;gap:14px;height:258px;position:relative}
+.phase,.prompt b{font-size:12px;font-weight:bold;letter-spacing:.09em;text-transform:uppercase}
+.phase{position:absolute;top:-31px;display:flex;align-items:center;gap:9px;color:#ff6576;width:100%}
+.phase span{color:#bba5aa}
+.phase:after{content:"";height:1px;background:#48202a;flex:1}
+.fork{display:block;contain:size;width:100%;height:100%;fill:none;stroke:#9a3b4b}
 .fork path{vector-effect:non-scaling-stroke;stroke-width:1.5}
-.join{transform:scaleX(-1);stroke:#bc817d}
-.reviewers{display:grid;padding-block:7px;gap:14px}
-.reviewers button{
-  display:flex;align-items:center;justify-content:space-between;gap:6px;
-  height:54px;font-size:13px;color:#d7b7c0;text-align:left;border-left-color:#854254
+.join{transform:scaleX(-1)}
+.fork:has(+.flow-stage.active),.flow-stage.active+.fork{stroke:#ff2948;filter:drop-shadow(0 0 4px #ff163977)}
+.flow-stage button{
+  text-align:left;min-width:0;display:grid;align-content:center;align-items:center;gap:6px 7px;
+  grid-template-columns:17px minmax(0,1fr);line-height:1.3;
+  padding:6px clamp(10px,.95vw,24px);background:#1a0e13;border:1px solid #63313c;
+  color:#ff6576;border-radius:5px;transition:background .18s,border-color .18s
 }
-.reviewers b:before{content:'◇';margin-right:10px;color:#fa5269}
-.reviewers button:is(:hover,[aria-pressed=true]){border-color:#ff304b;color:#ff9caa;background:#330e1a;box-shadow:0 0 20px #ff16391c}
-.reviewers [aria-pressed=true] b:before{content:'◆'}
-.prompt{border-top:1px solid #41171f;line-height:1.55;color:#eadad6}
-.prompt code{overflow-wrap:anywhere}
+.flow-stage button svg{width:100%;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.75;fill:none}
+.flow-stage b{font:600 clamp(14px,1.1vw,18px)/1.15 Arial,sans-serif;color:var(--paper)}
+.flow-stage small{grid-column:2;color:#c9afb3;font-size:clamp(12px,.87vw,15px)}
+.flow-stage:last-child button{color:#91e8ca;border-color:#34544b}
+.flow-stage button:is(:hover,[aria-pressed=true]),.playing .active button{border-color:#ff304b;background:#340f1a;box-shadow:0 0 24px #ff163922}
+.flow-stage button[aria-pressed=true]{box-shadow:inset 3px 0 #ff2544,0 0 26px #ff163932}
+.playing .active .phase:after{background:#ff2948;animation:progress 2.4s linear;transform-origin:left}
+@keyframes progress{from{transform:scaleX(0)}}
+.prompt{display:grid;grid-template-columns:2fr 1fr;border-top:1px solid #41171f;background:#100a0e;font-size:14px;line-height:1.5}
+.prompt div{min-width:0;overflow-wrap:anywhere;padding:16px 22px}
+.prompt b{display:block;margin-bottom:5px;color:#ff6576}
+.prompt div+div{border-left:1px solid #41171f}
+.prompt div+div b{color:#91e8ca}
+@media(min-width:981px){
+  .flow-stage b{grid-column:1/-1;grid-row:1}
+  .flow-stage button{height:72px}
+  .flow-stage button svg{grid-row:2}
+}
+@media(min-width:981px) and (max-width:1240px){
+  .flow-graph{padding-inline:2%}
+  .flow-stage button{gap:5px 7px;grid-template-columns:16px 1fr;padding-inline:7px}
+}
+@media(max-width:980px){
+  .flow-graph{grid-template-columns:1fr;padding:16px 4%;gap:14px}
+  .flow-head{flex-wrap:wrap;gap:8px 14px;padding:12px;font-size:12px}
+  .flow-head b{font-size:14px}
+  .flow-head a{padding-left:12px}
+  .fork{display:none}
+  .flow-stage{height:auto;grid-auto-rows:auto;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .phase{position:static;grid-column:1/-1;font-size:11px}
+  .flow-stage button{gap:3px 6px;padding:8px;grid-template-columns:16px 1fr;min-height:50px}
+  .flow-stage button:only-of-type{grid-column:1/-1;grid-template-columns:16px 1fr auto}
+  .flow-stage button:only-of-type small{grid-column:3}
+  .flow-stage button:not(:only-of-type) small{grid-column:1/-1}
+  .prompt{font-size:12px}
+  .prompt div{padding:10px 12px}
+  .prompt b{font-size:10px}
+}
+@media(max-width:580px){
+  .flow-head b{width:100%}
+  .flow-head a{margin-left:auto}
+  .flow-stage button:not(:only-of-type){display:flex;align-items:flex-start;flex-direction:column;justify-content:space-between;padding:8px 5px}
+  .flow-stage button:not(:only-of-type) svg{display:none}
+  .flow-stage b{font-size:clamp(10px,3.05vw,13px)}
+  .flow-stage small{font-size:clamp(10px,2.9vw,11px)}
+  .prompt{grid-template-columns:1fr}
+  .prompt div+div{border-left:0;border-top:1px solid #41171f}
+  .prompt b{display:inline;margin-right:8px}
+}
+@media(prefers-reduced-motion:reduce){.playing .active .phase:after{animation:none}.flow-stage button{transition:none}}
 .try-flow{gap:26px;margin-top:23px}
 .try-flow p{max-width:68ch;margin:0;color:var(--dim);font-size:14px}
 .try-agent,.jump{display:inline-block;padding:12px 18px;font-weight:bold;color:#0b0305;background:var(--red);white-space:nowrap}
@@ -154,26 +201,10 @@ kbd{font:inherit;color:var(--paper);white-space:nowrap}
 #inside figcaption{margin-top:12px}
 .snippet pre{min-width:0}
 @media(max-width:1100px){
-  .flow-graph{padding-inline:3%;grid-template-columns:1fr .32fr 1.45fr .32fr 1fr}
-  .command,.reviewers button{padding-inline:10px}
-  .reviewers button{font-size:12px}
-  .reviewers b:before{display:none}
-  .reviewers b{font-size:14px}
   .intro p{font-size:clamp(14px,1.6vw,16px)}
 }
 @media(max-width:840px){
-  .flow-graph{grid-template-columns:1fr;padding:16px 6%}
-  .flow-head,.prompt{gap:10px;font-size:12px;padding:12px}
-  .flow-head b{display:none}
-  .command{display:flex;align-items:center;justify-content:space-between;gap:8px}
-  .command code{margin:0;font-size:12px}
-  .command strong{font-size:14px}
-  .fork{display:none}
-  .reviewers{position:relative;padding:13px 0 13px 16px;gap:8px;border-left:1px solid #b72f46;margin-left:13px}
-  .reviewers button{height:44px;position:relative}
-  .reviewers button:after{content:'';position:absolute;top:50%;left:-19px;width:17px;border-top:1px solid #b72f46}
-  .prompt,.try-flow,.gallery-head{flex-direction:column;align-items:flex-start}
-  .prompt{min-height:112px;gap:6px}
+  .try-flow,.gallery-head{flex-direction:column;align-items:flex-start}
   .try-flow{gap:14px}
   .intro p{font-size:clamp(13px,3.55vw,16px)}
   .links{font-size:13px;gap:16px}

@@ -18,10 +18,11 @@ motion.onclick = () => toggle(!document.body.classList.contains('paused'));
 
 const captions = {
   parallel: select('#shot').alt,
-  chat: 'Switch between conversations or open a new agent without losing a draft.',
-  transcript: 'Expand a tool call to see the file an agent read and the output it returned.',
-  review: 'Read the proposed change beside the original before accepting it.',
-  panes: 'Edit C and Blood files side by side.',
+  timeline: 'The same nine steps on a timeline. The two groups of overlapping bars show where the simulated agents worked in parallel.',
+  chat: 'Switch chats or start a new one without losing a draft. This conversation uses a local demo agent.',
+  transcript: 'Expand a tool call to inspect what the local demo agent read and returned.',
+  review: 'Compare the buffer with Git and read inline notes from the local demo agent.',
+  panes: 'Keep a C buffer open while tracing pane layout in Blood.',
   project: 'Browse project files and preview code before opening it.',
   find: 'Filter by filename and preview the selected match.',
   code: 'Find an extension command and its key binding.',
@@ -57,11 +58,43 @@ for (const copy of document.querySelectorAll('.snippet button')) {
   };
 }
 
-const reviewers = document.querySelectorAll('.reviewers button');
-for (const reviewer of reviewers) {
-  reviewer.onclick = () => {
-    for (const item of reviewers) item.setAttribute('aria-pressed',String(item === reviewer));
-    select('.prompt b').textContent = reviewer.querySelector('b').textContent+' prompt';
-    select('.prompt code').textContent = reviewer.dataset.prompt;
-  };
+const graph = select('.flow-graph');
+const stages = [...graph.querySelectorAll('.flow-stage')];
+const nodes = [...graph.querySelectorAll('button')];
+const results = new Map(nodes.map(node => [node.dataset.step, node.dataset.result]));
+const replay = select('#replay');
+let timer;
+
+function inspect(node) {
+  for (const step of nodes) step.setAttribute('aria-pressed',String(step === node));
+  for (const stage of stages) stage.classList.toggle('active',stage.contains(node));
+  const provider = node.querySelector('small').textContent;
+  const command = provider === 'Python' || provider === 'Git';
+  select('.prompt b').textContent = provider + (command ? ' command' : ' prompt');
+  select('.prompt code').textContent = node.dataset.prompt.replace(/\$\{(\w+)\}/g,(_,id)=>results.get(id));
+  select('.prompt div:last-child code').textContent = node.dataset.result;
 }
+
+function stopReplay() {
+  clearTimeout(timer);
+  graph.classList.remove('playing');
+  replay.textContent = '▶ Play example';
+}
+
+for (const node of nodes) node.onclick = () => {
+  stopReplay();
+  inspect(node);
+};
+inspect(select('.flow-stage [aria-pressed=true]'));
+replay.hidden = false;
+replay.onclick = () => {
+  if (graph.classList.contains('playing')) return stopReplay();
+  graph.classList.add('playing');
+  replay.textContent = '■ Stop example';
+  let index = 0;
+  function advance() {
+    inspect(stages[index++].querySelector('button'));
+    timer = setTimeout(index < stages.length ? advance : stopReplay,2400);
+  }
+  advance();
+};

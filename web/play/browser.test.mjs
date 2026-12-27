@@ -6,28 +6,49 @@ const browser=await chromium.launch()
 try {
   const graph=await browser.newPage({reducedMotion:'reduce'})
   await graph.goto(url)
-  const source=await graph.request.get(new URL('/team-review.braki',url).href)
+  const source=await graph.request.get(new URL('/redraw.braki',url).href)
   assert.equal(source.status(),200)
   const workflow=await source.text()
-  const reviewers=graph.locator('.reviewers button')
-  assert.deepEqual(await reviewers.locator('b').allTextContents(),['OpenCode','Codex','Claude Code','Grok'])
-  const prompt=await graph.locator('.prompt code').innerText()
-  assert.ok(workflow.includes('opencode("Performance", "'+prompt+'")'))
-  assert.equal(await graph.locator('.prompt b').innerText().then(s=>s.toLowerCase()),'opencode prompt')
-  for (const width of [841,1440,2288,3440]) {
+  const nodes=graph.locator('.flow-stage button')
+  assert.deepEqual(await nodes.locator('small').allTextContents(),
+    ['Git','OpenCode','Codex','Claude Code','OpenCode','Codex','Claude Code','Grok','Python'])
+  const samples=await nodes.evaluateAll(items=>Object.fromEntries(items.map(b=>[b.dataset.step,b.dataset.result])))
+  for (const node of await nodes.all()) {
+    const [key,task,label]=await node.evaluate(b=>[b.dataset.step,b.dataset.prompt,b.querySelector('b').textContent])
+    const line=workflow.split('\n').find(l=>l.startsWith(key+' = '))
+    assert.ok(line?.includes('("'+label+'", "'+task+'")'),key)
+    await node.click()
+    assert.equal(await graph.locator('.prompt code').first().textContent(),task.replace(/\$\{(\w+)\}/g,(_,id)=>samples[id]))
+    assert.equal(await graph.locator('.prompt code').last().textContent(),samples[key])
+    assert.equal(await graph.locator('.flow-stage [aria-pressed=true]').count(),1)
+  }
+  await graph.locator('#replay').click()
+  await graph.locator('.playing .flow-stage:first-child.active').waitFor()
+  await graph.locator('.playing .flow-stage[aria-label="Trace"].active').waitFor()
+  await graph.locator('[data-step=target]').click()
+  assert.equal(await graph.locator('.flow-graph.playing').count(),0)
+  for (const width of [320,375,580,581,768,980,981,1100,1241,1440,2288,3440,5120]) {
     await graph.setViewportSize({width,height:980})
     const offsets=await graph.locator('.flow-graph').evaluate(el=>{
-      const [fork,join]=[...el.querySelectorAll('.fork')].map(svg=>svg.getScreenCTM())
-      const paths=el.querySelectorAll('#review-branches path')
-      return [...el.querySelectorAll('.reviewers button')].flatMap((card,i)=>{
-        const {left,right,top,height}=card.getBoundingClientRect()
-        const tip=paths[i].getPointAtLength(paths[i].getTotalLength())
-        const input=tip.matrixTransform(fork)
-        const output=tip.matrixTransform(join)
-        return [input.x-left,output.x-right,input.y-top-height/2,output.y-top-height/2]
+      const boxes=stage=>[...stage.querySelectorAll('button')].map(b=>b.getBoundingClientRect())
+      const stages=[...el.querySelectorAll('.flow-stage')].map(boxes)
+      const paths=[...el.querySelectorAll('#branches path')]
+      if(el.scrollWidth>el.clientWidth+1 || [...el.querySelectorAll('button')].some(b=>b.scrollWidth>b.clientWidth+1||b.scrollHeight>b.clientHeight+1))return [Infinity]
+      return [...el.querySelectorAll('.fork')].flatMap((svg,index)=>{
+        if(!svg.clientWidth)return []
+        const matrix=svg.getScreenCTM()
+        const join=svg.classList.contains('join')
+        const hub=stages[join?index+1:index][0]
+        return stages[join?index:index+1].flatMap((card,i)=>{
+          const path=paths[i]
+          const tip=path.getPointAtLength(path.getTotalLength()).matrixTransform(matrix)
+          const start=path.getPointAtLength(0).matrixTransform(matrix)
+          return [tip.x-(join?card.right:card.left),tip.y-card.top-card.height/2,
+                  start.x-(join?hub.left:hub.right),start.y-hub.top-hub.height/2]
+        })
       })
     })
-    assert.equal(offsets.length,16)
+    assert.equal(offsets.length,width>980?48:0,`Workflow geometry at ${width}px`)
     assert.ok(offsets.every(px=>Math.abs(px)<1),`Workflow connectors at ${width}px: ${offsets}`)
   }
   await graph.close()
@@ -137,14 +158,8 @@ try {
     await page.locator('#capture').click()
     assert(await page.locator('#inside figure').isVisible())
     assert.equal(await page.locator('a[href*="/pull/"]').count(),0)
-    for(const reviewer of await page.locator('.reviewers button').all()){
-      await reviewer.click()
-      const prompt=await page.locator('.prompt code').textContent()
-      assert.equal(prompt,await reviewer.getAttribute('data-prompt'))
-      assert.ok(workflow.includes(prompt))
-      assert.equal(await page.locator('.reviewers [aria-pressed=true]').count(),1)
-      assert.equal(await reviewer.getAttribute('aria-pressed'),'true')
-    }
+    await page.locator('[data-step=fix]').click()
+    assert.match(await page.locator('.prompt code').first().textContent(),/view\.blood:62/)
     await page.locator('.try-agent').click()
     await page.locator('#helper .start').waitFor()
     await page.locator('#capture').click()
@@ -153,7 +168,10 @@ try {
       await b.click()
       const id=await b.getAttribute('data-id')
       assert.equal(await page.locator('#enlarge').getAttribute('href'),'/'+id+'.png')
-      await page.locator('#shot').evaluate(img=>img.decode())
+      assert.deepEqual(await page.locator('#shot').evaluate(async img=>{
+        await img.decode()
+        return [img.naturalWidth,img.naturalHeight]
+      }),[1920,960])
       await page.locator('.jump').click()
       await page.waitForFunction(()=>document.querySelectorAll("#next [aria-pressed=true]").length===1)
       assert.equal(await page.locator('#next [aria-pressed=true]').count(),1)

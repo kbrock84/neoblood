@@ -5,23 +5,23 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#050405">
 <title>Neoblood — Modal editing and agent orchestration</title>
-<meta name="description" content="A modal terminal editor written in Blood. Run agents in parallel with Braki, inspect tool calls and review patches without leaving your code.">
+<meta name="description" content="A modal terminal editor written in Blood. Orchestrate agents with Braki, inspect tool calls and review patches without leaving your code.">
 <link rel="canonical" href="https://neoblood.dev/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Neoblood">
 <meta property="og:url" content="https://neoblood.dev/">
-<meta property="og:title" content="Neoblood — Modal editing. Parallel agents.">
+<meta property="og:title" content="Neoblood — Modal editing. Agent workflows.">
 <meta property="og:description" content="Orchestrate agents with Braki, review patches and play Blood Hunt in a terminal editor built in Blood. Try the editor in your browser.">
-<meta property="og:image" content="https://neoblood.dev/cover.png?v=2">
+<meta property="og:image" content="https://neoblood.dev/cover.png?v=3">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Neoblood — Modal editing. Parallel agents. A black castle stands against a blood-red moon.">
+<meta property="og:image:alt" content="Neoblood — Modal editing. Agent workflows. A black castle stands against a blood-red moon.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Neoblood — Modal editing. Parallel agents.">
+<meta name="twitter:title" content="Neoblood — Modal editing. Agent workflows.">
 <meta name="twitter:description" content="Run agents with Braki, review their work and keep editing. Try the Blood-powered terminal editor in your browser.">
-<meta name="twitter:image" content="https://neoblood.dev/cover.png?v=2">
-<meta name="twitter:image:alt" content="Neoblood — Modal editing. Parallel agents. A black castle stands against a blood-red moon.">
+<meta name="twitter:image" content="https://neoblood.dev/cover.png?v=3">
+<meta name="twitter:image:alt" content="Neoblood — Modal editing. Agent workflows. A black castle stands against a blood-red moon.">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
 <link rel="icon" type="image/svg+xml" href="/mark.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
@@ -44,49 +44,101 @@
     <div class="eyebrow"><i></i> Pre-release &nbsp;/&nbsp; 0.1.0-dev</div>
     <h1><img src="/name.svg" alt="Neoblood" width="612" height="160"></h1>
     <div class="cut" aria-hidden="true"><b></b><b></b><b></b><b></b></div>
-    <p>A modal terminal editor written in <a href="https://blood-lang.org/">Blood</a>. <br>Run agents in parallel. Review patches.</p>
+    <p>A modal terminal editor written in <a href="https://blood-lang.org/">Blood</a>. <br>Orchestrate agents. Review patches.</p>
     <div class="links"><a class="primary" href="#editor"><strong>&gt;_</strong> Open editor</a>
     <a class="see" href="#agents">Explore agents <span>↓</span></a></div>
   </div>
   <div class="rim"><span>01 <em></em> The first cut</span><button id="motion" hidden>Ⅱ &nbsp; Pause motion</button></div>
 </section>
 <section class="inside" id="agents" aria-labelledby="agents-title">
-  <div class="eyebrow">02 <em></em> Agent orchestration</div>
-  <h2 id="agents-title">One review<span>.</span> Four agents<span>.</span></h2>
-  <p class="lede">Braki runs OpenCode, Codex, Claude Code and Grok in parallel. Select a reviewer to see what it checks.</p>
+  <div class="eyebrow">02 <em></em> Braki workflows</div>
+  <h2 id="agents-title">Orchestrate your agents<span>.</span></h2>
+  <p class="lede">Define a workflow in a .braki file. Run agents and local commands in parallel, pass results between models and approve each step from Neoblood.</p>
 
   <div class="workflow">
     <div class="flow-head">
-      <b>BRAKI</b> team-review.braki
-      <a href="/team-review.braki" download>Download ↓</a>
+      <b>Trace a slow redraw</b>
+      <button type="button" id="replay" hidden>▶ Play example</button>
+      <a href="/redraw.braki" download>redraw.braki ↓</a>
     </div>
-    <div class="flow-graph">
-      <div class="command"><strong>Scope</strong><code>git status --short</code></div>
-      <svg aria-hidden="true" class="fork" viewBox="0 0 100 272" preserveAspectRatio="none">
-        <g id="review-branches">
-          <path d="M0 136H30Q50 136 50 119V51Q50 34 70 34H100"/>
-          <path d="M0 136H30Q50 136 50 119T70 102H100"/>
-          <path d="M0 136H30Q50 136 50 153T70 170H100"/>
-          <path d="M0 136H30Q50 136 50 153V221Q50 238 70 238H100"/>
+    <div class="flow-graph" role="group" aria-label="Select a workflow step to inspect its inputs and example result">
+      <div class="flow-stage" role="group" aria-label="Start">
+        <div class="phase">01 <span>Start</span></div>
+        <button aria-pressed="false" data-step="rev" data-prompt="git rev-parse --short HEAD" data-result="73a6cf7">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6a2.5 2.5 0 1 1 0-5 2.5 2.5 0 1 1 0 5M6 6v10m0 0a3 3 0 1 0 .1 0M18 9a3 3 0 1 0-.1 0M6 16c0-6 12 0 12-7"/></svg>
+          <b>Pin revision</b><small>Git</small>
+        </button>
+      </div>
+      <svg aria-hidden="true" class="fork" viewBox="0 0 100 258" preserveAspectRatio="none">
+        <g id="branches">
+          <path d="M0 129H26Q50 129 50 105V67Q50 43 74 43H100"/>
+          <path d="M0 129H100"/>
+          <path d="M0 129H26Q50 129 50 153V191Q50 215 74 215H100"/>
         </g>
       </svg>
-      <div class="reviewers" role="group" aria-label="Select an agent to inspect its prompt">
-        <button aria-pressed="true" data-prompt="Read src/terminal/host.blood. Flag one avoidable redraw, or say none."><b>OpenCode</b> Performance</button>
-        <button aria-pressed="false" data-prompt="Read src/agents/desk.blood. Report one concrete race risk, or say none."><b>Codex</b> Adversarial</button>
-        <button aria-pressed="false" data-prompt="Check how src/agents/desk.blood separates the editor from execution. Summarize in two lines."><b>Claude Code</b> Architecture</button>
-        <button aria-pressed="false" data-prompt="Read src/terminal/run.blood. Identify one keyboard navigation issue, or say none."><b>Grok</b> UX</button>
+      <div class="flow-stage" role="group" aria-label="Trace">
+        <div class="phase">02 <span>Trace</span></div>
+        <button aria-pressed="false" data-step="host" data-prompt="At ${rev}, read src/terminal/host.blood. Where is a repaint requested? Return one line number only." data-result="177">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12h5l3-9 6 18 3-9h5"/></svg>
+          <b>Event loop</b><small>OpenCode</small>
+        </button>
+        <button aria-pressed="false" data-step="layout" data-prompt="At ${rev}, read src/terminal/layout.blood. Where is pane width recalculated? Return one line number only." data-result="22">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM10 4v16M10 11h11"/></svg>
+          <b>Pane layout</b><small>Codex</small>
+        </button>
+        <button aria-pressed="false" data-step="view" data-prompt="At ${rev}, read src/terminal/view.blood. Where might drawing repeat work? Return one line number only." data-result="62">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l9-4 9 4-9 4zM3 12l9 4 9-4M3 18l9 4 9-4"/></svg>
+          <b>Code painting</b><small>Claude Code</small>
+        </button>
       </div>
-      <svg aria-hidden="true" class="fork join" viewBox="0 0 100 272" preserveAspectRatio="none">
-        <use href="#review-branches"/>
+      <svg aria-hidden="true" class="fork join" viewBox="0 0 100 258" preserveAspectRatio="none">
+        <use href="#branches"/>
       </svg>
-      <div class="command"><strong>Whitespace</strong><code>git diff --check</code></div>
+      <div class="flow-stage" role="group" aria-label="Decide">
+        <div class="phase">03 <span>Decide</span></div>
+        <button aria-pressed="true" data-step="target" data-prompt="Inspect src/terminal/ at host.blood:${host}, layout.blood:${layout} and view.blood:${view}. Pick one redraw hotspot. Return only file.blood:line." data-result="view.blood:62">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 1-.01 0M12 1v6m0 10v6M1 12h6m10 0h6M11 12h2"/></svg>
+          <b>Pick a target</b><small>OpenCode</small>
+        </button>
+      </div>
+      <svg aria-hidden="true" class="fork" viewBox="0 0 100 258" preserveAspectRatio="none">
+        <use href="#branches"/>
+      </svg>
+      <div class="flow-stage" role="group" aria-label="Plan">
+        <div class="phase">04 <span>Plan</span></div>
+        <button aria-pressed="false" data-step="fix" data-prompt="Read src/terminal/${target}. Propose the smallest change to reduce redraws and explain the tradeoff." data-result="Redraw only changed rows. Invalidate the full view on resize.">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6M14 3l-4 18"/></svg>
+          <b>Plan a fix</b><small>Codex</small>
+        </button>
+        <button aria-pressed="false" data-step="test" data-prompt="Read src/terminal/${target}. Design a regression test for stale cells after a resize. Give inputs and expected output." data-result="Resize from 120 to 80 columns. Check the right edge for stale glyphs.">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8M10 3v7L4 20q0 1 2 1h12q2 0 2-1l-6-10V3M8 14h8"/></svg>
+          <b>Regression test</b><small>Claude Code</small>
+        </button>
+        <button aria-pressed="false" data-step="bench" data-prompt="Read src/terminal/${target}. Specify a repeatable benchmark for the proposed redraw optimization, with one metric." data-result="Replay 300 resize events and compare p95 frame time.">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18a10 10 0 1 1 18 0H3zM11 15l6-6M6 12h1M12 7v1"/></svg>
+          <b>Benchmark</b><small>Grok</small>
+        </button>
+      </div>
+      <svg aria-hidden="true" class="fork join" viewBox="0 0 100 258" preserveAspectRatio="none">
+        <use href="#branches"/>
+      </svg>
+      <div class="flow-stage" role="group" aria-label="Collect">
+        <div class="phase">05 <span>Collect</span></div>
+        <button aria-pressed="false" data-step="bundle" data-prompt="python3 -m json.tool" data-result="One JSON object with the revision, three traces, target, fix, test and benchmark.">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H7q-2 0-2 3v3l-3 3 3 3v3q0 3 2 3h2M15 3h2q2 0 2 3v3l3 3-3 3v3q0 3-2 3h-2"/></svg>
+          <b>Export JSON</b><small>Python</small>
+        </button>
+      </div>
     </div>
-    <div class="prompt" aria-live="polite"><b>OpenCode prompt</b><code>Read src/terminal/host.blood. Flag one avoidable redraw, or say none.</code></div>
+    <div class="prompt" aria-live="polite" aria-atomic="true">
+      <div><b>OpenCode prompt</b><code>Inspect src/terminal/ at host.blood:177, layout.blood:22 and view.blood:62. Pick one redraw hotspot. Return only file.blood:line.</code></div>
+      <div><b>Sample result</b><code>view.blood:62</code></div>
+    </div>
   </div>
 
   <div class="try-flow">
     <a class="try-agent" href="#checks">Try parallel checks <b>↗</b></a>
-    <p>Run four checks, review the patch and rerun in the browser. This local demo uses sample inputs. No provider account required.</p>
+    <p>Try a smaller workflow in the browser. Run four checks, review a patch and rerun the checks without a provider account.</p>
   </div>
 </section>
 <section id="next" aria-label="Browser editor">
@@ -130,7 +182,8 @@
     <button hidden class="jump">Open editor demo ↗</button>
   </div>
   <div class="switch" role="group" aria-label="Desktop screenshots">
-    <button data-id="parallel" aria-pressed="true">Agent workspace</button>
+    <button data-id="parallel" aria-pressed="true">Workflow runner</button>
+    <button data-id="timeline" aria-pressed="false">Timeline</button>
     <button data-id="chat" aria-pressed="false">Chats</button>
     <button data-id="transcript" aria-pressed="false">Tool calls</button>
     <button data-id="review" aria-pressed="false">Review</button>
@@ -142,8 +195,8 @@
     <button data-id="practice" aria-pressed="false">Practice</button>
   </div>
   <figure>
-    <a id="enlarge" href="/parallel.png"><img id="shot" src="/parallel.png" width="1512" height="744" loading="lazy" alt="Braki runs three inspections and four width checks before asking permission to test the patch."></a>
-    <figcaption aria-live="polite">Braki runs three inspections and four width checks before asking permission to test the patch.</figcaption>
+    <a id="enlarge" href="/parallel.png"><img id="shot" src="/parallel.png" width="1920" height="960" loading="lazy" alt="The full-screen Braki runner shows the fix, regression test and benchmark running in parallel. Agent responses are simulated."></a>
+    <figcaption aria-live="polite">The full-screen Braki runner shows the fix, regression test and benchmark running in parallel. Agent responses are simulated.</figcaption>
   </figure>
 </section>
 <section id="stack" class="inside">

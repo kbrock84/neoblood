@@ -182,7 +182,10 @@ function init(){
   window.addEventListener('hashchange',route);
   const jump=$('.jump');
   jump.hidden=false;
-  jump.onclick=()=>open($('#inside [aria-pressed="true"]').dataset.id);
+  jump.onclick=()=>{
+    const id=$('#inside [aria-pressed="true"]').dataset.id;
+    open(id==='timeline'?'parallel':id);
+  };
   canvas.onpointerdown=()=>canvas.focus({preventScroll:true});
   canvas.onkeydown=e=>{
     if(e.isComposing || e.altKey || e.metaKey || e.key==='Tab')return;

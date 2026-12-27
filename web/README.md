@@ -22,11 +22,13 @@ Rebuild the diagram from web/public with `braki stack.braki -o stack.svg`.
 
 ## Agent orchestration and the gallery
 
-[Explore agents](https://neoblood.dev/#agents) follows the [four-reviewer workflow](public/team-review.braki). Keep the roles and prompts aligned with the workflow. The website shows the prompts without dispatching them.
+[Explore agents](https://neoblood.dev/#agents) replays a [redraw investigation](public/redraw.braki). The browser uses fixed sample results and never starts providers. Selecting a step displays its prompt with the previous results filled in. Keep the step labels and prompts in sync with the download.
 
-[![Scope, four concurrent reviewers and the final whitespace check](public/team-review.svg)](public/team-review.braki)
+[![Two parallel phases joined by OpenCode selecting a target](public/redraw.svg)](public/redraw.braki)
 
-Preview with `braki run web/public/team-review.braki --plan` from a Neoblood checkout. To run it in Neoblood, use `:parallel web/public/team-review.braki`. Review every request. The four CLIs need their own sign-ins and can send code to paid providers. Use a Braki build with native `opencode()` support and OpenCode v2. Each reviewer is a read-only agent step. OpenCode uses the configured model by default. Append `(model provider/model)` to the performance step to select a specific model. To regenerate the diagram, run `braki web/public/team-review.braki -o web/public/team-review.svg`.
+From a clean, trusted Neoblood checkout, preview with `braki run web/public/redraw.braki --plan`. Start it in the desktop runner with `:parallel web/public/redraw.braki`. Use Git, Python 3, Braki with native OpenCode support, OpenCode v2, Codex, Claude Code and Grok. Each agent needs its own sign-in and can send project data to paid providers. Review the expanded prompts. The editor rejects long or multiline handoffs. The final local step formats the run results as JSON. Regenerate the diagram with `braki web/public/redraw.braki -o web/public/redraw.svg`.
+
+The desktop captures use a 1920 × 960 Kitty session with render.blood graphics. The runner uses the downloaded workflow with simulated provider responses and real Git and Python commands. The chat and inline note examples use disposable ACP peers. Both the graph and timeline link to the smaller browser checks demo.
 
 [Open the editor](https://neoblood.dev/#editor), [try the local checks](https://neoblood.dev/#checks) or [play Blood Hunt](https://neoblood.dev/#tutor). The gallery switches screenshots without loading the editor. Its demo button opens the corresponding scene in the same tab. The browser simulation checks the two known expressions against four widths. Only the desktop runs external agents or Braki.
 

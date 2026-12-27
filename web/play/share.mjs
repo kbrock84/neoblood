@@ -25,7 +25,7 @@ try {
   <canvas id="valley" width="960" height="600"></canvas>
   <main><header><img width="28" src="${mark}">neoblood.dev</header>
     <img class="word" src="${await svg('name.svg')}"><div class="cut"></div>
-    <p>Modal editing<b>.</b><br>Parallel agents<b>.</b></p>
+    <p>Modal editing<b>.</b><br>Agent workflows<b>.</b></p>
   </main>`)
   await page.addScriptTag({path:asset('valley.js')})
   await page.screenshot({path:asset('cover.png')})
