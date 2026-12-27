@@ -47,7 +47,7 @@ def explore():
     send("Space", "a")
     expect("Summon Moth", "Summon Rook")
     send("Escape")
-    expect("SEALS 1", "TURN 0")
+    expect("SEALS 1", "TURN 0", absent="Summon Rook")
     send("fW")
     expect("TURN 1", "SEALS 0")
     tm("resize-window", "-x", "36", "-y", "10")

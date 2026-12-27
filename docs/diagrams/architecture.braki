@@ -1,0 +1,22 @@
+diagram[Neoblood   /   The editor loop](down dark)
+
+ui = group[01    Input](row gap 46 red) {
+  key = terminal[Terminal host | Key, paste or resize](round red 216x74)
+  mode = [Modal dispatch | Motions and commands](round red 216x74)
+  focus = [Workspace | Focused window and tab](round red 216x74)
+  {key} > {mode} > {focus}
+}
+model = group[02    Editing](row gap 46 purple) {
+  agent = [Extension or agent | Proposed edit](round purple 216x74)
+  review = [Review | Accept on matching revision](round purple 216x74)
+  doc = file[Document | Text, revision and undo](round purple 216x74)
+  {agent} > {review} > {doc}
+}
+display = group[03    Redraw](row gap 46 teal) {
+  tty = monitor[Terminal | Cells and graphics](round teal 216x74)
+  frame = [Compose | Buffer, docks and overlays](round teal 216x74)
+  layout = [Layout | Pane sizes and viewport](round teal 216x74)
+  {layout} > {frame} > {tty}
+}
+{focus} -apply edit> {doc}
+{doc} -visible text> {layout}

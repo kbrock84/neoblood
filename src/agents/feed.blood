@@ -1,0 +1,164 @@
+namespace neoblood
+
+@derive(std.Json)
+pub struct Fragment { text: str, tone: str }
+
+@derive(std.Json)
+pub struct ChatLine { block: str, parts: Vec<Fragment> }
+
+@derive(std.Json)
+pub struct ToolCall { id: str, title: str, state: str, detail: str }
+
+pub struct Card {
+    call: ToolCall
+    open: bool = false
+}
+
+pub struct Feed {
+    size: u64 = 0
+    revision: u64 = 0
+    lines: Vec<ChatLine> = []
+    preview: Vec<ChatLine> = []
+    cards: Vec<Card> = []
+}
+
+pub fn agent_task(t: Task) -> bool { t.title.starts_with("ACP ") || t.title == ":opencode" }
+
+priv fn cost(line: ChatLine) -> u64 {
+    let n = 0u64
+    for part in line.parts { n += part.text.len()+24 }
+    n
+}
+
+priv fn push_line(mut f: Feed,move row: ChatLine) {
+    let n = cost(row)
+    while !f.lines.is_empty() && (f.lines.len() >= 192 || f.size+n > 131072) {
+        let old = f.lines.remove(0) ?? return
+        f.size -= cost(old)
+        if old.block == "tool" && !f.cards.is_empty() && old.parts[0].text == f.cards[0].call.id {
+            let _ = f.cards.remove(0) ?? return
+        }
+    }
+    f.revision += 1
+    f.size += n
+    f.lines.push(move row)
+}
+
+pub fn finish_feed(mut f: Feed) {
+    f.preview.clear()
+    for i in 0..f.cards.len() {
+        let state = f.cards[i].call.state
+        if state == "pending" || state == "in_progress" || state.is_empty() { f.cards[i].call.state = "stopped" }
+    }
+    f.revision += 1
+}
+
+pub fn feed_log(mut f: Feed,text: str) {
+    for line in text.split("\n") {
+        let tone = if line.starts_with("> ") { "prompt" } else if line.starts_with("+") { "green" }
+            else if line.starts_with("!") { "rose" } else { "dim" }
+        push_line(mut f,.{block:"",parts:[.{text:line.clone(),tone}]})
+    }
+}
+
+pub fn feed_event(mut f: Feed,r: Reply) {
+    f.revision += 1
+    if r.tag == "tool" {
+        let tool = std.json.decode<ToolCall>(r.before) ?? return
+        for i in 0..f.cards.len() {
+            if f.cards[i].call.id != tool.id { continue }
+            if !tool.title.is_empty() { f.cards[i].call.title = tool.title.clone() }
+            if !tool.state.is_empty() { f.cards[i].call.state = tool.state.clone() }
+            if !tool.detail.is_empty() { f.cards[i].call.detail = tool.detail.clone() }
+            return
+        }
+        if f.cards.len() >= 48 {
+            let old = f.cards.remove(0) ?? return
+            for i in 0..f.lines.len() {
+                if f.lines[i].block == "tool" && old.call.id == f.lines[i].parts[0].text {
+                    let marker = f.lines.remove(i) ?? return
+                    f.size -= cost(marker)
+                    break
+                }
+            }
+        }
+        push_line(mut f,.{block:"tool",parts:[.{text:tool.id.clone(),tone:""}]})
+        f.cards.push(.{call:move tool})
+        return
+    }
+    if r.tag == "preview" || r.tag == "markdown" {
+        let lines = std.json.decode<Vec<ChatLine>>(r.before) ?? return
+        if r.tag == "preview" { f.preview = move lines; return }
+        f.preview.clear()
+        let start = lines.len()-std.num.min(lines.len(),192u64)
+        for i in start..lines.len() {
+            push_line(mut f,.{block:lines[i].block.clone(),parts:std.mem.take(mut lines[i].parts)})
+        }
+    }
+}
+
+pub fn tools_picker(mut ws: Workspace,back: bool) {
+    ws.picker = Picker {mode:"TOOL CALLS",from_chat:back,hint:"Enter expand or collapse    Esc return"}
+    if !ws.desk.tasks.is_empty() {
+        let task = ws.desk.tasks[ws.desk.selected]
+        let n = task.feed.cards.len()
+        while n > 0 {
+            n -= 1
+            let card = task.feed.cards[n]
+            let label = if card.call.title.is_empty() { "Tool" } else { card.call.title.clone() }
+            ws.picker.rows.push(.{key:if card.open { "−" } else { "+" },path:card.call.id.clone(),title:label,detail:card.call.state.clone()})
+        }
+    }
+    if ws.picker.rows.is_empty() { ws.picker.hint = "No tools in this conversation" }
+    filter_picker(mut ws.picker)
+    ws.desk.composing = false
+}
+
+pub fn fold_tool(mut ws: Workspace) {
+    let key = ws.picker.rows[ws.picker.matches[ws.picker.index]].path.clone()
+    let i = ws.desk.selected
+    for j in 0..ws.desk.tasks[i].feed.cards.len() {
+        if ws.desk.tasks[i].feed.cards[j].call.id == key {
+            ws.desk.tasks[i].feed.cards[j].open = !ws.desk.tasks[i].feed.cards[j].open
+            ws.desk.tasks[i].feed.revision += 1
+            ws.desk.scroll = 0
+            ws.desk.reveal = key.clone()
+            break
+        }
+    }
+    ws.desk.show = true
+    ws.desk.composing = ws.picker.from_chat
+    ws.picker = Picker {}
+}
+
+// A low-frequency heartbeat belongs to visible running tasks only.
+pub fn heartbeat(mut d: Desk,now: u64) -> bool {
+    if !d.show || d.tasks.is_empty() { return false }
+    let t = d.tasks[d.selected]
+    if !agent_task(t) || t.state != "running" || !t.ask.is_empty() { return false }
+    let frame = (now/125000000)%8
+    if frame == d.beat { return false }
+    d.beat = frame
+    true
+}
+
+test "tool markers expire together with their folding controls" {
+    let f = Feed {}
+    let tool = ToolCall {id:"x",title:"Read",state:"pending",detail:""}
+    feed_event(mut f,.{id:1,tag:"tool",before:std.json.encode(tool),at:0,text:"",after:""})
+    assert f.cards.len() == 1
+    for _ in 0..192u64 { feed_log(mut f,"line") }
+    assert f.cards.is_empty() && f.lines.len() == 192
+    assert f.size == 192*28
+}
+
+test "activity stops on permission and idle states" {
+    let d = Desk {show:true}
+    d.tasks.push(.{id:1,owner:1,rev:0,title:"ACP local",path:""})
+    assert heartbeat(mut d,125000000)
+    d.tasks[0].ask = "Allow?"
+    assert !heartbeat(mut d,250000000)
+    d.tasks[0].ask.clear()
+    d.tasks[0].state = "ready"
+    assert !heartbeat(mut d,375000000)
+}

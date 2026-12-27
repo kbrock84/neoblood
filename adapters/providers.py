@@ -2,12 +2,47 @@
 import asyncio
 import json
 import os
+import shutil
 import stat
 import time
 from pathlib import Path
+from urllib.parse import quote
 import tempfile
+from controls import Controls
+from transcript import render, tool_event
+from review import parse_notes, review_prompt
 
-PRESETS = {"opencode": ["opencode", "acp"], "codex": ["codex-acp"]}
+PRESETS = {
+    "opencode": ["opencode", "acp"],
+    "codex": ["codex-acp"],
+    "claude": ["claude-agent-acp"],
+}
+
+
+def client_env():
+    # Private clients are a fallback for ACP only, including direct binary launches.
+    root = Path.home() / ".local/share/neoblood/clients-v1"
+    modules = root / "node_modules"
+    paths = [os.environ.get("PATH", os.defpath), str(root / "bin"),
+             str(modules / "@opencode/cli-linux-x64/bin"), str(modules / ".bin")]
+    return dict(os.environ, PATH=os.pathsep.join(paths))
+
+
+def available_providers(entries):
+    """Resolve the same overrides and private client paths as agent(), without launching them."""
+    if not isinstance(entries, dict):
+        raise ValueError("Check agents in tools.json")
+    path = client_env()["PATH"]
+    for name, args in (PRESETS | entries).items():
+        if (not name or len(name) > 96 or not name.isprintable() or "@" in name or
+                any(c.isspace() for c in name) or not isinstance(args, list) or not args or
+                not all(isinstance(x, str) and x and "\0" not in x for x in args)):
+            continue
+        # Clients start in a private directory. A project-relative path cannot resolve there.
+        if "/" in args[0] and not os.path.isabs(args[0]):
+            continue
+        if shutil.which(args[0], path=path):
+            yield name
 
 
 def permission(params):
@@ -38,6 +73,22 @@ def permission(params):
     return option["optionId"], question
 
 
+def prompt_blocks(text, attachments, embedded):
+    blocks = [{"type": "text", "text": text}]
+    if len(attachments) > 8 or sum(len(a["text"].encode()) for a in attachments) > 65536:
+        raise ValueError("Too much context")
+    for item in attachments:
+        ref, source = item["name"], item["text"]
+        # Use a private URI. The provider has no access to the source path via ACP.
+        if embedded:
+            blocks.append({"type": "text", "text": "@" + ref})
+            blocks.append({"type": "resource", "resource": {
+                "uri": "neoblood://snapshot/" + quote(ref, safe=""), "text": source, "mimeType": "text/plain"}})
+        else:
+            blocks[0]["text"] += f"\n\n@{ref}\n{source}"
+    return blocks
+
+
 class Session:
     def __init__(self, job, directory):
         self.job = job
@@ -46,13 +97,29 @@ class Session:
         self.directory = Path(directory)
         self.file = self.directory / "buffer.txt"
         self.context = False
+        self.embedded = False
+        self.reviewing = job.req.get("op") == ":review"
+        self.answer = ""
         self.streaming = ""
         self.updated = 0
+        self.controls = Controls(job)
+        self.early = {}
 
-    def flush(self):
+    async def flush(self, final=True):
+        if not self.streaming:
+            return
+        # Preserve Markdown structure across arbitrary ACP fragments. Repaint
+        # previews at most six times per second, then commit each block once.
+        if not final and time.monotonic()-self.updated < .16 and len(self.streaming) < 32768:
+            return
         while self.streaming:
-            self.job.emit(self.streaming[:1800], "stream")
-            self.streaming = self.streaming[1800:]
+            chunk = self.streaming[:32768]
+            commit = final or len(chunk) == 32768
+            packet = await asyncio.to_thread(render, chunk)
+            self.job.emit("", "markdown" if commit else "preview", before=packet)
+            if not commit:
+                break
+            self.streaming = self.streaming[len(chunk):]
         self.updated = time.monotonic()
 
     def stage(self, text):
@@ -125,21 +192,37 @@ class Session:
         method = msg["method"]
         valid = self.sid and p.get("sessionId") == self.sid
         if "id" not in msg:
+            if method == "session/update" and self.job.req.get("op") == ":chat":
+                data = p.get("update", {})
+                kind = data.get("sessionUpdate")
+                if kind in ("available_commands_update", "config_option_update"):
+                    if valid:
+                        self.controls.update(data)
+                    elif not self.sid:
+                        self.early[kind] = p
+                    return
             if not valid or method != "session/update":
                 return
             update = p["update"]
             kind = update.get("sessionUpdate")
             if kind == "agent_message_chunk" and update["content"]["type"] == "text":
+                if self.reviewing:
+                    if prompting:
+                        self.answer += update["content"]["text"]
+                        if len(self.answer) > 32768:
+                            raise ValueError("Review response too large")
+                    return
                 self.streaming += update["content"]["text"]
-                if len(self.streaming) >= 1800 or time.monotonic()-self.updated > .05:
-                    self.flush()
+                await self.flush(final=False)
             elif kind in ("tool_call", "tool_call_update"):
-                self.flush()
-                self.job.emit("/ Tool  " + update.get("title", update.get("status", "update")))
+                await self.flush()
+                payload = tool_event(update)
+                if payload:
+                    self.job.emit("", "tool", before=payload)
             return
         if valid and method == "session/request_permission":
-            self.flush()
-            grant = permission(p) if prompting else None
+            await self.flush()
+            grant = permission(p) if prompting and not self.reviewing else None
             outcome = {"outcome": "cancelled"}
             if grant:
                 option_id, question = grant
@@ -164,47 +247,40 @@ class Session:
                                                           "writeTextFile": self.context}})
         if info["protocolVersion"] != 1:
             raise ValueError("Unsupported ACP version")
+        self.embedded = info.get("agentCapabilities", {}).get("promptCapabilities", {}).get("embeddedContext") is True
         self.job.emit(f"+ {name}   /   ACP v1")
         session = await self.call("session/new", cwd=str(self.directory), mcpServers=[])
         self.sid = session["sessionId"]
         if not self.sid:
             raise ValueError("No session")
         self.job.emit("+ Session ready")
-        option = next((o for o in session.get("configOptions", [])
-                       if o.get("category") == "model" and o["type"] == "select"), None)
-        if option:
-            ids = [v["value"] for group in option["options"]
-                   for v in group.get("options", [group]) if "value" in v]
-        else:
-            ids = [m["modelId"] for m in session.get("models", {}).get("availableModels", [])]
+        self.controls.configure(session.get("configOptions"), session.get("models"))
+        for params in self.early.values():
+            if params.get("sessionId") == self.sid:
+                self.controls.update(params["update"])
+        self.early.clear()
+        ids = self.controls.selects.get("model", (None, None, {}))[2]
         if model:
-            if model not in ids:
-                raise ValueError("Model not advertised")
-            if option:
-                await self.call("session/set_config_option", sessionId=self.sid,
-                                configId=option["id"], value=model)
-            else:
-                await self.call("session/set_model", sessionId=self.sid, modelId=model)
-            self.job.emit("+ Model  "+model)
+            await self.controls.choose(self, "model", model)
         elif ids and self.job.req["op"] != ":chat":
             self.job.emit("/ Models")
-            for identifier in ids[:18]:
+            for identifier in list(ids)[:18]:
                 self.job.emit(identifier)
 
-    async def prompt(self, text):
+    async def prompt(self, text, attachments=()):
         before = self.job.req["source"]
         if self.context:
             text += f"\n\nSelected snapshot: {self.file}\n{before}"
         try:
             stop = await self.call("session/prompt", sessionId=self.sid,
-                                   prompt=[{"type": "text", "text": text}])
+                                   prompt=prompt_blocks(text, attachments, self.embedded))
         except asyncio.CancelledError:
             try:
                 await asyncio.wait_for(self.send(method="session/cancel", params={"sessionId": self.sid}), .025)
             except (OSError, asyncio.TimeoutError):
                 pass
             raise
-        self.flush()
+        await self.flush()
         if stop.get("stopReason") != "end_turn":
             raise ValueError("Turn incomplete / changes discarded")
         if self.context:
@@ -232,26 +308,45 @@ async def agent(job):
     args = job.argv("agents", name, PRESETS.get(name))
     with tempfile.TemporaryDirectory(prefix="nb-acp-") as directory:
         session = Session(job, directory)
-        session.context = text.startswith("@buffer ")
+        if session.reviewing:
+            text = review_prompt(r["source"], text)
+        session.context = not session.reviewing and text.startswith("@buffer ")
         if session.context:
             text = text[len("@buffer "):]
             session.stage(r["source"])
-        await job.start(args, cwd=directory)
+        await job.start(args, cwd=directory, env=client_env())
         await asyncio.wait_for(session.connect(name, model), 60)
+        if session.reviewing:
+            await asyncio.wait_for(session.prompt(text), 120)
+            notes = parse_notes(session.answer, r["source"])
+            job.emit(f"{len(notes)} line notes", "notes", before=json.dumps(notes, ensure_ascii=False))
+            return
+        attachments = r.get("attachments", [])
         while True:
             if text:
-                job.emit("> " + text)
-                await asyncio.wait_for(session.prompt(text), 120)
+                labels = "".join("  @" + a["name"] for a in attachments)
+                job.emit("> " + text + labels, "prompt")
+                await asyncio.wait_for(session.prompt(text, attachments), 120)
+                attachments = []
             # A snapshot grants access for a single turn only.
             if r["op"] != ":chat" or session.context:
                 return
             job.followup = asyncio.get_running_loop().create_future()
-            job.emit("Ctrl-G  /  reply in this session", "ready")
+            job.emit("Ctrl-L  /  reply in this session", "ready")
             try:
                 async with asyncio.timeout(300):
-                    text = await session.wait_for_prompt(job.followup)
+                    follow = await session.wait_for_prompt(job.followup)
             except TimeoutError:
                 job.emit("/ Session closed after 5 minutes idle")
                 return
             finally:
                 job.followup = None
+            if follow["op"] == ":say":
+                text = follow["arg"]
+                attachments = follow.get("attachments", [])
+            else:
+                text = ""
+                try:
+                    await asyncio.wait_for(session.controls.choose(session, follow["op"][1:], follow["arg"]), 30)
+                except ValueError as exc:
+                    job.emit(str(exc), "control_error")

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 873 306" width="873" height="306" role="img" aria-label="Neoblood   /   Agent activity" font-family="&#39;Segoe UI&#39;, system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif">
+<title>Neoblood   /   Agent activity</title>
+<rect width="100%" height="100%" fill="#11151c"/>
+<text x="436.5" y="41.25" font-size="18" font-weight="600" text-anchor="middle" fill="#e9edf3">Neoblood / Agent activity</text>
+<g transform="translate(436.5 63)">
+<path d="M-217.5,36L-103.8,36" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M-97.5,36L-106.5,40.05L-106.5,31.95Z" fill="#78869b"/>
+<path d="M97.5,36L211.2,36" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M217.5,36L208.5,40.05L208.5,31.95Z" fill="#78869b"/>
+<path d="M-217.5,36L-165.5,36Q-157.5,36 -157.5,44L-157.5,175Q-157.5,183 -149.5,183L-103.8,183" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M-97.5,183L-106.5,187.05L-106.5,178.95Z" fill="#78869b"/>
+<path d="M97.5,183L149.5,183Q157.5,183 157.5,175L157.5,44Q157.5,36 165.5,36L211.2,36" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M217.5,36L208.5,40.05L208.5,31.95Z" fill="#78869b"/>
+<path d="M-315,72L-315,140.7" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M-315,147L-319.05,138L-310.95,138Z" fill="#78869b"/>
+<g transform="translate(-412.5 0)"><path d="M8,0H187A8,8 0 0 1 195,8V64A8,8 0 0 1 187,72H8A8,8 0 0 1 0,64V8A8,8 0 0 1 8,0Z" fill="#3a1d24" stroke="#de575d" stroke-width="1.5" stroke-linejoin="round"/><text x="97.5" y="31" font-size="14" font-weight="600" text-anchor="middle" fill="#e6c1c7">ACP session</text><text x="97.5" y="50.5" font-size="12" font-weight="400" text-anchor="middle" fill="#cca8af">One conversation</text></g>
+<g transform="translate(-97.5 0)"><path d="M8,0H187A8,8 0 0 1 195,8V64A8,8 0 0 1 187,72H8A8,8 0 0 1 0,64V8A8,8 0 0 1 8,0Z" fill="#282242" stroke="#916edd" stroke-width="1.5" stroke-linejoin="round"/><text x="97.5" y="31" font-size="14" font-weight="600" text-anchor="middle" fill="#cfc8ed">Message chunks</text><text x="97.5" y="50.5" font-size="12" font-weight="400" text-anchor="middle" fill="#b6afd3">Markdown and syntax</text></g>
+<g transform="translate(-97.5 147)"><path d="M8,0H187A8,8 0 0 1 195,8V64A8,8 0 0 1 187,72H8A8,8 0 0 1 0,64V8A8,8 0 0 1 8,0Z" fill="#282242" stroke="#916edd" stroke-width="1.5" stroke-linejoin="round"/><text x="97.5" y="31" font-size="14" font-weight="600" text-anchor="middle" fill="#cfc8ed">Tool events</text><text x="97.5" y="50.5" font-size="12" font-weight="400" text-anchor="middle" fill="#b6afd3">Merge by call ID</text></g>
+<g transform="translate(217.5 0)"><path d="M8,0H187A8,8 0 0 1 195,8V64A8,8 0 0 1 187,72H8A8,8 0 0 1 0,64V8A8,8 0 0 1 8,0Z" fill="#102e36" stroke="#2ea1ab" stroke-width="1.5" stroke-linejoin="round"/><text x="97.5" y="31" font-size="14" font-weight="600" text-anchor="middle" fill="#b2d7de">Terminal transcript</text><text x="97.5" y="50.5" font-size="12" font-weight="400" text-anchor="middle" fill="#9abec5">Space ao folds tools</text></g>
+<g transform="translate(-412.5 147)"><path d="M8,0H187A8,8 0 0 1 195,8V64A8,8 0 0 1 187,72H8A8,8 0 0 1 0,64V8A8,8 0 0 1 8,0Z" fill="#3a1d24" stroke="#de575d" stroke-width="1.5" stroke-linejoin="round"/><text x="97.5" y="31" font-size="14" font-weight="600" text-anchor="middle" fill="#e6c1c7">Permission request</text><text x="97.5" y="50.5" font-size="12" font-weight="400" text-anchor="middle" fill="#cca8af">Explicit decision</text></g>
+<rect x="-177.25" y="25" width="39.5" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="-157.5" y="40" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Text</text>
+<rect x="132.94" y="25" width="49.12" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="157.5" y="40" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Spans</text>
+<rect x="-186.87" y="98.5" width="58.75" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="-157.5" y="113.5" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Activity</text>
+<rect x="131.88" y="98.5" width="51.25" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="157.5" y="113.5" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Status</text>
+<rect x="-332.44" y="98.5" width="34.88" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="-315" y="113.5" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Ask</text>
+</g>
+</svg>

@@ -13,7 +13,7 @@ LENSES = {
     "performance": "Performance review. Check input latency, allocations, redraw, idle work and large projects. "
                    "Distinguish measurements from estimates and propose a targeted benchmark where needed.",
     "architecture": "Architecture review. Check docs/roadmap.md, minimality, boundaries, portability and tests. "
-                    "Flag unnecessary dependencies, premature APIs and scope that deserves a separate PR.",
+                    "Check the affected Braki diagrams and SVGs against the behavior. Flag unnecessary dependencies, premature APIs and oversized scope.",
     "ux": "UX review. Walk the actual user task. Compare familiar Neovim behavior, keyboard focus, discoverability, "
           "errors, undo, accessibility, Blood theme contrast, Unicode, narrow terminals and resizing.",
 }
@@ -201,9 +201,13 @@ def draft(base):
     if github(f"git/ref/heads/{base}")["object"]["sha"] != start or not current(data):
         sys.exit("The remote base or ticket changed. Recheck the stack before publishing.")
     n = issue["number"]
+    head = git("rev-parse", "HEAD")
+    gallery = f"https://github.com/{REPO}/tree/{head}/docs/diagrams"
+    image = f"https://raw.githubusercontent.com/{REPO}/{head}/docs/diagrams/architecture.braki.svg"
     body = (f"Refs #{n}\n<!-- neoblood-ticket:{n} -->\n\n{git('log', '-1', '--format=%B')}\n\n"
             f"Review rounds completed: {data['rounds']}. Passed git diff --check and make ci.\n\n"
-            f"Base branch: {base}. Awaiting maintainer review.")
+            f"Base branch: {base}. Awaiting maintainer review.\n\n"
+            f"[![Editor architecture]({image})]({gallery})\n\n[All diagrams and sources]({gallery})")
     git("push", f"https://github.com/{REPO}.git", f"HEAD:refs/heads/{branch}")
     subprocess.run(["gh", "pr", "create", "--draft", "--repo", REPO, "--base", base, "--head", branch,
                     "--title", f"#{n} {issue['title']}", "--body", body], check=True)

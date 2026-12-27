@@ -1,0 +1,19 @@
+diagram[Blood Hunt   /   One turn in review](down dark)
+
+play = group[01    Read the move](row gap 50 red) {
+  key = terminal[Vim command | Motion or action](round red 212x74)
+  aim = [Resolve target | Direction or landmark](round red 212x74)
+  act = [Player turn | Move or strike](round red 212x74)
+  {key} > {aim} > {act}
+}
+world = group[02    Update the dungeon](row gap 50 purple) {
+  draw = monitor[render.blood | Map, sprites and effects](round purple 212x74)
+  turn = [Encounter | Health and objectives](round purple 212x74)
+  mob = [Monster turn | Threat and attack](round purple 212x74)
+  {mob} > {turn} > {draw}
+}
+win = [Clear the floor | Progress to the next map](round teal 240x74)
+die = [Defeat | Reset the run](round orange 240x74)
+{act} > {mob}
+{turn} -clear> {win}
+{turn} -fall> {die}

@@ -1,0 +1,16 @@
+diagram[Neoblood   /   Review without editing](down dark)
+source = [Open buffer | Current revision](round red 216x72)
+agent = [ACP review | Explicit buffer sharing](round purple 216x72)
+notes = [Line notes | Validate range and revision](round purple 216x72)
+git = [Local Git | Read file at HEAD](round teal 216x72)
+diff = [Git diff | Include unsaved edits](round teal 216x72)
+view = [Review view | Unified or side by side](round red 216x72)
+
+grid(gap 90x76) {
+  {source}, {agent}, {notes}
+  {git}, {diff}, {view}
+}
+{source} -Space rv> {agent} > {notes}
+{source} -Space gd> {diff}
+{git} > {diff} > {view}
+{notes} -Overlay> {view}
