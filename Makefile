@@ -49,6 +49,7 @@ smoke: build
 	$(PYTHON) tools/workspace.py
 	$(PYTHON) tools/extensions.py
 	$(PYTHON) tools/finder.py
+	$(PYTHON) tools/quick_runner.py
 	$(PYTHON) tools/windows.py
 	$(PYTHON) tools/vim.py
 	$(PYTHON) tools/integrations.py
@@ -67,6 +68,7 @@ diagrams:
 	$(BRAKI) check - --safe < examples/review.braki
 	$(BRAKI) check - --safe < examples/repair.braki
 	$(BRAKI) check - --safe < workflows/deliver.braki
+	$(BRAKI) check - --safe < workflows/quick-check.braki
 
 delivery-plan:
 	$(BRAKI) run workflows/deliver.braki --plan --agent gpt

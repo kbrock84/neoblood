@@ -11,6 +11,10 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
     let mode = p.mode.clone()
     let prompt = p.query.clone()
     let help = if !p.hint.is_empty() { p.hint.clone() }
+        else if mode == "BRAKI" {
+            if w < 58 { "Enter review ^O plan ^V edit" }
+            else { "Enter review run   Ctrl-O plan   Ctrl-V edit   Esc close" }
+        }
         else if project || mode == "BUFFERS" { "Enter open   Ctrl-V split   Ctrl-N/P move   Esc close" }
         else if mode == "SPACE" { "Type a shortcut    Backspace undo    Esc close" }
         else { "Type to filter    Ctrl-N/P move    Enter select    Esc close" }
@@ -23,6 +27,9 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
     label(mut g,x+w-9,y,9,"$total",SOFT,LINE)
     label(mut g,x+2,y+1,w-3,"> $prompt",TEXT,PANEL)
     if total == 0 && p.request == 0 && p.hint.is_empty() { label(mut g,x+2,y+3,w-3,"No matches   /   Ctrl-U clear",SOFT,PANEL) }
+    if mode == "BRAKI" && total > 0 {
+        label(mut g,x+2,y+rows+4,w-3,"Approval covers the whole run",GOLD,PANEL)
+    }
     let start = if p.index >= rows { p.index-rows+1 } else { 0u64 }
     let keys = if project { 0u64 } else if mode == "SPACE" { 6u64 } else { 14u64 }
     for i in 0..std.num.min(rows,total) {
@@ -40,7 +47,8 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
         let item = p.rows[p.matches[p.index]]
         let detail = if project && !item.detail.is_empty() { item.detail.clone() }
             else if project || w > 64 || item.detail.is_empty() { item.title.clone() } else { item.detail.clone() }
-        label(mut g,x+2,y+rows+2,w-3,detail,ROSE,PANEL)
+        let offset = if mode == "BRAKI" { scroll_start(detail,detail.len(),w-1,g.width_method) } else { 0u64 }
+        label(mut g,x+2,y+rows+2,w-3,detail[offset..detail.len()],ROSE,PANEL)
         if wide {
             let edge = x+w/2
             fill(mut g,edge,y+2,w-w/2,rows,BASE)

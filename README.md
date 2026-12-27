@@ -35,6 +35,23 @@ Run `make demo` in Ubuntu. A 120 × 28 terminal gives the editing and review pan
 
 Use `:plan` to inspect [the milestone delivery graph](workflows/deliver.braki) without dispatching agents. `:plan path/to/file.braki` previews another trusted graph. `:flow` (or `W`) only runs the bundled repair graph on the original demo. The adapter recognizes its exact prompts and verifies the expected two-test result. Braki may retain logs in its own state directory. The [stack guide](docs/demo-stack.md) covers scope, limitations, review order, updating dependent PRs and a proposed upstream permission API.
 
+## Quick-run a Braki workflow
+
+Press **Space w w** or type `:braki` and press Enter. The picker searches saved `.braki` files from the launch directory, listing `workflows/` first. Type part of a name and use Ctrl-N / Ctrl-P to move. At 88 columns or wider the picker previews the source.
+
+| Key | Action |
+| --- | --- |
+| Enter | Open Braki's full-screen review of the selected workflow |
+| Ctrl-O | Show a plan in the task dock without running steps |
+| Ctrl-V | Open the graph for editing in a split |
+| Esc | Close the picker |
+
+Try it from this checkout. Type `quick` in the picker and press Enter. [Quick check](workflows/quick-check.braki) only runs `braki --version`. Review the command, press y, then Enter to approve or n to decline. Press q on the result screen to return to the same buffers. Braki handles questions and cancellation.
+
+Use trusted projects only. Braki's TUI approval covers the entire run, including branches, retries and substituted arguments. Save the selected workflow and finish active tasks first. Other unsaved edits stay in memory. The editor pauses while Braki owns the terminal. It runs `braki run ./PATH --tui --agent gpt` from the project root. Workflows can change files on disk. Neoblood checks for external changes on save.
+
+Discovery needs Python 3.11+. Review needs a Braki build with `run --tui` on PATH. Check with `braki --help`. To test the real terminal handoff, run `python3 tools/quick_runner.py --live`.
+
 ## Start on Linux or Ubuntu in WSL
 
 Use a recent Linux distribution with procfs, such as Ubuntu 24.04, on Intel Haswell, AMD Zen or newer hardware. Keep the checkout on the Linux filesystem, for example in `~/repos/neoblood`. Install [Blood 0.0.22 for Linux x86-64](https://github.com/anomalyco/blood/releases/tag/v0.0.22), Clang 16 or newer, Git and Make. The first build may need GitHub access to fetch the dependencies in [package.lock](package.lock).

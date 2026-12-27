@@ -5,6 +5,7 @@ pub extern service Adapter {
     fn send(data: [u8]) -> i32 = "nb_send";
     fn receive(mut data: [u8]) -> i32 = "nb_receive";
     fn stop() = "nb_stop";
+    fn braki(path: [u8]) -> i32 = "nb_braki";
 }
 
 @derive(std.Json)
@@ -165,13 +166,15 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str) needs { Adapter } {
     d.show = true
     d.scroll = 0
     d.detail = false
-    let path = if is_demo(e) { "viewport.blood" } else { e.file.path.clone() }
+    let path = if op == ":plan" { if arg.is_empty() { "workflows/deliver.braki" } else { arg.clone() } }
+        else if is_demo(e) { "viewport.blood" } else { e.file.path.clone() }
     let title = if op == ":acp" || op == ":chat" {
         let target = arg.split(" ")[0].clone()
         "ACP $target"
     } else { op.clone() }
     d.tasks.push(.{id,owner:e.identity,rev:e.doc.rev(),title,path:path.clone()})
-    enqueue(mut d,.{id,op:op.clone(),arg:arg.clone(),path,source:e.doc.to_str(),rev:e.doc.rev(),at:cursor_at(e)})
+    let source = if op == ":plan" { "" } else { e.doc.to_str() }
+    enqueue(mut d,.{id,op:op.clone(),arg:arg.clone(),path,source,rev:e.doc.rev(),at:cursor_at(e)})
 }
 
 priv fn decide(mut t: Task,mut e: Editor,accept: bool) {
@@ -287,6 +290,6 @@ pub fn refresh_search(mut d: Desk,mut p: Picker) needs { Adapter } {
     p.request = d.next
     d.next += 1
     p.hint = "Searching..."
-    let op = if p.mode == "GREP" { ":grep" } else { ":find" }
+    let op = if p.mode == "GREP" { ":grep" } else if p.mode == "BRAKI" { ":braki" } else { ":find" }
     enqueue(mut d,.{id:p.request,op,arg:p.query.clone(),path:"",source:"",rev:0,at:0})
 }
