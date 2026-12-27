@@ -1,0 +1,50 @@
+namespace neoblood
+
+// Single-directory browser project. MemFs owns all bytes, including :w copies.
+pub fn leaf_name(path:str)->bool {
+    !path.is_empty() && path!="." && path!=".." && !path.contains("/") && is_text(path)
+}
+
+pub fn memory_file(op:i32,src:str,dst:str)->i32 needs { std.sys.Fs } {
+    if !leaf_name(dst) || (std.sys.Fs.exists("/$dst") ?? true) { return -1 }
+    let value = ""
+    if op != 0 {
+        let data = std.sys.Fs.read_regular_bounded_nofollow("/$src",MAX_FILE_BYTES) ?? return -1
+        value = data.to_str() ?? return -1
+    }
+    std.sys.write_text("/$dst",value) ?? return -1
+    if op == 1 { std.sys.Fs.remove("/$src") ?? return -1 }
+    0
+}
+
+pub fn memory_peek(path:str,mut buf:[u8])->i32 needs { std.sys.Fs } {
+    let data = std.sys.Fs.read_regular_bounded_nofollow(path,MAX_FILE_BYTES) ?? return -1
+    let bytes = data.view_of()
+    let n = std.num.min(bytes.len,buf.len)
+    for i in 0..n { buf[i] = bytes[i] }
+    n.to_i32()
+}
+
+pub fn memory_search(mut p:Picker) needs { std.sys.Fs } {
+    p.rows.clear()
+    p.sample.clear()
+    p.shown.clear()
+    p.hint = "In memory"
+    let entries = std.sys.Fs.list("/") ?? return
+    for item in entries {
+        let name = item.name.clone()
+        if p.mode == "GREP" {
+            if p.query.is_empty() { p.hint = "Type to search"; break }
+            let data = std.sys.Fs.read_regular_bounded_nofollow("/$name",MAX_FILE_BYTES) ?? continue
+            let text = data.to_str() ?? continue
+            let lines = text.split("\n")
+            for i in 0..lines.len() {
+                if p.rows.len() == 100 { break }
+                if lines[i].contains(p.query) {
+                    p.rows.push(.{title:"$name:${i+1}",path:name.clone(),index:i+1,detail:lines[i].clone()})
+                }
+            }
+        } else { p.rows.push(.{title:name.clone(),path:name.clone()}) }
+    }
+    filter_picker(mut p)
+}

@@ -2,13 +2,22 @@
 
 Press `Space` in normal mode to see the available shortcuts. Press the remaining letters without holding Space. For example, `Space c` shows code actions. Use `Space ?` to search the guide, `\` to search commands or `:extensions` to see their origins. Ctrl-N and Ctrl-P move through results. Esc cancels.
 
+## Try a binding in the current session
+
+Use `:extensions` to find a command. Type `:bind rr :wincmd l` and press Enter to move the right-pane action from `Space w l` to `Space r r`. The Space menu and searchable guide update immediately. Use `:unbind rr` to leave that action available through the command palette only. A successful `:reload` restores saved settings and defaults across all buffers.
+
+Use the exact registered command, including any arguments. For example, `:bind qa :chat opencode` moves OpenCode chat and `:bind xy :extension audit` moves an installed extension. An unknown command or conflicting prefix leaves the current shortcuts intact. This applies to Space shortcuts. `:map H 0` is a separate, single normal-mode mapping for the current buffer.
+
 ## Personal bindings
 
-Create `~/.config/neoblood/extensions.json` with both arrays. This example changes the explorer shortcut to Space u and adds a command called Audit. Leave a binding empty to keep the command searchable without assigning a shortcut.
+Create `~/.config/neoblood/extensions.json` with both arrays. This example changes the explorer shortcut to Space u, moves focus right with Space rr and adds a command called Audit. Leave a binding empty to keep the command searchable without assigning a shortcut.
 
 ```json
 {
-  "bindings": [{"command": ":files", "keys": "u"}],
+  "bindings": [
+    {"command": ":files", "keys": "u"},
+    {"command": ":wincmd l", "keys": "rr"}
+  ],
   "extensions": [{"name": "audit", "title": "Audit current buffer", "keys": "xa"}]
 }
 ```

@@ -1,0 +1,19 @@
+diagram[Neoblood   /   Browser session](down dark)
+page = [Playground | Keys and example tabs](round red 216x72)
+worker = [Browser worker | Wait for input](round purple 216x72)
+blood = [Blood WASM | One editor workspace](round red 216x72)
+files = [Memory files | Buffers and undo](round teal 216x72)
+game = [Blood Hunt | Dungeon and drills](round purple 216x72)
+guard = [Width guard | Revision checked edits](round teal 216x72)
+grid = [Terminal surface | Cells and RGB artwork](round red 216x72)
+grid(gap 112x82) {
+  {page}, {worker}, {grid}
+  {files}, {blood}, {game}
+  ., {guard}, .
+}
+{page} -Input> {worker}
+{worker} -Dispatch> {blood}
+{worker} -Paint> {grid}
+{blood} -Read/write> {files}
+{blood} -Play> {game}
+{blood} -Approve> {guard}

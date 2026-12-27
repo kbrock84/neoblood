@@ -1,0 +1,18 @@
+diagram[Neoblood   /   Session choices](down dark)
+
+chat = [Active chat | Keep draft local](round red 196x70)
+session = [ACP session | Advertised controls](round teal 196x70)
+settings = [Model and effort | Space am and ae](round purple 196x70)
+skill = [Slash commands | Type / to filter](round purple 196x70)
+draft = [Insert into draft | Edit arguments](round red 196x70)
+turn = [Prompt | Normal then Enter](round teal 196x70)
+
+grid(gap 120x86) {
+  {chat}, {session}, {settings}
+  {turn}, {skill}, {draft}
+}
+{chat} -Connect> {session}
+{session} -Options> {settings}
+{session} -Commands> {skill}
+{skill} -Insert> {draft}
+{chat} -Submit> {turn}

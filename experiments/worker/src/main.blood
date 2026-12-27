@@ -1,0 +1,76 @@
+namespace probe
+
+// One task per request key, one external operation per task. Times are fixture ticks.
+priv fn apply(args: Vec<str>, now: i64, generation: i64) -> str needs { sql.Db } fails { sql.Error } {
+    let op = args[0]
+    let key = args[1]
+    let value = sql.text(args[4])
+    let changed = match op {
+        "start" => {
+            let exists = sql.scalar<i64>("SELECT count(*) FROM task WHERE id = ?", [sql.text(key)])?
+            if exists > 0 {
+                let digest = sql.scalar<str>("SELECT digest FROM task WHERE id = ?", [sql.text(key)])?
+                return if digest == args[4] { "existing" } else { "conflict" }
+            }
+            sql.exec("INSERT INTO task(id,digest,state,gen,expires) VALUES(?,?,'ready',0,0)", [sql.text(key),value])?
+        },
+        "dispatch" => sql.exec("UPDATE task SET state='pending',gen=1,expires=? WHERE id=? AND state='ready'",
+                               [sql.int(now + 10),sql.text(key)])?,
+        "inspect" => sql.exec("UPDATE task SET gen=gen+1,expires=? WHERE id=? AND state='pending' AND expires<=?",
+                              [sql.int(now + 10),sql.text(key),sql.int(now)])?,
+        "finish" => sql.exec("UPDATE task SET state='done',receipt=? WHERE id=? AND state='pending' AND gen=? AND expires>?",
+                             [value,sql.text(key),sql.int(generation),sql.int(now)])?,
+        "unknown" => sql.exec("UPDATE task SET state='unknown' WHERE id=? AND state='pending' AND gen=? AND expires>?",
+                              [sql.text(key),sql.int(generation),sql.int(now)])?,
+        "cancel" => sql.exec("UPDATE task SET state='cancel_requested' WHERE id=? AND state IN ('ready','pending')", [sql.text(key)])?,
+        _ => fail sql.Error.Usage,
+    }
+    if changed == 0 {
+        if op == "finish" {
+            let replay = sql.scalar<i64>("SELECT count(*) FROM task WHERE id=? AND state='done' AND gen=? AND receipt=?",
+                                         [sql.text(key),sql.int(generation),sql.text(args[4])])?
+            if replay == 1 { return "existing" }
+        }
+        return "rejected"
+    }
+    let gen = sql.scalar<i64>("SELECT gen FROM task WHERE id=?", [sql.text(key)])?
+    let _ = sql.exec("INSERT INTO event(id,kind,gen) VALUES(?,?,?)", [sql.text(key),sql.text(op),sql.int(gen)])?
+    "$op $gen"
+}
+
+// SIGKILL here either loses the whole open transaction or leaves a committed intent.
+priv fn barrier() needs { std.sys.Stdio } fails { sql.Error } {
+    std.sys.Stdio.eprintln("waiting")
+    let buf = std.bytes.Bytes.new()
+    let _ = std.sys.Stdio.read_in(mut buf) ?? fail sql.Error.Usage
+    fail sql.Error.Usage
+}
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    let args = std.os.args()
+    if args.len() != 6 {
+        std.sys.Stdio.eprintln("expected OP KEY TICK GEN VALUE normal|before|after")
+        return 2
+    }
+    let now = std.num.parse_i64(args[2]) ?? return 2
+    let generation = std.num.parse_i64(args[3]) ?? return 2
+    try {
+        provide { sql.sqlite.Open("worker.db", .{}) } {
+            sql.sqlite.Sqlite.pragma_exec("synchronous = FULL")?
+            let sync = sql.sqlite.Sqlite.pragma_i64("synchronous")?
+            let mode = sql.sqlite.Sqlite.pragma_str("journal_mode")?
+            if mode != "wal" || sync != 2 { fail sql.Error.Usage }
+            sql.exec_script("CREATE TABLE IF NOT EXISTS task(id TEXT PRIMARY KEY,digest TEXT,state TEXT,gen INTEGER,expires INTEGER,receipt TEXT); CREATE TABLE IF NOT EXISTS event(seq INTEGER PRIMARY KEY,id TEXT,kind TEXT,gen INTEGER)")?
+            let result = sql.tx_write(|mut tx: sql.Tx| -> str {
+                let result = provide { sql.InTx(tx.id()) } { apply(args, now, generation)? }
+                if args[5] == "before" { barrier()? }
+                result
+            })?
+            std.sys.Stdio.eprintln(result)
+            if args[5] == "after" { barrier()? }
+        }
+        0
+    } catch {
+        err => { std.sys.Stdio.eprintln("database error $err"); 1 }
+    }
+}
