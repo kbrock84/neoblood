@@ -18,6 +18,22 @@ Neoblood owns editing, window focus and drawing. External tools propose changes 
 
 [Full-size SVG](workspace.braki.svg)
 
+## Code navigation and review
+
+[![Counts and operators follow a motion through a buffer, a search or a file jump.](motions.braki.svg)](motions.braki)
+
+[![Line notes and the unified or split diff use a buffer snapshot without writing annotations to the file.](line-review.braki.svg)](line-review.braki)
+
+## Agent conversations
+
+[![Focus a chat, edit its draft with Vim commands, and send it to a provider.](chat.braki.svg)](chat.braki)
+
+[![The session advertises available model and effort choices to the picker.](options.braki.svg)](options.braki)
+
+[![Attach a file, selection or line to a draft before sending it.](context.braki.svg)](context.braki)
+
+[![Stream text and tool calls into the transcript, highlight code and fold tool details.](transcript.braki.svg)](transcript.braki)
+
 ## Blood Hunt
 
 [Practice fights](https://github.com/kbrock84/neoblood/pull/31) grew into [navigable rooms](https://github.com/kbrock84/neoblood/pull/33), [animated sprites](https://github.com/kbrock84/neoblood/pull/35) and [generated runs](https://github.com/kbrock84/neoblood/pull/41).
