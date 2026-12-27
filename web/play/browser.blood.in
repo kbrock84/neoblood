@@ -9,7 +9,7 @@ pub extern service Browser {
     fn grid(a:[u64],b:[u64],cursor:i32,cols:u32) = "nb_grid";
     fn glyph(i:u32,s:[u8]) = "nb_glyph";
     fn art(rgb:[u8],width:u32,x:u32,y:u32,w:u32,h:u32) = "nb_art";
-    fn info(path:[u8],mode:u32,dirty:bool,rev:u32) = "nb_info";
+    fn info(path:[u8],mode:u32,dirty:bool,rev:u32,split:bool) = "nb_info";
     fn inspect(source:[u8],before:[u8],after:[u8],line:u32) = "nb_inspect";
 }
 
@@ -91,7 +91,7 @@ priv fn browser_snapshot(ws:Workspace,e:Editor) needs { Browser } {
     let mode = if ws.viewer.open { 5u32 } else if project_picker(ws.picker) { 6u32 } else if covered(ws) { 7u32 }
         else if e.hunt.game.level != 0 { 1u32 } else if e.tutorial { 2u32 }
         else if e.insert { 3u32 } else if !e.command.is_empty() { 4u32 } else { 0u32 }
-    Browser.info(e.file.path,mode,e.dirty,e.doc.rev().to_u32())
+    Browser.info(e.file.path,mode,e.dirty,e.doc.rev().to_u32(),ws.split)
     if e.file.path != WIDTH_FILE { return }
     let text = e.doc.to_str()
     if suggest(text,e.doc.rev()) is .Some(p) {
@@ -154,6 +154,12 @@ pub fn browser(cols:u32,seed:u32,motion:bool) {
                 if e.insert && !covered(ws) { insert_text(mut e,text) }
             }
             else if k >= SCENE+1 && k <= SCENE+9 { scene(mut ws,mut e,k-SCENE) }
+            else if k == 19 {
+                // Match the terminal host. Ctrl-S saves without exiting Insert.
+                if !covered(ws) && !e.tutorial && e.command.is_empty() && !e.review.detail && !ws.desk.diff.open {
+                    let _ = execute(mut e,":w")
+                }
+            }
             else if k != 0 {
                 let turn = e.hunt.game.state.time
                 if !workspace_key(mut ws,mut e,k) { e.note = "Last buffer / choose another example" }

@@ -8,7 +8,7 @@ const scenes={hunt:1,practice:2,edit:3,project:4,find:5,code:6,panes:7,tutor:8};
 const descriptions={
   hunt:'Glowing words mark jumps. Use w, b and e along your row. Try w e fx x, then f+ to take a flask. Drink with p. Descend with 4j f> Enter. F finds left. Press ? for help.',
   practice:'Follow the hints on screen. Start with j l k h then Enter. R retries a drill. Use the Ctrl-W button for window commands.',
-  edit:'Press i to type or paste, Esc to return to Normal mode, :w then Enter to save. u undoes. Space f b lists open buffers.',
+  edit:'Press i to type or paste, Ctrl-S to save or Esc then :w and Enter. u undoes. Space f b lists open buffers.',
   project:'Move with j k. Enter opens the file. v opens it in a split. Press / to filter, Esc to leave.',
   find:'Type a filename, use Ctrl-N or Ctrl-P to move, Enter to open. Try Space f g to search saved text.',
   panes:'Press Space w l to move right or Space w h to move left. Space w o keeps one pane. The Ctrl-W button also works when your browser reserves the shortcut.',
@@ -47,6 +47,10 @@ function pause(){
   if(wasPaused && !Atomics.load(queue,2))send([0]);
   else Atomics.notify(queue,0);
 }
+function setGuide(open){
+  guide.hidden=!open;
+  $('#keys').setAttribute('aria-expanded',String(open));
+}
 function choose(name,active=true,navigate=true){
   scene=name;
 
@@ -56,6 +60,7 @@ function choose(name,active=true,navigate=true){
     if(selected && visible)b.scrollIntoView({block:'nearest',inline:'nearest'});
   }
   const agent=agentTabs.includes(name);
+  if(agent && innerHeight<540)setGuide(false);
   guard.show(agent?name:null);
   hint.textContent=descriptions[name];
   pad.replaceChildren();
@@ -161,8 +166,9 @@ function start(){
       choose('project',false,false);
     }else if(data.mode===6 && scene!=='find'){
       choose('find',false,false);
-    }else if((scene==='project'||scene==='find') && data.mode<5){
-      choose('edit',false,false);
+    }else if(['project','find','edit','panes'].includes(scene) && data.mode<5){
+      const view=data.split?'panes':'edit';
+      if(scene!==view)choose(view,false,false);
     }
   };
   const display=new OffscreenCanvas(width,height);
@@ -191,7 +197,7 @@ function init(){
     const arrows={ArrowUp:0x110011,ArrowDown:0x110012,ArrowLeft:0x110013,ArrowRight:0x110014};
     let k=actions[e.key]??({Escape:27})[e.key]??arrows[e.key];
     if(e.ctrlKey){
-      if(!/^[bdfhnpruw]$/i.test(e.key))return;
+      if(!/^[bdfhnprsuw]$/i.test(e.key))return;
       k=e.key.toLowerCase().charCodeAt(0)-96;
     }else if([...e.key].length===1) k=e.key.codePointAt(0);
     if(k==null)return;
@@ -203,8 +209,7 @@ function init(){
     setOpen(false);
   };
   $('#keys').onclick=()=>{
-    guide.hidden=!guide.hidden;
-    $('#keys').setAttribute('aria-expanded',String(!guide.hidden));
+    setGuide(guide.hidden);
     canvas.focus({preventScroll:true});
   };
   $('#expand').hidden=!document.fullscreenEnabled;

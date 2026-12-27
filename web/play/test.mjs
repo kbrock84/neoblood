@@ -39,6 +39,8 @@ const play = async steps => {
 const hunt=0x110001, drill=0x110002, edit=0x110003, files=0x110004, find=0x110005;
 const commands=0x110006, splits=0x110007, lesson=0x110008, review=0x110009;
 await play([edit,':braki\r',/Workflow runs require desktop Neoblood/,'\x1b',/namespace/])
+await play([edit,'iXX\x13',/Saved/,'YY\x1b',/XXYYnamespace/,':e!\r',/XXnamespace/,
+  ':chat\r',/Use Chat tab or desktop ACP/,':chat codex\r',/Use Chat tab or desktop ACP/])
 const resize=(cols,rows)=>0x200000+(rows<<8)+cols
 await play([edit,'iXX',resize(132,37),/XXnamespace/,({screen})=>assert.equal(screen.split('\n').length,38),
   'YY\x1b',resize(60,23),/XXYYnamespace/,resize(0,0),/XXYYnamespace/,'u',({source})=>assert(source.startsWith('namespace'))])

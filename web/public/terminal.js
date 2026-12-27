@@ -16,7 +16,7 @@ self.onmessage = async ({data:{canvas,buffer,cols,seed,motion}}) => {
     nb_paused:()=>Atomics.load(queue,2),
     nb_now:()=>BigInt(Math.floor(performance.now()*1e6)+1),
     nb_glyph(i,p,n){ glyphs[i]=text(p,n); },
-    nb_info(p,n,mode,dirty,rev){ info={file:text(p,n),mode,dirty,rev}; },
+    nb_info(p,n,mode,dirty,rev,split){ info={file:text(p,n),mode,dirty,rev,split}; },
     nb_inspect(p,n,b,bn,a,an,line){
       info.guard={source:text(p,n),before:text(b,bn),after:text(a,an),line};
     },
