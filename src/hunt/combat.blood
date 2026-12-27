@@ -5,17 +5,21 @@ pub fn close_to(a: u64,b: u64) -> bool { tile_gap(a%WIDTH,b%WIDTH) <= 1 && tile_
 
 pub fn ground(d: Dungeon,p: u64) -> bool {
     let t = tile(d,p)
-    t != '#' && t != '~'
+    t != '#' && t != '~' && !locked(d.state,p)
 }
 
 pub fn volley(d: Dungeon,s: Turn) -> bool {
-    if d.depth == 1 || s.hp == 0 || s.rest != 0 { return false }
+    if d.difficulty == "story" || d.depth == 1 || s.hp == 0 || s.rest != 0 { return false }
     let delay = if d.depth < 4 { 8u64 } else if d.depth < 9 { 6u64 } else { 4u64 }
     s.time%delay == delay-1
 }
 
 // Warnings, hit tests and animation all use the same pre-command snapshot.
 pub fn threatened(d: Dungeon,s: Turn,p: u64) -> bool {
+    ambush(d,s,p) || guardian_threat(d,s,p)
+}
+
+priv fn guardian_threat(d: Dungeon,s: Turn,p: u64) -> bool {
     (s.windup && close_to(s.foe,p)) ||
         (volley(d,s) && (p/WIDTH == s.hero/WIDTH || (d.level == HUNTS && p%WIDTH == s.hero%WIDTH)))
 }
@@ -34,7 +38,7 @@ priv fn pursue(d: Dungeon) -> u64 {
         i += 1
         for q in [p-1,p+1,p-WIDTH,p+WIDTH] {
             if q == s.foe { return p }
-            if seen[q] == 0 && ground(d,q) && (!s.split || q != s.twin) {
+            if seen[q] == 0 && q != s.rat && q != s.wisp && ground(d,q) && (!s.split || q != s.twin) {
                 seen[q] = 1
                 queue.push(q)
             }
@@ -50,6 +54,13 @@ pub fn reset_aim(mut d: Dungeon) {
 }
 
 priv fn collect(mut d: Dungeon,p: u64) {
+    if p == CHEST && !d.state.looted && d.state.broken == 3 {
+        d.state.looted = true
+        d.state.mana += 2
+        let hurt = d.state.life < 5
+        if hurt { d.state.life += 1 }
+        d.message = if hurt { "Treasure!  +2 mana   +1 life" } else { "Treasure!  +2 mana" }
+    }
     if ward(d.state,p) {
         if d.state.a == p { d.state.a = 0 } else { d.state.b = 0 }
         d.message = if shields(d.state) == 0 { "Shield down! Hunt the monster." } else { "Seal broken! One remains." }
@@ -61,12 +72,21 @@ priv fn collect(mut d: Dungeon,p: u64) {
     }
 }
 
-pub fn take_turn(mut d: Dungeon,dest: u64,action: str) {
+pub fn take_turn(mut d: Dungeon,dest: u64,action: str,target: u64 = 0) {
     let s = d.state
     d.last = s
     d.effect = action.clone()
+    d.target = target
     d.message.clear()
     d.state.hero = dest
+    if action == "erase" { d.state.broken = dest-LOCK+1 }
+    if action == "cursor" { d.state.cast = true }
+    if action == "moth" || action == "rook" { d.state.mana -= 1 }
+    if action == "moth" { collect(mut d,target) }
+    if action == "substitute" || (action == "cursor" && target >= LOCK && target < CHEST) {
+        d.state.broken = 3
+        d.message = "HEX unlocked. $ to reach the chest."
+    }
     if action == "search" { d.state.searched = true }
     if action == "split" { d.state.split = true; d.message = "Twin awake. Ctrl-W l goes right." }
     if s.split && dest == s.twin { d.state.twin = s.hero }
@@ -79,16 +99,20 @@ pub fn take_turn(mut d: Dungeon,dest: u64,action: str) {
             if seal != 0 && seal/WIDTH >= d.low && seal/WIDTH <= d.high { collect(mut d,seal) }
         }
     }
-    let in_range = (strike && close_to(dest,s.foe)) || (slice && s.foe/WIDTH >= d.low && s.foe/WIDTH <= d.high)
+    let lesser = cull(mut d)
+    let in_range = s.hp > 0 && ((strike && close_to(dest,s.foe)) ||
+        (slice && s.foe/WIDTH >= d.low && s.foe/WIDTH <= d.high) ||
+        ((action == "rook" || action == "cursor") && target == s.foe))
     let hit = s.hp > 0 && in_range && shields(d.state) == 0
     if hit {
         d.state.hp -= 1
         d.message = "Hit!   -1 HP   /   staggered"
         if d.state.hp == 0 && rank(d) > 8 && d.state.life < 5 { d.state.life += 1 }
-    } else if in_range { d.message = "Shielded! Take the gold seals." }
+    } else if lesser { d.message = "Prowler slain!" }
+    else if in_range { d.message = "Shielded! Take the gold seals." }
     else if strike { d.message = "Miss. Step closer first." }
     else if slice && shields(d.state) == shields(s) { d.message = "Miss. Aim at the monster row." }
-    if !hit && threatened(d,s,dest) {
+    if (!hit && guardian_threat(d,s,dest)) || ambush(d,d.state,dest) {
         d.state.life -= 1
         d.message = "Wounded!   -1 life"
     }
@@ -101,7 +125,7 @@ pub fn take_turn(mut d: Dungeon,dest: u64,action: str) {
             let above = s.foe-WIDTH
             let below = s.foe+WIDTH
             for q in [above,below,s.foe+1,s.foe-1] {
-                if ground(d,q) && q != dest && q != s.twin {
+                if ground(d,q) && q != dest && q != s.twin && q != s.rat && q != s.wisp {
                     d.state.foe = q
                     break
                 }
@@ -115,5 +139,6 @@ pub fn take_turn(mut d: Dungeon,dest: u64,action: str) {
             d.state.foe = pursue(d)
         }
     }
+    patrol(mut d)
     reset_aim(mut d)
 }

@@ -1,0 +1,124 @@
+namespace neoblood
+
+// The uppermost playable corridor is a line of text. Keep the tile map
+// immutable: a rewind restores the gate, chest, and roaming creatures.
+pub const VERSE: u64 = WIDTH+3
+pub const LOCK: u64 = WIDTH+26
+pub const CHEST: u64 = LOCK+3
+pub const HOME: u64 = WIDTH*4+3
+
+pub fn add_gallery(mut d: Dungeon) {
+    d.verse = match d.depth%4 {
+        1 => "THE DEAD STILL DREAM",
+        2 => "IF (DEAD) RISE()",
+        3 => "THEY KNOW YOUR NAME",
+        _ => "LET FEAR = TRUE"
+    }
+    for p in VERSE..CHEST+1 { d.tiles[p] = 46 }
+    for p in [VERSE+WIDTH,VERSE+2*WIDTH] { d.tiles[p] = 46 }
+}
+
+pub fn in_gallery(p: u64) -> bool { p >= VERSE && p <= CHEST }
+pub fn locked(s: Turn,p: u64) -> bool { s.broken < 3 && p >= LOCK+s.broken && p <= CHEST }
+
+pub fn letter(d: Dungeon,p: u64) -> u32 {
+    if p < VERSE || p >= VERSE+d.verse.len() { return 0 }
+    let ch = d.verse.byte(p-VERSE).to_u32()
+    if ch == ' ' { 0u32 } else { ch }
+}
+
+// As in Vim, punctuation in code is its own word.
+priv fn word_kind(ch: u32) -> u32 {
+    if ch == 0 { 0u32 } else if ch >= 'A' && ch <= 'Z' { 1u32 } else { 2u32 }
+}
+
+pub fn word_start(d: Dungeon,p: u64) -> bool {
+    let ch = letter(d,p)
+    ch != 0 && word_kind(ch) != word_kind(letter(d,p-1))
+}
+
+priv fn read_line(d: Dungeon,k: u32,n: u64) -> u64 {
+    let s = d.state
+    let end = if s.broken == 3 { CHEST } else { LOCK+s.broken-1 }
+    if k == '0' { return VERSE }
+    if k == '$' { return end }
+    let p = s.hero
+    for _ in 0..n {
+        let back = k == 'b'
+        while (back && p > VERSE) || (!back && p < end) {
+            if back { p -= 1 } else { p += 1 }
+            if k == 'e' {
+                if letter(d,p) != 0 && word_kind(letter(d,p)) != word_kind(letter(d,p+1)) { break }
+            } else if word_start(d,p) { break }
+        }
+    }
+    p
+}
+
+pub fn gallery_key(mut d: Dungeon,k: u32,n: u64,prefix: str) -> bool {
+    let s = d.state
+    if !in_gallery(s.hero) { return false }
+    let gate = s.broken < 3 && s.hero+1 == LOCK+s.broken
+    if gate && ((prefix == "d" && k == 'w') || (prefix.is_empty() && k == 'x')) {
+        let count = if k == 'w' { 3-s.broken } else { std.num.min(n,3-s.broken) }
+        take_turn(mut d,s.hero+count,"erase")
+        return true
+    }
+    if !prefix.is_empty() { return false }
+    if gate && k == 'd' { d.prefix = "d"; return true }
+    if k == 'w' || k == 'b' || k == 'e' || k == '0' || k == '$' {
+        let p = read_line(d,k,n)
+        if p != s.hero { take_turn(mut d,p,"blink") }
+        return true
+    }
+    false
+}
+
+priv fn distance(a: u64,b: u64) -> u64 {
+    tile_gap(a%WIDTH,b%WIDTH)+tile_gap(a/WIDTH,b/WIDTH)
+}
+
+priv fn target(d: Dungeon,kind: str) -> u64 {
+    let s = d.state
+    if kind == "moth" {
+        if s.a != 0 { return s.a }
+        if s.b != 0 { return s.b }
+        if !s.looted && s.broken == 3 { return CHEST }
+        if s.life < 5 { return s.vial }
+        return 0
+    }
+    if kind == "cursor" && in_gallery(s.hero) && s.broken < 3 { return LOCK+s.broken }
+    let victim = if s.hp > 0 && shields(s) == 0 { s.foe } else { 0u64 }
+    for p in [s.rat,s.wisp] {
+        if p > 0 && (victim == 0 || distance(p,s.hero) < distance(victim,s.hero)) { victim = p }
+    }
+    victim
+}
+
+pub fn hunt_command(mut d: Dungeon,cmd: str) -> bool {
+    let s = d.state
+    if s.life == 0 { return false }
+    if cmd == ":1" || cmd == ":4" {
+        take_turn(mut d,if cmd == ":1" { VERSE } else { HOME },"blink")
+    } else if cmd == ":s/HEX/KEY/" {
+        if !in_gallery(s.hero) || s.broken != 0 { d.message = "HEX not found on this line."; return true }
+        take_turn(mut d,s.hero,"substitute",LOCK)
+    } else if cmd == ":cast" || cmd == ":summon rook" || cmd == ":summon moth" {
+        let kind = if cmd == ":cast" { "cursor" } else if cmd == ":summon rook" { "rook" } else { "moth" }
+        if kind == "cursor" && s.cast { d.message = "Cursor spent this floor."; return true }
+        if kind != "cursor" && s.mana == 0 { d.message = "No mana. Find the chest on :1"; return true }
+        let p = target(d,kind)
+        if p == 0 {
+            d.message = if kind == "moth" { "No seal, open cache or healing needed." } else { "No exposed enemies." }
+            return true
+        }
+        take_turn(mut d,s.hero,kind,p)
+    } else if cmd.starts_with(":set difficulty=") {
+        if cmd == ":set difficulty=story" { d.difficulty = "story" }
+        else if cmd == ":set difficulty=normal" { d.difficulty = "normal" }
+        else if cmd == ":set difficulty=nightmare" { d.difficulty = "nightmare" }
+        else { d.message = "Choose story, normal or nightmare."; return true }
+        d.message = "Difficulty   ${d.difficulty}"
+    } else { return false }
+    true
+}

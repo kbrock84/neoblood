@@ -1,0 +1,72 @@
+namespace neoblood
+
+// Five rows of three dots, cut into the stone as part of the static floor.
+priv fn inscription(ch: u32) -> u64 {
+    match ch {
+        'A' => 0o25755, 'B' => 0o65656, 'C' => 0o34443, 'D' => 0o65556,
+        'E' => 0o74647, 'F' => 0o74644, 'G' => 0o34553, 'H' => 0o55755,
+        'I' => 0o72227, 'J' => 0o11152, 'K' => 0o55655, 'L' => 0o44447,
+        'M' => 0o57755, 'N' => 0o57555, 'O' => 0o25552, 'P' => 0o65644,
+        'Q' => 0o25573, 'R' => 0o65655, 'S' => 0o34216, 'T' => 0o72222,
+        'U' => 0o55557, 'V' => 0o55552, 'W' => 0o55775, 'X' => 0o55255,
+        'Y' => 0o55222, 'Z' => 0o71247, '(' => 0o24442, ')' => 0o21112,
+        '=' => 0o07070, _ => 0
+    }
+}
+
+priv fn inscribe(mut c: render.blood.Canvas,p: render.blood.V2,ch: u32,ink: u32) {
+    let bits = inscription(ch)
+    for i in 0..15u64 {
+        if bits%2 != 0 { dotbox(mut c,p.x+1.0-(i%3).to_f64()*2.0,p.y+3.0-(i/3).to_f64()*2.0,2.0,2.0,ink) }
+        bits /= 2
+    }
+}
+
+pub fn paint_verse(mut c: render.blood.Canvas,d: Dungeon) {
+    for i in VERSE..VERSE+d.verse.len() {
+        let ch = letter(d,i)
+        if ch == 0 { continue }
+        let p = floor_center(i)
+        let start = word_start(d,i)
+        dotbox(mut c,p.x-8.0,p.y-8.0,16.0,16.0,if start { 0x10392fu32 } else { 0x140e18u32 },0.9)
+        inscribe(mut c,p,ch,if start { MINT } else { TEXT })
+        if start { dotbox(mut c,p.x-5.0,p.y+6.0,10.0,1.0,MINT) }
+    }
+}
+
+pub fn gallery_prop(mut c: render.blood.Canvas,s: Turn,p: u64,at: render.blood.V2) {
+    if p == CHEST {
+        if s.looted {
+            stamp(mut c,at,["#ggggggggggg#","#auuuuuuuuua#","#ggggggggggg#","#...........#","#uuuuuuuuuuu#","#auuuuauuuua#","#############"])
+        } else {
+            c.disc(at,10.0,0xffa02a,0.18)
+            stamp(mut c,at,["....y........","..agggggggga.",".gauRRRRRRuag",".aguooooooaga",".gggggyyggggg",".aauug##guuaa",".aguugggguuga",".aauuuauuuuaa",".############"])
+        }
+    } else if locked(s,p) {
+        dotbox(mut c,at.x-10.0,at.y-10.0,20.0,20.0,0x751d31)
+        dotbox(mut c,at.x-9.0,at.y-8.0,18.0,17.0,0x300d1c)
+        dotbox(mut c,at.x-8.0,at.y-9.0,16.0,1.0,ROSE)
+        inscribe(mut c,at,"HEX".byte(p-LOCK).to_u32(),0xff9c91)
+    }
+}
+
+pub fn prowler(mut c: render.blood.Canvas,at: render.blood.V2,rat: bool,attack: bool,left: bool) {
+    if rat {
+        stamp(mut c,at,["..........#s#...",".s......#sss#...","ss..#mmmlllmm#..","s..#mlllddm#R##.","s..#mmdddpmltt#s",".ss#ddpppd#ww#..","...#t####t#.....","..ss....ss......"],false,false,false,left)
+        if attack { stamp(mut c,at.plus(point(if left { -7.0 } else { 7.0 },3.0)),[".R.R.","RrRrR","R.R.R"]) }
+    } else {
+        c.disc(at,9.0,0xa058f5,0.23)
+        stamp(mut c,at,[".....C.....","...C.c..c..","..c.Cc.cC..","..icCCCci..",".icCwwwCci.",".icw#C#wci.",".icw#i#wci.","..ciiiicc..",".iicicicii.","..i..i..i.."],false,attack)
+    }
+}
+
+pub fn familiar(mut c: render.blood.Canvas,kind: str,at: render.blood.V2,t: f64) {
+    if kind == "rook" {
+        stamp(mut c,at,[".#h#h#h#..w","..jhhhj...w","..e###e...C","..jC#Cj...c","..e###e...c",".ekjjjke.aga","eeekhkeej.u","kkkehjekk..","..j#.#j....","..h...h...."])
+    } else if kind == "moth" {
+        if (t*25.0).sin() > 0.0 { stamp(mut c,at,["hy...y...yh","jhy.y.y.yhj","ejhyyyyyhje",".ehhygyhhe.","..ejygyje..",".jhh.y.hhj."]) }
+        else { stamp(mut c,at,["....y.y....",".....y.....","..ehygyhe..","ejhhygyhhje","jhy..y..yhj","hy.......yh"]) }
+    } else {
+        stamp(mut c,at,["hj.......","hhj......","hwhj.....","hwwhj....","hwwwhj...","hwwwwhj..","hwjhhhhh.","hj.jhh...","j...jhh..",".....jhh."])
+    }
+}

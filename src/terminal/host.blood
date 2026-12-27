@@ -83,6 +83,8 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
             art.cell = if cell.w > 0 { cell } else { reported }
         } else { querying = false }
         let now = std.perf.now_ns()
+        // An Ex or picker action requests animation on the next host frame.
+        if e.hunt.game.started == 1 { e.hunt.game.started = now }
         let moving = e.hunt.game.started != 0 && layer.motion == .Animate && !overlay && w >= 36 && h >= 10
         if moving || layer.action_ms < ATTACK_MS {
             layer.action_ms = if moving { (now-e.hunt.game.started)/1000000 } else { 500u64 }

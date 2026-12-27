@@ -322,11 +322,23 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
         if k == 'W' && is_demo(e) { return task_command(mut ws.desk,mut e,":flow") }
         if (k == ' ' || k == '\\') {
             command_picker(mut ws.picker,ws.registry,if k == ' ' { "SPACE" } else { "COMMANDS" })
+            if e.tutorial && e.hunt.game.level != 0 && !ws.split && !ws.desk.show {
+                ws.picker.rows.push(.{key:"a1",title:"Summon Rook",detail:"Hit nearest unshielded foe",command:":summon rook"})
+                ws.picker.rows.push(.{key:"a2",title:"Summon Moth",detail:"Collect a seal, chest or flask",command:":summon moth"})
+                filter_picker(mut ws.picker)
+            }
             return true
         }
     }
     if e.command.starts_with(":") && (k == ENTER || activate) {
         let cmd = std.mem.take(mut e.command)
+        if e.tutorial && e.hunt.game.level != 0 && !ws.split && !ws.desk.show {
+            let turn = e.hunt.game.state.time
+            if hunt_command(mut e.hunt.game,cmd) {
+                if turn != e.hunt.game.state.time { e.hunt.game.started = 1 }
+                return true
+            }
+        }
         if cmd == ":Tutor" || cmd == ":tutor" { tutor(mut ws,mut e); return true }
         if cmd == ":Practice" || cmd == ":practice" { tutor(mut ws,mut e,true); return true }
         // A mirrored practice pane belongs to the encounter. Leave both

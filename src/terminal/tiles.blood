@@ -144,4 +144,5 @@ pub fn paint_room(mut c: render.blood.Canvas,d: Dungeon) {
         if at%11 == 4 || at%19 == 0 { brazier(mut c,floor_center(at),level == 7) }
         else if at%7 == 0 { landmark(mut c,d.level,floor_center(at)) }
     }
+    paint_verse(mut c,d)
 }
