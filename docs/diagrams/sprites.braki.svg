@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 612 419" width="612" height="419" role="img" aria-label="Blood Hunt   /   Noctty sprite updates" font-family="&#39;Segoe UI&#39;, system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif">
+<title>Blood Hunt   /   Noctty sprite updates</title>
+<rect width="100%" height="100%" fill="#11151c"/>
+<text x="306" y="41.25" font-size="18" font-weight="600" text-anchor="middle" fill="#e9edf3">Blood Hunt / Noctty sprite updates</text>
+<g transform="translate(306 63)">
+<path d="M-155,72L-155,123.7" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M-155,130L-159.05,121L-150.95,121Z" fill="#78869b"/>
+<path d="M28,36L8,36Q0,36 0,44L0,158Q0,166 -8,166L-21.7,166" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M-28,166L-19,161.95L-19,170.05Z" fill="#78869b"/>
+<path d="M-155,202L-155,253.7" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M-155,260L-159.05,251L-150.95,251Z" fill="#78869b"/>
+<path d="M-28,166L-8,166Q0,166 0,174L0,288Q0,296 8,296L21.7,296" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M28,296L19,300.05L19,291.95Z" fill="#78869b"/>
+<g transform="translate(-282 0)"><path d="M8,0H246A8,8 0 0 1 254,8V64A8,8 0 0 1 246,72H8A8,8 0 0 1 0,64V8A8,8 0 0 1 8,0Z" fill="#3a1d24" stroke="#de575d" stroke-width="1.5" stroke-linejoin="round"/><text x="127" y="31" font-size="14" font-weight="600" text-anchor="middle" fill="#e6c1c7">Room canvas</text><text x="127" y="50.5" font-size="12" font-weight="400" text-anchor="middle" fill="#cca8af">Terrain and current actors</text></g>
+<g transform="translate(28 0)"><path d="M8,0H246A8,8 0 0 1 254,8V64A8,8 0 0 1 246,72H8A8,8 0 0 1 0,64V8A8,8 0 0 1 8,0Z" fill="#282242" stroke="#916edd" stroke-width="1.5" stroke-linejoin="round"/><text x="127" y="31" font-size="14" font-weight="600" text-anchor="middle" fill="#cfc8ed">Retained image</text><text x="127" y="50.5" font-size="12" font-weight="400" text-anchor="middle" fill="#b6afd3">Last complete board</text></g>
+<g transform="translate(-282 130)"><path d="M8,0H246A8,8 0 0 1 254,8V64A8,8 0 0 1 246,72H8A8,8 0 0 1 0,64V8A8,8 0 0 1 8,0Z" fill="#3a1d24" stroke="#de575d" stroke-width="1.5" stroke-linejoin="round"/><text x="127" y="31" font-size="14" font-weight="600" text-anchor="middle" fill="#e6c1c7">Changed rectangle</text><text x="127" y="50.5" font-size="12" font-weight="400" text-anchor="middle" fill="#cca8af">Cover old and new poses</text></g>
+<g transform="translate(-282 260)"><path d="M8,0H246A8,8 0 0 1 254,8V64A8,8 0 0 1 246,72H8A8,8 0 0 1 0,64V8A8,8 0 0 1 8,0Z" fill="#102e36" stroke="#2ea1ab" stroke-width="1.5" stroke-linejoin="round"/><text x="127" y="31" font-size="14" font-weight="600" text-anchor="middle" fill="#b2d7de">Small patch</text><text x="127" y="50.5" font-size="12" font-weight="400" text-anchor="middle" fill="#9abec5">Opaque crop over the base</text></g>
+<g transform="translate(28 260)"><path d="M8,0H246A8,8 0 0 1 254,8V64A8,8 0 0 1 246,72H8A8,8 0 0 1 0,64V8A8,8 0 0 1 8,0Z" fill="#102e36" stroke="#2ea1ab" stroke-width="1.5" stroke-linejoin="round"/><text x="127" y="31" font-size="14" font-weight="600" text-anchor="middle" fill="#b2d7de">New base</text><text x="127" y="50.5" font-size="12" font-weight="400" text-anchor="middle" fill="#9abec5">Full board on large changes</text></g>
+</g>
+</svg>

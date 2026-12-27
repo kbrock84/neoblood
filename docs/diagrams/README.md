@@ -34,6 +34,12 @@ Neoblood owns editing, window focus and drawing. External tools propose changes 
 
 [Full-size SVG](agents.braki.svg)
 
+## Sprite updates
+
+Noctty and other terminals that scale Kitty graphics can blend an old pose through holes in a transparent patch. Blood Hunt covers the changed rectangle with current pixels, including the floor around the sprite. Other scenes still use sparse patches.
+
+[![Compare the latest board to the retained base and send an opaque crop or a new base.](sprites.braki.svg)](sprites.braki)
+
 ## Updating diagrams
 
 For each change, review the affected diagram. Update the source when ownership, data flow, behavior or recovery changes. Cover new paths here and link the relevant diagram in the pull request. Describe a proposed integration separately from a working one.
