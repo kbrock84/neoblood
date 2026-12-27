@@ -1,39 +1,45 @@
 namespace neoblood
 
-// A solid rim around 13 x 7 walkable cells keeps every neighbour in bounds.
-// Each turn is one complete Vim command. Only this small snapshot is rewound.
+// World coordinates never depend on the size of a terminal.
+pub const WIDTH: u64 = 33
+pub const HEIGHT: u64 = 17
+pub const AREA: u64 = WIDTH*HEIGHT
+
 @derive(Copy)
 pub struct Turn {
     hero: u64 = 0
     foe: u64 = 0
     twin: u64 = 0
-    life: u64 = 3
-    hp: u64 = 2
+    life: u64 = 5
+    hp: u64 = 1
     a: u64 = 0
     b: u64 = 0
     vial: u64 = 0
     time: u64 = 0
+    windup: bool = false
+    rest: u64 = 0
     split: bool = false
     searched: bool = false
 }
 
 pub struct Dungeon {
     level: u64 = 0
-    tiles: str = ""
+    depth: u64 = 1
+    seed: u64 = 0
+    biome: u64 = 0
+    stairs: u64 = 0
+    tiles: Vec<u8> = []
     name: str = ""
-    lesson: str = ""
-    tip: str = ""
     state: Turn = Turn {}
-    history: Vec<Turn> = []
-    future: Vec<Turn> = []
+    last: Turn = Turn {}
+    rewind: bool = true
     prefix: str = ""
     count: u64 = 0
     aim: u64 = 0
     help: bool = false
+    atlas: bool = false
     message: str = ""
     effect: str = ""
-    from: u64 = 0
-    target: u64 = 0
     low: u64 = 0
     high: u64 = 0
     started: u64 = 0
@@ -41,139 +47,128 @@ pub struct Dungeon {
 
 pub fn ward(s: Turn,p: u64) -> bool { p != 0 && (s.a == p || s.b == p) }
 pub fn shields(s: Turn) -> u64 { (if s.a == 0 { 0u64 } else { 1u64 }) + if s.b == 0 { 0u64 } else { 1u64 } }
-pub fn tile(d: Dungeon,p: u64) -> u32 { d.tiles.byte(p).to_u32() }
+pub fn tile(d: Dungeon,p: u64) -> u32 { d.tiles[p].to_u32() }
+pub fn rank(d: Dungeon) -> u64 { d.depth + if d.state.hp == 0 { 1u64 } else { 0u64 } }
 
-pub fn dungeon(level: u64) -> Dungeon {
-    let d = Dungeon {level}
-    let rows: Vec<str> = []
-    match level {
-        1 => {
-            d.name = "Vesper Bat"
-            d.lesson = "Move onto the star to break the shield."
-            d.tip = "h left   j down   k up   l right    x strike up close"
-            rows = [
-                "..*...#......",
-                ".###..#..##..",
-                "......#......",
-                ".@........M..",
-                "...##...#....",
-                ".+..#...###..",
-                "............."
-            ]
-        },
-        2 => {
-            d.name = "Fang Hound"
-            d.lesson = "Cross the rifts on word stones."
-            d.tip = "w next stone   b back   3l run three tiles   x strike"
-            rows = [
-                "...~...~.....",
-                ".@.~.W.~..w..",
-                "...~.#.~..#..",
-                ".#.~...~...M.",
-                "...~.#.~..#..",
-                ".w.~.W.~..w..",
-                "...~.+.~....."
-            ]
-        },
-        3 => {
-            d.name = "Pale Maw"
-            d.lesson = "Blink to A and B on their rows."
-            d.tip = "fA find A right   FB find B left   x strike"
-            rows = [
-                ".....#.......",
-                ".@...#...A...",
-                ".....#..###..",
-                "######....+..",
-                ".....#..#....",
-                "..B..#.......",
-                "M....#......."
-            ]
-        },
-        4 => {
-            d.name = "Grave Knight"
-            d.lesson = "Slash the row with the Knight."
-            d.tip = "dd cut your row   u undo a turn   Ctrl-R redo   Enter wait"
-            rows = [
-                "......~~.....",
-                "..##..~~..M..",
-                "...#..~~.....",
-                ".@....~~.....",
-                "...#..~~.....",
-                "..##..~~.....",
-                "....+.~~....."
-            ]
-        },
-        5 => {
-            d.name = "Hollow Eye"
-            d.lesson = "Search the hexes. Light both seals."
-            d.tip = "/hex Enter   n next hex   N previous   x strike"
-            rows = [
-                "....~~...~~~~",
-                ".@..~~.H.~~~~",
-                "....~~...~~~~",
-                "~~~~~~~~~~~~~",
-                "....~~.......",
-                ".H+.~~.h..M..",
-                "....~~......."
-            ]
-        },
-        6 => {
-            d.name = "Choir of Teeth"
-            d.lesson = "Slice both seals and the Choir."
-            d.tip = "V select rows   j/k extend up to 3   d cut   Esc cancel"
-            rows = [
-                ".@...~~......",
-                "..#..~~..*...",
-                ".....~~......",
-                ".....~~...M..",
-                ".....~~......",
-                "..#..~~..*...",
-                "...+.~~......"
-            ]
-        },
-        7 => {
-            d.name = "Mirror Wraith"
-            d.lesson = "Raise your twin. Take both stars."
-            d.tip = "Ctrl-W v split   Ctrl-W h/l focus left/right   x strike"
-            rows = [
-                "......#......",
-                ".*.#..#...#..",
-                "...#..#....M.",
-                "....@.#.&....",
-                ".#....#..##..",
-                ".#..+.#....*.",
-                "......#......"
-            ]
-        },
-        _ => {
-            d.name = "The Red King"
-            d.lesson = "Take both seals. Dodge the cross."
-            d.tip = "w or fA jump   /hex Enter blink   dd or Vjd cut   x strike"
-            d.state.hp = 4
-            rows = [
-                "....~...~....",
-                ".@..~.w.~..A.",
-                "....~...~....",
-                "..#.~~.~~.M..",
-                "....~...~....",
-                ".H..~.w.~..w.",
-                "....~.+.~...."
-            ]
+pub fn ability(n: u64) -> str {
+    match n {
+        1 => "h left  j down  k up  l right  x strike",
+        2 => "w next stone   b previous stone",
+        3 => "fA blink right to A   FB left to B",
+        4 => "dd cut the whole row",
+        5 => "/hex Enter   n next portal   N back",
+        6 => "V select   j/k extend   d cut rows",
+        7 => "Ctrl-W v raise twin   Ctrl-W h/l swap",
+        8 => "u rewind once per floor",
+        _ => "+1 life on each kill"
+    }
+}
+
+pub fn biome_name(d: Dungeon) -> str {
+    match d.biome { 0 => "ASH CRYPT", 1 => "RED DELTA", 2 => "FROST VAULT", _ => "BONE GARDEN" }
+}
+
+// A small, deterministic stream per floor makes failed runs reproducible in tests.
+priv struct Dice { value: u64 }
+priv fn roll(mut r: Dice,n: u64) -> u64 {
+    r.value = (r.value*48271)%2147483647
+    r.value%n
+}
+
+priv fn hall(mut d: Dungeon,a: u64,b: u64,across: bool) {
+    let x = a%WIDTH
+    let y = a/WIDTH
+    loop {
+        d.tiles[y*WIDTH+x] = 46
+        if x == b%WIDTH && y == b/WIDTH { break }
+        if (across && x != b%WIDTH) || y == b/WIDTH {
+            if x < b%WIDTH { x += 1 } else { x -= 1 }
+        } else if y < b/WIDTH { y += 1 } else { y -= 1 }
+    }
+}
+
+// Each new chamber joins an existing neighbour. Extra connections create
+// loops. All required pickups are on room centres or on the paths between.
+pub fn dungeon(depth: u64,seed: u64 = 1,life: u64 = 5) -> Dungeon {
+    let r = Dice {value:1+(seed%2147483646+depth%2147483646*7919)%2147483646}
+    let biome = (seed%4+depth-1)%4
+    let level = if depth <= 8 { depth } else if depth%8 == 0 { 8u64 } else { 1+roll(mut r,7) }
+    let d = Dungeon {depth,seed,biome,level,tiles:Vec.zeroed_u8(AREA)}
+    d.name = match level {
+        1 => "Vesper Bat", 2 => "Fang Hound", 3 => "Pale Maw", 4 => "Grave Knight",
+        5 => "Hollow Eye", 6 => "Choir of Teeth", 7 => "Mirror Wraith", _ => "The Red King"
+    }
+    for p in 0..AREA {
+        let pit = biome == 1 || (biome == 3 && roll(mut r,3) == 0)
+        d.tiles[p] = if pit && p%WIDTH > 0 && p%WIDTH < WIDTH-1 && p >= WIDTH && p < AREA-WIDTH { 126u8 } else { 35u8 }
+    }
+    let hubs: Vec<u64> = []
+    for i in 0..9u64 {
+        let x = 4+i%3*11+roll(mut r,3)
+        let y = if i < 3 { 4u64 } else { 3+i/3*5+roll(mut r,2) }
+        let p = y*WIDTH+x
+        let rx = if biome == 2 { 2u64 } else { 2+roll(mut r,3) }
+        let ry = if biome == 1 || y == 14 { 1u64 } else { 1+roll(mut r,2) }
+        for j in y-ry..y+ry+1 {
+            for k in x-rx..x+rx+1 {
+                if k == 0 || k >= WIDTH-1 { continue }
+                if biome == 3 && tile_gap(x,k)+tile_gap(y,j) > rx { continue }
+                d.tiles[j*WIDTH+k] = 46
+            }
+        }
+        if i > 0 {
+            let west = i%3 != 0 && (i < 3 || roll(mut r,2) == 0)
+            let link = if west { i-1 } else { i-3 }
+            hall(mut d,p,hubs[link],roll(mut r,2) == 0)
+            if i >= 3 && i%3 != 0 && (biome == 2 || roll(mut r,3) == 0) {
+                hall(mut d,p,hubs[if west { i-3 } else { i-1 }],!west)
+            }
+        }
+        hubs.push(p)
+    }
+    // Always teach the first strike in an unobstructed lane.
+    let spawn = 4*WIDTH+3
+    hall(mut d,spawn,hubs[0],true)
+    hall(mut d,spawn,spawn+7,true)
+    d.state.hero = spawn
+    d.state.foe = if depth == 1 { spawn+6 } else { hubs[4] }
+    d.state.life = life
+    d.state.hp = if depth == 1 { 1u64 } else { (if level == 8 { 4u64 } else { 2u64 })+std.num.min(depth/8,4u64) }
+    d.stairs = hubs[8]
+    if depth >= 8 {
+        // Mix up the destination once the traversal lessons are complete.
+        let exits = [hubs[8],hubs[6],hubs[2]-1]
+        d.stairs = exits[roll(mut r,exits.len())]
+    }
+    d.state.vial = hubs[3]
+    d.state.twin = hubs[5]
+
+    // Stones form a traversal route in reading order, with a shortcut
+    // across the last chamber. The first kill awakens the first stones.
+    for i in [1u64,2,5] { d.tiles[hubs[i]] = 119 }
+    d.tiles[d.stairs-1] = 119
+    if depth >= 2 {
+        for i in [0u64,4,7] {
+            let p = hubs[i]
+            hall(mut d,p-2,p+2,true)
+            d.tiles[p-2] = 66
+            d.tiles[p+2] = 65
         }
     }
-    d.tiles = "###############"
-    for row in rows { d.tiles.push("#"); d.tiles.push(row); d.tiles.push("#") }
-    d.tiles.push("###############")
-    for i in 16..119 {
-        let t = tile(d,i)
-        if t == '@' { d.state.hero = i }
-        if t == 'M' { d.state.foe = i }
-        if t == '&' { d.state.twin = i }
-        if t == '+' { d.state.vial = i }
-        if t == '*' || t == 'A' || t == 'B' || t == 'H' || t == 'W' {
-            if d.state.a == 0 { d.state.a = i } else { d.state.b = i }
-        }
+    if depth >= 4 {
+        for i in [0u64,6,8] { d.tiles[hubs[i]+1] = 104 }
     }
-    d.message = d.lesson.clone()
+    // Put the next lesson on the route, leaving ordinary walking viable.
+    if depth >= 2 { d.state.a = hubs[1] }
+    if depth == 3 { d.state.a = hubs[0]+2 }
+    if depth >= 5 { d.state.b = hubs[6]+1 }
+    if depth == 7 { d.state.b = d.state.twin }
+    if depth >= 8 {
+        let options = [hubs[0]+2,hubs[1],hubs[2],hubs[5],hubs[6]+1,hubs[7]]
+        let i = roll(mut r,options.len())
+        d.state.a = options[i]
+        d.state.b = options[(i+1+roll(mut r,options.len()-1))%options.len()]
+    }
+    d.last = d.state
     d
 }

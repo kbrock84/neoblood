@@ -32,6 +32,7 @@ pub fn hunt_view(mut g: terminal.Grid,e: Editor,ws: Workspace,layer: Pictures,di
     let win = done && a.level == HUNTS
     let recall = a.level == HUNTS && !a.revealed && !e.insert
     let keys = if done { "Enter" } else if recall { "? hint" }
+        else if a.level == 7 { mirror_hint(ws.registry,a.steps[a.hits].keys) }
         else if a.steps[a.hits].keys == "Esc" { "sun Esc" } else { a.steps[a.hits].keys.clone() }
     let tip = if win { "Hunt again from level 1." } else if done { "Enter the next chamber." }
         else { a.steps[a.hits].hint.clone() }

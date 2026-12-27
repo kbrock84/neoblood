@@ -37,7 +37,7 @@ priv fn slab(mut c: render.blood.Canvas,p: render.blood.V2,b: Stone,seed: u64,le
         let dy = 2+(seed/9+n*13)%15
         dotbox(mut c,x+dx.to_f64(),y+dy.to_f64(),if n == 0 { 2.0 } else { 1.0 },1.0,b.trim,0.14)
     }
-    if level == 8 && (p.y == 90.0 || p.x == 150.0) {
+    if level == 8 && (seed%4 == 0) {
         dotbox(mut c,x,y,20.0,20.0,0x690d29)
         for j in [1.0f64,18.0f64] {
             dotbox(mut c,x,y+j,20.0,1.0,0xc1723b)
@@ -120,29 +120,30 @@ priv fn landmark(mut c: render.blood.Canvas,level: u64,p: render.blood.V2) {
     stamp(mut c,p,rows)
 }
 
-pub fn paint_room(mut c: render.blood.Canvas,level: u64,_next: bool) {
-    let d = dungeon(level)
+pub fn paint_room(mut c: render.blood.Canvas,d: Dungeon,_next: bool) {
+    let level = if d.level == HUNTS { 8u64 } else { match d.biome { 0 => 1u64, 1 => 2u64, 2 => 7u64, _ => 6u64 } }
     let b = masonry(level)
     c.background(PANEL)
     for i in 0..135u64 {
         let p = tile_center(i)
-        let seed = (i*157+i*i*23+level*97)%997
-        if tile(d,i) == '#' {
-            block(mut c,p,b,seed)
-            if (i%15 == 0 || i%15 == 14) && i/15%3 == 1 {
-                stamp(mut c,p,[".lllll.","lmmmmml","mdlmldm","mdm#mdm","mdlmldm","mdddddm",".mmdmm.","..dmd..","..dmd..","..dmd..",".mmmmm.","ldddddm"])
-            }
-        } else if tile(d,i) == '~' { rift(mut c,p,b,seed) }
+        let at = world(d,i)
+        let seed = (at*157+at*at*23+level*97)%997
+        if tile(d,at) == '#' { block(mut c,p,b,seed) }
+        else if tile(d,at) == '~' { rift(mut c,p,b,seed) }
         else {
             slab(mut c,p,b,seed,level)
             for n in 0..3u64 {
                 let a = (3-n).to_f64()*0.14
                 let t = (n*3+2).to_f64()
-                if tile(d,i-15) == '#' { dotbox(mut c,p.x-10.0,p.y-10.0,20.0,t,0x070410,a) }
-                if tile(d,i-1) == '#' { dotbox(mut c,p.x-10.0,p.y-10.0,t,20.0,0x070410,a*0.65) }
+                if tile(d,at-WIDTH) == '#' { dotbox(mut c,p.x-10.0,p.y-10.0,20.0,t,0x070410,a) }
+                if tile(d,at-1) == '#' { dotbox(mut c,p.x-10.0,p.y-10.0,t,20.0,0x070410,a*0.65) }
             }
         }
     }
-    for i in [1u64,7,13,121,127,133] { landmark(mut c,level,tile_center(i)) }
-    for i in [4u64,10,45,59,75,89,124,130] { brazier(mut c,tile_center(i),level == 5 || level == 7) }
+    for i in 0..135u64 {
+        let at = world(d,i)
+        if tile(d,at) != '#' { continue }
+        if at%11 == 4 || at%19 == 0 { brazier(mut c,tile_center(i),level == 7) }
+        else if at%7 == 0 { landmark(mut c,d.level,tile_center(i)) }
+    }
 }
