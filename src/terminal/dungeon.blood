@@ -45,14 +45,12 @@ pub fn glyph(d: Dungeon,p: u64) -> str {
     if p == s.wisp && p != 0 { return "o" }
     if p == CHEST { return if s.looted { "." } else { "C" } }
     if locked(s,p) { return std.text.from_scalar("HEX".byte(p-LOCK).to_u32()) }
-    let ch = letter(d,p)
+    let ch = floor_letter(d,p)
     if ch != 0 { return std.text.from_scalar(ch) }
     if p == d.stairs { return ">" }
     if p == s.vial { return "+" }
     if ward(s,p) { return match tile(d,p) { 'w' => "W", 'A' => "A", 'h' => "H", _ => "*" } }
     let t = tile(d,p)
-    if t == 'A' { return "a" }
-    if t == 'w' && rank(d) == 1 { return "." }
     std.text.from_scalar(t)
 }
 
@@ -76,14 +74,17 @@ priv fn grid_room(mut g: terminal.Grid,d: Dungeon,f: Field,plain: bool,ms: u64) 
             let y = fy(f,n)
             let r = p/WIDTH
             let tag = glyph(d,p)
+            let lit = motion_glow(d,p)
             let danger = ground(d,p) && threatened(d,s,p)
             let aim = d.aim > 0 && r >= std.num.min(s.hero/WIDTH,d.aim) && r <= std.num.max(s.hero/WIDTH,d.aim)
             let beam = ms < 250 && d.effect == "cut" && r >= d.low && r <= d.high
             let bg = if aim { 0x573a24u32 } else if beam || danger { 0x73172cu32 }
-                else if tag == "#" { 0x442232u32 } else if tag == "@" { 0x16413fu32 }
+                else if lit { 0x17534bu32 } else if tag == "#" { 0x442232u32 } else if tag == "@" { 0x16413fu32 }
                 else if tag == "M" { 0x840e28u32 } else if p%2 == 0 { 0x1d161eu32 } else { 0x17131bu32 }
             fill(mut g,x,y,f.w,f.h,bg)
-            if tag == "#" || tag == "~" {
+            if lit && f.w >= 3 {
+                label(mut g,x+(f.w-3)/2,y+f.h/2,3,"[$tag]",if ward(s,p) || !d.prefix.is_empty() { GOLD } else { MINT },bg)
+            } else if tag == "#" || tag == "~" {
                 label(mut g,x,y,f.w,if tag == "#" { "######" } else { "~~~~~~" },map_ink(tag),bg)
             } else {
                 if danger && tag == "." { tag = "!" }
@@ -132,7 +133,9 @@ priv fn field_help(mut g: terminal.Grid,d: Dungeon) {
         "3l runs three right. Enter waits.",
         "x strikes next to M, even diagonally.",
         "Gold first. W stone, A gate, H hex.",
-        "! dodge or hit. + heals. m opens map.",
+        "! dodge or hit. + packs a flask. p drinks.",
+        "w b e jump among lit words on this row.",
+        "f then mark right. F then mark left.",
         "Kill M, reach > and press Enter.",
         "Death resets all skills and floors.",
         ":1 to read the curse   :4 to return",
@@ -158,6 +161,8 @@ priv fn field_help(mut g: terminal.Grid,d: Dungeon) {
 priv fn cue(d: Dungeon) -> str {
     let s = d.state
     if s.life == 0 { return "FALLEN   Enter new run" }
+    if d.prefix == "f" { return "f   type a lit mark to the right" }
+    if d.prefix == "F" { return "F   type a lit mark to the left" }
     if !d.prefix.is_empty() { return "INPUT   ${d.prefix}_" }
     if d.count != 0 { return "COUNT   ${d.count}_" }
     if d.aim != 0 { return "VISUAL   j/k extend   d cut" }
@@ -170,9 +175,13 @@ priv fn cue(d: Dungeon) -> str {
         return "w b e words   $ to HEX   :4 return"
     }
     if s.hp == 0 {
+        if !d.message.is_empty() { return d.message.clone() }
         if s.hero == d.stairs { return "Enter to descend" }
-        if !d.message.is_empty() && d.last.hp == 0 { return d.message.clone() }
-        if d.last.hp > 0 { let tip = ability(rank(d)); return "LEVEL UP   $tip" }
+        if d.depth == 1 {
+            if s.hero == HOME+10 { return "4j down to the word WAKE" }
+            if line_target(d,'f','>',1) != 0 { return "f> jump right to the stairs" }
+            if line_target(d,'f','+',1) != 0 { return "f+ to pack a flask" }
+        }
         return "Find > stairs   m map"
     }
     if close_to(s.hero,s.foe) && shields(s) == 0 { return "In reach! x strike" }
@@ -180,11 +189,13 @@ priv fn cue(d: Dungeon) -> str {
     if s.windup { return "Dodge! Move off red tiles." }
     if !d.message.is_empty() { return d.message.clone() }
     if d.depth == 1 {
-        if s.time == 0 { return "Try 5l then x to slay the bat." }
+        if s.time == 0 { return "w to INK   e to end   fx to blink" }
+        if s.hero == HOME+1 { return "e to finish INK" }
+        if line_target(d,'f','x',1) != 0 { return "fx to the little x   then x strike" }
         return "Move next to M, then strike with x"
     }
     if shields(s) > 0 {
-        if d.depth == 2 && s.time == 0 { return "w to break the gold seal" }
+        if d.depth == 2 && s.time == 0 { return "fW to break the gold seal" }
         if d.depth == 3 && s.time == 0 { return "fA to blink to the gold A" }
         if d.depth == 4 { return "Line up with W, then dd" }
         if d.depth == 5 && s.b != 0 && !s.searched { return "/hex Enter, repeat n to gold H" }
@@ -239,7 +250,7 @@ pub fn dungeon_view(mut g: terminal.Grid,d: Dungeon,layer: Pictures,display: Dis
             else { "${d.name}   HP ${s.hp}   SEALS $seals" }
         label(mut g,1,h-3,w-1,state,if s.hp == 0 { MINT } else { TEXT },PANEL)
         if w >= 66 {
-            label(mut g,w-26,h-3,26,if danger { "! Attack next turn" } else { "MANA ${s.mana}    ${d.difficulty}" },if danger { ROSE } else { SOFT },PANEL)
+            label(mut g,w-29,h-3,29,if danger { "! Attack next turn" } else { "MANA ${s.mana}  FLASK ${s.flasks} p  ${d.difficulty}" },if danger { ROSE } else { SOFT },PANEL)
         }
     }
     fill(mut g,0,h-2,w,1,LINE)
@@ -248,7 +259,7 @@ pub fn dungeon_view(mut g: terminal.Grid,d: Dungeon,layer: Pictures,display: Dis
     if w >= 72 { label(mut g,w-23,h-2,23,"m map   ? help   q exit",TEXT,LINE) }
     let tip = if s.life == 0 { "Floor ${d.depth}   /   ${s.time} turns on this floor" }
         else if in_gallery(s.hero) { "0 start   :s/HEX/KEY/ unlock" }
-        else if s.hp == 0 && d.depth == 1 && s.hero <= 4*WIDTH+10 { "Try 4w then l and Enter" }
+        else if s.hp == 0 && d.depth == 1 { "f+ flask   4j down   f> stairs" }
         else if w < 44 && lv == 1 { "h left j down k up l right x hit" }
         else { ability(std.num.min(lv,8u64)) }
     label(mut g,1,h-1,w-1,tip,MINT,PANEL)

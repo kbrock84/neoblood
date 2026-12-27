@@ -1,6 +1,6 @@
 namespace neoblood
 
-pub const RAT_NEST: u64 = 4*WIDTH+12
+pub const RAT_NEST: u64 = 4*WIDTH+11
 
 // Roam a small beat either side of a room centre. Never cover a lesson,
 // exit or pickup. Freeze on the warning turn so that the red tiles agree

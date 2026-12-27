@@ -1,5 +1,23 @@
 # Blood Hunt
 
+## Read the floor
+
+[![Word targets, highlights and carried flasks](hunt-motions.braki.svg)](hunt-motions.braki)
+
+| Move | Result |
+|---|---|
+| `w`, then `e` | Jump to the start and then the end of INK. |
+| `fx`, then `x` | Blink onto the little x. Strike the bat. |
+| `f+` | Land on the flask and pack it, even at full life. |
+| `4j`, then `f>` | Descend four tiles to WAKE and jump right to the stairs. |
+| Enter | Take the next floor. Use `fW` for its first gold seal. |
+
+The hunter keeps packed flasks across floors. Press `p` to drink one when wounded. Drinking costs a turn. A full life bar or empty pack costs nothing.
+
+Mint brackets show where `w` (next word), `b` (previous word) and `e` (word end) will land. Press `f` for gold targets on the right or `F` for targets on the left, then type a character exactly as shown. Counts work too. For example, on the first inscription, `2fE` finds the second E. Plain terminals use brackets around the available letters.
+
+These jumps stay on the visible row. A failed find leaves the hunter in place and costs no turn. Walk vertically with `j` and `k` to change rows, and use the explicit `/hex` portal search once you earn it.
+
 ## Camera and movement
 
 [![Camera movement and rendering](hunt-camera.braki.svg)](hunt-camera.braki)
@@ -8,7 +26,7 @@ The world advances exactly one turn per completed command. Movement starts from 
 
 The renderer caches one floor at the current raster size. Every frame copies the visible rows and draws actors relative to that same offset. Idle sprites still use the terminal's small overlay updates. Word jumps, portal travel and twin swaps leave a mint trail. With `NEOBLOOD_MOTION=0` you see the destination immediately.
 
-Try `5l`, `x`, `w`, then `b` to go back. Press `m` to check your position. On a small screen the text view follows the same centred tiles.
+Try `w`, `e`, then `b` to go back. Press `m` to check your position. On a small screen the text view follows the same centred tiles.
 
 ## The curse above the crypt
 

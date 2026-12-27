@@ -103,8 +103,7 @@ priv fn rune(mut c: render.blood.Canvas,d: Dungeon,p: u64,at: render.blood.V2) {
             dotbox(mut c,at.x-7.0+drop,at.y+5.0-drop,14.0-drop,2.0,if d.state.hp == 0 { GOLD } else { SOFT })
         }
         stamp(mut c,at.plus(point(-3.0,-4.0)),["gg...","gggg.","..gyg","gggg.","gg..."])
-    } else if id == 'w' && rank(d) == 1 { return }
-    else if p == d.state.vial {
+    } else if p == d.state.vial {
         stamp(mut c,at,["..#uu#..","..#ll#..","..#t.#..",".#w..l#.","#w.RRRr#","#wRwwRr#","#rwwwwr#","#orwwro#",".#oroo#.","..####.."])
     } else if id == '.' && gold {
         c.disc(at,11.0,0xff9a0d,0.19)
@@ -133,6 +132,7 @@ priv fn marked(mut c: render.blood.Canvas,d: Dungeon,p: u64,at: render.blood.V2)
         }
     }
     rune(mut c,d,p,at)
+    if motion_glow(d,p) { light_mark(mut c,d,p,at) }
     if danger {
         stamp(mut c,at.plus(point(7.0,-5.0)),["ww","ww","ss","..","ww"])
     }
