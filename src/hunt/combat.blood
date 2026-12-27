@@ -1,0 +1,119 @@
+namespace neoblood
+
+pub fn tile_gap(a: u64,b: u64) -> u64 { std.num.max(a,b)-std.num.min(a,b) }
+pub fn close_to(a: u64,b: u64) -> bool { tile_gap(a%WIDTH,b%WIDTH) <= 1 && tile_gap(a/WIDTH,b/WIDTH) <= 1 }
+
+pub fn ground(d: Dungeon,p: u64) -> bool {
+    let t = tile(d,p)
+    t != '#' && t != '~'
+}
+
+pub fn volley(d: Dungeon,s: Turn) -> bool {
+    if d.depth == 1 || s.hp == 0 || s.rest != 0 { return false }
+    let delay = if d.depth < 4 { 8u64 } else if d.depth < 9 { 6u64 } else { 4u64 }
+    s.time%delay == delay-1
+}
+
+// Warnings, hit tests and animation all use the same pre-command snapshot.
+pub fn threatened(d: Dungeon,s: Turn,p: u64) -> bool {
+    (s.windup && close_to(s.foe,p)) ||
+        (volley(d,s) && (p/WIDTH == s.hero/WIDTH || (d.level == HUNTS && p%WIDTH == s.hero%WIDTH)))
+}
+
+// The solid perimeter bounds this search. Special tiles are safe to cross:
+// a hunter can exchange places with a blocking guardian in a narrow hall.
+priv fn pursue(d: Dungeon) -> u64 {
+    let s = d.state
+    if close_to(s.hero,s.foe) { return s.foe }
+    let seen = Vec.zeroed_u8(AREA)
+    let queue: Vec<u64> = [s.hero]
+    seen[s.hero] = 1
+    let i = 0u64
+    while i < queue.len() {
+        let p = queue[i]
+        i += 1
+        for q in [p-1,p+1,p-WIDTH,p+WIDTH] {
+            if q == s.foe { return p }
+            if seen[q] == 0 && ground(d,q) && (!s.split || q != s.twin) {
+                seen[q] = 1
+                queue.push(q)
+            }
+        }
+    }
+    s.foe
+}
+
+pub fn reset_aim(mut d: Dungeon) {
+    d.prefix.clear()
+    d.count = 0
+    d.aim = 0
+}
+
+priv fn collect(mut d: Dungeon,p: u64) {
+    if ward(d.state,p) {
+        if d.state.a == p { d.state.a = 0 } else { d.state.b = 0 }
+        d.message = if shields(d.state) == 0 { "Shield down! Hunt the monster." } else { "Seal broken! One remains." }
+    }
+    if d.state.vial == p && d.state.life < 5 {
+        d.state.vial = 0
+        d.state.life += 1
+        d.message = "Blood flask   +1 life"
+    }
+}
+
+pub fn take_turn(mut d: Dungeon,dest: u64,action: str) {
+    let s = d.state
+    d.last = s
+    d.effect = action.clone()
+    d.message.clear()
+    d.state.hero = dest
+    if action == "search" { d.state.searched = true }
+    if action == "split" { d.state.split = true; d.message = "Twin awake. Ctrl-W l goes right." }
+    if s.split && dest == s.twin { d.state.twin = s.hero }
+    if dest == s.foe && s.hp > 0 { d.state.foe = s.hero }
+    collect(mut d,dest)
+    let slice = action == "cut"
+    let strike = action == "strike"
+    if slice {
+        for seal in [s.a,s.b] {
+            if seal != 0 && seal/WIDTH >= d.low && seal/WIDTH <= d.high { collect(mut d,seal) }
+        }
+    }
+    let in_range = (strike && close_to(dest,s.foe)) || (slice && s.foe/WIDTH >= d.low && s.foe/WIDTH <= d.high)
+    let hit = s.hp > 0 && in_range && shields(d.state) == 0
+    if hit {
+        d.state.hp -= 1
+        d.message = "Hit!   -1 HP   /   staggered"
+        if d.state.hp == 0 && rank(d) > 8 && d.state.life < 5 { d.state.life += 1 }
+    } else if in_range { d.message = "Shielded! Take the gold seals." }
+    else if strike { d.message = "Miss. Step closer first." }
+    else if slice && shields(d.state) == shields(s) { d.message = "Miss. Aim at the monster row." }
+    if !hit && threatened(d,s,dest) {
+        d.state.life -= 1
+        d.message = "Wounded!   -1 life"
+    }
+    d.state.time += 1
+    d.state.windup = false
+    if d.state.hp > 0 && d.state.life > 0 {
+        // Higher guardians sidestep a nonlethal hit. A row attack must
+        // be aimed again, while the player still gets a recovery turn.
+        if hit && d.depth >= 4 {
+            let above = s.foe-WIDTH
+            let below = s.foe+WIDTH
+            for q in [above,below,s.foe+1,s.foe-1] {
+                if ground(d,q) && q != dest && q != s.twin {
+                    d.state.foe = q
+                    break
+                }
+            }
+        }
+        if hit || s.windup || volley(d,s) {
+            d.state.rest = if d.depth == 1 { 2u64 } else { 1u64 }
+        } else if s.rest > 0 { d.state.rest -= 1 }
+        else if close_to(dest,d.state.foe) { d.state.windup = true }
+        else if d.depth > 8 || (d.depth == 1 && s.time%4 == 3) || (d.depth > 1 && s.time%2 == 1) {
+            d.state.foe = pursue(d)
+        }
+    }
+    reset_aim(mut d)
+}
