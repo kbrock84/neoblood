@@ -22,7 +22,11 @@ Rebuild the diagram from web/public with `braki stack.braki -o stack.svg`.
 
 ## Agent orchestration and the gallery
 
-[Explore agents](https://neoblood.dev/#agents) follows the [three-provider example](../examples/parallel-review.braki). Keep the roles and prompts aligned with the workflow. The website shows the prompts without dispatching them.
+[Explore agents](https://neoblood.dev/#agents) follows the [four-reviewer workflow](public/team-review.braki). Keep the roles and prompts aligned with the workflow. The website shows the prompts without dispatching them.
+
+[![Scope, four concurrent reviewers and the final whitespace check](public/team-review.svg)](public/team-review.braki)
+
+Preview with `braki run web/public/team-review.braki --plan` from a Neoblood checkout. To run it in Neoblood, use `:parallel web/public/team-review.braki`. Review every request. The four CLIs need their own sign-ins and can send code to paid providers. Braki runs OpenCode as a command with your local permissions. The command selects the Plan agent and uses its configured model. Add `--model provider/model` to that command to pin a model. Codex, Claude Code and Grok are native Braki steps. To regenerate the diagram, run `braki web/public/team-review.braki -o web/public/team-review.svg`.
 
 [Open the editor](https://neoblood.dev/#editor), [try the local checks](https://neoblood.dev/#checks) or [play Blood Hunt](https://neoblood.dev/#tutor). The gallery switches screenshots without loading the editor. Its demo button opens the corresponding scene in the same tab. The browser simulation checks the two known expressions against four widths. Only the desktop runs external agents or Braki.
 

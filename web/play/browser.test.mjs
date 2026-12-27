@@ -6,19 +6,26 @@ const browser=await chromium.launch()
 try {
   const graph=await browser.newPage({reducedMotion:'reduce'})
   await graph.goto(url)
+  const source=await graph.request.get(new URL('/team-review.braki',url).href)
+  assert.equal(source.status(),200)
+  const workflow=await source.text()
+  const reviewers=graph.locator('.reviewers button')
+  assert.deepEqual(await reviewers.locator('b').allTextContents(),['OpenCode','Codex','Claude Code','Grok'])
+  assert.match(await graph.locator('.prompt code').innerText(),/^opencode run --agent plan /)
   for (const width of [841,1440,2288,3440]) {
     await graph.setViewportSize({width,height:980})
     const offsets=await graph.locator('.flow-graph').evaluate(el=>{
-      const [fork,join]=[...el.querySelectorAll('.fork path')].map(path=>path.getBoundingClientRect())
-      const cards=[...el.querySelectorAll('.reviewers button')]
-      return cards.flatMap((card,i)=>{
+      const [fork,join]=[...el.querySelectorAll('.fork')].map(svg=>svg.getScreenCTM())
+      const paths=el.querySelectorAll('#review-branches path')
+      return [...el.querySelectorAll('.reviewers button')].flatMap((card,i)=>{
         const {left,right,top,height}=card.getBoundingClientRect()
-        const center=top+height/2
-        return [fork.right-left,join.left-right,
-          ...[fork,join].map(line=>line.top+line.height*i/(cards.length-1)-center)]
+        const tip=paths[i].getPointAtLength(paths[i].getTotalLength())
+        const input=tip.matrixTransform(fork)
+        const output=tip.matrixTransform(join)
+        return [input.x-left,output.x-right,input.y-top-height/2,output.y-top-height/2]
       })
     })
-    assert.equal(offsets.length,12)
+    assert.equal(offsets.length,16)
     assert.ok(offsets.every(px=>Math.abs(px)<1),`Workflow connectors at ${width}px: ${offsets}`)
   }
   await graph.close()
@@ -130,7 +137,11 @@ try {
     assert.equal(await page.locator('a[href*="/pull/"]').count(),0)
     for(const reviewer of await page.locator('.reviewers button').all()){
       await reviewer.click()
-      assert.equal(await page.locator('.prompt code').textContent(),await reviewer.getAttribute('data-prompt'))
+      const prompt=await page.locator('.prompt code').textContent()
+      assert.equal(prompt,await reviewer.getAttribute('data-prompt'))
+      assert.ok(workflow.includes(prompt))
+      assert.equal(await page.locator('.reviewers [aria-pressed=true]').count(),1)
+      assert.equal(await reviewer.getAttribute('aria-pressed'),'true')
     }
     await page.locator('.try-agent').click()
     await page.locator('#helper .start').waitFor()

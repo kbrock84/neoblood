@@ -1,6 +1,6 @@
 diagram[Neoblood   /   Browser demo](down dark)
 site = [neoblood.dev | Modal editing and agents](round red 218x72)
-review = [Agent orchestration | Inspect reviewer prompts](round red 218x72)
+review = [Agent orchestration | Inspect four reviewers](round red 218x72)
 shots = [Desktop gallery | Select a screenshot](round teal 218x72)
 session = [Blood WASM | One in-memory workspace](round purple 218x72)
 guard = [Local checks | Review, apply and rerun](round purple 218x72)
