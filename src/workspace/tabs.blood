@@ -6,12 +6,14 @@ pub struct Workspace {
     viewer: Viewer = Viewer {}
     desk: Desk = Desk {}
     tabs: Vec<Editor> = []
-    page: u64 = 20
+    cols: u64 = 0
+    rows: u64 = 0
     win: Windows = Windows {}
     split: bool = false
     alt: u64 = 0
     registry: Registry = Registry {}
     picker: Picker = Picker {}
+    workflow: str = ""
     refresh: bool = false
     loaded: bool = false
 }
@@ -251,7 +253,8 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
         if e.modal.prefix.is_empty() {
             if k == 'K' { return task_command(mut ws.desk,mut e,":hover") }
             if k == 4 || k == 21 || k == 6 || k == 2 {
-                let amount = if k == 4 || k == 21 { std.num.max(1u64,ws.page/2) } else { std.num.max(1u64,ws.page)-1 }
+                let page = window_page(ws,e)
+                let amount = if k == 4 || k == 21 { page/2 } else { page-1 }
                 e.modal.count = if e.modal.count == 0 { amount } else { e.modal.count }
                 return press(mut e,if k == 4 || k == 6 { 'j' } else { 'k' })
             }
@@ -267,7 +270,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             return true
         }
         if project_picker(ws.picker) || ws.picker.mode == "BUFFERS" {
-            finder_select(mut ws,mut e,k == 22)
+            finder_select(mut ws,mut e,k)
             return true
         }
         let choice = ws.picker.rows[ws.picker.matches[ws.picker.index]]
@@ -276,7 +279,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
         ws.picker = Picker {}
         e.command = move command
     } else if !e.insert && e.command.is_empty() && e.modal.prefix.is_empty() {
-        if k == 23 { ws.win.prefix = true; e.modal.count = 0; e.modal.visual = false; return true }
+        if k == 23 { ws.win.prefix = true; e.modal.visual = false; return true }
         if ws.win.dock && ws.desk.show && k != ':' && k != 7 {
             if k == ESC { ws.win.dock = false }
             else if k == 'q' { ws.win.dock = false; ws.desk.show = false }
@@ -328,7 +331,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             return true
         }
         if cmd == ":focus" { e.command.clear(); e.focus = !e.focus; return true }
-        if finder(mut ws,e,cmd) { e.command.clear(); return true }
+        if finder(mut ws,e,cmd) { e.command.clear(); e.modal.count = 0; return true }
         if edit_extension(mut e,cmd) { e.command.clear(); return true }
         if task_command(mut ws.desk,mut e,cmd) { e.command.clear(); return true }
         if cmd == ":files" || cmd == ":Ex" || cmd == ":Explore" { e.command.clear(); browse(mut ws); return true }

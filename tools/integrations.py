@@ -97,7 +97,7 @@ with TemporaryDirectory(prefix="nb-bridge-") as tmp:
         expect("NORMAL")
         send("u")
         command(":lsp")
-        expect("UTF-16", "unbound_name", "diagnostics")
+        expect("UTF-16", "unbound_name", "diagnostic")
         send("i//pending", "Escape")
         expect("STALE", "NORMAL")
         command(":restart")

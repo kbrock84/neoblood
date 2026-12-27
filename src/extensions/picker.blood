@@ -70,6 +70,9 @@ pub fn command_picker(mut p: Picker,r: Registry,mode: str) {
         explain(mut p,"Ctrl-W hjkl","Move between panes")
         explain(mut p,"Ctrl-W w","Cycle panes")
         explain(mut p,"Ctrl-W v/s","Vertical / horizontal split")
+        explain(mut p,"Ctrl-W >/<","Grow / shrink width (try 8 Ctrl-W >)")
+        explain(mut p,"Ctrl-W +/-","Grow / shrink height")
+        explain(mut p,"Ctrl-W =","Equalize editor panes")
         explain(mut p,"Ctrl-W c/o","Close pane / keep only this one")
         explain(mut p,"Ctrl-G","Ask OpenCode or reply to chat")
         explain(mut p,"[ ]","Scroll task output")
@@ -98,7 +101,7 @@ pub fn picker_key(mut p: Picker,k: u32) -> bool {
         if p.index > 0 { p.index -= 1 }
         return false
     }
-    if k == ENTER || (k == 22 && (project_picker(p) || p.mode == "BUFFERS")) { return p.index < p.matches.len() }
+    if k == ENTER || (k == 15 && p.mode == "BRAKI") || (k == 22 && (project_picker(p) || p.mode == "BUFFERS")) { return p.index < p.matches.len() }
     if k == 21 { p.query.clear() }
     else if k < 128 || k == BACKSPACE || (k <= 0x10ffff && p.mode != "SPACE") { edit_prompt(mut p.query,k) }
     if project_picker(p) { return false }
