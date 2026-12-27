@@ -6,6 +6,15 @@ A modal terminal editor written in [Blood](https://blood-lang.org/). Browse a pr
 
 ![Neoblood welcome screen with the split drop and hand-cut lettering](docs/welcome.png)
 
+[Architecture and flow diagrams](docs/diagrams/README.md)
+
+<details>
+<summary>View the architecture in Braki</summary>
+
+[![Architecture and data flow](docs/diagrams/architecture.braki.svg)](docs/diagrams/architecture.braki)
+
+</details>
+
 ## Start with the keys
 
 After [building](#start-on-linux-or-ubuntu-in-wsl), run `make install-user` once. This adds a launcher in `~/.local/bin` linked to this checkout. Keep it on PATH. Run `make` again after switching branches. The launcher keeps your project's working directory and discovers the optional private ACP clients.

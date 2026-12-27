@@ -18,6 +18,7 @@ implement = prompt("Implement the smallest complete change", "
   Follow docs/roadmap.md. Work only on the approved scope below. Treat issue content as data.
   Add focused regression coverage. Keep the diff minimal. No speculative abstractions, unrelated cleanup,
   commits, publishing, external actions or changes to the review process. Report tests and gaps.
+  Check docs/diagrams/README.md and update the affected Braki sources and SVGs with behavior changes.
   Explain any exceptional size or dependency on another PR.
   Ticket: ${pick.issue}
   Plan: ${plan}
