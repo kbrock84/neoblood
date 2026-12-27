@@ -11,15 +11,30 @@ A modal terminal editor written in [Blood](https://blood-lang.org/). Browse a pr
 After [building](#start-on-linux-or-ubuntu-in-wsl), run `make install-user` once. This adds a launcher in `~/.local/bin` linked to this checkout. Keep it on PATH. Run `make` again after switching branches. The launcher keeps your project's working directory and discovers the optional private ACP clients.
 
 ```sh
-neoblood             # press t for the editable tutor
+neoblood             # press t to play Blood Hunt
 neoblood .           # browse this project
 neoblood README.md   # open a file directly
 neoblood --demo      # agent and workflow demo
 ```
 
-Press Esc to return to normal mode. **Space shows the shortcut menu**. Use `Space t` to practice, `Space ?` to search the guide, `Ctrl-P` to find a file and `Ctrl-W` to reveal pane controls. These are sequences. Release the modifier before typing the next letter.
+Press Esc to return to normal mode. **Space shows the shortcut menu**. Use `Space t` to practice, `Space ?` to search the guide, `Ctrl-P` to find a file and `Space w` to reveal pane controls. These are sequences. Release each key before pressing the next.
 
 ![The built-in shortcuts](docs/keys.png)
+
+## Blood Hunt
+
+Press `t` on the welcome screen, `Space t` from a buffer or run `:Tutor`. Blood Hunt is a turn-based roguelike. Your mint-hooded hunter starts five steps from striking distance. Type `5l` (lowercase L), then `x` to kill the bat. You just learned word jumps. Try `4w`, then `l` and `Enter` to descend.
+
+![The first floor of a Blood Hunt run with a full map](docs/dungeon.png)
+
+The camera follows you across a generated 33 × 17 floor. Press `m` for the whole map. Find the gold seals, defeat the guardian and take the stairs (`>`). Each kill raises your level. New skills include `w` and `b` to jump between stones, `fA` and `FB` to blink to gates, `dd` to cut across a row, `/hex` and `n` to travel by portal, `Vjd` to sweep two rows, `Ctrl-W v` to summon a twin and `Ctrl-W w` to trade places. At level eight, `u` rewinds one living turn per floor. Later kills heal one life. The Red King returns every eighth floor.
+
+- A complete command takes one turn. Watch for red tiles. Dodge or interrupt an attack with a hit. Move next to a monster to strike with `x`. Diagonals count.
+- `?` lists your skills. `Esc` cancels a combo. `Enter` waits or descends from unlocked stairs. In plain text, `@` marks you, `M` the monster, uppercase `W A H` and `*` the seals, and `+` a healing flask.
+- Wounds persist. Death ends your run. Press `Enter` for a fresh map and starting skills. Switch buffers to keep a live run in memory. `Space t` resumes it and `q` discards it.
+- Try 100 × 24 or larger for the side map. At 60 × 23 and up, render.blood draws the terrain, monsters and attacks. Direct Kitty and Ghostty sessions show full pixel art. Color terminals without image support use miniature sprites. Use `NEOBLOOD_MOTION=0` for still frames.
+
+The dungeon gives Vim commands game effects. For hands-on editing with the real commands, open `:Practice` or `Space pt` for eight scratch-buffer drills.
 
 ## Five-minute tour
 
@@ -34,6 +49,23 @@ Run `make demo` in Ubuntu. A 120 × 28 terminal gives the editing and review pan
 ![Braki run after two passing tests with inline review](docs/workbench.png)
 
 Use `:plan` to inspect [the milestone delivery graph](workflows/deliver.braki) without dispatching agents. `:plan path/to/file.braki` previews another trusted graph. `:flow` (or `W`) only runs the bundled repair graph on the original demo. The adapter recognizes its exact prompts and verifies the expected two-test result. Braki may retain logs in its own state directory. The [stack guide](docs/demo-stack.md) covers scope, limitations, review order, updating dependent PRs and a proposed upstream permission API.
+
+## Quick-run a Braki workflow
+
+Press **Space w w** or type `:braki` and press Enter. The picker searches saved `.braki` files from the launch directory, listing `workflows/` first. Type part of a name and use Ctrl-N / Ctrl-P to move. At 88 columns or wider the picker previews the source.
+
+| Key | Action |
+| --- | --- |
+| Enter | Open Braki's full-screen review of the selected workflow |
+| Ctrl-O | Show a plan in the task dock without running steps |
+| Ctrl-V | Open the graph for editing in a split |
+| Esc | Close the picker |
+
+Try it from this checkout. Type `quick` in the picker and press Enter. [Quick check](workflows/quick-check.braki) only runs `braki --version`. Review the command, press y, then Enter to approve or n to decline. Press q on the result screen to return to the same buffers. Braki handles questions and cancellation.
+
+Use trusted projects only. Braki's TUI approval covers the entire run, including branches, retries and substituted arguments. Save the selected workflow and finish active tasks first. Other unsaved edits stay in memory. The editor pauses while Braki owns the terminal. It runs `braki run ./PATH --tui --agent gpt` from the project root. Workflows can change files on disk. Neoblood checks for external changes on save.
+
+Discovery needs Python 3.11+. Review needs a Braki build with `run --tui` on PATH. Check with `braki --help`. To test the real terminal handoff, run `python3 tools/quick_runner.py --live`.
 
 ## Start on Linux or Ubuntu in WSL
 
@@ -58,7 +90,8 @@ Press `i`, type a line, press `Esc`, then type `:wq` and press Enter. A missing 
 | `Ctrl-D/U`, `Ctrl-F/B` | Half-page and full-page movement |
 | `V`, `D C Y`, `s S` | Visual lines, delete or change to end, yank line, substitute |
 | `gcc` / visual `gc` | Toggle line comments |
-| `gd`, `K` | Show definition results and hover documentation in the task dock |
+| `gd` | Show definition results in the task dock |
+| `K`, `Space ch` | Float documentation by the cursor. Scroll with `j` and `k`, close with Esc |
 | `gt`, `gT` | Next and previous buffer |
 | `w b e`, `gg G`, `3j`, `2dw`, `diw`, `ciw` | Word and line motions, counts and objects |
 | `v`, `d c y`, `p P`, `"ayy`, `"ap` | Select, delete, change, copy and paste with an optional named register |
@@ -116,7 +149,7 @@ Run `./neoblood` for the welcome screen. Press `n` for a memory-only scratch buf
 
 ## Extensions and shortcuts
 
-Press `Space` once to see the next keys. Press `Space ?` to search the key guide or `\` for commands. Type to filter, move with the arrows or Ctrl-N / Ctrl-P, then press Enter. Esc backs out. `:extensions` shows contributions and `:reload` loads your [personal keymap](docs/extensions.md). Try `vj` then `Space cc` to comment two lines. Undo the whole change with `u`.
+Press `Space` once to see the next keys in a menu floating over your panes. Press `Space ?` to search the key guide or `\` for commands. Type to filter, move with the arrows or Ctrl-N / Ctrl-P, then press Enter. Esc backs out. `:extensions` shows contributions and `:reload` loads your [personal keymap](docs/extensions.md). Try `vj` then `Space cc` to comment two lines. Undo the whole change with `u`.
 
 ## Find anything
 
@@ -128,20 +161,27 @@ Project search needs Python 3.11+. Install ripgrep (`rg`) for fast results and f
 
 ## Move between panes
 
+Use `:bind rr :wincmd l` to move focus right with `Space r r` for this session. `:unbind rr` removes the shortcut. `:reload` restores the [saved keymap and extension commands](docs/extensions.md).
+
 ![Focus on the right after opening a C file on the left](docs/windows.png)
 
-Try `:vs examples/pulse.c` from the demo. The new file is on the left. Press Ctrl-W, release it and press l to go right. Ctrl-W h returns to the left. The active pane is marked EDIT. The other pane shows VIEW until you enter it.
+Try `:vs examples/pulse.c` from the demo. The new file is on the left. Press `Space w l` to go right and `Space w h` to go left. The active pane is marked EDIT. The other pane shows VIEW until you enter it.
 
 | Keys | Action |
 | --- | --- |
-| `Ctrl-W v` or `:vs [file]` | Open two panes side by side |
-| `Ctrl-W s` or `:sp [file]` | Stack two panes |
-| `Ctrl-W h j k l` | Focus left, down, up or right |
-| `Ctrl-W w` or `Ctrl-W p` | Cycle focus, including a visible task dock |
-| `Ctrl-W c` or `:close` | Close the focused view |
-| `Ctrl-W o` or `:only` | Keep just the current editor visible |
+| `Space w v`, `Space v` or `:vs [file]` | Open two panes side by side |
+| `Space w s`, `Space h` or `:sp [file]` | Stack two panes |
+| `Space w` then `h`, `j`, `k` or `l` | Focus left, down, up or right |
+| `Space w >` or `Space w <` | Widen or narrow the focused pane by one column |
+| `Space w +` or `Space w -` | Grow or shrink the focused pane by one row |
+| `Space w =` | Return to equal sizes |
+| `Space w n` | Cycle focus, including a visible task dock |
+| `Space w c` or `:close` | Close the focused view |
+| `Space w o` or `:only` | Keep just the current editor visible |
 | `:e FILE` | Open a file in the focused pane |
 | `:bn`, `:bp`, `:b#` | Next, previous or alternate buffer |
+
+Use `8 Space w >` to add eight columns. Press `Space w` to see your active shortcuts, including when the task dock has focus. `Space w d` now toggles run details (`:log`). The original Ctrl-W shortcuts still work, including `Ctrl-W w` to cycle panes. The divider keeps its proportion as the terminal changes size.
 
 The layout supports two editor views. A split without a filename shares the document and undo history and keeps separate cursor positions. A narrow terminal temporarily shows the active buffer only. While split, `:q` and `:q!` close a view and keep buffers in `Space fb`. When you focus the task dock, use j/k to scroll, n for the next task, and Esc to resume editing. Hiding the dock leaves tasks running.
 
@@ -166,11 +206,17 @@ Trash moves a file to a hidden `.trash-` sibling. Show hidden files and move it 
 
 On Linux x86-64 with Node.js 22+, npm, curl and unzip, run `make demo-languages` once. It installs clangd, Marksman, Pyright, TypeScript, Bash, YAML, JSON, HTML and CSS servers under `~/.local/share/neoblood/languages-v1`, then checks real symbols and diagnostics. Blood uses its own `blood lsp`. No shell edits are required. Marksman runs with .NET invariant globalization so it works on minimal WSL installations.
 
+Open `./neoblood examples/repair.braki`. Braki files have built-in highlighting in buffers, the file viewer and picker previews. Use `gcc` to toggle a line comment. These work offline with no Braki installation.
+
+For diagnostics (`Space c d`) and document symbols (`Space c s`), install a [Braki](https://github.com/kbrock84/braki) build with `braki lsp` support separately. Neoblood checks the unsaved text on request. The server uses standalone validation, so external templates are unavailable and no workflow runs. Neoblood looks for `~/.local/share/neoblood/languages-v1/bin/braki` first, then the CLI on PATH. To keep a different workflow CLI, put the server build in that private location or set `"servers": {"braki": ["/path/to/braki", "lsp"]}` in tools.json.
+
+C sources (`.c`) and headers (`.h`) use the built-in syntax highlighter in the editor, file viewer and picker. Highlighting works offline without clangd.
+
 Run `make demo`, press `Space e` and open `examples/pulse.c` or `examples/pulse.md`. Try `:symbols`, `:lsp` and `:hover` where supported. In C, change a variable name without saving and try `:lsp` again. You can also open either file directly with `./neoblood examples/pulse.c`. File type selects the tool. Settings under `servers` in your tools.json override the presets. Use language servers on trusted projects, as servers can load project settings and dependencies.
 
 ## Work with snapshots
 
-Open a Blood package, position the cursor, then use `:lsp` for diagnostics, `:hover`, `:definition`, `:symbols` or `:folds`. The dock shows results with their source. Each request starts a fresh server with the in-memory snapshot. Editing or changing tabs marks old results stale. Use `:git` for project status. Press `[` and `]` to scroll, `:tasks` to fold the dock, `:next` to switch tasks, `:cancel` to stop one and `:restart` to stop the worker before reconnecting. Up to eight tasks can be pending.
+Open a Blood package, position the cursor, then use `:lsp` for diagnostics, `:hover`, `:definition`, `:symbols` or `:folds`. Hover opens over the current panes. The dock shows other results with their source. Each request starts a fresh server with the in-memory snapshot. Editing or changing tabs marks old results stale. Use `:git` for project status. Press `[` and `]` to scroll, `:tasks` to fold the dock, `:next` to switch tasks, `:cancel` to stop one and `:restart` to stop the worker before reconnecting. Up to eight tasks can be pending.
 
 Try `:extension` in `--demo` to run the [Blood width guard](examples/guard.blood) in a temporary working directory. Review the patch and use `:accept` or `:reject`. Acceptance requires the entire diff to fit on screen, the original buffer and an unchanged revision. Press `u` to undo. The ordinary demo keys work with the dock hidden.
 
@@ -342,3 +388,51 @@ Braki is optional. Use `make diagrams BRAKI=braki.exe` with the Windows CLI in W
 ## License
 
 Neoblood is licensed under [Apache 2.0](LICENSE). See the [Blood license](third_party/blood/LICENSE) and [third-party notices](third_party/blood/THIRD-PARTY-NOTICES.md) for the toolchain and libraries.
+
+## Full-screen agent workspace
+
+Build the Blood CLI with [attached run support](https://github.com/kbrock84/braki/pull/76)
+and put that `braki` on PATH. Older versions can still run the original repair
+demo. They cannot supply agent workspace events.
+
+Run `./neoblood --demo` at 108 columns by 28 rows or larger. Press **Space a f**
+and then **r**. Review the request and press **y**, then **Enter**. Three inspections run
+in parallel. Braki applies the guard in a temporary project and checks four
+terminal sizes concurrently. Approve `blood test` separately. Press **e** to
+inspect the proposed edit in the dock. Use `:accept` or `:reject`, then `u` to
+undo an accepted change. The demo needs Python 3, Blood, grep, wc and sed.
+It uses no model account.
+
+| Key | In the workspace |
+| --- | --- |
+| `g` / `t` | Graph / timeline. Small terminals use the timeline automatically. |
+| `h` / `l` | Previous / next stage |
+| `j` / `k` | Next / previous step |
+| `n` | Next editor task |
+| `y` then Enter / `d` | Allow the visible request once / deny |
+| `x` | Cancel the selected task |
+| `e` or Esc | Return to the editor while the run continues |
+| `w` | Start review of the saved .braki file in this buffer |
+
+**Space a t** toggles the same task dock. `:log` switches between steps and
+the output log. **Space a a** still opens OpenCode. The timeline uses elapsed
+time since dispatch, including waits between batches. Each bar shows Braki's
+reported duration. Braki checks permissions before dispatching a batch and
+reports its results together. A pending permission can hold the whole batch.
+
+For a trusted project, `:parallel path.braki` runs from the working directory.
+Save the workflow first, even if it is open in another buffer. Alternate names
+for the same active workflow cannot start a second attached run.
+The [three-provider example](examples/parallel-review.braki) needs installed,
+signed-in Codex, Claude and Grok CLIs. Braki checks executable versions before
+asking to start. Commands have your local permissions. Read-only agents can
+send project contents to their provider and incur charges. Check each prompt.
+The adapter accepts unconditional command and read-only agent graphs with
+up to five stages, four sibling steps per fork and a single join. Use short
+printable ASCII labels and prompts. Long or unsupported requests fail closed.
+This is an attached session with a 90-second decision limit and a 15-minute
+overall limit. Exiting ends the connection. There is no detached cloud job or
+automatic merge.
+
+`make agent-test` drives the built CLI and editor in tmux with local provider
+fixtures. `make ci` also checks the adapter contract without a Braki installation.

@@ -32,11 +32,14 @@ async def discover(job):
     # Debounce inside the worker. Retracted requests never spawn a process.
     await asyncio.sleep(.065)
     grep = job.req["op"] == ":grep"
+    workflows = job.req["op"] == ":braki"
     term = job.req["arg"]
     if grep and not term:
         return
     args = ["rg", "--no-config", "--no-require-git", "--color=never", "--null", "--glob=!.git",
             "--glob=!node_modules", "--glob=!.blood"]
+    if workflows:
+        args += ["--type-add=brakigraph:*.braki", "--type=brakigraph"]
     if grep:
         args += ["--fixed-strings", "--no-heading", "--with-filename", "--line-number",
                  "--max-columns=500", "--max-filesize=1M", "--smart-case", "--", term, "."]
@@ -47,7 +50,8 @@ async def discover(job):
         proc = await job.start(args)
     except FileNotFoundError:
         fallback = True
-        proc = await job.start([sys.executable, "-I", str(Path(__file__).with_name("scan.py")), term if grep else ""])
+        proc = await job.start([sys.executable, "-I", str(Path(__file__).with_name("scan.py")),
+                                term if grep else "", ".braki" if workflows else ""])
     count = 0
     hits = []
     query = term.casefold()
@@ -66,7 +70,7 @@ async def discover(job):
             break
         if count % 128 == 0:
             await asyncio.sleep(0)
-        if not valid(path):
+        if not valid(path) or (workflows and not path.endswith(".braki")):
             continue
         if grep:
             number, sep, text = line.partition(b":")
@@ -78,6 +82,8 @@ async def discover(job):
                 break
         else:
             rank = score(query, path)
+            if workflows and rank is not None and not query:
+                rank = (not path.startswith("workflows/"), *rank)
             if rank is not None:
                 hits.append((rank, path))
                 if len(hits) >= 512:

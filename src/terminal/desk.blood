@@ -4,6 +4,10 @@ priv fn log_line(mut g: terminal.Grid, x: u64, y: u64, w: u64, text: str, tone: 
     label(mut g,x+1,y,w-2,text,tone,PANEL)
 }
 
+pub fn dock_top(cols: u64,rows: u64) -> u64 {
+    if cols >= 94 { 1 } else { std.num.max(6u64,rows/2)-2 }
+}
+
 // Keep the input cursor with the editor. Background events only update
 // their own task and an unobtrusive count when the dock is folded.
 pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
@@ -21,7 +25,7 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     let wide = w >= 94
     let width = if wide { std.num.min(66u64,w/2) } else { w }
     let x = w-width
-    let y = if wide { 1u64 } else { std.num.max(4u64,h/2-2) }
+    let y = dock_top(w,h)
     let bottom = if d.composing { chat_top(g,d)+1 } else { h-2 }
     fill(mut g,0,1,w,h-3,BASE)
     code(mut g,e,.{code:if wide { x } else { w },body:if wide { h-3 } else { y-1 }})
@@ -34,7 +38,7 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     let task = d.tasks[d.selected]
     let title = if task.title == ":flow" { "BRAKI" } else { task.title.clone() }
     let agent = title.starts_with("ACP ") || title == ":opencode"
-    let stale = (!agent || !task.edits.is_empty()) && (task.owner != e.identity || task.rev != e.doc.rev())
+    let stale = title != ":plan" && (!agent || !task.edits.is_empty()) && (task.owner != e.identity || task.rev != e.doc.rev())
     let state = if stale { "${task.state} STALE" } else { task.state.clone() }
     let name = task.path.clone()
     let count = d.selected+1
@@ -82,7 +86,18 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
         end -= 1
     }
     let height = end-top
-    if task.title == ":flow" && height >= 6 && !d.detail && task.state != "error" {
+    if !task.branches.is_empty() && height >= task.branches.len()+2 && !d.detail && task.state != "error" {
+        log_line(mut g,x,top+1,width,"BRAKI    /    Space a f   full view",ROSE)
+        for i in 0..task.branches.len() {
+            let b = task.branches[i]
+            let state = if b.elapsed > 0 { "${b.elapsed} ms" } else { b.state.clone() }
+            let mark = if i == task.cursor { ">" } else { " " }
+            let yrow = top+2+i
+            label(mut g,x+1,yrow,width-20,"$mark ${b.stage+1}  ${b.name}",TEXT,PANEL)
+            label(mut g,x+width-19,yrow,8,b.tool,SOFT,PANEL)
+            label(mut g,x+width-11,yrow,10,state,branch_ink(b),PANEL)
+        }
+    } else if task.title == ":flow" && height >= 6 && !d.detail && task.state != "error" {
         timeline(mut g,task,x,top+1,width,height)
     } else if agent {
         draw_feed(mut g,d,x,top+1,width,height)
@@ -130,6 +145,34 @@ priv fn wrap(line: str,width: u64, method: ui.tokens.WidthMethod) -> Vec<str> {
     rows
 }
 
+priv fn hover_width(g: terminal.Grid) -> u64 { std.num.min(72u64,g.cols-g.cols/6) }
+priv fn hover_rows(g: terminal.Grid) -> u64 { std.num.min(12u64,(g.rows-3)/2-2) }
+
+pub fn prepare_hover(mut p: Picker,g: terminal.Grid) {
+    p.sample.clear()
+    for line in p.hint.split("\n") {
+        for row in wrap(line,hover_width(g),g.width_method) { p.sample.push(row.clone()) }
+    }
+    let count = p.sample.len()
+    p.index = std.num.min(p.index,count-std.num.min(hover_rows(g),count))
+}
+
+pub fn draw_hover(mut g: terminal.Grid,p: Picker) {
+    let w = hover_width(g)
+    let rows = std.num.min(hover_rows(g),p.sample.len())
+    // Follow the active caret and flip above it near the bottom.
+    let x = std.num.min(g.cursor_col,g.cols-w)
+    let y = if g.cursor_row+rows+3 <= g.rows-2 { g.cursor_row+1 } else { g.cursor_row-rows-2 }
+    terminal.hide_cursor(mut g)
+    fill(mut g,x,y,w,rows+2,PANEL)
+    fill(mut g,x,y,w,1,LINE)
+    fill(mut g,x,y,1,rows+2,CRIMSON)
+    label(mut g,x+2,y,w-3,"HOVER",ROSE,LINE)
+    for i in 0..rows { label(mut g,x+2,y+1+i,w-4,p.sample[p.index+i],TEXT,PANEL) }
+    let help = if rows == p.sample.len() { "Esc close" } else { "j/k scroll    Esc close" }
+    label(mut g,x+2,y+rows+1,w-3,help,SOFT,PANEL)
+}
+
 priv fn diff_rows(p: Proposal,w: u64,m: ui.tokens.WidthMethod) -> Vec<str> {
     let rows: Vec<str> = []
     for sign in ["-","+"] {
@@ -161,7 +204,7 @@ priv fn diff_rows(p: Proposal,w: u64,m: ui.tokens.WidthMethod) -> Vec<str> {
 pub fn presented(mut d: Desk,g: terminal.Grid,pixels: bool) {
     if d.composing { return }
     let w = if g.cols >= 94 { std.num.min(66u64,g.cols/2) } else { g.cols }
-    let y = if g.cols >= 94 { 1u64 } else { std.num.max(4u64,g.rows/2-2) }
+    let y = dock_top(g.cols,g.rows)
     let top = if pixels && pulse(d,g.cols,g.rows).art == .Pulse { y+5 } else { y }
     let t = d.tasks[d.selected]
     if g.rows < top+6 { return }
