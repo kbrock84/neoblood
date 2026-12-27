@@ -26,22 +26,11 @@ priv fn draw_files(mut g: terminal.Grid,v: Viewer) {
     if left < w {
         fill(mut g,left,0,w-left,1,LINE)
         label(mut g,left+2,0,w-left-3,"PREVIEW   /   ${v.info}",SOFT,LINE)
-        let file = selected(v)
-        let lexer = syntax.start(if file.ends_with(".blood") { "blood" } else { "txt" })
-        let spans: Vec<syntax.Span> = []
+        preview_source(mut g,selected(v),v.preview,v.skip,slots,0,left+7,2,w-left-8)
         for j in 0..slots {
             if j+v.skip >= v.preview.len() { break }
             let number = j+v.skip+1
             label(mut g,left+2,2+j,4,"$number",SOFT,BASE)
-            let line = v.preview[j+v.skip]
-            if file.ends_with(".blood") {
-                syntax.lex_line(mut lexer,line,mut spans)
-                let col = left+7
-                for span in spans {
-                    if col >= w-1 { break }
-                    col = terminal.put_str_range(mut g,col,2+j,w-1-col,line,span.start,span.end,ink(color(span.tone),BASE))
-                }
-            } else { label(mut g,left+7,2+j,w-left-8,line,TEXT,BASE) }
         }
     }
     let name = selected(v)
