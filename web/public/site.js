@@ -61,7 +61,7 @@ const reviewers = document.querySelectorAll('.reviewers button');
 for (const reviewer of reviewers) {
   reviewer.onclick = () => {
     for (const item of reviewers) item.setAttribute('aria-pressed',String(item === reviewer));
-    select('.prompt b').textContent = reviewer.dataset.label ?? reviewer.querySelector('b').textContent+' prompt';
+    select('.prompt b').textContent = reviewer.querySelector('b').textContent+' prompt';
     select('.prompt code').textContent = reviewer.dataset.prompt;
   };
 }

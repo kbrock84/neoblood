@@ -11,7 +11,9 @@ try {
   const workflow=await source.text()
   const reviewers=graph.locator('.reviewers button')
   assert.deepEqual(await reviewers.locator('b').allTextContents(),['OpenCode','Codex','Claude Code','Grok'])
-  assert.match(await graph.locator('.prompt code').innerText(),/^opencode run --agent plan /)
+  const prompt=await graph.locator('.prompt code').innerText()
+  assert.ok(workflow.includes('opencode("Performance", "'+prompt+'")'))
+  assert.equal(await graph.locator('.prompt b').innerText().then(s=>s.toLowerCase()),'opencode prompt')
   for (const width of [841,1440,2288,3440]) {
     await graph.setViewportSize({width,height:980})
     const offsets=await graph.locator('.flow-graph').evaluate(el=>{
