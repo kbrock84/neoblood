@@ -19,6 +19,9 @@ def preset(lang):
     root = Path.home() / ".local/share/neoblood/languages-v1"
     if lang == "blood":
         return ["blood", "lsp"]
+    if lang == "braki":
+        private = root / "bin/braki"
+        return [str(private) if private.is_file() else "braki", "lsp"]
     if lang in ("c", "cpp"):
         return [str(root / "bin/clangd"), "--background-index=false", "--enable-config=false"]
     if lang == "markdown":
@@ -64,8 +67,19 @@ async def check(job):
     ext = path.suffix.lstrip(".").lower() or "blood"
     lang = LANGUAGE.get(ext, ext)
     args = job.argv("servers", lang, preset(lang), path.suffix.lstrip("."))
+    # Older Braki CLIs render a project file named "lsp" to lsp.svg.
+    if lang == "braki" and args[1:] == ["lsp"]:
+        if "/" in args[0]:
+            args = [str(Path(args[0]).absolute()), "lsp"]
+        with tempfile.TemporaryDirectory(prefix="nb-braki-") as cwd:
+            return await session(job, path, lang, args, cwd)
+    return await session(job, path, lang, args)
+
+
+async def session(job, path, lang, args, cwd=None):
+    r = job.req
     root = Path.cwd() if path.is_relative_to(Path.cwd()) else path.parent
-    p = await job.start(args)
+    p = await job.start(args, cwd=cwd)
     uri = path.as_uri()
 
     async def send(**kw):
@@ -85,18 +99,24 @@ async def check(job):
                 for d in params["diagnostics"][:40]:
                     job.emit(f"! L{1+d['range']['start']['line']}   {d['message']}")
                 if number is None:
-                    job.emit(f"{len(params['diagnostics'])} diagnostics")
+                    count = len(params["diagnostics"])
+                    job.emit("1 diagnostic" if count == 1 else f"{count} diagnostics")
                     return
             elif number is not None and msg.get("id") == number:
                 if "error" in msg:
                     raise ValueError("Language server rejected request")
                 return msg["result"]
 
-    await send(id=1, method="initialize", params=dict(processId=None, rootUri=root.as_uri(),
-               capabilities={"general": {"positionEncodings": ["utf-16"]}, "textDocument": {
-                   "publishDiagnostics": {}, "hover": {}, "definition": {}, "documentSymbol": {},
-                   "foldingRange": {}}}))
-    caps = (await result(1))["capabilities"]
+    try:
+        await send(id=1, method="initialize", params=dict(processId=None, rootUri=root.as_uri(),
+                   capabilities={"general": {"positionEncodings": ["utf-16"]}, "textDocument": {
+                       "publishDiagnostics": {}, "hover": {}, "definition": {}, "documentSymbol": {},
+                       "foldingRange": {}}}))
+        caps = (await result(1))["capabilities"]
+    except (EOFError, ConnectionError, asyncio.IncompleteReadError) as exc:
+        if lang == "braki":
+            raise ValueError("Check that your Braki build supports 'braki lsp'") from exc
+        raise
     if caps.get("positionEncoding", "utf-16") != "utf-16":
         raise ValueError("Server did not negotiate UTF-16")
     job.emit(f"+ {lang}   /   UTF-16   /   rev {r['rev']}")

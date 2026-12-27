@@ -50,6 +50,23 @@ Run `make demo` in Ubuntu. A 120 × 28 terminal gives the editing and review pan
 
 Use `:plan` to inspect [the milestone delivery graph](workflows/deliver.braki) without dispatching agents. `:plan path/to/file.braki` previews another trusted graph. `:flow` (or `W`) only runs the bundled repair graph on the original demo. The adapter recognizes its exact prompts and verifies the expected two-test result. Braki may retain logs in its own state directory. The [stack guide](docs/demo-stack.md) covers scope, limitations, review order, updating dependent PRs and a proposed upstream permission API.
 
+## Quick-run a Braki workflow
+
+Press **Space w w** or type `:braki` and press Enter. The picker searches saved `.braki` files from the launch directory, listing `workflows/` first. Type part of a name and use Ctrl-N / Ctrl-P to move. At 88 columns or wider the picker previews the source.
+
+| Key | Action |
+| --- | --- |
+| Enter | Open Braki's full-screen review of the selected workflow |
+| Ctrl-O | Show a plan in the task dock without running steps |
+| Ctrl-V | Open the graph for editing in a split |
+| Esc | Close the picker |
+
+Try it from this checkout. Type `quick` in the picker and press Enter. [Quick check](workflows/quick-check.braki) only runs `braki --version`. Review the command, press y, then Enter to approve or n to decline. Press q on the result screen to return to the same buffers. Braki handles questions and cancellation.
+
+Use trusted projects only. Braki's TUI approval covers the entire run, including branches, retries and substituted arguments. Save the selected workflow and finish active tasks first. Other unsaved edits stay in memory. The editor pauses while Braki owns the terminal. It runs `braki run ./PATH --tui --agent gpt` from the project root. Workflows can change files on disk. Neoblood checks for external changes on save.
+
+Discovery needs Python 3.11+. Review needs a Braki build with `run --tui` on PATH. Check with `braki --help`. To test the real terminal handoff, run `python3 tools/quick_runner.py --live`.
+
 ## Start on Linux or Ubuntu in WSL
 
 Use a recent Linux distribution with procfs, such as Ubuntu 24.04, on Intel Haswell, AMD Zen or newer hardware. Keep the checkout on the Linux filesystem, for example in `~/repos/neoblood`. Install [Blood 0.0.22 for Linux x86-64](https://github.com/anomalyco/blood/releases/tag/v0.0.22), Clang 16 or newer, Git and Make. The first build may need GitHub access to fetch the dependencies in [package.lock](package.lock).
@@ -134,11 +151,16 @@ Try `:vs examples/pulse.c` from the demo. The new file is on the left. Press Ctr
 | `Ctrl-W v` or `:vs [file]` | Open two panes side by side |
 | `Ctrl-W s` or `:sp [file]` | Stack two panes |
 | `Ctrl-W h j k l` | Focus left, down, up or right |
+| `Ctrl-W >` or `Ctrl-W <` | Widen or narrow the focused pane by one column |
+| `Ctrl-W +` or `Ctrl-W -` | Grow or shrink the focused pane by one row |
+| `Ctrl-W =` | Return to equal sizes |
 | `Ctrl-W w` or `Ctrl-W p` | Cycle focus, including a visible task dock |
 | `Ctrl-W c` or `:close` | Close the focused view |
 | `Ctrl-W o` or `:only` | Keep just the current editor visible |
 | `:e FILE` | Open a file in the focused pane |
 | `:bn`, `:bp`, `:b#` | Next, previous or alternate buffer |
+
+Use a count before Ctrl-W to resize by several cells. For example, press 8, then Ctrl-W, then > to add eight columns. The divider keeps its proportion as the terminal changes size.
 
 The layout supports two editor views. A split without a filename shares the document and undo history and keeps separate cursor positions. A narrow terminal temporarily shows the active buffer only. While split, `:q` and `:q!` close a view and keep buffers in `Space fb`. When you focus the task dock, use j/k to scroll, n for the next task, and Esc to resume editing. Hiding the dock leaves tasks running.
 
@@ -162,6 +184,10 @@ Trash moves a file to a hidden `.trash-` sibling. Show hidden files and move it 
 ## Try the language servers
 
 On Linux x86-64 with Node.js 22+, npm, curl and unzip, run `make demo-languages` once. It installs clangd, Marksman, Pyright, TypeScript, Bash, YAML, JSON, HTML and CSS servers under `~/.local/share/neoblood/languages-v1`, then checks real symbols and diagnostics. Blood uses its own `blood lsp`. No shell edits are required. Marksman runs with .NET invariant globalization so it works on minimal WSL installations.
+
+Open `./neoblood examples/repair.braki`. Braki files have built-in highlighting in buffers, the file viewer and picker previews. Use `gcc` to toggle a line comment. These work offline with no Braki installation.
+
+For diagnostics (`Space c d`) and document symbols (`Space c s`), install a [Braki](https://github.com/kbrock84/braki) build with `braki lsp` support separately. Neoblood checks the unsaved text on request. The server uses standalone validation, so external templates are unavailable and no workflow runs. Neoblood looks for `~/.local/share/neoblood/languages-v1/bin/braki` first, then the CLI on PATH. To keep a different workflow CLI, put the server build in that private location or set `"servers": {"braki": ["/path/to/braki", "lsp"]}` in tools.json.
 
 Run `make demo`, press `Space e` and open `examples/pulse.c` or `examples/pulse.md`. Try `:symbols`, `:lsp` and `:hover` where supported. In C, change a variable name without saving and try `:lsp` again. You can also open either file directly with `./neoblood examples/pulse.c`. File type selects the tool. Settings under `servers` in your tools.json override the presets. Use language servers on trusted projects, as servers can load project settings and dependencies.
 
