@@ -37,6 +37,12 @@ def main():
         msg = read()
     assert msg["method"] == "session/prompt"
     text = msg["params"]["prompt"][0]["text"]
+    if text == "first\ncafé":
+        assert not Path("buffer.txt").exists()
+        update("exact multiline received")
+        reply(id=msg["id"], result={"stopReason": "end_turn"})
+        read()
+        return
     if text == "first":
         update("one")
         reply(id=msg["id"], result={"stopReason": "end_turn"})

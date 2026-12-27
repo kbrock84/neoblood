@@ -1,0 +1,39 @@
+namespace neoblood
+
+pub fn chat_top(g: terminal.Grid,d: Desk) -> u64 {
+    let height = std.num.clamp<u64>(d.tasks[d.selected].draft.doc.line_count(),2,6)
+    g.rows-3-std.num.min(height,g.rows/4)
+}
+
+pub fn draw_composer(mut g: terminal.Grid,d: Desk) {
+    let task = d.tasks[d.selected]
+    let draft = task.draft
+    let w = g.cols
+    let h = g.rows
+    let width = if w >= 94 { std.num.min(66u64,w/2) } else { w }
+    let x = w-width
+    let top = chat_top(g,d)
+    let mode = if draft.insert { "INSERT" } else if draft.modal.visual { "VISUAL" } else { "NORMAL" }
+    let tone = if draft.insert { CRIMSON } else if draft.modal.visual { GOLD } else { MINT }
+    fill(mut g,x,top,width,h-2-top,BASE)
+    fill(mut g,x,top,width,1,LINE)
+    label(mut g,x,top,9,"  CHAT   ",BASE,tone)
+    label(mut g,x+10,top,width-11,"${task.title}  /  ${task.state}",TEXT,LINE)
+    paint_code(mut g,draft,.{code:width,body:h-top-3},x,top,true,draft.row)
+    fill(mut g,0,h-2,w,2,BASE)
+    label(mut g,0,h-2,10,"  $mode  ",BASE,tone)
+    let action = if draft.insert { "Enter newline   Esc normal" }
+        else if draft.modal.visual { "Esc normal" }
+        else if draft.command.starts_with(":") { ":q editor   Esc cancel" }
+        else if !draft.command.is_empty() { "Enter search   Esc cancel" }
+        else if !draft.modal.prefix.is_empty() || draft.modal.count > 0 { "Esc cancel motion" }
+        else if w < 48 { "Enter send  Ctrl-H back" } else { "Enter send   i edit   Ctrl-H editor" }
+    label(mut g,11,h-2,w-11,action,TEXT,BASE)
+    let help = if !task.ask.is_empty() { "Permission pending / Ctrl-H to review" }
+        else if !d.feedback.is_empty() { d.feedback.clone() }
+        else if task.done { "Session closed / Ctrl-H then Ctrl-L" }
+        else if draft.insert { "Ctrl-H editor   /   Esc to edit with Vim" }
+        else { "Chat    /    hjkl move    w b words    u undo    Ctrl-R redo" }
+    label(mut g,1,h-1,w-2,help,if d.feedback.is_empty() { SOFT } else { GOLD },BASE)
+    if !draft.command.is_empty() { command_line(mut g,draft) }
+}

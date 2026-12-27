@@ -13,6 +13,7 @@ pub struct Choice {
 pub struct Picker {
     mode: str = ""
     request: u64 = 0
+    from_chat: bool = false
     shown: str = ""
     sample: Vec<str> = []
     query: str = ""
@@ -70,6 +71,7 @@ pub fn command_picker(mut p: Picker,r: Registry,mode: str) {
         explain(mut p,"Ctrl-W","Vim pane shortcuts also work")
         explain(mut p,":bind","Reassign Space keys / :bind KEYS :command")
         explain(mut p,":unbind","Remove a shortcut / :unbind KEYS")
+        explain(mut p,"Ctrl-L/H","Chat or pick ACP / return to editor")
         explain(mut p,"Ctrl-G","Ask OpenCode or reply to chat")
         explain(mut p,"[ ]","Scroll task output")
         explain(mut p,":yes :no","Allow once / decline")
