@@ -119,11 +119,16 @@ Try `:vs examples/pulse.c` from the demo. The new file is on the left. Press Ctr
 | `Ctrl-W v` or `:vs [file]` | Open two panes side by side |
 | `Ctrl-W s` or `:sp [file]` | Stack two panes |
 | `Ctrl-W h j k l` | Focus left, down, up or right |
+| `Ctrl-W >` or `Ctrl-W <` | Widen or narrow the focused pane by one column |
+| `Ctrl-W +` or `Ctrl-W -` | Grow or shrink the focused pane by one row |
+| `Ctrl-W =` | Return to equal sizes |
 | `Ctrl-W w` or `Ctrl-W p` | Cycle focus, including a visible task dock |
 | `Ctrl-W c` or `:close` | Close the focused view |
 | `Ctrl-W o` or `:only` | Keep just the current editor visible |
 | `:e FILE` | Open a file in the focused pane |
 | `:bn`, `:bp`, `:b#` | Next, previous or alternate buffer |
+
+Use a count before Ctrl-W to resize by several cells. For example, press 8, then Ctrl-W, then > to add eight columns. The divider keeps its proportion as the terminal changes size.
 
 The layout supports two editor views. A split without a filename shares the document and undo history and keeps separate cursor positions. A narrow terminal temporarily shows the active buffer only. While split, `:q` and `:q!` close a view and keep buffers in `Space fb`. When you focus the task dock, use j/k to scroll, n for the next task, and Esc to resume editing. Hiding the dock leaves tasks running.
 

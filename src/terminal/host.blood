@@ -57,10 +57,8 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
         let size = std.sys.Tty.winsize(fd)?
         let w = std.num.clamp<u16>(size.cols, 1, 500)
         let h = std.num.clamp<u16>(size.rows, 1, 200)
-        ws.page = std.num.max(h.to_u64(),6u64)-3
-        if ws.win.horizontal && divide_windows(ws,w.to_u64(),h.to_u64()) || (ws.desk.show && w < 94) {
-            ws.page = std.num.max(ws.page/2,2u64)
-        }
+        ws.cols = w.to_u64()
+        ws.rows = h.to_u64()
         ws.win.dock_below = w < 94
         if !ws.desk.show { ws.win.dock = false }
         if ws.refresh { preview(mut ws.viewer); ws.refresh = false }
