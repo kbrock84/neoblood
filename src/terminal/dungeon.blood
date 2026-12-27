@@ -107,6 +107,19 @@ priv fn grid_room(mut g: terminal.Grid,d: Dungeon,f: Field,plain: bool,ms: u64) 
     }
 }
 
+// Rank the tile by its contents. The same letter can be part of a sentence
+// or a visible monster, and the two must not compete at the same priority.
+priv fn map_priority(d: Dungeon,p: u64) -> u64 {
+    let s = d.state
+    if p == s.hero { return 5 }
+    if (p == s.foe && s.hp > 0) || p == d.stairs || ward(s,p) { return 4 }
+    if p == 0 { return 0 }
+    if p == s.vial || p == s.rat || p == s.wisp || (s.split && p == s.twin) ||
+        (p == CHEST && !s.looted) || locked(s,p) { return 3 }
+    if !ground(d,p) { return 0 }
+    if floor_mark(d,p) != 0 { 2u64 } else { 1u64 }
+}
+
 // A full floor, including destinations outside the camera. Compress pairs
 // of rows on the smallest terminals, keeping actors and objectives on top.
 priv fn atlas(mut g: terminal.Grid,d: Dungeon,x: u64,y: u64,compact: bool,plain: bool) {
@@ -115,12 +128,8 @@ priv fn atlas(mut g: terminal.Grid,d: Dungeon,x: u64,y: u64,compact: bool,plain:
     for j in 0..(HEIGHT+step-1)/step {
         for i in 0..WIDTH {
             let p = j*step*WIDTH+i
+            if compact && p+WIDTH < AREA && map_priority(d,p+WIDTH) > map_priority(d,p) { p += WIDTH }
             let tag = glyph(d,p)
-            if compact && p+WIDTH < AREA {
-                let other = glyph(d,p+WIDTH)
-                if tag == "#" || tag == "~" || (tag == "." && ground(d,p+WIDTH)) || other == "@" ||
-                    (tag != "@" && ((p+WIDTH == d.state.foe && d.state.hp > 0) || p+WIDTH == d.stairs || ward(d.state,p+WIDTH))) { tag = other; p += WIDTH }
-            }
             let lit = visible_tile(d,p)
             let bg = if tag == "#" { if lit { 0x5b313fu32 } else { 0x321c27u32 } }
                 else if tag == "~" { if lit { 0x530e23u32 } else { 0x300c18u32 } }
@@ -296,4 +305,15 @@ test "short terminals show both edges of the find range" {
         assert terminal.cell_text(g,f.x,f.y) == "D"
         assert terminal.verify_invariants(g)
     }
+}
+
+test "compact floor map keeps the flask and rat visible under text" {
+    let d = dungeon(2,1)
+    let g = terminal.new_grid(36,10)
+    atlas(mut g,d,0,0,true,true)
+    for p in [d.state.vial,d.state.rat] {
+        assert carved(d,p-WIDTH)
+        assert terminal.cell_text(g,p%WIDTH,p/WIDTH/2) == glyph(d,p)
+    }
+    assert terminal.verify_invariants(g)
 }
