@@ -19,12 +19,11 @@ pub fn field(w: u64,h: u64) -> Field {
     .{x:(w-span-side)/2,y:1+(h-1-bottom-(7+2*rim)*rows)/2,w:cols,h:rows,rim}
 }
 
-// Follow in short hops. Walking inside the camera window leaves the
-// underlying render.blood image in place, so only the sprites need patches.
+// Centre the hunter unless a floor edge constrains the view.
 pub fn origin(d: Dungeon) -> u64 {
     let p = d.state.hero
-    let x = std.num.min(WIDTH-15,(std.num.max(p%WIDTH,4u64)-4)/6*6)
-    let y = std.num.min(HEIGHT-9,(std.num.max(p/WIDTH,2u64)-2)/4*4)
+    let x = std.num.min(WIDTH-15,std.num.max(p%WIDTH,7u64)-7)
+    let y = std.num.min(HEIGHT-9,std.num.max(p/WIDTH,4u64)-4)
     y*WIDTH+x
 }
 
@@ -194,7 +193,7 @@ pub fn dungeon_view(mut g: terminal.Grid,d: Dungeon,layer: Pictures,display: Dis
         return
     }
     if layer.room.bounds.w == 0 { grid_room(mut g,d,f,plain,layer.action_ms) }
-    else if display == .Cells { room_cells(mut g,layer.room.canvas,d,f) }
+    else if display == .Cells { room_cells(mut g,layer.room,d,f) }
     if w >= 66 && h >= 15 {
         label(mut g,0,0,14,"  BLOOD HUNT  ",PANEL,CRIMSON)
         let title = if w < 78 { "FLOOR ${d.depth}" } else { "FLOOR ${d.depth}   /   $zone" }

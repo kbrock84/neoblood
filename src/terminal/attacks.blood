@@ -2,7 +2,7 @@ namespace neoblood
 
 pub const ATTACK_MS: u64 = 390
 
-priv fn along(a: render.blood.V2,b: render.blood.V2,t: f64) -> render.blood.V2 {
+pub fn along(a: render.blood.V2,b: render.blood.V2,t: f64) -> render.blood.V2 {
     a.plus(b.minus(a).times(render.blood.unit_value(t)))
 }
 
@@ -138,13 +138,11 @@ priv fn marked(mut c: render.blood.Canvas,d: Dungeon,p: u64,at: render.blood.V2)
     }
 }
 
-priv fn center_of(d: Dungeon,p: u64) -> render.blood.V2 {
-    let a = origin(d)
-    point((p%WIDTH).to_f64()-(a%WIDTH).to_f64(),(p/WIDTH).to_f64()-(a/WIDTH).to_f64()).times(20.0).plus(point(10.0,10.0))
+priv fn center_of(cam:Camera,p:u64) -> render.blood.V2 {
+    floor_center(p).minus(cam.eye)
 }
 
-pub fn room_frame(mut c: render.blood.Canvas,d: Dungeon,ms: u64,fresh: bool,small: bool = false,idle: u64 = 0) {
-    c.cached(d,paint_room,fresh)
+pub fn room_frame(mut c: render.blood.Canvas,d: Dungeon,ms: u64,cam: Camera,small: bool = false,idle: u64 = 0) {
     let s = d.state
     let last = d.last
     let live = ms < ATTACK_MS && d.effect != "rewind" && !d.effect.is_empty()
@@ -152,14 +150,23 @@ pub fn room_frame(mut c: render.blood.Canvas,d: Dungeon,ms: u64,fresh: bool,smal
     let wave = volley(d,last)
     let cast = live && !hit && (wave || last.windup)
     let t = ms.to_f64()/ATTACK_MS.to_f64()
-    let old = center_of(d,last.hero)
-    let dest = center_of(d,s.hero)
-    // A counted walk can cross several camera windows. Start at the
-    // visible edge, keeping the original target for enemy attacks.
-    let entry = point(old.x.max(10.0).min(290.0),old.y.max(10.0).min(170.0))
-    let player = if live && d.effect == "move" { along(entry,dest,t*1.3) } else { dest }
-    let source = center_of(d,last.foe)
-    let foe = center_of(d,s.foe)
+    let old = center_of(cam,last.hero)
+    let dest = center_of(cam,s.hero)
+    let blink = live && (d.effect == "blink" || d.effect == "search" || d.effect == "swap")
+    let player = cam.hero.minus(cam.eye)
+    if blink {
+        let leap = (render.blood.unit_value(t*1.25)*3.14159).sin()
+        player.y -= leap*7.0
+        let tail = old.minus(player).limit(24.0)
+        streak(mut c,player.plus(tail),player,0x176660)
+        for i in 1..5u64 {
+            let offset = tail.times(i.to_f64()/5.0)
+            let star = player.plus(offset).plus(point(0.0,if i%2 == 1 { 3.0 } else { -4.0 }))
+            dotbox(mut c,star.x,star.y,2.0,2.0,MINT)
+        }
+    }
+    let source = center_of(cam,last.foe)
+    let foe = center_of(cam,s.foe)
     let enemy = if live && close_to(last.foe,s.foe) { along(source,foe,t*2.6) } else { foe }
     if cast {
         let lunge: f64 = if wave { 0.035 } else { 0.34 }
@@ -168,13 +175,18 @@ pub fn room_frame(mut c: render.blood.Canvas,d: Dungeon,ms: u64,fresh: bool,smal
     // A distant dodge leaves the impact at the origin. Keep particles at
     // one end of the jump so the two corners do not force full repaints.
     let far = old.minus(dest).norm() > 110.0
-    for i in 0..135u64 {
-        let p = world(d,i)
-        if ground(d,p) { marked(mut c,d,p,center_of(d,p)) }
+    // Keep partially visible runes at both edges during a slide.
+    let col = cam.eye.x.to_u64()/20
+    let row = cam.eye.y.to_u64()/20
+    for y in row..std.num.min(row+10,HEIGHT) {
+        for x in col..std.num.min(col+16,WIDTH) {
+            let p = y*WIDTH+x
+            if ground(d,p) { marked(mut c,d,p,center_of(cam,p)) }
+        }
     }
     if live && d.effect == "cut" {
         for j in d.low..d.high+1 {
-            let y = center_of(d,j*WIDTH).y
+            let y = center_of(cam,j*WIDTH).y
             let r = (t*760.0).min(300.0)
             let left = (dest.x-r).max(0.0)
             let right = (dest.x+r).min(300.0)
@@ -194,7 +206,7 @@ pub fn room_frame(mut c: render.blood.Canvas,d: Dungeon,ms: u64,fresh: bool,smal
         }
         spell(mut c,d.level,source,old,t)
     }
-    if s.split { hunter(mut c,center_of(d,s.twin),.Ready,small,s.twin%WIDTH > s.hero%WIDTH,true) }
+    if s.split { hunter(mut c,center_of(cam,s.twin),.Ready,small,s.twin%WIDTH > s.hero%WIDTH,true) }
     if s.hp > 0 || (hit && ms < 105) {
         dotbox(mut c,foe.x-8.0,foe.y+6.0,16.0,3.0,0x080410,0.84)
         // Wingbeat, stride, anticipation and recoil settle between commands.
@@ -212,7 +224,7 @@ pub fn room_frame(mut c: render.blood.Canvas,d: Dungeon,ms: u64,fresh: bool,smal
     }
     let hurt = live && s.life < last.life
     if live && d.effect == "move" && t < 0.5 {
-        streak(mut c,along(entry,player,t*2.0),player,0x238376)
+        streak(mut c,player.plus(old.minus(player).limit(18.0).times(1.0-t*2.0)),player,0x238376)
     }
     if hurt { burst(mut c,dest,t,ROSE) }
     if live && hit && s.hp == 0 { burst(mut c,dest,t,GOLD) }
@@ -227,19 +239,19 @@ pub fn room_frame(mut c: render.blood.Canvas,d: Dungeon,ms: u64,fresh: bool,smal
     if hit { burst(mut c,source,t,CRIMSON) }
     if live && !(far && cast) {
         for p in [last.a,last.b] {
-            if p != 0 && !ward(s,p) { burst(mut c,center_of(d,p),t,GOLD) }
+            if p != 0 && !ward(s,p) { burst(mut c,center_of(cam,p),t,GOLD) }
         }
     }
-    if live && (d.effect == "search" || d.effect == "blink" || d.effect == "swap") {
+    if blink {
         if !far || cast { burst(mut c,old,t,MINT) }
-        if !far || !cast { burst(mut c,dest,t,MINT) }
+        if t > 0.62 { burst(mut c,dest,(t-0.62)/0.38,MINT) }
     }
 }
 
 // Every cast must draw a distinct animated frame and settle back to the
 // same room a still terminal would show, without touching the turn.
 test "eight enemies animate on a real attack and leave no residue" {
-    let c = render.blood.Canvas.create(300,180,300.0)
+    let room = RoomLayer {stream:render.blood.PixelStream.create(2200),canvas:render.blood.Canvas.create(0,0,1.0)}
     for level in 1..9u64 {
         let d = dungeon(level)
         d.state.hero = d.state.foe-1
@@ -247,14 +259,14 @@ test "eight enemies animate on a real attack and leave no residue" {
         let pos = d.state.hero
         take_turn(mut d,pos,"wait")
         assert d.state.life == 4
-        room_frame(mut c,d,80,true)
-        let onset = c.rgb.clone()
-        room_frame(mut c,d,240,false)
-        assert c.rgb != onset
-        room_frame(mut c,d,ATTACK_MS,false)
-        let end = c.rgb.clone()
+        let _ = room.redraw(d,100,24,.Cells,80,true)
+        let onset = room.canvas.rgb.clone()
+        let _ = room.redraw(d,100,24,.Cells,240,true)
+        assert room.canvas.rgb != onset
+        let _ = room.redraw(d,100,24,.Cells,ATTACK_MS,true)
+        let end = room.canvas.rgb.clone()
         assert end != onset
-        room_frame(mut c,d,500,true)
-        assert c.rgb == end
+        let _ = room.redraw(d,100,24,.Cells,500,true)
+        assert room.canvas.rgb == end
     }
 }
