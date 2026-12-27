@@ -9,6 +9,7 @@
 #include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
+#include <termios.h>
 #include <unistd.h>
 
 // One private, nonblocking channel per editor. Only an explicit command
@@ -67,4 +68,26 @@ void nb_stop(void) {
     kill(-child,SIGKILL);
     while (waitpid(child,NULL,0)<0 && errno==EINTR) {}
     child = -1;
+}
+
+// The native runner shares the raw terminal, never the editor's private IPC.
+// Pass one project-relative argv element, including for names starting with "-".
+int nb_braki(const unsigned char *path, size_t len) {
+    char file[PATH_MAX] = "./";
+    if (!len || len > sizeof file-3 || memchr(path,0,len)) return -1;
+    memcpy(file+2,path,len);
+    tcflush(STDIN_FILENO,TCIFLUSH);
+    pid_t pid = fork();
+    if (pid < 0) return -1;
+    if (!pid) {
+        close_range(3,~0U,0);
+        execlp("braki","braki","run",file,"--tui","--agent","gpt",(char *)NULL);
+        _exit(errno == ENOENT ? 127 : 126);
+    }
+    int status;
+    while (waitpid(pid,&status,0) < 0) {
+        if (errno != EINTR) return -1;
+    }
+    tcflush(STDIN_FILENO,TCIFLUSH);
+    return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
 }
