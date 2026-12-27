@@ -209,7 +209,7 @@ with session(100, 24, NEOBLOOD_GRAPHICS="sixel", RENDER_CELL="10x20", **win) as 
 with session(100, 24, **win) as fd:
     wait_for(fd, b"Tutor")
     os.write(fd, b"\x1b[6;20;10t\x1b[?6c?")
-    assert sixel not in wait_for(fd, b"Esc back")
+    assert sixel not in wait_for(fd, b"Back to start")
 
 
 with session(NO_COLOR="1") as fd:
