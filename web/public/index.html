@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#050405">
 <title>Neoblood — A modal terminal editor written in Blood</title>
-<meta name="description" content="A keyboard-first terminal editor written in Blood. Explore files, work with ACP agents and review Braki workflows without leaving the buffer.">
+<meta name="description" content="A keyboard-first terminal editor written in Blood. Edit files, review changes with agents and run Braki workflows. See how Blood, render.blood and Drip fit together.">
 <link rel="canonical" href="https://neoblood.dev/">
 <meta property="og:title" content="NEOBLOOD">
 <meta property="og:description" content="A modal terminal editor written in Blood. The first cut is playable.">
@@ -23,7 +23,7 @@
   <div class="scene" aria-hidden="true"><canvas id="valley" width="960" height="600"></canvas><div class="embers"></div></div>
   <header>
     <a href="/" class="brand"><img src="/mark.svg" width="26" height="36" alt=""> NEOBLOOD</a>
-    <nav><a href="#inside">Preview</a><a href="#run">Install</a>
+    <nav><a href="#inside">Preview</a><a href="#stack">Stack</a><a href="#run">Install</a>
     <a class="git" href="https://github.com/kbrock84/neoblood">GitHub <span>↗</span></a></nav>
   </header>
   <div class="intro">
@@ -37,9 +37,9 @@
   <div class="rim"><span>01 <em></em> The first cut</span><button id="motion" hidden>Ⅱ &nbsp; Pause motion</button></div>
 </section>
 <section class="inside" id="inside">
-  <div class="eyebrow">02 <em></em> Inside the editor</div>
+  <div class="eyebrow">02 <em></em> On main</div>
   <h2>Keep your hands on the keys<span>.</span></h2>
-  <div class="switch" aria-label="Editor previews">
+  <div class="switch" role="group" aria-label="Editor previews">
     <button data-id="panes" aria-pressed="true">Splits</button>
     <button data-id="tutor" aria-pressed="false">Tutor</button>
     <button data-id="project" aria-pressed="false">Files</button>
@@ -53,8 +53,40 @@
     <figcaption aria-live="polite">Press d at startup, type :vs examples/pulse.c and press Enter. Press Ctrl-W then l to move right. Ctrl-W then h takes you back.</figcaption>
   </figure>
 </section>
+<section id="next" class="inside">
+  <div class="eyebrow">03 <em></em> In review</div>
+  <h2>One buffer<span>.</span> Many hands<span>.</span></h2>
+  <p class="lede">These features are on separate preview branches. Pick a scene to see what&#8217;s coming.</p>
+  <div class="switch" aria-label="Development previews" role="group">
+    <button data-id="review" aria-pressed="true">Review</button>
+    <button data-id="chat" aria-pressed="false">Chat</button>
+    <button data-id="transcript" aria-pressed="false">Tool calls</button>
+    <button data-id="parallel" aria-pressed="false">Parallel runs</button>
+    <button data-id="hunt" aria-pressed="false">Blood Hunt</button>
+  </div>
+  <figure>
+    <a href="/review.png"><img class="shot" src="/review.png" width="1188" height="511" alt="Side-by-side Git diff with agent notes beside the changed C code" loading="lazy"></a>
+    <figcaption aria-live="polite">Compare your unsaved buffer with Git HEAD. Press Space g d to open the diff and Tab to change layouts. Agent notes sit beside the code and stay out of the file.</figcaption>
+  </figure>
+  <a class="source" href="https://github.com/kbrock84/neoblood/pull/58">View the change on GitHub ↗</a>
+  <p class="lede">In the <a href="https://github.com/kbrock84/neoblood/pull/63">chat preview</a>, press <kbd>Space a j</kbd> to switch chats or start a fresh one. Pick a provider&#8217;s model with <kbd>Space a m</kbd> and effort with <kbd>Space a e</kbd> when available. Type <kbd>/</kbd> for skills or <kbd>@</kbd> for files. Use <kbd>Space a s</kbd> to bring a Visual selection or the current line into your draft.</p>
+</section>
+<section id="stack" class="inside">
+  <div class="eyebrow">04 <em></em> The stack</div>
+  <h2>What runs Neoblood<span>.</span></h2>
+  <div class="layers">
+    <a href="https://github.com/kbrock84/neoblood"><b>Neoblood</b><small>Editor</small><p>Keep your hands on the keyboard. Jump between code blocks, split a view and inspect an agent&#8217;s patch before accepting it.</p></a>
+    <a href="https://blood-lang.org/"><b>Blood</b><small>Language</small><p>The editor and its native extensions share a language. Blood also powers Braki&#8217;s browser compiler and terminal interface.</p></a>
+    <a href="https://github.com/kbrock84/render.blood"><b>render.blood</b><small>Graphics</small><p>Draw the splash, workflow artwork and pixel dungeons. The editor keeps text and the caret in terminal cells.</p></a>
+    <a href="https://braki.dev/"><b>Braki</b><small>Workflows</small><p>Draw a workflow in the browser, then run it locally. Follow parallel checks and decide which steps may proceed.</p></a>
+    <a href="https://agentclientprotocol.com/"><b>ACP</b><small>Agent protocol</small><p>Connect OpenCode, Codex or Claude Code. Each client advertises its own models, commands and controls.</p></a>
+    <a href="https://github.com/kbrock84/neoblood/pull/49"><b>Drip.blood</b><small>Worker prototype</small><p>Test how a local worker recovers after interruption. Connecting that durable execution path to Braki is planned.</p></a>
+  </div>
+  <a class="source" href="/stack.svg">Open the architecture diagram ↗</a>
+  <a class="source" href="/stack.braki" download>Get the Braki source ↓</a>
+</section>
 <section id="run">
-  <div class="eyebrow">03 <em></em> Linux &nbsp;/&nbsp; WSL</div>
+  <div class="eyebrow">05 <em></em> Linux &nbsp;/&nbsp; WSL</div>
   <h2>Draw first blood<span>.</span></h2>
   <p>The first five demos are on main. Build with <a href="https://github.com/anomalyco/blood/releases/tag/v0.0.22">Blood 0.0.22</a>, Clang 16+, Make and Git on Linux x86-64 (Intel Haswell, AMD Zen or newer). Project search and integrations need Python 3.11+.</p>
   <div class="snippet"><pre><code>git clone https://github.com/kbrock84/neoblood.git

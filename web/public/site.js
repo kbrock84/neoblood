@@ -17,6 +17,11 @@ motion.hidden = false;
 motion.onclick = () => toggle(!document.body.classList.contains('paused'));
 
 const previews = {
+  review:[select('#next img').alt,select('#next figcaption').textContent,58],
+  chat:['Codex and Claude chats with a saved draft in the session picker','Move into chat with Ctrl-L and return with Ctrl-H. Drafts stay with each conversation. In Normal mode, Enter sends your message.',63],
+  transcript:["A chat with an expanded file read, a collapsed check and highlighted C code","Expand a tool call to inspect the result. Fold it away to read the answer, including syntax-highlighted code. This example uses a local test agent.",61],
+  parallel:['Ten Braki steps in five stages with four checks running in parallel','Follow a Braki run from the full-screen graph. Inspect individual branches, switch to the timeline and approve the final check.',44],
+  hunt:['A pixel dungeon with a hooded hunter and a floor map','Learn Vim motions while hunting monsters. Movement and attacks take turns. Explore generated floors, unlock commands and start again when you fall.',41],
   panes:[select('#shot').alt,select('figcaption').textContent],
   tutor:['First Cut practice buffer','Press t at startup. Add your name, undo the edit and try a split. The lesson lives in memory.'],
   project:['File viewer and source preview','Press Space then e to browse. Filter with / and open a split with v.'],
@@ -27,12 +32,16 @@ const previews = {
 };
 for (const button of document.querySelectorAll('[data-id]')) {
   button.onclick = () => {
-    select('[aria-pressed="true"]').setAttribute('aria-pressed', 'false');
+    const section = button.closest("section");
+    section.querySelector('[aria-pressed="true"]').setAttribute('aria-pressed', 'false');
     button.setAttribute('aria-pressed', 'true');
     const key = button.dataset.id;
-    select('#shot').src = select('#enlarge').href = '/'+key+'.png';
-    select('#shot').alt = previews[key][0];
-    select('figcaption').textContent = previews[key][1];
+    const [alt, caption, pr] = previews[key];
+    const image = section.querySelector('figure img');
+    image.src = image.parentElement.href = '/'+key+'.png';
+    image.alt = alt;
+    section.querySelector('figcaption').textContent = caption;
+    if (pr) section.querySelector('.source').href = 'https://github.com/kbrock84/neoblood/'+(pr===61?"issues/":"pull/")+pr;
   };
 }
 const copy = select('#copy');

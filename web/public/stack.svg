@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 870 307" width="870" height="307" role="img" aria-label="Neoblood   /   Inside the terminal" font-family="&#39;Segoe UI&#39;, system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif">
+<title>Neoblood   /   Inside the terminal</title>
+<rect width="100%" height="100%" fill="#11151c"/>
+<text x="435" y="41.25" font-size="18" font-weight="600" text-anchor="middle" fill="#e9edf3">Neoblood / Inside the terminal</text>
+<g transform="translate(435 63)">
+<path d="M-209,36L-107.3,36" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M-101,36L-110,40.05L-110,31.95Z" fill="#78869b"/>
+<path d="M-310,72L-310,141.7" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M-310,148L-314.05,139L-305.95,139Z" fill="#78869b"/>
+<path d="M-209,184L-163,184Q-155,184 -155,176L-155,44Q-155,36 -147,36L-107.3,36" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M-101,36L-110,40.05L-110,31.95Z" fill="#78869b"/>
+<path d="M101,36L202.7,36" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M209,36L200,40.05L200,31.95Z" fill="#78869b"/>
+<path d="M0,72L0,141.7" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M0,148L-4.05,139L4.05,139Z" fill="#78869b"/>
+<path d="M101,184L202.7,184" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M209,184L200,188.05L200,179.95Z" fill="#78869b"/>
+<g transform="translate(-411 0)"><path d="M8,0H194A8,8 0 0 1 202,8V64A8,8 0 0 1 194,72H8A8,8 0 0 1 0,64V8A8,8 0 0 1 8,0Z" fill="#3a1d24" stroke="#de575d" stroke-width="1.5" stroke-linejoin="round"/><text x="101" y="31" font-size="14" font-weight="600" text-anchor="middle" fill="#e6c1c7">Blood</text><text x="101" y="50.5" font-size="12" font-weight="400" text-anchor="middle" fill="#cca8af">Language and toolchain</text></g>
+<g transform="translate(-411 148)"><path d="M8,0H194A8,8 0 0 1 202,8V64A8,8 0 0 1 194,72H8A8,8 0 0 1 0,64V8A8,8 0 0 1 8,0Z" fill="#282242" stroke="#916edd" stroke-width="1.5" stroke-linejoin="round"/><text x="101" y="31" font-size="14" font-weight="600" text-anchor="middle" fill="#cfc8ed">render.blood</text><text x="101" y="50.5" font-size="12" font-weight="400" text-anchor="middle" fill="#b6afd3">Terminal graphics</text></g>
+<g transform="translate(-101 0)"><path d="M8,0H194A8,8 0 0 1 202,8V64A8,8 0 0 1 194,72H8A8,8 0 0 1 0,64V8A8,8 0 0 1 8,0Z" fill="#3a1d24" stroke="#de575d" stroke-width="1.5" stroke-linejoin="round"/><text x="101" y="31" font-size="14" font-weight="600" text-anchor="middle" fill="#e6c1c7">Neoblood</text><text x="101" y="50.5" font-size="12" font-weight="400" text-anchor="middle" fill="#cca8af">Modal editing</text></g>
+<g transform="translate(209 0)"><path d="M8,0H194A8,8 0 0 1 202,8V64A8,8 0 0 1 194,72H8A8,8 0 0 1 0,64V8A8,8 0 0 1 8,0Z" fill="#102e36" stroke="#2ea1ab" stroke-width="1.5" stroke-linejoin="round"/><text x="101" y="31" font-size="14" font-weight="600" text-anchor="middle" fill="#b2d7de">ACP</text><text x="101" y="50.5" font-size="12" font-weight="400" text-anchor="middle" fill="#9abec5">Provider sessions</text></g>
+<g transform="translate(-101 148)"><path d="M8,0H194A8,8 0 0 1 202,8V64A8,8 0 0 1 194,72H8A8,8 0 0 1 0,64V8A8,8 0 0 1 8,0Z" fill="#102e36" stroke="#2ea1ab" stroke-width="1.5" stroke-linejoin="round"/><text x="101" y="31" font-size="14" font-weight="600" text-anchor="middle" fill="#b2d7de">Braki</text><text x="101" y="50.5" font-size="12" font-weight="400" text-anchor="middle" fill="#9abec5">Workflow execution</text></g>
+<g transform="translate(209 148)"><path d="M8,0H194A8,8 0 0 1 202,8V64A8,8 0 0 1 194,72H8A8,8 0 0 1 0,64V8A8,8 0 0 1 8,0Z" fill="#282242" stroke="#916edd" stroke-width="1.5" stroke-linejoin="round"/><text x="101" y="31" font-size="14" font-weight="600" text-anchor="middle" fill="#cfc8ed">Drip</text><text x="101" y="50.5" font-size="12" font-weight="400" text-anchor="middle" fill="#b6afd3">Worker prototype</text></g>
+<rect x="-179.75" y="25" width="49.5" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="-155" y="40" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Builds</text>
+<rect x="-334.75" y="99" width="49.5" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="-310" y="114" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Builds</text>
+<rect x="-180.37" y="99" width="50.75" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="-155" y="114" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Draws</text>
+<rect x="135.25" y="25" width="39.5" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="155" y="40" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Chat</text>
+<rect x="-21" y="99" width="42" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="0" y="114" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Runs</text>
+<rect x="125" y="173" width="60" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="155" y="188" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Planned</text>
+</g>
+</svg>
