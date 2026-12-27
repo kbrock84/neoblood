@@ -4,6 +4,24 @@ const {chromium}=createRequire(import.meta.url)('playwright')
 const url=process.argv[2] ?? 'http://127.0.0.1:8765/'
 const browser=await chromium.launch()
 try {
+  const graph=await browser.newPage({reducedMotion:'reduce'})
+  await graph.goto(url)
+  for (const width of [841,1440,2288,3440]) {
+    await graph.setViewportSize({width,height:980})
+    const offsets=await graph.locator('.flow-graph').evaluate(el=>{
+      const [fork,join]=[...el.querySelectorAll('.fork path')].map(path=>path.getBoundingClientRect())
+      const cards=[...el.querySelectorAll('.reviewers button')]
+      return cards.flatMap((card,i)=>{
+        const {left,right,top,height}=card.getBoundingClientRect()
+        const center=top+height/2
+        return [fork.right-left,join.left-right,
+          ...[fork,join].map(line=>line.top+line.height*i/(cards.length-1)-center)]
+      })
+    })
+    assert.equal(offsets.length,12)
+    assert.ok(offsets.every(px=>Math.abs(px)<1),`Workflow connectors at ${width}px: ${offsets}`)
+  }
+  await graph.close()
   for (const w of [375,768,1360]) {
     const page=await browser.newPage({viewport:{width:w,height:980}});
     page.setDefaultTimeout(10000)
