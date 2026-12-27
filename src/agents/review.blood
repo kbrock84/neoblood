@@ -211,8 +211,8 @@ pub fn diff_key(mut ws: Workspace,mut e: Editor,k: u32) needs { Adapter } {
         close_diff(mut ws.desk)
         return
     }
-    if k == 'j' || k == 4 { i = std.num.min(n-1,i+if k == 'j' { 1u64 } else { ws.page/2 }) }
-    if k == 'k' || k == 21 { i -= std.num.min(i,if k == 'k' { 1u64 } else { ws.page/2 }) }
+    if k == 'j' || k == 4 { i = std.num.min(n-1,i+if k == 'j' { 1u64 } else { ws.rows/2 }) }
+    if k == 'k' || k == 21 { i -= std.num.min(i,if k == 'k' { 1u64 } else { ws.rows/2 }) }
     if k == 'g' { i = 0 }
     if k == 'G' { i = n-1 }
     if k == 'h' { ws.desk.diff.column -= std.num.min(ws.desk.diff.column,8u64) }
