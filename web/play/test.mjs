@@ -44,6 +44,9 @@ await play([hunt,/FLOOR 1/,({images})=>assert(images>0),'m',/m close/,'m5lx4wl\r
 await play([drill,'jlkh',/slain/,'\rwwx',/slain/,'\rAsun\x1b',/slain/,'\rddu\x12',/slain/,
   '\r/hex\rndd',/slain/,'\rgccjVjd',/slain/,'\r\x17v\x17l\x17h\x17o',/slain/,
   '\rjgccjddAsun\x1b',/ALL EIGHT SLAIN/]);
+await play([review,' fb',/BUFFERS/,0x80000000,({source})=>assert(!source.includes('std.num.min')),'\x1b',
+  0x120003,105,65,66,({source})=>assert(source.startsWith('namespace')),
+  'i',0x120004,67,97,102,233,({source})=>assert(source.startsWith('Café'))]);
 await play([review,0x80000001,({source})=>assert(!source.includes('std.num.min')),
   0x80000000,({source})=>assert(source.includes('std.num.min')),
   'u',({source})=>assert(!source.includes('std.num.min'))]);

@@ -1,14 +1,16 @@
-diagram[Neoblood   /   Example builds](down dark)
-main = [Main build | First Cut and editor tour](round teal 190x72)
-site = [neoblood.dev | Pick an example](round red 190x72)
-tutor = [Blood Hunt | Tutor and practice drills](round purple 190x72)
-preview = [Preview build | Copy branch and launch](round red 190x72)
-chat = [Agent feed | Chat and tool calls](round purple 190x72)
-review = [Line review | Git diff and notes](round purple 190x72)
-braki = [Agent workspace | Parallel Braki runs](round purple 190x72)
-{site} -On main> {main}
-{site} -In review> {preview}
-{preview} -> {tutor}
-{preview} -> {chat}
-{preview} -> {review}
-{preview} -> {braki}
+diagram[Neoblood   /   Play and install](down dark)
+site = [neoblood.dev | Pick an example](round red 204x72)
+browser = [Blood WASM | One browser session](round red 204x72)
+desktop = [Desktop walkthroughs | Capture and setup](round teal 204x72)
+files = [Edit | Five in-memory files](round purple 204x72)
+tutor = [Learn | Blood Hunt and drills](round purple 204x72)
+agent = [Local guard | Inspect, review and undo](round purple 204x72)
+main = [Main | First Cut and editor](round teal 204x72)
+preview = [Preview branches | Tutor, ACP and Braki](round teal 204x72)
+{site} -Play> {browser}
+{site} -Install> {desktop}
+{browser} -> {tutor}
+{browser} -> {files}
+{browser} -> {agent}
+{desktop} -> {main}
+{desktop} -> {preview}

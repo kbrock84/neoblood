@@ -81,8 +81,13 @@ priv fn frame(mut g:terminal.Grid,mut layer:Pictures,mut ws:Workspace,e:Editor,n
     -1
 }
 
+priv fn covered(ws:Workspace)->bool {
+    ws.viewer.open || !ws.picker.mode.is_empty() || ws.win.prefix || ws.win.dock
+}
+
 priv fn snapshot(ws:Workspace,e:Editor) needs { Browser } {
-    let mode = if ws.viewer.open { 5u32 } else if project_picker(ws.picker) { 6u32 } else if e.hunt.game.level != 0 { 1u32 } else if e.tutorial { 2u32 }
+    let mode = if ws.viewer.open { 5u32 } else if project_picker(ws.picker) { 6u32 } else if covered(ws) { 7u32 }
+        else if e.hunt.game.level != 0 { 1u32 } else if e.tutorial { 2u32 }
         else if e.insert { 3u32 } else if !e.command.is_empty() { 4u32 } else { 0u32 }
     Browser.info(e.file.path,mode,e.dirty,e.doc.rev().to_u32())
     if e.file.path != WIDTH_FILE { return }
@@ -92,7 +97,8 @@ priv fn snapshot(ws:Workspace,e:Editor) needs { Browser } {
     } else { Browser.inspect(text,"","",0) }
 }
 
-priv fn apply_guard(mut e:Editor,rev:u32) {
+priv fn apply_guard(ws:Workspace,mut e:Editor,rev:u32) {
+    if covered(ws) { return }
     if e.file.path != WIDTH_FILE || e.doc.rev() != rev.to_u64() || e.insert || !e.command.is_empty() { return }
     let .Some(p) = suggest(e.doc.to_str(),e.doc.rev()) else { return }
     if !approve(mut e.doc,p) { return }
@@ -124,7 +130,17 @@ pub fn browser(cols:u32,seed:u32,motion:bool) {
             let now = Browser.now()
             if k == 0xffffffff { return }
             if k > SCENE+16 && k <= SCENE+20 { k = arrow(ws,e,k-SCENE-16) }
-            if k >= 0x80000000 { apply_guard(mut e,k-0x80000000) }
+            if k >= 0x80000000 { apply_guard(ws,mut e,k-0x80000000) }
+            else if k >= 0x120000 && k < 0x121000 {
+                // The host publishes the entire paste in one write. Never feed
+                // pasted text to the command interpreter, even after a mode switch.
+                let text = ""
+                for _ in 0..(k-0x120000).to_u64() {
+                    let ch = Browser.next(-1)
+                    if ch <= 0x10ffff { text.push(std.text.from_scalar(ch)) }
+                }
+                if e.insert && !covered(ws) { insert_text(mut e,text) }
+            }
             else if k >= SCENE { scene(mut ws,mut e,k-SCENE) }
             else if k != 0 {
                 let turn = e.hunt.game.state.time
