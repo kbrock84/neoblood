@@ -311,6 +311,29 @@ with session(36, 10, quit_keys=b":q!\r") as fd:
     wait_for(fd, b"Unsaved!")
 
 
+# On Windows Terminal, the graphic and its native labels must agree on the
+# viewport, including after a resize. The preview has no queued jobs.
+with session(121, 44, args=("--demo",), quit_keys=b"eq", **win) as fd:
+    wait_for(fd, b"\x1b[16t")
+    os.write(fd, da1 + b"\x1b[6;20;10t")
+    wait_for(fd, b"\x1b8")
+    os.write(fd, b" af")
+    for cols, rows in ((121, 44), (108, 28)):
+        if cols == 108:
+            resize(fd, cols, rows)
+            wait_for(fd, b"\x1b[16t")
+            os.write(fd, b"\x1b[6;20;10t")
+        data = wait_for(fd, b"\x1b8")
+        header = sixel + f"{cols*10};{(rows-11)*20}#".encode()
+        assert data.count(header) == 1
+        labels = data.split(header)[1].split(b"\x1b\\", 1)[1].split(b"\x1b8")[0]
+        assert all(word in labels for word in (b"Snapshot", b"Underflow", b"80 columns", b"blood test"))
+        assert b"queued" not in labels and "▀".encode() not in labels
+        for row, col in re.findall(rb"\x1b\[(\d+);(\d+)H", labels):
+            assert 9 <= int(row) <= rows - 3 and 1 <= int(col) <= cols
+        assert not read(fd, .12), "idle SIXEL graph should not repaint"
+
+
 # The full-screen demo preview is the same graph layer as an attached run.
 # Its bounds leave room for shortcuts. A resize must retire the whole image.
 with session(108, 28, args=("--demo",), quit_keys=b"eq", RENDER_CELL="11x23") as fd:

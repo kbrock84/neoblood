@@ -403,12 +403,15 @@ Neoblood is licensed under [Apache 2.0](LICENSE). See the [Blood license](third_
 
 ![Four concurrent checks in Neoblood, captured in Kitty](docs/run-graph.png)
 
-Open **Space a f** in a direct Kitty or Ghostty session at 108 columns by
-28 rows or larger. Each card shows the step, its tool or provider and its
-status or elapsed time. Follow the red pulses to running steps. A gold
-diamond marks a decision. Read the request below the graph before approving.
+Press **Space a f** in a direct Kitty, Ghostty or SIXEL-capable Windows
+Terminal session at 108 columns by 28 rows or larger. Before a run starts,
+the demo cards show commands and test widths. During a run, they show the
+tool or provider and the current state or elapsed time. A gold diamond marks
+a decision. Read the request below the graph before approving.
 
-The graph uses [render.blood](https://github.com/kbrock84/render.blood).
+[render.blood](https://github.com/kbrock84/render.blood) draws the cards and
+connectors. On Windows Terminal the labels use your terminal font so they
+stay sharp at different zoom levels. Kitty graphics animate running steps.
 Set `NEOBLOOD_MOTION=0` for still graphics or `NEOBLOOD_GRAPHICS=0` for text.
 Multiplexers use the text graph. Small terminals switch to the timeline.
 
