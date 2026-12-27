@@ -13,6 +13,7 @@ pub struct Choice {
 pub struct Picker {
     mode: str = ""
     request: u64 = 0
+    review: bool = false
     from_chat: bool = false
     shown: str = ""
     sample: Vec<str> = []

@@ -12,6 +12,7 @@ from discover import discover
 from workflow import plan, workflow
 from parallel import parallel
 from providers import agent, available_providers
+from review import git_diff
 from language import check, extension, git_status
 
 HANDLERS = {name: check for name in (":lsp", ":symbols", ":hover", ":definition", ":folds")}
@@ -31,7 +32,7 @@ async def providers(job):
         job.emit(name, "provider")
 
 
-HANDLERS[":providers"] = providers
+HANDLERS.update({":providers": providers, ":diff": git_diff, ":review": agent})
 
 
 def argv(group, name, default=None, fallback_key=None):
@@ -57,6 +58,10 @@ class Job:
         clean = "".join(c for c in str(text)[:2048] if c.isprintable() or c == "\n")
         packet = json.dumps(dict(id=self.req["id"], text=clean, tag=tag, at=at,
                                  before=before, after=after), ensure_ascii=False).encode() + b"\n"
+        # Cap the encoded frame, including JSON escaping, before it can
+        # interrupt unrelated sessions on the same adapter connection.
+        if len(packet) > 524288:
+            raise ValueError("Response exceeds 512 KiB")
         self.sent += len(packet)
         if tag in ("patch", "log", "prompt", "ask", "stream") and (self.sent > 524288 or
                 self.writer.transport.get_write_buffer_size() > LIMIT):
