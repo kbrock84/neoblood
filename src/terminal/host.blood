@@ -106,6 +106,9 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
         if !idle { layer.room.pose = 0 }
         let changed = layer.advance(art,display,now)
         let board = false
+        let beat = page == .Edit && layer.motion == .Animate && w >= 40 && h >= 12 &&
+            !ws.desk.full && !ws.viewer.open && !e.review.detail && ws.picker.mode.is_empty() && !ws.desk.diff.open &&
+            heartbeat(mut ws.desk,now)
         if dirty || (changed && !pixels) || scr.cols != w || scr.rows != h {
             if e.hunt.game.level > 0 || layer.room.bounds.w > 0 {
                 board = layer.room.redraw(e.hunt.game,w.to_u64(),h.to_u64(),display,layer.action_ms,!overlay)
@@ -118,6 +121,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
             if ws.picker.mode == "HOVER" && w >= 36 && h >= 10 { prepare_hover(mut ws.picker,scr.grid) }
             if ws.picker.mode == "ATTACH FILE" { preview_context(mut ws,e) }
             else if w >= 88 { finder_preview(mut ws.picker) }
+            if w >= 36 && h >= 10 { prepare_feed(mut ws.desk,scr.grid,pixels) }
             if page == .Edit { workspace_paint(mut scr.grid,e,ws,layer,display) }
             else { welcome(mut scr.grid,page,layer,display) }
             frame += 1
@@ -132,6 +136,11 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
             }
             if ws.desk.armed != ws.desk.visible_ask { ws.desk.armed = 0 }
             dirty = false
+        } else if beat {
+            let y = if w >= 94 { 1u64 } else { std.num.max(4u64,h.to_u64()/2-2) }
+            draw_beat(mut scr.grid,ws.desk,w.to_u64()-10,y)
+            frame += 1
+            if scr.present(frame) > 0 { std.sys.Stdio.write_out(scr.out)? }
         }
         if pixels && changed { layer.present()? }
         if board { layer.room.present()? }

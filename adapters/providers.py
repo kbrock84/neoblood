@@ -9,6 +9,7 @@ from pathlib import Path
 from urllib.parse import quote
 import tempfile
 from controls import Controls
+from transcript import render, tool_event
 from review import parse_notes, review_prompt
 
 PRESETS = {
@@ -104,10 +105,21 @@ class Session:
         self.controls = Controls(job)
         self.early = {}
 
-    def flush(self):
+    async def flush(self, final=True):
+        if not self.streaming:
+            return
+        # Preserve Markdown structure across arbitrary ACP fragments. Repaint
+        # previews at most six times per second, then commit each block once.
+        if not final and time.monotonic()-self.updated < .16 and len(self.streaming) < 32768:
+            return
         while self.streaming:
-            self.job.emit(self.streaming[:1800], "stream")
-            self.streaming = self.streaming[1800:]
+            chunk = self.streaming[:32768]
+            commit = final or len(chunk) == 32768
+            packet = await asyncio.to_thread(render, chunk)
+            self.job.emit("", "markdown" if commit else "preview", before=packet)
+            if not commit:
+                break
+            self.streaming = self.streaming[len(chunk):]
         self.updated = time.monotonic()
 
     def stage(self, text):
@@ -201,14 +213,15 @@ class Session:
                             raise ValueError("Review response too large")
                     return
                 self.streaming += update["content"]["text"]
-                if len(self.streaming) >= 1800 or time.monotonic()-self.updated > .05:
-                    self.flush()
+                await self.flush(final=False)
             elif kind in ("tool_call", "tool_call_update"):
-                self.flush()
-                self.job.emit("/ Tool  " + update.get("title", update.get("status", "update")))
+                await self.flush()
+                payload = tool_event(update)
+                if payload:
+                    self.job.emit("", "tool", before=payload)
             return
         if valid and method == "session/request_permission":
-            self.flush()
+            await self.flush()
             grant = permission(p) if prompting and not self.reviewing else None
             outcome = {"outcome": "cancelled"}
             if grant:
@@ -267,7 +280,7 @@ class Session:
             except (OSError, asyncio.TimeoutError):
                 pass
             raise
-        self.flush()
+        await self.flush()
         if stop.get("stopReason") != "end_turn":
             raise ValueError("Turn incomplete / changes discarded")
         if self.context:

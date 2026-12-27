@@ -1,0 +1,116 @@
+namespace neoblood
+
+pub fn draw_beat(mut g: terminal.Grid,d: Desk,x: u64,y: u64) {
+    let frames = ["▁▁▁▁▁▁▁▁","▂▁▁▁▁▁▁▁","▄▂▁▁▁▁▁▁","▂█▃▁▁▁▁▁","▁▂█▁▅▁▁▁","▁▁▃█▁▄▁▁","▁▁▁▂▆▁▂▁","▁▁▁▁▁▂▁▁"]
+    label(mut g,x,y,10," ${frames[d.beat]} ",CRIMSON,LINE)
+}
+
+priv fn fragment_style(tone: str,bg: u32) -> terminal.Style {
+    let fg = if tone == "head" || tone == "rose" { ROSE } else if tone == "key" { 0xeaa4ffu32 }
+        else if tone == "blue" { 0x90ccffu32 } else if tone == "green" { MINT }
+        else if tone == "gold" || tone == "bold" { GOLD } else if tone == "prompt" { CRIMSON }
+        else if tone == "dim" || tone == "strike" { SOFT } else { TEXT }
+    let style = ink(fg,bg)
+    if tone == "head" || tone == "bold" { style.attr = terminal.ATTR_BOLD }
+    if tone == "em" { style.attr = terminal.ATTR_ITALIC }
+    if tone == "strike" { style.attr = terminal.ATTR_STRIKE }
+    style
+}
+
+priv fn flow_text(mut rows: Vec<ChatLine>,line: ChatLine,w: u64,m: ui.tokens.WidthMethod) {
+    let parts: Vec<Fragment> = []
+    let used = 0u64
+    for run in line.parts {
+        let start = 0u64
+        let i = 0u64
+        while i < run.text.len() {
+            let next = std.text.next_grapheme(run.text,i)
+            let width = ui.tokens.str_width_range_with(run.text,i,next,m,4)
+            if used+width > w {
+                if start < i { parts.push(.{text:run.text[start..i].clone(),tone:run.tone.clone()}) }
+                rows.push(.{block:line.block.clone(),parts:std.mem.take(mut parts)})
+                start = i
+                used = 0
+            }
+            i = next
+            used += width
+        }
+        if start < i { parts.push(.{text:run.text[start..i].clone(),tone:run.tone.clone()}) }
+    }
+    rows.push(.{block:line.block.clone(),parts:move parts})
+}
+
+priv fn tool_rows(mut rows: Vec<ChatLine>,card: Card,w: u64,m: ui.tokens.WidthMethod) {
+    let call = card.call
+    let icon = if card.open { "▾" } else { "▸" }
+    let tone = if call.state == "completed" { "green" } else if call.state == "failed" { "rose" } else { "gold" }
+    let state = if call.state == "in_progress" { "running" } else if call.state.is_empty() { "pending" } else { call.state.clone() }
+    let title = if call.title.is_empty() { "Tool" } else { call.title.clone() }
+    flow_text(mut rows,.{block:"card",parts:[.{text:"$icon $state  ",tone},.{text:title,tone:"bold"}]},w,m)
+    if card.open {
+        let detail = if call.detail.is_empty() { "No output supplied" } else { call.detail.clone() }
+        for line in detail.split("\n") {
+            flow_text(mut rows,.{block:"detail",parts:[.{text:line.clone(),tone:"dim"}]},w,m)
+        }
+    }
+}
+
+pub struct FeedLayout {
+    task: u64 = 0
+    width: u64 = 0
+    rev: u64 = 0
+    rows: Vec<ChatLine> = []
+}
+
+// Only the foreground transcript has a wrap cache. Typing and animation
+// can repaint without copying or measuring earlier messages again.
+pub fn prepare_feed(mut d: Desk,g: terminal.Grid,pixels: bool) {
+    if !d.show || d.tasks.is_empty() || !agent_task(d.tasks[d.selected]) { return }
+    let id = d.tasks[d.selected].id
+    let feed = d.tasks[d.selected].feed
+    let width = if g.cols >= 94 { std.num.min(66u64,g.cols/2) } else { g.cols }
+    if d.layout.task == id && d.layout.width == width && d.layout.rev == feed.revision { return }
+    let rows: Vec<ChatLine> = []
+    let show: Option<u64> = .None
+    let w = width-4
+    for line in feed.lines {
+        if line.block != "tool" { flow_text(mut rows,line,w,g.width_method); continue }
+        let id = line.parts[0].text
+        for card in feed.cards {
+            if card.call.id != id { continue }
+            if id == d.reveal { show = .Some(rows.len()) }
+            tool_rows(mut rows,card,w,g.width_method)
+            break
+        }
+    }
+    for line in feed.preview { flow_text(mut rows,line,w,g.width_method) }
+    if show is .Some(target) {
+        let y = if g.cols >= 94 { 1u64 } else { std.num.max(4u64,g.rows/2-2) }
+        let top = if pixels && pulse(d,g.cols,g.rows).art == .Pulse { y+5 } else { y }
+        let end = if d.composing { chat_top(g,d)-1 } else { g.rows-4 }
+        let height = end-std.num.min(end,top)
+        d.scroll = rows.len()-std.num.min(rows.len(),target+height)
+    }
+    d.reveal.clear()
+    d.layout = FeedLayout {task:id,width,rev:feed.revision,rows:move rows}
+}
+
+pub fn draw_feed(mut g: terminal.Grid,d: Desk,x: u64,y: u64,width: u64,height: u64) {
+    let rows = d.layout.rows
+    let last = rows.len()-std.num.min(rows.len(),height)
+    let first = last-std.num.min(d.scroll,last)
+    for i in first..std.num.min(rows.len(),first+height) {
+        let row = rows[i]
+        let at = y+i-first
+        let code = row.block == "code"
+        let bar = row.block == "detail" || code
+        let bg = if row.block == "fence" || row.block == "card" { LINE } else if bar { 0x130f13u32 } else { PANEL }
+        fill(mut g,x+1,at,width-2,1,bg)
+        if bar { label(mut g,x+1,at,1,"│",if code { CRIMSON } else { GOLD },bg) }
+        let col = if bar { x+3 } else { x+1 }
+        for span in row.parts {
+            if col >= x+width-1 { break }
+            col = terminal.put_str_clipped(mut g,col,at,x+width-1-col,span.text,fragment_style(span.tone,bg))
+        }
+    }
+}
