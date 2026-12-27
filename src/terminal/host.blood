@@ -74,10 +74,11 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
         let overlay = e.review.detail || ws.desk.diff.open || (e.hunt.game.level != 0 && (e.hunt.game.help || e.hunt.game.atlas || ws.split)) || ws.desk.show || ws.viewer.open || !ws.picker.mode.is_empty() || divide_windows(ws,w.to_u64(),h.to_u64())
         let box = placement(page,e,w.to_u64(),h.to_u64())
         let art = if !overlay && (pixels || (display == .Cells && (box.art == .Mark || box.art == .Hunt))) { box } else { Placement {} }
-        if pixels && !e.review.detail && !ws.desk.diff.open && !ws.desk.full && ws.picker.mode.is_empty() && !ws.viewer.open && ws.desk.show {
-            art = pulse(ws.desk,w.to_u64(),h.to_u64())
+        if pixels && !e.review.detail && !ws.desk.diff.open && ws.picker.mode.is_empty() && !ws.viewer.open && ws.desk.show {
+            art = if ws.desk.full { run_picture(ws.desk,w.to_u64(),h.to_u64()) }
+                else { pulse(ws.desk,w.to_u64(),h.to_u64()) }
         }
-        if art.art == .Flow || art.art == .Pulse {
+        if art.art == .Flow || art.art == .Pulse || art.art == .Run {
             let cell = if manual.w > 0 { manual } else { tty_pixels(size) }
             // WSL can relay Kitty graphics while omitting pixel sizes from winsize.
             if cell.w == 0 && (layer.place.art != art.art || scr.cols != w || scr.rows != h) {
@@ -104,7 +105,8 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
             dirty = true
         }
         if !idle { layer.room.pose = 0 }
-        let changed = layer.advance(art,display,now)
+        let changed = if art.art == .Run { layer.run_frame(art,ws.desk,now,dirty) }
+            else { layer.advance(art,display,now) }
         let board = false
         let beat = page == .Edit && layer.motion == .Animate && w >= 40 && h >= 12 &&
             !ws.desk.full && !ws.viewer.open && !e.review.detail && ws.picker.mode.is_empty() && !ws.desk.diff.open &&

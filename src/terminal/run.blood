@@ -116,7 +116,7 @@ pub fn run_question_fits(t: Task,g: terminal.Grid) -> bool {
     t.ask.len() <= (g.cols-4)*3
 }
 
-pub fn draw_run(mut g: terminal.Grid,d: Desk,e: Editor) {
+pub fn draw_run(mut g: terminal.Grid,d: Desk,e: Editor,art: bool = false) {
     let w = g.cols
     let h = g.rows
     terminal.hide_cursor(mut g)
@@ -129,8 +129,9 @@ pub fn draw_run(mut g: terminal.Grid,d: Desk,e: Editor) {
     fill(mut g,0,bar,w,1,LINE)
     label(mut g,1,h-1,w-2,"Esc editor  n next  r demo  t time  x cancel  hjkl select  w run saved .braki",SOFT,PANEL)
     if d.tasks.is_empty() {
-        label(mut g,2,3,w-4,"No attached runs",GOLD,PANEL)
-        if h >= 16 && w >= 65 {
+        let title = if art { "No attached runs    /    Demo preview" } else { "No attached runs" }
+        label(mut g,2,3,w-4,title,GOLD,PANEL)
+        if !art && h >= 16 && w >= 65 {
             label(mut g,2,9,w-4,"              ┌─ Signature ─┐          ┌─ Standard ─┐",CRIMSON,PANEL)
             label(mut g,2,10,w-4,"  Snapshot ───┼─ Coverage  ─┼─ Guard ──┼─ Narrow  ──┼─ Verify",TEXT,PANEL)
             label(mut g,2,11,w-4,"              └─ Underflow ─┘          ├─ Equal   ──┤",CRIMSON,PANEL)
@@ -166,7 +167,9 @@ pub fn draw_run(mut g: terminal.Grid,d: Desk,e: Editor) {
     }
     let bottom = if h >= 18 { h-7 } else { h-5 }
     if total > 0 {
-        if !d.chart && w >= 108 && h >= 28 { run_graph(mut g,t,bottom) }
+        if !d.chart && w >= 108 && h >= 28 {
+            if !art { run_graph(mut g,t,bottom) }
+        }
         else { run_chart(mut g,t,bottom) }
     } else {
         let rows = bottom-4
@@ -180,13 +183,22 @@ pub fn draw_run(mut g: terminal.Grid,d: Desk,e: Editor) {
     let detail = if w >= 108 && total > 0 && h >= 28 && !d.chart { w/2-4 } else { w-4 }
     if !t.ask.is_empty() {
         if run_question_fits(t,g) {
-            let cols = if t.ask.len() <= detail*3 { detail } else { w-4 }
+            let cols = if t.ask.len() <= detail { detail } else { w-4 }
             if cols > detail { fill(mut g,w/2,bar-5,w/2,5,PANEL) }
             if total > 0 && h >= 18 { label(mut g,2,bar-5,detail,"PERMISSION   /   once",GOLD,PANEL) }
+            // Prefer a word boundary only when the remaining rows can still
+            // show the whole printable ASCII question, including long tokens.
+            let offset = 0u64
             for j in 0..3u64 {
-                let offset = j*cols
                 if offset >= t.ask.len() { break }
-                label(mut g,2,bar-3+j,cols,t.ask[offset..std.num.min(t.ask.len(),offset+cols)],GOLD,PANEL)
+                let end = std.num.min(t.ask.len(),offset+cols)
+                if end < t.ask.len() {
+                    let word = end
+                    while word > offset && t.ask.byte(word-1) != ' ' { word -= 1 }
+                    if word > offset && t.ask.len()-word <= (2-j)*cols { end = word }
+                }
+                label(mut g,2,bar-3+j,cols,t.ask[offset..end],GOLD,PANEL)
+                offset = end
             }
             fill(mut g,0,bar,w,1,LINE)
             let hint = if d.armed == t.id { " Enter confirm once   d Deny " } else { " y Allow once + Enter   d Deny " }
