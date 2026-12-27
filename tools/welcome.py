@@ -9,6 +9,7 @@ from select import select
 import struct
 import subprocess
 import termios
+from tempfile import TemporaryDirectory
 import time
 import zlib
 
@@ -47,7 +48,7 @@ def frames(data):
 def session(cols=108, rows=28, args=(), quit_keys=b"q", **env):
     master, slave = os.openpty()
     resize(slave, cols, rows)
-    cfg = dict(os.environ, RENDER_CELL="", TERM="xterm-kitty", TERM_PROGRAM="kitty", NO_COLOR="",
+    cfg = dict(os.environ, RENDER_CELL="", RENDER_DISPLAY_CELL="", TERM="xterm-kitty", TERM_PROGRAM="kitty", NO_COLOR="",
                COLORTERM="truecolor", NEOBLOOD_GRAPHICS="auto", NEOBLOOD_MOTION="1")
     for key in ("TMUX", "STY", "ZELLIJ", "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "MOSH_CONNECTION",
                 "BLOOD_TERM_GLYPHS", "OPENTUI_GLYPHS"):
@@ -159,7 +160,7 @@ with session(132, 27, args=("--demo",)) as fd:
     assert (flow["s"], flow["v"]) == ("440", "92") and b"\x1b[16t" not in data
 
 
-with session(132, 27, args=("--demo",), RENDER_CELL="13x29") as fd:
+with session(132, 27, args=("--demo",), RENDER_CELL="13x29", RENDER_DISPLAY_CELL="14x32") as fd:
     data = wait_for(fd, b"\x1b8")
     (flow, manual), = frames(data)
     assert b"\x1b[16t" not in data and manual == rgb
@@ -181,6 +182,39 @@ with session(80, 24, NEOBLOOD_GRAPHICS="0") as fd:
 sixel = b'\x1bP0;1;0q"1;1;'
 da1 = b"\x1b[?61;4;6;7;14;21;22;23;24;28;32;42;52c"
 win = dict(TERM="xterm-256color", TERM_PROGRAM="", WT_SESSION="", NEOBLOOD_MOTION="0")
+# At 121 columns the graph is 36 cells wide. The terminal must always
+# receive 360x80, even when the visible cells are taller than its virtual ones.
+def preview_packet(fd, report):
+    os.write(fd, report)
+    packet = wait_for(fd, b"\x1b\\\x1b8").split(sixel, 1)[1]
+    assert packet.startswith(b"360;80#")
+    return packet.split(b"\x1b\\", 1)[0]
+
+
+with TemporaryDirectory() as folder:
+    profile = Path(folder) / ".config/neoblood/sixel-display-cell"
+    profile.parent.mkdir(parents=True)
+    preview = dict(win, HOME=folder, args=("--demo",))
+    with session(121, 34, **preview) as fd:
+        wait_for(fd, b"\x1b[14t")
+        original = preview_packet(fd, da1 + b"\x1b[6;20;10t")
+        # A fresh PTY measurement and the virtual reply can disagree.
+        resize(fd, 121, 34, 14, 32)
+        wait_for(fd, b"\x1b[14t")
+        measured = preview_packet(fd, b"\x1b[6;20;10t")
+        assert original != measured
+    profile.write_text("14x32\n")
+    with session(121, 34, **preview) as fd:
+        wait_for(fd, b"\x1b[14t")
+        os.write(fd, da1 + b"\x1b[4;680;")
+        time.sleep(.05)
+        assert preview_packet(fd, b"1210t") == measured
+        assert not read(fd, .12), "static preview repainted"
+    with session(121, 34, RENDER_DISPLAY_CELL="10x20", **preview) as fd:
+        wait_for(fd, b"\x1b[14t")
+        assert preview_packet(fd, da1 + b"\x1b[6;20;10t") == original
+
+
 with session(100, 24, quit_keys=b":q!\r", **win) as fd:
     data = wait_for(fd, b"Tutor")
     assert b"\x1b[c" in data and b"\x1b[16t" in data and sixel not in data

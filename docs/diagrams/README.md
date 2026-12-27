@@ -58,7 +58,7 @@ Noctty and other terminals that scale Kitty graphics can blend an old pose throu
 
 ## Windows Terminal over WSL
 
-The editor keeps ownership of input and the text grid. A positive SIXEL response and valid dimensions enable pixels. The workflow graph uses render.blood to place native text over the SIXEL card backgrounds. The tutor and splash keep their pixel artwork. When a menu covers an image, repaint the text cells it occupied. If an image cannot be encoded, fall back to the cell layout.
+The editor keeps ownership of input and the text grid. A positive SIXEL response and valid dimensions enable pixels. The sidebar, pulse and workflow graph use the physical cell aspect for drawing and the reported SIXEL size for output. A saved aspect can cover missing PTY measurements. The workflow graph uses render.blood to place native text over the SIXEL card backgrounds. The tutor and splash keep their pixel artwork. When a menu covers an image, repaint the text cells it occupied. If an image cannot be encoded, fall back to the cell layout.
 
 [![Terminal replies select SIXEL on Windows Terminal. The grid restores the previous rectangle when artwork moves.](sixel.braki.svg)](sixel.braki)
 
