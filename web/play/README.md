@@ -5,12 +5,12 @@
 Blood 0.0.22 builds the editor as a WASM library. From the repository root on Ubuntu or WSL, install Node 22+, Git, patch, tar, Clang and LLD. Run the following commands.
 
 ```sh
-git fetch origin b1484cc556cd03ddbd1156732aab07493735bb09
+git fetch origin f4d10364a0aca63cff2e566e97884f4991ffaf66
 python3 web/play/build.py
 python3 web/play/serve.py
 ```
 
-The build uses [the same Blood editor and text-floor tutorial as #80](https://github.com/kbrock84/neoblood/tree/b1484cc556cd03ddbd1156732aab07493735bb09). It extracts the pinned native package in a temporary directory and applies [the browser host changes](host.patch) without fuzz. The package lock and Linux sources in the checkout stay untouched. When updating the pin, check the file, finder and extension interfaces against the host patch and rerun the module and browser suites.
+The build uses [the same Blood editor and text-floor tutorial as #80](https://github.com/kbrock84/neoblood/tree/f4d10364a0aca63cff2e566e97884f4991ffaf66). It extracts the pinned native package in a temporary directory and applies [the browser host changes](host.patch) without fuzz. The package lock and Linux sources in the checkout stay untouched. When updating the pin, check the file, finder and extension interfaces against the host patch and rerun the module and browser suites.
 
 The only generated public files are `neoblood.wasm` and `notices.txt`. The build runs the actual module with a Node host before copying it into the site. Rerun `node web/play/test.mjs` to exercise the installed artifact. Tests navigate two floors, complete all eight practice levels, switch and save buffers, find a file, open a split, reject a stale proposal, approve a current one and undo it.
 

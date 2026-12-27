@@ -8,7 +8,7 @@ here = Path(__file__).resolve().parent
 root = here.parents[1]
 public = here.parent / 'public'
 # Build the integrated editor and game from PR #80 with the matching browser host.
-source = 'b1484cc556cd03ddbd1156732aab07493735bb09'
+source = 'f4d10364a0aca63cff2e566e97884f4991ffaf66'
 
 
 def build(work):
