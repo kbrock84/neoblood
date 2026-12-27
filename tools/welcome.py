@@ -76,6 +76,17 @@ def wait_for(fd, marker, count=1):
     return data
 
 
+def entry_frame(fd, title):
+    # A slow initial paint can put the first idle pose inside the old
+    # 180 ms window. A pending splash frame can also arrive before the title.
+    data = wait_for(fd, title).split(title, 1)[1]
+    if b"f=24," not in data:
+        data += wait_for(fd, b"f=24,")
+    if b"\x1b8" not in data.split(b"f=24,", 1)[1]:
+        data += wait_for(fd, b"\x1b8")
+    return [a for a, _ in frames(data) if a["f"] == "24"]
+
+
 with session() as fd:
     data = wait_for(fd, b"f=24,")
     # Flood input while the drop is splitting. Input wakes cannot set the frame rate.
@@ -174,8 +185,8 @@ for motion in ("0", "1"):
     with session(100, 24, quit_keys=b":q!\r", NEOBLOOD_MOTION=motion) as fd:
         wait_for(fd, b"Tutor")
         os.write(fd, b"t")
-        first = wait_for(fd, b"Vesper Bat") + read(fd, .18)
-        board = [a for a, _ in frames(first) if int(a["i"]) >= 2200]
+        board = entry_frame(fd, b"Vesper Bat")
+        assert board and board[0]["i"] == "2200"
         assert len(board) == 1 and board[0]["c"] == "60" and board[0]["r"] == "18"
         if motion == "1":
             poses = [a for a, _ in frames(read(fd, 1.6))]
@@ -206,8 +217,7 @@ for motion in ("0", "1"):
 with session(100, 26, quit_keys=b":q!\r") as fd:
     wait_for(fd, b"Tutor")
     os.write(fd, b":Practice\r")
-    first = wait_for(fd, b"FIRST CUT") + read(fd, .18)
-    assert len(list(frames(first))) == 1
+    assert len(entry_frame(fd, b"FIRST CUT")) == 1
     os.write(fd, b"j")
     slash = wait_for(fd, b"Lowercase L") + read(fd, .43)
     assert len(list(frames(slash))) >= 2

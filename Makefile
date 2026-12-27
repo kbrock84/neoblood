@@ -57,6 +57,7 @@ smoke: build
 	$(PYTHON) tools/vim.py
 	$(PYTHON) tools/integrations.py
 	$(PYTHON) tools/workflow_contract.py
+	$(PYTHON) tools/parallel_contract.py
 	$(PYTHON) tools/smoke.py
 	$(PYTHON) tools/welcome.py
 
