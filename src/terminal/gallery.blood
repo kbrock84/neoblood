@@ -24,7 +24,7 @@ priv fn inscribe(mut c: render.blood.Canvas,p: render.blood.V2,ch: u32,ink: u32)
 
 pub fn paint_verse(mut c: render.blood.Canvas,d: Dungeon) {
     for i in VERSE..VERSE+d.verse.len() {
-        let ch = letter(d,i)
+        let ch = floor_letter(d,i)
         if ch == 0 { continue }
         let p = floor_center(i)
         let start = word_start(d,i)

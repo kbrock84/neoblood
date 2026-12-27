@@ -21,7 +21,7 @@ pub fn add_gallery(mut d: Dungeon) {
 pub fn in_gallery(p: u64) -> bool { p >= VERSE && p <= CHEST }
 pub fn locked(s: Turn,p: u64) -> bool { s.broken < 3 && p >= LOCK+s.broken && p <= CHEST }
 
-pub fn letter(d: Dungeon,p: u64) -> u32 {
+pub fn floor_letter(d: Dungeon,p: u64) -> u32 {
     if p < VERSE || p >= VERSE+d.verse.len() { return 0 }
     let ch = d.verse.byte(p-VERSE).to_u32()
     if ch == ' ' { 0u32 } else { ch }
@@ -33,8 +33,8 @@ priv fn word_kind(ch: u32) -> u32 {
 }
 
 pub fn word_start(d: Dungeon,p: u64) -> bool {
-    let ch = letter(d,p)
-    ch != 0 && word_kind(ch) != word_kind(letter(d,p-1))
+    let ch = floor_letter(d,p)
+    ch != 0 && word_kind(ch) != word_kind(floor_letter(d,p-1))
 }
 
 priv fn read_line(d: Dungeon,k: u32,n: u64) -> u64 {
@@ -48,7 +48,7 @@ priv fn read_line(d: Dungeon,k: u32,n: u64) -> u64 {
         while (back && p > VERSE) || (!back && p < end) {
             if back { p -= 1 } else { p += 1 }
             if k == 'e' {
-                if letter(d,p) != 0 && word_kind(letter(d,p)) != word_kind(letter(d,p+1)) { break }
+                if floor_letter(d,p) != 0 && word_kind(floor_letter(d,p)) != word_kind(floor_letter(d,p+1)) { break }
             } else if word_start(d,p) { break }
         }
     }

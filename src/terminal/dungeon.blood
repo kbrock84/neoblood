@@ -45,7 +45,7 @@ pub fn glyph(d: Dungeon,p: u64) -> str {
     if p == s.wisp && p != 0 { return "o" }
     if p == CHEST { return if s.looted { "." } else { "C" } }
     if locked(s,p) { return std.text.from_scalar("HEX".byte(p-LOCK).to_u32()) }
-    let ch = letter(d,p)
+    let ch = floor_letter(d,p)
     if ch != 0 { return std.text.from_scalar(ch) }
     if p == d.stairs { return ">" }
     if p == s.vial { return "+" }

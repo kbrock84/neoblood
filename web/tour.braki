@@ -1,0 +1,16 @@
+diagram[Neoblood   /   Play and install](down dark)
+site = [neoblood.dev | Pick an example](round red 204x72)
+browser = [Blood WASM | One browser session](round red 204x72)
+desktop = [Desktop walkthroughs | Capture and setup](round teal 204x72)
+files = [Edit | Five in-memory files](round purple 204x72)
+tutor = [Learn | Blood Hunt and drills](round purple 204x72)
+agent = [Local guard | Inspect, review and undo](round purple 204x72)
+main = [Main | First Cut and editor](round teal 204x72)
+preview = [Preview branches | Tutor, ACP and Braki](round teal 204x72)
+{site} -Play> {browser}
+{site} -Install> {desktop}
+{browser} -> {tutor}
+{browser} -> {files}
+{browser} -> {agent}
+{desktop} -> {main}
+{desktop} -> {preview}

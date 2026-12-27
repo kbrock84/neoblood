@@ -168,9 +168,9 @@ test "gallery code treats punctuation as a word and supports substitution" {
     let d = dungeon(2)
     assert hunt_command(mut d,":1")
     play(mut d,'w')
-    assert letter(d,d.state.hero) == '('
+    assert floor_letter(d,d.state.hero) == '('
     play(mut d,'w')
-    assert letter(d,d.state.hero) == 'D'
+    assert floor_letter(d,d.state.hero) == 'D'
     assert hunt_command(mut d,":s/HEX/KEY/")
     assert ground(d,CHEST)
     assert hunt_command(mut d,":summon moth")

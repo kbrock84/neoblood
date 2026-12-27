@@ -1,0 +1,28 @@
+// Architecture proposal. No runnable steps or imports.
+diagram[Durable workflows   /   One run, many clients](down dark)
+
+clients = group[Clients   /   safe to disconnect](red row gap 34) {
+  editor = monitor[Neoblood | Watch, decide, review](round red 234x72)
+  cli = terminal[Braki CLI | Plan, submit, attach](round red 234x72)
+  other = network[Other systems | CI, services, scripts](round red 234x72)
+}
+service = group[Worker service   /   persistent state](purple row gap 34) {
+  driver = [Braki driver | Graph, joins, policy](round purple 234x72)
+  store = [Run store | Journal, decisions, leases](round purple 234x72)
+  blobs = file[Artifact store | Inputs, diffs, evidence](round purple 234x72)
+  {driver} <> {store} <> {blobs}
+}
+runner = group[Runner   /   outbound connection](teal row gap 34) {
+  target = [Match profile | Tools, account, limits](round teal 234x72)
+  claim = [Claim attempt | Renew lease, report result](round teal 234x72)
+  clean = [Reconcile | Inspect, cancel, clean up](round teal 234x72)
+}
+execution = group[Choose one execution target per attempt](orange row gap 34) {
+  guest = desktop[Full Linux VM | Agent CLI and toolchain](round orange 234x72)
+  local = terminal[Trusted container | Local checks and fixtures](round orange 234x72)
+  managed = network[Hosted agent | Provider session and receipt](round orange 234x72)
+}
+
+{clients} <submit, events, decisions> {service}
+{store} <lease and receipt> {claim}
+{runner} <launch, inspect, collect> {execution}

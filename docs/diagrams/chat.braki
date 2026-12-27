@@ -1,0 +1,19 @@
+diagram[Neoblood   /   Chat controls](down dark)
+
+editor = [Editor | Ctrl+L to focus chat](round red 198x72)
+picker = [No open chat | Pick an ACP provider](round teal 198x72)
+draft = [Chat   /   Insert | Enter adds a line](round purple 198x72)
+normal = [Chat   /   Normal | Space a j switches chats](round purple 198x72)
+send = [Send | Selected ACP session](round teal 198x72)
+back = [Editor | Keep the draft](round red 198x72)
+
+grid(gap 110x74) {
+  {picker}, {editor}, {back}
+  {draft}, {normal}, {send}
+}
+{editor} -No chat> {picker}
+{picker} -Enter> {draft}
+{editor} -Resume> {draft}
+{draft} -Esc> {normal}
+{normal} -Enter> {send}
+{normal} -Ctrl+H> {back}

@@ -1,0 +1,126 @@
+namespace neoblood
+
+@derive(std.Json)
+pub struct Attachment { name: str, text: str }
+
+pub fn context_action(cmd: str) -> bool {
+    cmd == ":attach" || cmd == ":attach-line" || cmd == ":attach-file" || cmd == ":attachments"
+}
+
+priv fn buffer_name(e: Editor) -> str {
+    if is_demo(e) { "viewport.blood" } else if e.file.path.is_empty() { "[Scratch]" } else { e.file.path.clone() }
+}
+
+// A Visual selection includes its final grapheme, in either direction.
+// With no selection, the same action stages the line under the caret.
+pub fn snapshot(e: Editor,cmd: str) -> Attachment {
+    let path = buffer_name(e)
+    let s = e.doc.to_str()
+    if cmd == ":attach-file" { return .{name:path,text:s.clone()} }
+    let visual = e.modal.visual && cmd == ":attach"
+    let caret = cursor_at(e)
+    let anchor = if visual { std.num.min(e.modal.anchor,s.len()) } else { caret }
+    let lo = std.num.min(anchor,caret)
+    let hi = std.num.max(anchor,caret)
+    let a = s[0..lo].clone().split("\n").len()
+    let b = s[0..hi].clone().split("\n").len()
+    if !visual || e.modal.linewise {
+        while lo > 0 && s.byte(lo-1) != 10 { lo -= 1 }
+        while hi < s.len() && s.byte(hi) != 10 { hi += 1 }
+    } else if hi < s.len() { hi = std.text.next_grapheme(s,hi) }
+    let name = if a == b { "$path#L$a" } else { "$path#L$a-L$b" }
+    .{name,text:s[lo..hi].clone()}
+}
+
+priv fn stage_reference(mut d: Desk,move item: Attachment) {
+    let i = d.selected
+    if !d.tasks[i].queued.is_empty() { d.feedback = "Wait for send"; return }
+    let total = item.text.len()
+    for ref in d.tasks[i].attachments { total += ref.text.len() }
+    if d.tasks[i].done { d.feedback = "Session closed"; return }
+    if total > 65536 || d.tasks[i].attachments.len() >= 8 { d.feedback = "Context limit / 8 items or 64 KiB"; return }
+    if item.name.len() > 1024 || item.name.contains("\n") || !is_text(item.name) { d.feedback = "Invalid filename"; return }
+    d.tasks[i].attachments.push(move item)
+    d.feedback = "Attached locally / Space ax to remove in Normal mode"
+}
+
+pub fn context_picker(mut ws: Workspace,mut e: Editor,cmd: str) needs { Adapter } {
+    ws.win.dock = false
+    if !ws.desk.composing {
+        focus_chat(mut ws.desk,mut ws.picker)
+        if ws.picker.mode == "ACP PROVIDERS" { ws.picker.after = cmd.clone(); return }
+    }
+    if cmd == ":attachments" {
+        if !ws.desk.tasks[ws.desk.selected].queued.is_empty() { ws.desk.feedback = "Wait for send"; return }
+        ws.picker = Picker {mode:"ATTACHMENTS",from_chat:true,hint:"Enter remove    Esc keep"}
+        let i = ws.desk.selected
+        for n in 0..ws.desk.tasks[i].attachments.len() {
+            let item = ws.desk.tasks[i].attachments[n]
+            ws.picker.rows.push(.{title:item.name.clone(),index:n,detail:"${item.text.len()} bytes"})
+        }
+        if ws.picker.rows.is_empty() { ws.picker.hint = "No attachments / Esc return" }
+        filter_picker(mut ws.picker)
+        ws.desk.composing = false
+        return
+    }
+    let item = snapshot(e,cmd)
+    stage_reference(mut ws.desk,move item)
+    if e.modal.visual { let _ = press(mut e,ESC) }
+}
+
+priv fn chat_file(path: str) -> bool needs { std.sys.Fs } {
+    if !project_path(path) { return false }
+    for part in path.split("/") { if part == ".." { return false } }
+    let st = std.sys.Fs.lstat(path) ?? return false
+    st.kind == .File
+}
+
+priv fn preview_buffer(mut p: Picker,e: Editor) {
+    p.hint = if e.dirty { "Unsaved buffer / Enter attach snapshot" } else { "Open buffer / Enter attach snapshot" }
+    p.snapshot = .Some(snapshot(e,":attach-file"))
+}
+
+pub fn preview_context(mut ws: Workspace,e: Editor) needs { std.sys.Fs, Linux } {
+    if ws.picker.index >= ws.picker.matches.len() { return }
+    let path = ws.picker.rows[ws.picker.matches[ws.picker.index]].path.clone()
+    if path == ws.picker.shown { return }
+    ws.picker.shown = path.clone()
+    ws.picker.snapshot = .None
+    ws.picker.sample.clear()
+    ws.picker.hint.clear()
+    if !chat_file(path) { ws.picker.hint = "File moved or linked"; return }
+    if !is_scratch(e) && same_file(path,e.file.path) { preview_buffer(mut ws.picker,e) }
+    for tab in ws.tabs {
+        if ws.picker.snapshot.is_some() { break }
+        if !is_scratch(tab) && same_file(path,tab.file.path) { preview_buffer(mut ws.picker,tab); break }
+    }
+    if ws.picker.snapshot.is_none() {
+        let file = open_file(path) catch {
+            FileError { message } => { ws.picker.hint = message.clone(); return }
+        }
+        if !file.exists { ws.picker.hint = "File no longer exists"; return }
+        ws.picker.snapshot = .Some(.{name:path.clone(),text:file.baseline.clone()})
+    }
+    if ws.picker.snapshot is .Some(item) {
+        if item.text.len() > 65536 { ws.picker.hint = "File exceeds 64 KiB"; return }
+        let lines = item.text.split("\n")
+        for j in 0..std.num.min(lines.len(),32u64) { ws.picker.sample.push(lines[j].clone()) }
+    }
+}
+
+pub fn attach_path(mut ws: Workspace,e: Editor) needs { Adapter, std.sys.Fs, Linux } {
+    preview_context(mut ws,e)
+    if !chat_file(ws.picker.shown) { ws.picker.hint = "File moved or linked"; return }
+    let item = std.mem.take(mut ws.picker.snapshot) ?? return
+    cancel_search(mut ws.desk,ws.picker.request)
+    ws.picker = Picker {}
+    ws.desk.composing = true
+    stage_reference(mut ws.desk,move item)
+}
+
+test "pending source belongs to the queued message" {
+    let d = Desk {}
+    d.tasks.push(.{id:1,owner:1,rev:0,title:"ACP",path:"",queued:"first",attachments:[.{name:"x",text:"abc"}]})
+    chat_paste(mut d,"other")
+    assert d.tasks[0].draft.doc.len() == 0
+}

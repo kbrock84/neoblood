@@ -1,24 +1,45 @@
-"""Opt-in handshake only. No prompt or file context."""
-import subprocess as sp,tempfile,json,sys,time,socket
+"""Opt-in ACP handshakes only. Never send a prompt or file context."""
+import argparse
+import json
 from pathlib import Path
-worker=Path.cwd()/"adapters/main.py"
-with tempfile.TemporaryDirectory() as d:
- a,b=socket.socketpair()
- p=sp.Popen(["/usr/bin/python3","-I","-u",worker],stdin=b,stdout=b,cwd=d)
- b.close()
- a.settimeout(40)
- r=a.makefile("rb")
- try:
-  for n,op,arg in [(1,":opencode",""),(2,":acp","codex")]:
-   a.sendall(json.dumps(dict(id=n,op=op,arg=arg,source="",path="",at=0,rev=0)).encode()+b"\n")
-  done=set();ok=set()
-  while len(done)<2:
-   line=r.readline()
-   if not line:break
-   m=json.loads(line)
-   if m["tag"] in ("error","done"):done.add(m["id"])
-   if m["text"].startswith("+ Session ready"):ok.add(m["id"])
-   if m["text"].startswith("+") or m["tag"]=="error": print(m["id"],m["tag"],m["text"][:90],flush=True)
-  assert ok=={1,2} and len(done)==2
- finally:
-  r.close();a.close();p.wait(timeout=6)
+import socket
+import subprocess
+import tempfile
+
+worker = Path(__file__).resolve().parents[1] / "adapters/main.py"
+presets = ("opencode", "codex", "claude")
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("providers", nargs="*", metavar="PROVIDER", help=", ".join(presets))
+providers = parser.parse_args().providers or presets
+if not set(providers) <= set(presets):
+    parser.error("choose from " + ", ".join(presets))
+
+with tempfile.TemporaryDirectory() as directory:
+    client, peer = socket.socketpair()
+    with peer:
+        process = subprocess.Popen(["/usr/bin/python3", "-I", "-u", worker],
+                                   stdin=peer, stdout=peer, cwd=directory)
+    try:
+        with client, client.makefile("rb") as reader:
+            client.settimeout(70)
+            pending = dict(enumerate(providers, start=1))
+            ready = set()
+            for task, name in pending.items():
+                request = dict(id=task, op=":acp", arg=name, source="", path="", at=0, rev=0)
+                client.sendall(json.dumps(request).encode() + b"\n")
+            while pending:
+                msg = json.loads(reader.readline())
+                task = msg["id"]
+                if msg["text"] == "+ Session ready":
+                    ready.add(task)
+                if msg["tag"] in ("error", "done"):
+                    name = pending.pop(task)
+                    if msg["tag"] == "error":
+                        ready.discard(task)
+                        print(name, msg["text"], flush=True)
+                    elif task in ready:
+                        print(name, "Session ready", flush=True)
+            if len(ready) != len(providers):
+                raise SystemExit("ACP handshake failed")
+    finally:
+        process.wait(timeout=6)

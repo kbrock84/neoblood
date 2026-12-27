@@ -1,0 +1,59 @@
+namespace neoblood
+
+pub fn source_language(path: str) -> str {
+    let parts = path.split(".")
+    if parts.len() < 2 { return "txt" }
+    parts[parts.len()-1].clone()
+}
+
+// One lexer per view. All three surfaces consume the same half-open spans.
+pub struct Highlighter {
+    lexer: syntax.Lexer
+    braki: bool
+    state: BrakiLexer = BrakiLexer {}
+    spans: Vec<syntax.Span> = []
+}
+
+pub fn highlighter(language: str) -> Highlighter {
+    .{lexer:syntax.start(language),braki:language.lower() == "braki"}
+}
+
+pub fn highlight(mut h: Highlighter,s: str) {
+    if h.braki { braki_line(mut h.state,s,mut h.spans) }
+    else { syntax.lex_line(mut h.lexer,s,mut h.spans) }
+}
+
+pub fn draw_source(mut g: terminal.Grid,h: Highlighter,s: str,x: u64,y: u64,width: u64,left: u64,bg: u32) {
+    let col = x
+    for span in h.spans {
+        if col >= x+width { break }
+        if span.end <= left { continue }
+        col = terminal.put_str_range(mut g,col,y,x+width-col,s,
+            std.num.max(span.start,left),span.end,ink(color(span.tone),bg))
+    }
+}
+
+pub fn preview_source(mut g: terminal.Grid,path: str,lines: Vec<str>,first: u64,rows: u64,active: u64,x: u64,y: u64,width: u64) {
+    let h = highlighter(source_language(path))
+    let end = std.num.min(lines.len(),first+rows)
+    if !h.braki && h.lexer.language == .Plain {
+        for i in first..end {
+            label(mut g,x,y+i-first,width,lines[i],TEXT,if i+1 == active { LINE } else { BASE })
+        }
+        return
+    }
+    for i in 0..end {
+        highlight(mut h,lines[i])
+        if i >= first { draw_source(mut g,h,lines[i],x,y+i-first,width,0,if i+1 == active { LINE } else { BASE }) }
+    }
+}
+
+test "C file previews and buffers retain multiline comments and mixed-case extensions" {
+    for path in ["src/main.c","include/api.h","lib.v1/IPC.H"] {
+        let h = highlighter(source_language(path))
+        highlight(mut h,"/* a comment")
+        highlight(mut h,"return NULL; */ int value;")
+        assert h.spans[0].tone == .Comment && h.spans[0].end == 15
+        assert h.spans[2].tone == .Type
+    }
+}

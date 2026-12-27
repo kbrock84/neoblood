@@ -1,0 +1,15 @@
+diagram[Neoblood   /   Agent activity](down dark)
+session = [ACP session | One conversation](round red 195x72)
+message = [Message chunks | Markdown and syntax](round purple 195x72)
+tool = [Tool events | Merge by call ID](round purple 195x72)
+feed = [Terminal transcript | Space ao folds tools](round teal 195x72)
+permission = [Permission request | Explicit decision](round red 195x72)
+grid(gap 120x75) {
+  {session}, {message}, {feed}
+  {permission}, {tool}
+}
+{session} -Text> {message}
+{message} -Spans> {feed}
+{session} -Activity> {tool}
+{tool} -Status> {feed}
+{session} -Ask> {permission}

@@ -37,6 +37,21 @@ def main():
         msg = read()
     assert msg["method"] == "session/prompt"
     text = msg["params"]["prompt"][0]["text"]
+    if text == "first\ncafé":
+        assert not Path("buffer.txt").exists()
+        update("exact multiline received")
+        reply(id=msg["id"], result={"stopReason": "end_turn"})
+        read()
+        return
+    if text.startswith("Review this numbered buffer."):
+        assert "2 |     return cols - 2;" in text
+        assert not Path("buffer.txt").exists()
+        update("invalid notes", "other")
+        update('[{"line":1,"end":2,"text":"Check the input"},')
+        update('{"line":2,"text":"Clamp the result"},')
+        update(json.dumps({"line": 2, "text": "Check bounds " * 22 + "last word"}) + "]")
+        reply(id=msg["id"], result={"stopReason": "end_turn"})
+        return
     if text == "first":
         update("one")
         reply(id=msg["id"], result={"stopReason": "end_turn"})

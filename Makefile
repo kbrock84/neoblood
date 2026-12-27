@@ -1,7 +1,7 @@
 # Blood writes its local incremental store in .blood/. Keep it on Linux storage.
 .DEFAULT_GOAL := build
 .NOTPARALLEL:
-.PHONY: deps build dev run test check smoke ci measure diagrams delivery-plan delivery-test demo install-user demo-clients demo-languages workflow-test
+.PHONY: deps build dev run test check smoke ci measure diagrams delivery-plan delivery-test demo install-user demo-clients demo-languages workflow-test agent-test
 
 BLOOD ?= blood
 BRAKI ?= braki
@@ -30,6 +30,9 @@ demo-languages:
 	bash tools/languages.sh
 	$(PYTHON) tools/test_languages.py
 
+agent-test: build
+	$(PYTHON) tools/test_parallel.py
+
 workflow-test: build
 	$(PYTHON) tools/test_workflow.py
 
@@ -49,11 +52,19 @@ smoke: build
 	$(PYTHON) tools/workspace.py
 	$(PYTHON) tools/hunt.py
 	$(PYTHON) tools/extensions.py
+	$(PYTHON) tools/braki.py
+	$(PYTHON) tools/highlight.py
 	$(PYTHON) tools/finder.py
+	$(PYTHON) tools/quick_runner.py
 	$(PYTHON) tools/windows.py
 	$(PYTHON) tools/vim.py
 	$(PYTHON) tools/integrations.py
+	$(PYTHON) tools/chat_options.py
+	$(PYTHON) tools/chat_context.py
+	$(PYTHON) tools/chat_feed.py
+	$(PYTHON) tools/line_review.py
 	$(PYTHON) tools/workflow_contract.py
+	$(PYTHON) tools/parallel_contract.py
 	$(PYTHON) tools/smoke.py
 	$(PYTHON) tools/welcome.py
 
@@ -65,9 +76,12 @@ measure: build
 # Validation only. Never start an agent or execute a workflow.
 diagrams:
 	$(BRAKI) check - --safe < docs/architecture.braki
+	$(BRAKI) check - --safe < docs/agent-harness.braki
+	$(BRAKI) check - --safe < docs/durable-worker.braki
 	$(BRAKI) check - --safe < examples/review.braki
 	$(BRAKI) check - --safe < examples/repair.braki
 	$(BRAKI) check - --safe < workflows/deliver.braki
+	$(BRAKI) check - --safe < workflows/quick-check.braki
 
 delivery-plan:
 	$(BRAKI) run workflows/deliver.braki --plan --agent gpt

@@ -97,7 +97,7 @@ pub fn room_cells(mut g: terminal.Grid,room: RoomLayer,d: Dungeon,f: Field) {
         let t = tile(d,p)
         let s = d.state
         let seal = ward(s,p)
-        let tag = if in_gallery(p) && (letter(d,p) != 0 || locked(s,p) || p == CHEST) { glyph(d,p) }
+        let tag = if in_gallery(p) && (floor_letter(d,p) != 0 || locked(s,p) || p == CHEST) { glyph(d,p) }
             else if p == d.stairs { ">" } else if t == 'w' && rank(d) == 1 { "" } else if t == 'A' || t == 'B' { std.text.from_scalar(t) }
             else if t == 'H' || t == 'h' { "hex" } else if t == 'W' || t == 'w' { "w" }
             else if p == s.vial { "+" } else if seal { "*" }
