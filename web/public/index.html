@@ -23,7 +23,7 @@
   <div class="scene" aria-hidden="true"><canvas id="valley" width="960" height="600"></canvas><div class="embers"></div></div>
   <header>
     <a href="/" class="brand"><img src="/mark.svg" width="26" height="36" alt=""> NEOBLOOD</a>
-    <nav><a href="#inside">Preview</a><a href="#stack">Stack</a><a href="#run">Install</a>
+    <nav><a href="#next">Preview</a><a href="#stack">Stack</a><a href="#run">Install</a>
     <a class="git" href="https://github.com/kbrock84/neoblood">GitHub <span>↗</span></a></nav>
   </header>
   <div class="intro">
@@ -32,16 +32,43 @@
     <div class="cut" aria-hidden="true"><b></b><b></b><b></b><b></b></div>
     <p>A modal terminal editor written in <a href="https://blood-lang.org/">Blood</a>.</p>
     <div class="links"><a class="primary" href="#run"><strong>&gt;_</strong> Run the demo</a>
-    <a class="see" href="#inside">Look inside <span>↓</span></a></div>
+    <a class="see" href="#tutor">Try the tutor <span>↓</span></a></div>
   </div>
   <div class="rim"><span>01 <em></em> The first cut</span><button id="motion" hidden>Ⅱ &nbsp; Pause motion</button></div>
 </section>
+<section class="inside" id="next">
+  <div class="eyebrow" id="tutor">02 <em></em> In review</div>
+  <h2>Take your first turn<span>.</span></h2>
+  <div class="switch" aria-label="Development previews" role="group">
+    <button data-id="hunt" aria-pressed="true">Tutor</button>
+    <button data-id="practice" aria-pressed="false">Practice</button>
+    <button data-id="chat" aria-pressed="false">Chat</button>
+    <button data-id="transcript" aria-pressed="false">Tool calls</button>
+    <button data-id="review" aria-pressed="false">Review</button>
+    <button data-id="parallel" aria-pressed="false">Parallel runs</button>
+  </div>
+  <figure>
+    <a href="/hunt.png"><img class="shot" src="/hunt.png" width="1000" height="480" alt="Blood Hunt in the Frost Vault. The hunter faces the Vesper Bat with the floor map on the right." loading="lazy"></a>
+    <figcaption aria-live="polite"><strong>Blood Hunt</strong>Press <kbd>t</kbd> at startup. In a buffer, use <kbd>Space t</kbd> or <kbd>:Tutor</kbd>. Move five tiles right with <kbd>5l</kbd> (lowercase L), then strike with <kbd>x</kbd>. The bat waits for your move.</figcaption>
+  </figure>
+  <p class="tip">The kill unlocks word jumps. Press <kbd>4w</kbd>, then <kbd>l</kbd> and <kbd>Enter</kbd> to descend. Each new floor has its own layout. Press <kbd>m</kbd> for the full map. When you fall, <kbd>Enter</kbd> starts a fresh run.</p>
+  <details id="preview-build">
+    <summary>Run <span>Blood Hunt</span> locally</summary>
+    <p>Use the <a href="#run">Linux or WSL build tools</a> below. This preview lives on its own branch. Run these commands once in a fresh directory.</p>
+    <div class="snippet"><pre><code>git clone --depth 1 --branch feat/endless-hunt https://github.com/kbrock84/neoblood.git neoblood-endless-hunt
+cd neoblood-endless-hunt
+make
+./neoblood</code></pre><button hidden class="copy">Copy</button></div>
+    <p class="needs">For the side map, use a terminal at least 100 columns wide and 24 rows tall. Kitty and Ghostty display full pixel art.</p>
+  </details>
+  <a class="source" href="https://github.com/kbrock84/neoblood/pull/41">View PR #41 on GitHub ↗</a>
+</section>
 <section class="inside" id="inside">
-  <div class="eyebrow">02 <em></em> On main</div>
+  <div class="eyebrow">03 <em></em> On main</div>
   <h2>Keep your hands on the keys<span>.</span></h2>
   <div class="switch" role="group" aria-label="Editor previews">
     <button data-id="panes" aria-pressed="true">Splits</button>
-    <button data-id="tutor" aria-pressed="false">Tutor</button>
+    <button data-id="tutor" aria-pressed="false">First Cut</button>
     <button data-id="project" aria-pressed="false">Files</button>
     <button data-id="find" aria-pressed="false">Find</button>
     <button data-id="code" aria-pressed="false">Extensions</button>
@@ -52,24 +79,6 @@
     <a id="enlarge" href="/panes.png"><img id="shot" src="/panes.png" width="1140" height="460" alt="C and Blood buffers side by side with the right pane focused"></a>
     <figcaption aria-live="polite">Press d at startup, type :vs examples/pulse.c and press Enter. Press Ctrl-W then l to move right. Ctrl-W then h takes you back.</figcaption>
   </figure>
-</section>
-<section id="next" class="inside">
-  <div class="eyebrow">03 <em></em> In review</div>
-  <h2>One buffer<span>.</span> Many hands<span>.</span></h2>
-  <p class="lede">These features are on separate preview branches. Pick a scene to see what&#8217;s coming.</p>
-  <div class="switch" aria-label="Development previews" role="group">
-    <button data-id="review" aria-pressed="true">Review</button>
-    <button data-id="chat" aria-pressed="false">Chat</button>
-    <button data-id="transcript" aria-pressed="false">Tool calls</button>
-    <button data-id="parallel" aria-pressed="false">Parallel runs</button>
-    <button data-id="hunt" aria-pressed="false">Blood Hunt</button>
-  </div>
-  <figure>
-    <a href="/review.png"><img class="shot" src="/review.png" width="1188" height="511" alt="Side-by-side Git diff with agent notes beside the changed C code" loading="lazy"></a>
-    <figcaption aria-live="polite">Compare your unsaved buffer with Git HEAD. Press Space g d to open the diff and Tab to change layouts. Agent notes sit beside the code and stay out of the file.</figcaption>
-  </figure>
-  <a class="source" href="https://github.com/kbrock84/neoblood/pull/58">View the change on GitHub ↗</a>
-  <p class="lede">In the <a href="https://github.com/kbrock84/neoblood/pull/63">chat preview</a>, press <kbd>Space a j</kbd> to switch chats or start a fresh one. Pick a provider&#8217;s model with <kbd>Space a m</kbd> and effort with <kbd>Space a e</kbd> when available. Type <kbd>/</kbd> for skills or <kbd>@</kbd> for files. Use <kbd>Space a s</kbd> to bring a Visual selection or the current line into your draft.</p>
 </section>
 <section id="stack" class="inside">
   <div class="eyebrow">04 <em></em> The stack</div>
@@ -88,12 +97,12 @@
 <section id="run">
   <div class="eyebrow">05 <em></em> Linux &nbsp;/&nbsp; WSL</div>
   <h2>Draw first blood<span>.</span></h2>
-  <p>The first five demos are on main. Build with <a href="https://github.com/anomalyco/blood/releases/tag/v0.0.22">Blood 0.0.22</a>, Clang 16+, Make and Git on Linux x86-64 (Intel Haswell, AMD Zen or newer). Project search and integrations need Python 3.11+.</p>
+  <p>For the <a href="#inside">main branch examples</a>, build with <a href="https://github.com/anomalyco/blood/releases/tag/v0.0.22">Blood 0.0.22</a>, Clang 16+, Make and Git on Linux x86-64 (Intel Haswell, AMD Zen or newer). Project search and integrations need Python 3.11+.</p>
   <div class="snippet"><pre><code>git clone https://github.com/kbrock84/neoblood.git
 cd neoblood
 make
 ./neoblood</code></pre><button hidden id="copy">Copy</button></div>
-  <p>From the splash, press <kbd>t</kbd> for the tutor or <kbd>d</kbd> for the demo. Press <kbd>Space</kbd> for shortcuts and <kbd>Esc</kbd> to close the menu. Type <kbd>:q</kbd> then Enter to quit. Use <kbd>:q!</kbd> to discard edits to the lesson.</p>
+  <p>On main, press <kbd>t</kbd> for the First Cut lesson or <kbd>d</kbd> for the demo. For the playable dungeon, use the <a href="#tutor">Blood Hunt preview</a> above. Press <kbd>Space</kbd> for shortcuts and <kbd>Esc</kbd> to close the menu. Type <kbd>:q</kbd> then Enter to quit. Use <kbd>:q!</kbd> to discard edits to the lesson.</p>
   <p>For the optional language servers, ACP clients and Braki, see the <a href="https://github.com/kbrock84/neoblood/tree/main#readme">setup guide ↗</a></p>
 </section>
 </main>

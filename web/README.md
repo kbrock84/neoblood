@@ -11,3 +11,11 @@ The second gallery covers review branches, including local test-agent sessions. 
 [![Neoblood projects and planned worker connection](public/stack.svg)](public/stack.braki)
 
 Rebuild the diagram from web/public with `braki stack.braki -o stack.svg`.
+
+## Example gallery
+
+The first gallery opens Blood Hunt at [#tutor](https://neoblood.dev/#tutor). The second shows the main build. Each preview has a specific PR, checkout command, launch target and first actions. The chat picker and transcript captures use local ACP test clients.
+
+Before shipping, run the commands shown in each preview from a clean directory and try the captioned keys. Check that opening a second scene updates the copy button and source link together, then return through the tutor link. When a feature lands, move its example to the main gallery and retire the corresponding branch instructions.
+
+[![Example builds and entry points](tour.braki.svg)](tour.braki)
