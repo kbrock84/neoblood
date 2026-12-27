@@ -50,6 +50,18 @@ Neoblood owns editing, window focus and drawing. External tools propose changes 
 
 [Full-size SVG](agents.braki.svg)
 
+## Sprite updates
+
+Noctty and other terminals that scale Kitty graphics can blend an old pose through holes in a transparent patch. Blood Hunt covers the changed rectangle with current pixels, including the floor around the sprite. Other scenes still use sparse patches.
+
+[![Compare the latest board to the retained base and send an opaque crop or a new base.](sprites.braki.svg)](sprites.braki)
+
+## Windows Terminal over WSL
+
+The editor keeps ownership of input and the text grid. A positive SIXEL response and valid dimensions enable pixels. When a menu covers an image, repaint the text cells it occupied. If an image cannot be encoded, fall back to the cell layout.
+
+[![Terminal replies select SIXEL on Windows Terminal. The grid restores the previous rectangle when artwork moves.](sixel.braki.svg)](sixel.braki)
+
 ## Updating diagrams
 
 For each change, review the affected diagram. Update the source when ownership, data flow, behavior or recovery changes. Cover new paths here and link the relevant diagram in the pull request. Describe a proposed integration separately from a working one.
