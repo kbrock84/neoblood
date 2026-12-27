@@ -25,7 +25,7 @@
   <div class="scene" aria-hidden="true"><canvas id="valley" width="960" height="600"></canvas><div class="embers"></div></div>
   <header>
     <a href="/" class="brand"><img src="/mark.svg" width="26" height="36" alt=""> NEOBLOOD</a>
-    <nav><a href="#next">Play</a><a href="#stack">Stack</a><a href="#run">Install</a>
+    <nav><a href="#editor">Editor</a><a href="#stack">Stack</a><a href="#run">Install</a>
     <a class="git" href="https://github.com/kbrock84/neoblood">GitHub <span>↗</span></a></nav>
   </header>
   <div class="intro">
@@ -33,15 +33,19 @@
     <h1><img src="/name.svg" alt="Neoblood" width="612" height="160"></h1>
     <div class="cut" aria-hidden="true"><b></b><b></b><b></b><b></b></div>
     <p>A modal terminal editor written in <a href="https://blood-lang.org/">Blood</a>.</p>
-    <div class="links"><a class="primary" href="#tutor"><strong>&gt;_</strong> Play in browser</a>
+    <div class="links"><a class="primary" href="#editor"><strong>&gt;_</strong> Open editor</a>
     <a class="see" href="#run">Install locally <span>↓</span></a></div>
   </div>
   <div class="rim"><span>01 <em></em> The first cut</span><button id="motion" hidden>Ⅱ &nbsp; Pause motion</button></div>
 </section>
 <section class="inside" id="next">
-  <div class="eyebrow" id="tutor">02 <em></em> Playground · preview</div>
-  <h2>Take your first turn<span>.</span></h2>
-  <div class="switch" aria-label="Playground examples" role="group">
+  <div class="eyebrow" id="tutor">02 <em></em> Browser editor · Blood WASM</div>
+  <h2>Open a workspace<span>.</span></h2>
+  <div class="switch" aria-label="Workspace views" role="group">
+    <button hidden data-scene="edit" aria-pressed="false">Editor</button>
+    <button hidden data-scene="project" aria-pressed="false">Files</button>
+    <button hidden data-scene="find" aria-pressed="false">Find</button>
+    <button hidden data-scene="panes" aria-pressed="false">Splits</button>
     <button data-id="hunt" aria-pressed="true">Tutor</button>
     <button data-id="practice" aria-pressed="false">Practice</button>
     <button data-id="chat" aria-pressed="false">Chat</button>
@@ -52,35 +56,38 @@
   <div id="playground" hidden>
     <div class="playbar">
       <span id="status" aria-live="polite">Loading Blood WASM…</span>
-      <button id="capture">Screenshot</button>
-      <button id="expand">Expand</button>
+      <button id="keys" aria-controls="guide" aria-expanded="false">Keys</button>
+      <button id="expand">Full screen</button>
       <button id="reset">Reset</button>
+      <button id="capture">Back to site</button>
     </div>
     <div class="stage">
       <canvas id="terminal" tabindex="0" role="application" aria-label="Neoblood terminal. Click or focus to play. Tab leaves the terminal." aria-describedby="hint"></canvas>
       <pre id="accessible" class="sr-only" aria-live="polite"></pre>
       <aside id="helper" hidden aria-label="Local agent simulation"></aside>
     </div>
-    <div id="pad" aria-label="Terminal keys"></div>
+    <div id="guide" hidden>
+      <div id="pad" aria-label="Terminal keys"></div>
+      <p id="hint"></p>
+      <p class="privacy">Blood WASM · Files live in this tab until reset or reload. The agent demo uses local rules. No accounts, uploads or live providers. <a href="/notices.txt">Licenses</a></p>
+    </div>
     <input id="touch" aria-label="Type terminal keys" placeholder="Type terminal keys…" autocomplete="off" autocapitalize="off" spellcheck="false">
-    <p id="hint"></p>
-    <p class="privacy">Blood WASM · Files live in this tab until reset or reload. The agent demo uses local rules. No accounts, uploads or live providers. <a href="/notices.txt">Licenses</a></p>
   </div>
   <figure>
-    <a href="/hunt.png"><img class="shot" src="/hunt.png" width="1000" height="480" alt="Blood Hunt in the Frost Vault. The hunter faces the Vesper Bat with the floor map on the right." loading="lazy"></a>
-    <figcaption aria-live="polite"><strong>Blood Hunt</strong>Press <kbd>t</kbd> at startup. In a buffer, use <kbd>Space t</kbd> or <kbd>:Tutor</kbd>. Move five tiles right with <kbd>5l</kbd> (lowercase L), then strike with <kbd>x</kbd>. The bat waits for your move.</figcaption>
+    <a href="/hunt.png"><img class="shot" src="/hunt.png" width="900" height="433" alt="Blood Hunt with glowing letters on the ground between the hunter and the Vesper Bat." loading="lazy"></a>
+    <figcaption aria-live="polite"><strong>Blood Hunt</strong>Press <kbd>t</kbd> at startup. In a buffer, use <kbd>Space t</kbd> or <kbd>:Tutor</kbd>. Follow the glowing words with <kbd>w</kbd> and <kbd>e</kbd>. Jump to the x with <kbd>fx</kbd> and strike the bat with <kbd>x</kbd>.</figcaption>
   </figure>
-  <p class="tip">The kill unlocks word jumps. Press <kbd>4w</kbd>, then <kbd>l</kbd> and <kbd>Enter</kbd> to descend. Each new floor has its own layout. Press <kbd>m</kbd> for the full map. When you fall, <kbd>Enter</kbd> starts a fresh run.</p>
+  <p class="tip">Use <kbd>f+</kbd> to collect a flask. Drink with <kbd>p</kbd> when hurt. Go down with <kbd>4j</kbd>, then press <kbd>f&gt;</kbd> and <kbd>Enter</kbd> to descend. Each new floor has its own layout. Press <kbd>m</kbd> for the full map. When you fall, <kbd>Enter</kbd> starts a fresh run.</p>
   <details id="preview-build">
     <summary>Desktop build · <span>Blood Hunt</span></summary>
     <p>Use the <a href="#run">Linux or WSL build tools</a> below for the desktop version. This preview lives on its own branch. Run these commands once in a fresh directory.</p>
-    <div class="snippet"><pre><code>git clone --depth 1 --branch feat/endless-hunt https://github.com/kbrock84/neoblood.git neoblood-endless-hunt
-cd neoblood-endless-hunt
+    <div class="snippet"><pre><code>git clone --depth 1 --branch feat/hunt-line-motions https://github.com/kbrock84/neoblood.git neoblood-hunt-line-motions
+cd neoblood-hunt-line-motions
 make
 ./neoblood</code></pre><button hidden class="copy">Copy</button></div>
     <p class="needs">For the side map, use a terminal at least 100 columns wide and 24 rows tall. Kitty and Ghostty display full pixel art.</p>
   </details>
-  <a class="source" href="https://github.com/kbrock84/neoblood/pull/41">View PR #41 on GitHub ↗</a>
+  <a class="source" href="https://github.com/kbrock84/neoblood/pull/80">View PR #80 on GitHub ↗</a>
 </section>
 <section class="inside" id="inside">
   <div class="eyebrow">03 <em></em> On main</div>
@@ -121,7 +128,7 @@ make
 cd neoblood
 make
 ./neoblood</code></pre><button hidden id="copy">Copy</button></div>
-  <p>On main, press <kbd>t</kbd> for the First Cut lesson or <kbd>d</kbd> for the demo. For the playable dungeon, use the <a href="#tutor">Blood Hunt preview</a> above. Press <kbd>Space</kbd> for shortcuts and <kbd>Esc</kbd> to close the menu. Type <kbd>:q</kbd> then Enter to quit. Use <kbd>:q!</kbd> to discard edits to the lesson.</p>
+  <p>On main, press <kbd>t</kbd> for Blood Hunt or <kbd>d</kbd> for the demo. Try the latest <a href="#tutor">Blood Hunt</a> in the browser. Press <kbd>Space</kbd> for shortcuts and <kbd>Esc</kbd> to close the menu. Type <kbd>:q</kbd> then Enter to quit. Use <kbd>:q!</kbd> to discard edits to the lesson.</p>
   <p>For the optional language servers, ACP clients and Braki, see the <a href="https://github.com/kbrock84/neoblood/tree/main#readme">setup guide ↗</a></p>
 </section>
 </main>

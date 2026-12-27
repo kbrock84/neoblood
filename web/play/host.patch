@@ -97,7 +97,7 @@
 
 --- a/src/workspace/tabs.blood
 +++ b/src/workspace/tabs.blood
-@@ -60,8 +60,5 @@
+@@ -62,8 +62,5 @@
 
  pub fn same_file(a: str,b: str) -> bool needs { std.sys.Fs } {
 -    if a == b { return true }
@@ -107,28 +107,35 @@
 +    a == b
  }
 
-@@ -93,5 +90,5 @@
+@@ -95,5 +92,5 @@
          for tab in ws.tabs { if same_file(src,tab.file.path) { return } }
      }
 -    if Linux.file(kind,src,target) != 0 { ws.viewer.status = "Refused / check permissions, type or name"; return }
 +    if memory_file(kind,src,target) != 0 { ws.viewer.status = "Refused / check permissions, type or name"; return }
      browse(mut ws)
      ws.viewer.status = "$op  /  $target"
-@@ -196,5 +193,5 @@
+@@ -198,5 +195,5 @@
          let path = selected(ws.viewer)
          if path.is_empty() { return }
 -        let st = std.sys.Fs.lstat(path) ?? { ws.viewer.status = "Missing / R refresh"; return }
 +        let st = std.sys.Fs.lstat("/$path") ?? { ws.viewer.status = "Missing / R refresh"; return }
          if st.kind == .Dir {
              ws.viewer.filter.clear()
-@@ -228,5 +225,5 @@
+@@ -230,5 +227,5 @@
          let t = e.hunt.game.state.time
          play(mut e.hunt.game,k)
 -        if t != e.hunt.game.state.time { e.hunt.game.started = std.perf.now_ns() }
 +        if t != e.hunt.game.state.time { e.hunt.game.started = 1u64 }
          return true
      }
-@@ -389,27 +386,4 @@
+@@ -309,5 +306,5 @@
+                 if returning && !literal.is_empty() { chat_paste(mut ws.desk,"$literal$query") }
+             }
+-            else if project_picker(ws.picker) && query != ws.picker.query { refresh_search(mut ws.desk,mut ws.picker) }
++            else if project_picker(ws.picker) && query != ws.picker.query { memory_search(mut ws.picker) }
+             return true
+         }
+@@ -486,27 +483,4 @@
  // No file from the project is interpreted as startup instructions.
  pub fn preferences(mut ws: Workspace, save: bool) needs { Linux, std.sys.Fs, std.os.Libc } {
 -    let buf = Vec.zeroed_u8(4096)
@@ -177,30 +184,6 @@
 +    let perm = "memory"
      let size = if st.len > MAX_FILE_BYTES { "large" } else { "text" }
      let len = st.len
---- a/src/agents/desk.blood
-+++ b/src/agents/desk.blood
-@@ -275,18 +275,5 @@
- }
-
--pub fn refresh_search(mut d: Desk,mut p: Picker) needs { Adapter } {
--    cancel_search(mut d,p.request)
--    p.request = 0
--    p.shown.clear()
--    p.sample.clear()
--    p.rows.clear()
--    p.matches.clear()
--    p.index = 0
--    if p.mode == "GREP" && p.query.is_empty() { p.hint = "Type text to search the project"; return }
--    if d.pending.len() > 1048576 || !connect_worker(mut d) { p.hint = "Search unavailable / check Python 3"; return }
--    p.request = d.next
--    d.next += 1
--    p.hint = "Searching..."
--    let op = if p.mode == "GREP" { ":grep" } else { ":find" }
--    enqueue(mut d,.{id:p.request,op,arg:p.query.clone(),path:"",source:"",rev:0,at:0})
--}
-+pub fn refresh_search(mut d: Desk,mut p: Picker) needs { Adapter, std.sys.Fs } {
-+    memory_search(mut p)
-+}
 --- a/src/extensions/finder.blood
 +++ b/src/extensions/finder.blood
 @@ -13,5 +13,5 @@
@@ -208,15 +191,22 @@
 
 -pub fn finder(mut ws: Workspace,e: Editor,cmd: str) -> bool needs { Adapter } {
 +pub fn finder(mut ws: Workspace,e: Editor,cmd: str) -> bool needs { Adapter, std.sys.Fs } {
+     if cmd == ":hover" { request_hover(mut ws.desk,mut ws.picker,e); return true }
      if cmd == ":buffers" || cmd == ":ls" {
-         ws.picker = Picker { mode:"BUFFERS" }
-@@ -63,5 +63,5 @@
+@@ -25,5 +25,5 @@
+     let mode = if cmd == ":braki" { "BRAKI" } else if cmd == ":find" { "FIND FILES" } else { "GREP" }
+     ws.picker = Picker { mode }
+-    refresh_search(mut ws.desk,mut ws.picker)
++    memory_search(mut ws.picker)
+     true
+ }
+@@ -108,5 +108,5 @@
      } else {
          if !project_path(path) { ws.picker.hint = "Parent moved or linked"; return }
 -        let st = std.sys.Fs.lstat(path) ?? { ws.picker.hint = "File disappeared"; return }
 +        let st = std.sys.Fs.lstat("/$path") ?? { ws.picker.hint = "File disappeared"; return }
          if st.kind != .File { ws.picker.hint = "Expected a regular file"; return }
-         ws.viewer.status.clear()
+         if ws.picker.mode == "BRAKI" && !split {
 --- a/src/extensions/tutor.blood
 +++ b/src/extensions/tutor.blood
 @@ -211,5 +211,5 @@
@@ -228,7 +218,7 @@
  }
 --- a/src/hunt/controls.blood
 +++ b/src/hunt/controls.blood
-@@ -64,5 +64,5 @@
+@@ -51,5 +51,5 @@
      let s = d.state
      if s.life == 0 {
 -        if k == ENTER || k == 'R' { d = dungeon(1,std.perf.now_ns()) }
@@ -237,7 +227,7 @@
      }
 --- a/src/extensions/defaults.blood
 +++ b/src/extensions/defaults.blood
-@@ -16,22 +16,7 @@
+@@ -16,42 +16,7 @@
      register(mut r,"Window","z","Toggle focus mode",":focus")
      window_commands(mut r)
 -    register(mut r,"Code","cd","Diagnostics",":lsp")
@@ -245,14 +235,34 @@
 -    register(mut r,"Code","cg","Definition",":definition")
 -    register(mut r,"Code","cs","Document symbols",":symbols")
 -    register(mut r,"Code","cf","Folding ranges",":folds")
+-    register(mut r,"Git","gd","Toggle Git diff",":diff")
+-    register(mut r,"Git","gu","Unified Git diff",":diff unified")
+-    register(mut r,"Git","gv","Side-by-side Git diff",":diff split")
+-    register(mut r,"Review","rv","Review buffer with agent",":review")
+-    register(mut r,"Review","ro","Read full line note",":note-open")
+-    register(mut r,"Review","rt","Toggle line notes",":notes")
+-    register(mut r,"Review","rn","Next line note",":note-next")
+-    register(mut r,"Review","rp","Previous line note",":note-prev")
 -    register(mut r,"Git","gs","Working tree status",":git")
 -    register(mut r,"Review","aa","OpenCode chat",":chat opencode")
+-    register(mut r,"Review","al","Claude Code chat",":chat claude")
 -    register(mut r,"Review","ac","Codex chat",":chat codex")
+-    register(mut r,"Review","af","Full agent workspace",":agents")
+-    register(mut r,"Chat","as","Attach selection or line",":attach")
+-    register(mut r,"Chat","ai","Attach current line",":attach-line")
+-    register(mut r,"Chat","ab","Attach current file",":attach-file")
+-    register(mut r,"Chat","ax","Inspect or remove context",":attachments")
+-    register(mut r,"Chat","ao","Expand or collapse tool call",":tools")
+-    register(mut r,"Chat","am","Choose model",":model")
+-    register(mut r,"Chat","ae","Choose reasoning effort",":effort")
+-    register(mut r,"Chat","ak","Insert agent skill",":skills")
+-    register(mut r,"Review","aj","Switch agent chats",":chats")
 -    register(mut r,"Review","at","Toggle task dock",":tasks")
 -    register(mut r,"Review","an","Next task",":next")
+-    register(mut r,"Braki","ww","Quick run workflow",":braki")
 -    register(mut r,"Braki","wr","Run demo repair",":flow")
 -    register(mut r,"Braki","wp","Plan delivery",":plan")
--    register(mut r,"Braki","wl","Toggle run details",":log")
+-    register(mut r,"Braki","wd","Toggle run details",":log")
      register(mut r,"Blood","xg","Run width guard",":extension")
      register(mut r,"Guide","xx","Installed extensions",":extensions")
 -    register(mut r,"Guide","xr","Reload extensions",":reload")
@@ -260,3 +270,16 @@
 -    register(mut r,"Edit","","Recover snapshot",":recover")
      register(mut r,"Edit","","Undo",":undo")
      register(mut r,"Edit","","Redo",":redo")
+--- a/src/agents/desk.blood
++++ b/src/agents/desk.blood
+@@ -220,5 +220,9 @@
+         if d.selected > drop || d.selected >= d.tasks.len() { d.selected -= 1 }
+     }
+-    if op != ":compose" && !connect_worker(mut d) { e.note = "Missing adapters / Python 3"; return }
++    if op != ":compose" {
++        e.note = if op == ":chat" || op == ":acp" || op == ":opencode" { "Use Chat tab or desktop ACP" }
++            else { "Requires desktop Neoblood" }
++        return
++    }
+     let id = d.next
+     d.next += 1

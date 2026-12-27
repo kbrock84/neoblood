@@ -6,12 +6,12 @@ const pad=$('#pad'), status=$('#status'), hint=$('#hint');
 const agentTabs=['chat','transcript','review','parallel'];
 const scenes={hunt:1,practice:2,edit:3,project:4,find:5,code:6,panes:7,tutor:8};
 const descriptions={
-  hunt:'Click the game, then move with h j k l. Try 5l then x to kill the bat. Jump with 4w then l and Enter for floor two. Press m for the map, ? for help.',
+  hunt:'Glowing words mark jumps. Use w, b and e along your row. Try w e fx x, then f+ to take a flask. Drink with p. Descend with 4j f> Enter. F finds left. Press ? for help.',
   practice:'Follow the hints on screen. Start with j l k h then Enter. R retries a drill. Use the Ctrl-W button for window commands.',
-  edit:'Press i to type or paste, Esc to return to Normal mode, :w then Enter to save. u undoes. Space f b lists open buffers.',
+  edit:'Press i to type or paste, Ctrl-S to save or Esc then :w and Enter. u undoes. Space f b lists open buffers.',
   project:'Move with j k. Enter opens the file. v opens it in a split. Press / to filter, Esc to leave.',
   find:'Type a filename, use Ctrl-N or Ctrl-P to move, Enter to open. Try Space f g to search saved text.',
-  panes:'Ctrl-W then l moves right, Ctrl-W then h moves left. Use the Ctrl-W button if your browser reserves that shortcut. Space w o keeps one pane.',
+  panes:'Press Space w l to move right or Space w h to move left. Space w o keeps one pane. The Ctrl-W button also works when your browser reserves the shortcut.',
   code:'Search built-in extensions and press Enter to inspect a choice. Esc returns to editing.',
   tutor:'Move to Hello with 5G, append your name with A, press Esc and undo with u.',
   chat:'Talk to the local width guard. Ask for a fix, review the suggested line and run the sample checks.',
@@ -19,10 +19,12 @@ const descriptions={
   review:'Apply the guard to the current revision. Focus the editor and press u to undo. All edits stay in memory.',
   parallel:'Try the four widths, review and apply the guard, then run again. This simulation evaluates the two sample expressions only.'
 };
-const local={edit:'Editor',project:'Files',find:'Find',panes:'Splits',code:'Extensions',tutor:'First Cut'};
+
 const actions={'Ctrl-W':23,'Ctrl-R':18,'Ctrl-N':14,'Ctrl-P':16,Enter:13,Esc:27,Space:32,Backspace:127};
 let lastNavigation=0;
-let worker,queue,guard,scene='hunt',ready=false,visible=false,snapshot=false,watchdog;
+let worker,queue,guard,scene='edit',ready=false,visible=false,watchdog;
+const guide=$('#guide'), tabs=area.querySelector('.switch');
+let previousFocus, lastSize;
 const context=canvas.getContext('bitmaprenderer');
 const motion=()=>!document.body.classList.contains('paused');
 function send(keys){
@@ -40,21 +42,29 @@ function focus(){
 }
 function pause(){
   if(!queue)return;
-  const wasPaused=Atomics.exchange(queue,2,document.hidden || !visible || snapshot || !motion() ? 1 : 0);
+  const wasPaused=Atomics.exchange(queue,2,document.hidden || !visible || !motion() ? 1 : 0);
   // A resume during a redraw must also wake the next blocking wait.
   if(wasPaused && !Atomics.load(queue,2))send([0]);
   else Atomics.notify(queue,0);
 }
+function setGuide(open){
+  guide.hidden=!open;
+  $('#keys').setAttribute('aria-expanded',String(open));
+}
 function choose(name,active=true,navigate=true){
   scene=name;
-  const extra=Boolean(local[name]);
-  area.classList.toggle('local',extra);
-  for(const b of area.querySelectorAll('.switch button')) b.setAttribute('aria-pressed',String((b.dataset.id||b.dataset.scene)===(name==='tutor'||name==='code'?'edit':name)));
+
+  for(const b of tabs.querySelectorAll('button')){
+    const selected=(b.dataset.id||b.dataset.scene)===(name==='tutor'||name==='code'?'edit':name);
+    b.setAttribute('aria-pressed',String(selected));
+    if(selected && visible)b.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
   const agent=agentTabs.includes(name);
+  if(agent && innerHeight<540)setGuide(false);
   guard.show(agent?name:null);
   hint.textContent=descriptions[name];
   pad.replaceChildren();
-  const keys=name==='hunt' ? 'h j k l 5 x 4 w m ? Enter Esc' :
+  const keys=name==='hunt' ? 'h j k l w b e f F x + p 4 > m ? Enter Esc' :
     name==='practice' ? 'h j k l w x A s u n d Esc Enter R Ctrl-R Ctrl-W' :
     'Esc Space h j k l i u Enter Ctrl-W Ctrl-N Ctrl-P';
   for(const label of keys.split(' ')){
@@ -63,40 +73,63 @@ function choose(name,active=true,navigate=true){
     key.onclick=()=>{send([actions[label]??label.codePointAt(0)]);canvas.focus({preventScroll:true})};
     pad.append(key);
   }
-  $('#capture').hidden=extra;
-  toggleShot(false);
+
   if(navigate){
     if(!worker)start();
     lastNavigation=send([0x110000+(agent?9:scenes[name])]);
   }
   if(active)focus();
 }
-function open(name){
-  const button=area.querySelector('[data-id="'+name+'"]');
-  if(button)button.click();
-  else choose(name);
+function fit(){
+  if(!visible || !queue || !canvas.clientWidth || !canvas.clientHeight)return;
+  // Ask the editor for more rows and columns instead of stretching its pixels.
+  const cols=Math.max(60,Math.min(210,Math.floor(canvas.clientWidth/9)));
+  const rows=Math.max(23,Math.min(80,Math.floor(canvas.clientHeight*cols/(2*canvas.clientWidth))));
+  const size=0x200000+rows*256+cols;
+  if(size!==lastSize && send([size]))lastSize=size;
 }
-function toggleShot(value){
-  snapshot=value;
-  area.classList.toggle('playing',!value);
-  panel.classList.toggle('still',value);
-  $('#capture').textContent=value?'Resume':'Screenshot';
+function setOpen(on){
+  if(on===visible)return;
+  visible=on;
+  if(on)previousFocus=document.activeElement;
+  area.classList.toggle('playing',on);
+  panel.hidden=!on;
+  for(const node of document.querySelectorAll('main>section:not(#next),footer'))node.inert=on;
+  if(!on){
+    if(document.fullscreenElement)document.exitFullscreen();
+    // When the editor closes, restore the selection of the desktop capture.
+    const preview=area.querySelector('figure img').getAttribute('src').slice(1,-4);
+    for(const b of tabs.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.id===preview));
+    previousFocus?.focus({preventScroll:true});
+  }
   pause();
+}
+function open(name){
+  panel.classList.remove('still');
+  setOpen(true);
+  choose(name);
+  fit();
+}
+function route(){
+  if(location.hash==='#editor')open('edit');
+  else if(location.hash==='#tutor')open('hunt');
+  else setOpen(false);
 }
 function failure(reason){
   clearTimeout(watchdog);
   worker?.terminate();
   queue=null;worker=null;ready=false;
-  area.classList.remove('playing','local');
+  setOpen(false);
+  panel.hidden=false;
   panel.classList.add('still');
-  status.textContent='Playground unavailable · see desktop examples below';
+  status.textContent='Editor unavailable · see desktop examples below';
   $('#reset').textContent='Retry';
-  $('#capture').hidden=true;
-  if(document.fullscreenElement===panel)document.exitFullscreen();
+
   console.warn('Neoblood playground',reason);
 }
 function start(){
-  const cols=innerWidth<700?72:100;
+  lastSize=0;
+  const cols=100;
   const width=cols*16,height=24*32;
   canvas.width=width;canvas.height=height;
   queue=new Int32Array(new SharedArrayBuffer(4096*4));
@@ -106,11 +139,14 @@ function start(){
   worker.onmessage=({data})=>{
     if(data.error){failure(data.error);return}
     if(data.bitmap){
+      if(canvas.width!==data.bitmap.width || canvas.height!==data.bitmap.height){
+        canvas.width=data.bitmap.width;canvas.height=data.bitmap.height;
+      }
       context.transferFromImageBitmap(data.bitmap);
       if(!ready){
         clearTimeout(watchdog);ready=true;
         $('#reset').textContent='Reset';
-        toggleShot(snapshot);
+        fit();
       }
       return;
     }
@@ -130,8 +166,9 @@ function start(){
       choose('project',false,false);
     }else if(data.mode===6 && scene!=='find'){
       choose('find',false,false);
-    }else if((scene==='project'||scene==='find') && data.mode<5){
-      choose('edit',false,false);
+    }else if(['project','find','edit','panes'].includes(scene) && data.mode<5){
+      const view=data.split?'panes':'edit';
+      if(scene!==view)choose(view,false,false);
     }
   };
   const display=new OffscreenCanvas(width,height);
@@ -140,28 +177,18 @@ function start(){
 }
 
 function init(){
-  const button=(label,id)=>{
-    const b=document.createElement('button');
-    b.dataset.scene=id;b.textContent=label;
-    b.onclick=()=>choose(id);
-    return b;
-  };
-  area.querySelector('[data-id="practice"]').after(...Object.entries(local).slice(0,4).map(([id,label])=>button(label,id)));
-  panel.hidden=false;
-  area.classList.add('playing');
   guard=assistant($('#helper'),send,open);
-  area.addEventListener('click',e=>{
-    const b=e.target.closest('[data-id]');
-    if(b)choose(b.dataset.id);
+  for(const b of tabs.querySelectorAll('[data-scene]'))b.hidden=false;
+  tabs.addEventListener('click',e=>{
+    const b=e.target.closest('button');
+    if(b)open(b.dataset.scene||b.dataset.id);
   });
-  for(const link of document.querySelectorAll('[href="#tutor"]'))link.addEventListener('click',()=>choose('hunt'));
-  window.addEventListener('hashchange',()=>{if(location.hash==='#tutor')choose('hunt')});
+  window.addEventListener('hashchange',route);
   const jump=document.createElement('button');
-  jump.className='jump';jump.textContent='Try in the playground ↑';
+  jump.className='jump';jump.textContent='Open in editor ↗';
   jump.onclick=()=>{
     const key=$('#inside [aria-pressed="true"]').dataset.id;
     open(({agent:'chat',workbench:'parallel'})[key]||key);
-    area.scrollIntoView({block:'start'});
   };
   $('#inside figure').after(jump);
   canvas.onpointerdown=()=>canvas.focus({preventScroll:true});
@@ -170,26 +197,33 @@ function init(){
     const arrows={ArrowUp:0x110011,ArrowDown:0x110012,ArrowLeft:0x110013,ArrowRight:0x110014};
     let k=actions[e.key]??({Escape:27})[e.key]??arrows[e.key];
     if(e.ctrlKey){
-      if(!/^[bdfhnpruw]$/i.test(e.key))return;
+      if(!/^[bdfhnprsuw]$/i.test(e.key))return;
       k=e.key.toLowerCase().charCodeAt(0)-96;
     }else if([...e.key].length===1) k=e.key.codePointAt(0);
     if(k==null)return;
     e.preventDefault();
     send([k]);
   };
-  $('#capture').onclick=()=>{toggleShot(!snapshot);if(!snapshot)focus()};
+  $('#capture').onclick=()=>{
+    if(location.hash==='#editor'||location.hash==='#tutor')history.replaceState(null,'',location.pathname+location.search);
+    setOpen(false);
+  };
+  $('#keys').onclick=()=>{
+    setGuide(guide.hidden);
+    canvas.focus({preventScroll:true});
+  };
   $('#expand').hidden=!document.fullscreenEnabled;
   $('#expand').onclick=async()=>{
     if(document.fullscreenElement)await document.exitFullscreen();
-    else{toggleShot(false);await panel.requestFullscreen();focus()}
+    else{await area.requestFullscreen();focus()}
   };
-  document.addEventListener('fullscreenchange',()=>{$('#expand').textContent=document.fullscreenElement?'Exit':'Expand'});
+  document.addEventListener('fullscreenchange',()=>{$('#expand').textContent=document.fullscreenElement?'Exit full screen':'Full screen'});
   $('#reset').onclick=()=>{
     if(ready && !window.confirm('Reset this session? The run, chats and all in-memory edits will be lost.'))return;
     clearTimeout(watchdog);worker?.terminate();worker=null;ready=false;
     status.textContent='Restarting…';
     guard.reset();
-    choose(scene);
+    open(scene);
   };
   const keys=$('#touch');
   function paste(event){
@@ -214,15 +248,15 @@ function init(){
   };
   document.addEventListener('visibilitychange',pause);
   $('#motion').addEventListener('click',pause);
-  new IntersectionObserver(([entry])=>{
-    visible=entry.isIntersecting;
-    if(visible && !worker && !panel.classList.contains('still'))choose(scene,false);
-    pause();
-  }).observe(panel);
+  new ResizeObserver(fit).observe(canvas);
+  route();
 }
 
 if(crossOriginIsolated && context && window.OffscreenCanvas && window.Worker) init();
 else {
-  hint.textContent='Live play needs a recent browser in a standalone tab. The desktop walkthroughs are available below.';
+  for(const link of document.querySelectorAll('[href="#editor"]'))link.href='#next';
+  if(location.hash==='#editor')area.scrollIntoView();
+  guide.hidden=false;
+  hint.textContent='The editor needs a recent browser in a standalone tab. Desktop walkthroughs are available below.';
   panel.hidden=false;panel.classList.add('unsupported');
 }

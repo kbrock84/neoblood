@@ -27,8 +27,11 @@ pub fn memory_peek(path:str,mut buf:[u8])->i32 needs { std.sys.Fs } {
 
 pub fn memory_search(mut p:Picker) needs { std.sys.Fs } {
     p.rows.clear()
+    p.matches.clear()
+    p.index = 0
     p.sample.clear()
     p.shown.clear()
+    if p.mode == "BRAKI" { p.hint = "Workflow runs require desktop Neoblood"; return }
     p.hint = "In memory"
     let entries = std.sys.Fs.list("/") ?? return
     for item in entries {
