@@ -49,7 +49,7 @@ The dungeon gives Vim commands game effects. For hands-on editing with the real 
 
 Run `make demo` in Ubuntu. A 120 × 28 terminal gives the editing and review panes room to sit together. In a small window, the dock moves below the code. Use `./neoblood` for the animated startup and press `d` to enter the same demo.
 
-1. Press `W` to run [repair.braki](examples/repair.braki) in a temporary Blood project. This needs the Braki CLI on PATH. The initial sample runs entirely offline.
+1. Press `W` to run [repair.braki](examples/repair.braki) in a temporary Blood project. Build the CLI with `make with-braki` or put `braki` on PATH. The initial sample runs entirely offline.
 2. Read each request and type `:yes` or `:no`. Braki runs the approved steps, inspects the sample, asks about the change and tests the fix. Try `:log`, `:tasks` and `:cancel`. Typing still edits the buffer while work proceeds.
 3. Review the red and green lines. Use `:accept` to apply, `u` to undo or `:reject` to discard. Any intervening edit invalidates the proposal.
 4. Press `Space e` to explore the project, `v` to open a split and `\` for commands. Try `:extension`, `:lsp` on a Blood package and `:git` inside a repository.
@@ -74,7 +74,7 @@ Try it from this checkout. Type `quick` in the picker and press Enter. [Quick ch
 
 Use trusted projects only. Braki's TUI approval covers the entire run, including branches, retries and substituted arguments. Save the selected workflow and finish active tasks first. Other unsaved edits stay in memory. The editor pauses while Braki owns the terminal. It runs `braki run ./PATH --tui --agent gpt` from the project root. Workflows can change files on disk. Neoblood checks for external changes on save.
 
-Discovery needs Python 3.11+. Review needs a Braki build with `run --tui` on PATH. Check with `braki --help`. To test the real terminal handoff, run `python3 tools/quick_runner.py --live`.
+Discovery needs Python 3.11+. Use `make with-braki` or put a Braki build with `run --tui` on PATH. To test the real terminal handoff, run `python3 tools/quick_runner.py --live`.
 
 ## Start on Linux or Ubuntu in WSL
 
@@ -85,6 +85,8 @@ cd ~/repos/neoblood
 make
 ./neoblood notes.txt
 ```
+
+For workflow support, [build Braki or the full stack](#optional-workflow-tools).
 
 Press `i`, type a line, press `Esc`, then type `:wq` and press Enter. A missing file is created only on save. Use `./neoblood -- -notes` for a filename starting with a dash.
 
@@ -117,6 +119,30 @@ Press `i`, type a line, press `Esc`, then type `:wq` and press Enter. A missing 
 | `:wq`, `:q!` | Save and quit, or discard changes and quit |
 
 Insert mode accepts UTF-8 text, Enter, Backspace, Tab and bracketed paste. A paste is one undo step. Tabs display as four cells. This is native modal editing with selected Vim bindings. It does not provide full Vim compatibility. In documents `f` finds a character. Use `Space e` for the explorer. The demo reserves `W` for Braki and `p` for its patch.
+
+### Optional workflow tools
+
+Install Node.js 22.12+, LLD and curl. Choose one build target from the same checkout.
+
+```sh
+make with-braki      # editor + workflow runner and Braki language server
+make full            # also build the standalone Drip worker
+./neoblood --demo    # Space a f, then r for the offline workflow
+```
+
+[Build diagram](docs/diagrams/build.braki.svg) · [Pinned sources and compilers](tools/build-tool.sh)
+
+Both targets fetch exact Git commits and reuse matching binaries in `.blood/bin`.
+Braki uses Blood 0.0.20 and Drip uses 0.0.23. Missing compilers download into a
+temporary directory and are verified by SHA-256. Your default compiler stays unchanged.
+Node generates Braki's embedded assets during the build.
+
+The editor finds these tools beside its executable, even from another project.
+Set `NEOBLOOD_SYSTEM_TOOLS=1` to use your normal PATH instead. Plain `make` leaves
+any previously built tools in place. To run the CLIs directly, use
+`.blood/bin/braki --version` and `.blood/bin/drip --help`.
+[Drip](https://github.com/kbrock84/drip.blood#run-directly) is a separate local
+worker prototype. Building it starts no service. Editor workflows still run through Braki.
 
 ### File handling
 
@@ -217,7 +243,7 @@ On Linux x86-64 with Node.js 22+, npm, curl and unzip, run `make demo-languages`
 
 Open `./neoblood examples/repair.braki`. Braki files have built-in highlighting in buffers, the file viewer and picker previews. Use `gcc` to toggle a line comment. These work offline with no Braki installation.
 
-For diagnostics (`Space c d`) and document symbols (`Space c s`), install a [Braki](https://github.com/kbrock84/braki) build with `braki lsp` support separately. Neoblood checks the unsaved text on request. The server uses standalone validation, so external templates are unavailable and no workflow runs. Neoblood looks for `~/.local/share/neoblood/languages-v1/bin/braki` first, then the CLI on PATH. To keep a different workflow CLI, put the server build in that private location or set `"servers": {"braki": ["/path/to/braki", "lsp"]}` in tools.json.
+For diagnostics (`Space c d`) and document symbols (`Space c s`), run `make with-braki` or install a [Braki](https://github.com/kbrock84/braki) build with `braki lsp` support. Neoblood checks the unsaved text on request. The server uses standalone validation, so external templates are unavailable and no workflow runs. Neoblood looks for `~/.local/share/neoblood/languages-v1/bin/braki` first, then the bundled CLI or the one on PATH. To keep a different workflow CLI, put the server build in that private location or set `"servers": {"braki": ["/path/to/braki", "lsp"]}` in tools.json.
 
 C sources (`.c`) and headers (`.h`) use the built-in syntax highlighter in the editor, file viewer and picker. Highlighting works offline without clangd.
 
@@ -380,7 +406,8 @@ The [deferred Neovim compatibility layer](docs/feasibility.md#deferred-neovim-co
 | `make dev` or `make run` | Build a development binary or build and open the welcome screen |
 | `make test` | Run Blood tests |
 | `make check` | Run tests, type checks and lint |
-| `make workflow-test` | Run the offline repair fixture with the Braki CLI on PATH |
+| `make full-test` | Build both tools, exercise the offline workflows and terminal handoff, and check the Drip CLI |
+| `make workflow-test` | Run the offline repair fixture with the bundled or installed Braki CLI |
 | `make smoke` | Exercise files, the review demo and welcome screen in isolated terminals |
 | `make ci` | Run all editor checks and three terminal suites |
 | `make measure` | Measure terminal frame sizes and document edit costs |
@@ -400,8 +427,7 @@ Neoblood is licensed under [Apache 2.0](LICENSE). See the [Blood license](third_
 
 ## Full-screen agent workspace
 
-Build the Blood CLI with [attached run support](https://github.com/kbrock84/braki/pull/76)
-and put that `braki` on PATH. Older versions can still run the original repair
+Run `make with-braki` or put a Blood CLI with [attached run support](https://github.com/kbrock84/braki/pull/76) on PATH. Older versions can still run the original repair
 demo. They cannot supply agent workspace events.
 
 Run `./neoblood --demo` at 108 columns by 28 rows or larger. Press **Space a f**

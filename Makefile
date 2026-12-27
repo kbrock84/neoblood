@@ -1,10 +1,10 @@
 # Blood writes its local incremental store in .blood/. Keep it on Linux storage.
 .DEFAULT_GOAL := build
 .NOTPARALLEL:
-.PHONY: deps build dev run test check smoke ci measure diagrams delivery-plan delivery-test demo install-user demo-clients demo-languages workflow-test agent-test
+.PHONY: deps build with-braki full full-test dev run test check smoke ci measure diagrams delivery-plan delivery-test demo install-user demo-clients demo-languages workflow-test agent-test
 
 BLOOD ?= blood
-BRAKI ?= braki
+BRAKI ?= $(if $(wildcard .blood/bin/braki),./.blood/bin/braki,braki)
 PYTHON ?= python3
 
 deps:
@@ -12,6 +12,17 @@ deps:
 
 build: deps
 	$(BLOOD) build --release -o neoblood
+
+with-braki: build
+	bash tools/build-tool.sh braki
+
+full: with-braki
+	bash tools/build-tool.sh drip
+	@echo "Ready: ./neoblood, .blood/bin/braki and .blood/bin/drip"
+
+full-test: full workflow-test agent-test
+	$(PYTHON) tools/quick_runner.py --live
+	.blood/bin/drip --help
 
 dev: deps
 	$(BLOOD) build --dev -o neoblood
@@ -32,6 +43,8 @@ demo-languages:
 
 agent-test: build
 	$(PYTHON) tools/test_parallel.py
+
+workflow-test delivery-test: private export PATH := $(CURDIR)/.blood/bin:$(PATH)
 
 workflow-test: build
 	$(PYTHON) tools/test_workflow.py

@@ -35,7 +35,7 @@ else:
     sys.exit(0 if os.read(0,1) == b'q' else 2)
 """)
         cli.chmod(0o755)
-        env += f" PATH={quote(str(root))}"
+        env += f" NEOBLOOD_SYSTEM_TOOLS=1 PATH={quote(str(root))}"
     tm("new-session", "-d", "-x", "116", "-y", "26",
        f"{env} {quote(str(repo / 'neoblood'))} home.txt; echo CLOSED; sleep 3")
     try:

@@ -1,0 +1,18 @@
+diagram[Neoblood   /   Choose a build](down dark)
+
+editor = group[make](row gap 54 red) {
+  source = [Blood 0.0.22 | Editor and render.blood](round red 234x74)
+  app = terminal[./neoblood | Standalone editor](round red 234x74)
+  {source} > {app}
+}
+workflows = group[make with-braki   /   adds](row gap 54 purple) {
+  graph = [Blood 0.0.20 | Pinned Braki source](round purple 234x74)
+  runner = terminal[.blood/bin/braki | Workflows and LSP](round purple 234x74)
+  {graph} > {runner}
+}
+worker = group[make full   /   also adds](row gap 54 teal) {
+  journal = [Blood 0.0.23 | Pinned drip.blood source](round teal 234x74)
+  drip = terminal[.blood/bin/drip | Start separately](round teal 234x74)
+  {journal} > {drip}
+}
+column(gap 32) { {editor}, {workflows}, {worker} }
