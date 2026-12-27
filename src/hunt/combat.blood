@@ -1,0 +1,148 @@
+namespace neoblood
+
+pub fn tile_gap(a: u64,b: u64) -> u64 { std.num.max(a,b)-std.num.min(a,b) }
+pub fn close_to(a: u64,b: u64) -> bool { tile_gap(a%15,b%15) <= 1 && tile_gap(a/15,b/15) <= 1 }
+
+pub fn barrage(d: Dungeon) -> bool {
+    d.level > 1 && d.state.time%4 == 3 && d.state.hp != 0
+}
+
+// Resolve against the *previous* marked tiles, never the new position.
+pub fn threatened(s: Turn,p: u64,blast: bool,king: bool) -> bool {
+    (close_to(s.foe,s.hero) && close_to(s.foe,p)) || (blast && (p/15 == s.hero/15 || (king && p%15 == s.hero%15)))
+}
+
+pub fn ground(d: Dungeon,p: u64) -> bool {
+    let t = tile(d,p)
+    t != '#' && t != '~'
+}
+
+priv fn monster_floor(d: Dungeon,p: u64) -> bool {
+    let t = tile(d,p)
+    (t == '.' || t == '@' || t == 'M') && p != d.state.hero && p != d.state.twin
+}
+
+// Flood from the hunter. A monster never camps on a teleport, a healing
+// flask or an unclaimed seal. All rooms are the same bounded size.
+priv fn pursue(d: Dungeon) -> u64 {
+    let s = d.state
+    if close_to(s.hero,s.foe) { return s.foe }
+    let seen = Vec.zeroed_u8(135)
+    let queue: Vec<u64> = [s.hero]
+    seen[s.hero] = 1
+    let i = 0u64
+    while i < queue.len() {
+        let p = queue[i]
+        i += 1
+        for q in [p-1,p+1,p-15,p+15] {
+            if q == s.foe { return p }
+            if seen[q] == 0 && monster_floor(d,q) {
+                seen[q] = 1
+                queue.push(q)
+            }
+        }
+    }
+    s.foe
+}
+
+priv fn step_foe(mut d: Dungeon,hit: bool) {
+    let s = d.state
+    if d.level == 4 || d.level == 6 {
+        // The knight and the choir patrol the far bank.
+        if s.time%2 != 0 && !hit { return }
+        let down = (s.time/6)%2 == 0
+        let q = if down && s.foe/15 < 7 { s.foe+15 } else if s.foe/15 > 1 { s.foe-15 } else { s.foe+15 }
+        if monster_floor(d,q) { d.state.foe = q }
+    } else if hit {
+        // Knock a melee target back. The King teleports after taking damage.
+        if d.level == 8 {
+            for p in [31u64,103,36,86] {
+                if p != s.foe && monster_floor(d,p) && !close_to(s.hero,p) {
+                    d.state.foe = p
+                    return
+                }
+            }
+        }
+        let q = if s.hero%15 == s.foe%15 {
+            if s.hero < s.foe { s.foe+15 } else { s.foe-15 }
+        } else if s.hero%15 < s.foe%15 { s.foe+1 } else { s.foe-1 }
+        if monster_floor(d,q) { d.state.foe = q }
+    } else if s.time%2 == 0 || d.level == 8 {
+        d.state.foe = pursue(d)
+    }
+}
+
+pub fn reset_aim(mut d: Dungeon) {
+    d.prefix.clear()
+    d.count = 0
+    d.aim = 0
+}
+
+priv fn collect(mut d: Dungeon,p: u64) {
+    if ward(d.state,p) {
+        if d.state.a == p { d.state.a = 0 } else { d.state.b = 0 }
+        d.message = if shields(d.state) == 0 { "Shield down! Hunt the monster." } else { "Seal broken! One remains." }
+    }
+    if d.state.vial == p && d.state.life < 3 {
+        d.state.vial = 0
+        d.state.life += 1
+        d.message = "Blood flask   +1 life"
+    }
+}
+
+// Invalid input and partial commands never advance the enemy clock.
+pub fn take_turn(mut d: Dungeon,dest: u64,action: str) {
+    let s = d.state
+    let blast = barrage(d)
+    if d.history.len() == 64 { let _ = d.history.remove(0) ?? return }
+    d.history.push(s)
+    d.future.clear()
+    d.from = s.hero
+    d.target = s.foe
+    d.effect = action.clone()
+    d.message = d.lesson.clone()
+    d.state.hero = dest
+    if action == "search" { d.state.searched = true }
+    if action == "split" { d.state.split = true; d.message = "Twin awake. Ctrl-W l goes right." }
+    if action == "swap" { d.state.twin = s.hero }
+    collect(mut d,dest)
+    let slice = action == "cut"
+    let strike = action == "strike"
+    let in_range = if strike { close_to(dest,s.foe) } else { slice && s.foe/15 >= d.low && s.foe/15 <= d.high }
+    if slice && d.level == 6 {
+        for p in [s.a,s.b] {
+            if p != 0 && p/15 >= d.low && p/15 <= d.high { collect(mut d,p) }
+        }
+    }
+    let hit = in_range && shields(d.state) == 0
+    if hit {
+        d.state.hp -= 1
+        d.message = "Hit!   -1 HP   /   staggered"
+    } else if in_range && shields(s) == shields(d.state) { d.message = "Shielded! Take the gold seals." }
+    else if strike { d.message = "Miss. Move next to M first." }
+    else if slice && shields(s) == shields(d.state) { d.message = "Miss. Align the rows with M." }
+    if !hit && threatened(s,dest,blast,d.level == HUNTS) {
+        d.state.life -= 1
+        d.message = "Wounded!   -1 life   /   u undo"
+        d.effect = "hurt"
+    }
+    d.state.time += 1
+    if d.state.hp > 0 && d.state.life > 0 { step_foe(mut d,hit) }
+    reset_aim(mut d)
+}
+
+pub fn rewind_turn(mut d: Dungeon,redo: bool) {
+    reset_aim(mut d)
+    let s = d.state
+    if redo {
+        d.state = d.future.pop() ?? { d.message = "Nothing to redo"; return }
+        d.history.push(s)
+    } else {
+        d.state = d.history.pop() ?? { d.message = "Nothing to undo"; return }
+        d.future.push(s)
+    }
+    d.from = s.hero
+    d.target = s.foe
+    d.effect = "rewind"
+    d.message = if redo { "Turn restored" } else { "Time rewound   /   Ctrl-R redo" }
+}

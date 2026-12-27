@@ -1,0 +1,109 @@
+namespace neoblood
+
+priv fn walk(mut d: Dungeon,k: u32,n: u64) {
+    let p = d.state.hero
+    for _ in 0..n {
+        let next = if k == 'h' { p-1 } else if k == 'l' { p+1 } else if k == 'j' { p+15 } else { p-15 }
+        if !ground(d,next) || next == d.state.foe { break }
+        p = next
+    }
+    if p == d.state.hero {
+        d.message = if close_to(p,d.state.foe) { "In reach! x to strike" } else { "Blocked. Try another route." }
+        return
+    }
+    take_turn(mut d,p,"move")
+}
+
+priv fn jump(mut d: Dungeon,kind: u32,letter: u32,count: u64) {
+    let forward = kind == 'w' || kind == 'f' || kind == 'n'
+    let find = kind == 'f' || kind == 'F'
+    let search = kind == 'n' || kind == 'N'
+    let p = d.state.hero
+    for _ in 0..count {
+        let found = false
+        for _ in 0..135 {
+            p = if forward { (p+1)%135 } else { (p+134)%135 }
+            if !search && (p == 0 || p == 134) { break }
+            if find && p/15 != d.state.hero/15 { break }
+            let t = tile(d,p)
+            if (find && (letter == 'A' || letter == 'B') && t == letter) ||
+                (search && (t == 'H' || t == 'h')) || (!search && !find && (t == 'w' || t == 'W')) {
+                found = true
+                break
+            }
+        }
+        if !found {
+            d.message = if find { "No such letter in that direction" }
+                else if search { "No hex in this room" } else { "No more stones that way" }
+            return
+        }
+    }
+    take_turn(mut d,p,if search { "search" } else { "blink" })
+}
+
+priv fn twin(mut d: Dungeon,k: u32) {
+    let s = d.state
+    if k == 'v' && !s.split { take_turn(mut d,s.hero,"split"); return }
+    if !s.split { d.message = "Use Ctrl-W v to raise your twin"; return }
+    if k == 'w' || (k == 'l' && s.hero%15 < 7) || (k == 'h' && s.hero%15 > 7) {
+        take_turn(mut d,s.twin,"swap")
+    } else { d.message = "Ctrl-W h left / Ctrl-W l right" }
+}
+
+pub fn play(mut d: Dungeon,k: u32) {
+    if k == '?' && d.prefix.is_empty() { d.help = !d.help; return }
+    if d.help { d.help = false; return }
+    if k == ESC { reset_aim(mut d); d.message = d.lesson.clone(); return }
+    let s = d.state
+    if k == ENTER && s.hp == 0 { d = dungeon(d.level%HUNTS+1); return }
+    if d.prefix.starts_with("/") {
+        if k == ENTER {
+            let ok = d.prefix == "/hex"
+            reset_aim(mut d)
+            if ok { jump(mut d,'n',0,1) } else { d.message = "No match. Try /hex Enter" }
+        } else if k == BACKSPACE || d.prefix.len() < 12 { edit_prompt(mut d.prefix,k) }
+        return
+    }
+    if k == 'R' && d.prefix.is_empty() { d = dungeon(d.level); return }
+    if k == 'u' || k == 18 { rewind_turn(mut d,k == 18); return }
+    if s.hp == 0 || s.life == 0 { return }
+    let row = s.hero/15
+    if d.aim != 0 {
+        if k == 'j' && d.aim < 7 && d.aim < row+2 { d.aim += 1 }
+        if k == 'k' && d.aim > 1 && d.aim+2 > row { d.aim -= 1 }
+        if k == 'd' {
+            d.low = std.num.min(row,d.aim)
+            d.high = std.num.max(row,d.aim)
+            take_turn(mut d,s.hero,"cut")
+        }
+        return
+    }
+    if (k >= '1' || (k == '0' && d.count > 0)) && k <= '9' && d.prefix.is_empty() {
+        d.count = std.num.min(13u64,d.count*10+(k-'0').to_u64())
+        return
+    }
+    let n = std.num.max(d.count,1u64)
+    let prefix = std.mem.take(mut d.prefix)
+    d.count = 0
+    if prefix == "Ctrl-W" { twin(mut d,k); return }
+    if prefix == "f" || prefix == "F" { jump(mut d,prefix.byte(0).to_u32(),k,n); return }
+    if prefix == "d" {
+        if k == 'd' {
+            d.low = row
+            d.high = row
+            take_turn(mut d,s.hero,"cut")
+        } else { d.message = "dd cuts across your row" }
+        return
+    }
+    if k == 'h' || k == 'j' || k == 'k' || k == 'l' { walk(mut d,k,n) }
+    else if k == ENTER { take_turn(mut d,s.hero,"wait") }
+    else if k == 'x' { take_turn(mut d,s.hero,"strike") }
+    else if d.level == 7 && k == 23 { d.prefix = "Ctrl-W" }
+    else if (d.level == 2 || d.level == 8) && (k == 'w' || k == 'b') { jump(mut d,k,0,n) }
+    else if (d.level == 3 || d.level == 8) && (k == 'f' || k == 'F') { d.prefix = std.text.from_scalar(k) }
+    else if (d.level == 4 || d.level == 8) && k == 'd' { d.prefix = "d" }
+    else if (d.level == 5 || d.level == 8) && k == '/' { d.prefix = "/" }
+    else if s.searched && (k == 'n' || k == 'N') { jump(mut d,k,0,n) }
+    else if (d.level == 6 || d.level == 8) && k == 'V' { d.aim = row }
+    else { d.message = "Press ? for your moves" }
+}

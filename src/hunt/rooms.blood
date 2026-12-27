@@ -1,0 +1,179 @@
+namespace neoblood
+
+// A solid rim around 13 x 7 walkable cells keeps every neighbour in bounds.
+// Each turn is one complete Vim command. Only this small snapshot is rewound.
+@derive(Copy)
+pub struct Turn {
+    hero: u64 = 0
+    foe: u64 = 0
+    twin: u64 = 0
+    life: u64 = 3
+    hp: u64 = 2
+    a: u64 = 0
+    b: u64 = 0
+    vial: u64 = 0
+    time: u64 = 0
+    split: bool = false
+    searched: bool = false
+}
+
+pub struct Dungeon {
+    level: u64 = 0
+    tiles: str = ""
+    name: str = ""
+    lesson: str = ""
+    tip: str = ""
+    state: Turn = Turn {}
+    history: Vec<Turn> = []
+    future: Vec<Turn> = []
+    prefix: str = ""
+    count: u64 = 0
+    aim: u64 = 0
+    help: bool = false
+    message: str = ""
+    effect: str = ""
+    from: u64 = 0
+    target: u64 = 0
+    low: u64 = 0
+    high: u64 = 0
+    started: u64 = 0
+}
+
+pub fn ward(s: Turn,p: u64) -> bool { p != 0 && (s.a == p || s.b == p) }
+pub fn shields(s: Turn) -> u64 { (if s.a == 0 { 0u64 } else { 1u64 }) + if s.b == 0 { 0u64 } else { 1u64 } }
+pub fn tile(d: Dungeon,p: u64) -> u32 { d.tiles.byte(p).to_u32() }
+
+pub fn dungeon(level: u64) -> Dungeon {
+    let d = Dungeon {level}
+    let rows: Vec<str> = []
+    match level {
+        1 => {
+            d.name = "Vesper Bat"
+            d.lesson = "Move onto * to break the shield."
+            d.tip = "h left   j down   k up   l right    x strike next to M"
+            rows = [
+                "..*...#......",
+                ".###..#..##..",
+                "......#......",
+                ".@........M..",
+                "...##...#....",
+                ".+..#...###..",
+                "............."
+            ]
+        },
+        2 => {
+            d.name = "Fang Hound"
+            d.lesson = "Cross the rifts on word stones."
+            d.tip = "w next stone   b back   3l run three tiles   x strike"
+            rows = [
+                "...~...~.....",
+                ".@.~.W.~..w..",
+                "...~.#.~..#..",
+                ".#.~...~...M.",
+                "...~.#.~..#..",
+                ".w.~.W.~..w..",
+                "...~.+.~....."
+            ]
+        },
+        3 => {
+            d.name = "Pale Maw"
+            d.lesson = "Blink to A and B on their rows."
+            d.tip = "fA find A right   FB find B left   x strike"
+            rows = [
+                ".....#.......",
+                ".@...#...A...",
+                ".....#..###..",
+                "######....+..",
+                ".....#..#....",
+                "..B..#.......",
+                "M....#......."
+            ]
+        },
+        4 => {
+            d.name = "Grave Knight"
+            d.lesson = "Line up with M. Cut across the gap."
+            d.tip = "dd cut your row   u undo a turn   Ctrl-R redo   Enter wait"
+            rows = [
+                "......~~.....",
+                "..##..~~..M..",
+                "...#..~~.....",
+                ".@....~~.....",
+                "...#..~~.....",
+                "..##..~~.....",
+                "....+.~~....."
+            ]
+        },
+        5 => {
+            d.name = "Hollow Eye"
+            d.lesson = "Search the hexes. Light both seals."
+            d.tip = "/hex Enter   n next hex   N previous   x strike"
+            rows = [
+                "....~~...~~~~",
+                ".@..~~.H.~~~~",
+                "....~~...~~~~",
+                "~~~~~~~~~~~~~",
+                "....~~.......",
+                ".H+.~~.h..M..",
+                "....~~......."
+            ]
+        },
+        6 => {
+            d.name = "Choir of Teeth"
+            d.lesson = "Slice both seals and the Choir."
+            d.tip = "V select rows   j/k extend up to 3   d cut   Esc cancel"
+            rows = [
+                ".@...~~......",
+                "..#..~~..*...",
+                ".....~~......",
+                ".....~~...M..",
+                ".....~~......",
+                "..#..~~..*...",
+                "...+.~~......"
+            ]
+        },
+        7 => {
+            d.name = "Mirror Wraith"
+            d.lesson = "Raise your twin. Take both stars."
+            d.tip = "Ctrl-W v split   Ctrl-W h/l focus left/right   x strike"
+            rows = [
+                "......#......",
+                ".*.#..#...#..",
+                "...#..#....M.",
+                "....@.#.&....",
+                ".#....#..##..",
+                ".#..+.#....*.",
+                "......#......"
+            ]
+        },
+        _ => {
+            d.name = "The Red King"
+            d.lesson = "Take both seals. Dodge the cross."
+            d.tip = "w or fA jump   /hex Enter blink   dd or Vjd cut   x strike"
+            d.state.hp = 4
+            rows = [
+                "....~...~....",
+                ".@..~.w.~..A.",
+                "....~...~....",
+                "..#.~~.~~.M..",
+                "....~...~....",
+                ".H..~.w.~..w.",
+                "....~.+.~...."
+            ]
+        }
+    }
+    d.tiles = "###############"
+    for row in rows { d.tiles.push("#"); d.tiles.push(row); d.tiles.push("#") }
+    d.tiles.push("###############")
+    for i in 16..119 {
+        let t = tile(d,i)
+        if t == '@' { d.state.hero = i }
+        if t == 'M' { d.state.foe = i }
+        if t == '&' { d.state.twin = i }
+        if t == '+' { d.state.vial = i }
+        if t == '*' || t == 'A' || t == 'B' || t == 'H' || t == 'W' {
+            if d.state.a == 0 { d.state.a = i } else { d.state.b = i }
+        }
+    }
+    d.message = d.lesson.clone()
+    d
+}

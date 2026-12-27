@@ -61,6 +61,12 @@ pub fn placement(page: Page, e: Editor, w: u64, h: u64) -> Placement {
     }
     if page == .Edit && e.tutorial {
         let box = hunt_box(w,h)
+        if e.hunt.game.level != 0 {
+            let d = e.hunt.game
+            box = dungeon_box(w,h)
+            box.tone = (100*d.level + 4-d.state.hp + if d.state.hp == 0 { 50u64 } else { 0u64 }).to_u32()
+            return box
+        }
         box.tone = (100*e.hunt.level + e.hunt.hits + if cleared(e.hunt) { 50u64 } else { 0u64 }).to_u32()
         return box
     }
@@ -117,6 +123,7 @@ pub struct Pictures {
     canvas: render.blood.Canvas
     start: u64 = 0
     due: u64 = 0
+    action_ms: u64 = 500
     motion: Motion
 }
 
