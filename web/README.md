@@ -18,7 +18,11 @@ Run `node web/play/share.mjs` on Linux with Playwright Chromium and Liberation f
 
 [![Neoblood projects and planned worker connection](public/stack.svg)](public/stack.braki)
 
-Rebuild the diagram from web/public with `braki stack.braki -o stack.svg`.
+[Open the architecture in Braki](https://braki.dev/#example=neoblood).
+The site also offers [the diagram source](public/stack.braki) as a download.
+After changes, regenerate `stack.svg` with `braki stack.braki -o stack.svg`
+from `web/public` and sync the same source to Braki's
+`web/diagrams/neoblood-stack.braki` example and its SVG.
 
 ## Agent orchestration and the gallery
 
