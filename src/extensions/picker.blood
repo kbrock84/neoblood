@@ -69,10 +69,9 @@ pub fn command_picker(mut p: Picker,r: Registry,mode: str) {
         explain(mut p,"v d y p","Select / delete / yank / paste")
         explain(mut p,"u Ctrl-R","Undo / redo")
         explain(mut p,"/ ? n N","Search forward / back / repeat")
-        explain(mut p,"Ctrl-W hjkl","Move between panes")
-        explain(mut p,"Ctrl-W w","Cycle panes")
-        explain(mut p,"Ctrl-W v/s","Vertical / horizontal split")
-        explain(mut p,"Ctrl-W c/o","Close pane / keep only this one")
+        explain(mut p,"Ctrl-W","Vim pane shortcuts also work")
+        explain(mut p,":bind","Reassign Space keys / :bind KEYS :command")
+        explain(mut p,":unbind","Remove a shortcut / :unbind KEYS")
         explain(mut p,"Ctrl-L/H","Chat or pick ACP / return to editor")
         explain(mut p,"Ctrl-G","Ask OpenCode or reply to chat")
         explain(mut p,"[ ]","Scroll task output")
@@ -93,6 +92,12 @@ pub fn command_picker(mut p: Picker,r: Registry,mode: str) {
 // instead of leaking its last character to the document.
 pub fn picker_key(mut p: Picker,k: u32) -> bool {
     if k == ESC { p = Picker {}; return false }
+    if p.mode == "HOVER" {
+        if k == 'j' || k == 14 || k == terminal.KEY_DOWN { p.index += 1 }
+        else if k == 'k' || k == 16 || k == terminal.KEY_UP { p.index -= std.num.min(p.index,1u64) }
+        else if k == 'q' || k == 'K' || k == ENTER { p = Picker {} }
+        return false
+    }
     if k == 14 || k == terminal.KEY_DOWN {
         if p.index+1 < p.matches.len() { p.index += 1 }
         return false
@@ -101,7 +106,7 @@ pub fn picker_key(mut p: Picker,k: u32) -> bool {
         if p.index > 0 { p.index -= 1 }
         return false
     }
-    if k == ENTER || (k == 22 && (project_picker(p) || p.mode == "BUFFERS")) { return p.index < p.matches.len() }
+    if k == ENTER || (k == 15 && p.mode == "BRAKI") || (k == 22 && (project_picker(p) || p.mode == "BUFFERS")) { return p.index < p.matches.len() }
     if k == 21 { p.query.clear() }
     else if k < 128 || k == BACKSPACE || (k <= 0x10ffff && p.mode != "SPACE") { edit_prompt(mut p.query,k) }
     if project_picker(p) { return false }

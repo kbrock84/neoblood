@@ -6,12 +6,14 @@ pub struct Workspace {
     viewer: Viewer = Viewer {}
     desk: Desk = Desk {}
     tabs: Vec<Editor> = []
-    page: u64 = 20
+    cols: u64 = 0
+    rows: u64 = 0
     win: Windows = Windows {}
     split: bool = false
     alt: u64 = 0
     registry: Registry = Registry {}
     picker: Picker = Picker {}
+    workflow: str = ""
     refresh: bool = false
     loaded: bool = false
 }
@@ -205,6 +207,53 @@ priv fn viewer_key(mut ws: Workspace,mut e: Editor,k: u32) needs { std.sys.Fs, L
 }
 
 pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sys.Fs, std.os.Libc, Linux, Adapter } {
+    if !e.tutorial || ws.viewer.open || !ws.picker.mode.is_empty() || ws.win.dock {
+        return route_key(mut ws,mut e,k)
+    }
+    if e.hunt.game.level != 0 {
+        // A hidden game cannot consume turns. Preserve real window controls
+        // while a dock or split covers the board, including compact screens.
+        let paused = ws.desk.show || ws.split
+        let idle = e.hunt.game.prefix.is_empty() && e.hunt.game.aim == 0 && !e.hunt.game.help && !e.hunt.game.atlas
+        if !e.command.is_empty() || ws.win.prefix || (paused && k == 23) ||
+            ((idle || paused) && (k == ':' || k == ' ' || k == 16 || k == 'q')) {
+            reset_aim(mut e.hunt.game)
+            e.hunt.game.help = false
+            e.hunt.game.atlas = false
+            if k == 'q' && e.command.is_empty() && !ws.win.prefix {
+                e.command = if paused { ":only" } else { ":q!" }
+                return route_key(mut ws,mut e,ENTER)
+            }
+            return route_key(mut ws,mut e,k)
+        }
+        if paused { return true }
+        let t = e.hunt.game.state.time
+        play(mut e.hunt.game,k)
+        if t != e.hunt.game.state.time { e.hunt.game.started = std.perf.now_ns() }
+        return true
+    }
+    if !e.insert && e.command.is_empty() && !ws.win.prefix && e.modal.prefix.is_empty() {
+        if k == '?' && e.hunt.level == HUNTS && !cleared(e.hunt) {
+            e.hunt.revealed = true
+            return true
+        }
+        let next = k == ENTER && cleared(e.hunt)
+        if k == 'R' || next {
+            let level = if next { e.hunt.level % HUNTS + 1 } else { e.hunt.level }
+            e = encounter(level)
+            ws.win = Windows {}
+            ws.split = false
+            ws.desk.show = false
+            return true
+        }
+    }
+    let action = hunt_action(ws,e,k)
+    let keep = route_key(mut ws,mut e,k)
+    if keep && e.tutorial { strike(ws,mut e,action) }
+    keep
+}
+
+priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sys.Fs, std.os.Libc, Linux, Adapter } {
     if ws.desk.diff.open && ws.picker.mode.is_empty() { diff_key(mut ws,mut e,k); return true }
     if ws.viewer.open { viewer_key(mut ws,mut e,k); return true }
     if ws.win.prefix { pane_key(mut ws,mut e,k); return true }
@@ -231,9 +280,10 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
             return true
         }
         if e.modal.prefix.is_empty() {
-            if k == 'K' { return task_command(mut ws.desk,mut e,":hover") }
+            if k == 'K' { return finder(mut ws,e,":hover") }
             if k == 4 || k == 21 || k == 6 || k == 2 {
-                let amount = if k == 4 || k == 21 { std.num.max(1u64,ws.page/2) } else { std.num.max(1u64,ws.page)-1 }
+                let page = window_page(ws,e)
+                let amount = if k == 4 || k == 21 { page/2 } else { page-1 }
                 e.modal.count = if e.modal.count == 0 { amount } else { e.modal.count }
                 return press(mut e,if k == 4 || k == 6 { 'j' } else { 'k' })
             }
@@ -245,12 +295,15 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
         let last = ws.picker.request
         let query = ws.picker.query.clone()
         if !picker_key(mut ws.picker,k) {
-            if ws.picker.mode.is_empty() { ws.desk.composing = returning; cancel_search(mut ws.desk,last) }
-            else if project_picker(ws.picker) && query != ws.picker.query { refresh_search(mut ws.desk,mut ws.picker) }
+            if ws.picker.mode.is_empty() {
+                e.modal.count = 0
+                ws.desk.composing = returning
+                cancel_search(mut ws.desk,last)
+            } else if project_picker(ws.picker) && query != ws.picker.query { refresh_search(mut ws.desk,mut ws.picker) }
             return true
         }
         if project_picker(ws.picker) || ws.picker.mode == "BUFFERS" {
-            finder_select(mut ws,mut e,k == 22)
+            finder_select(mut ws,mut e,k)
             return true
         }
         let choice = ws.picker.rows[ws.picker.matches[ws.picker.index]]
@@ -276,8 +329,8 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
         ws.picker = Picker {}
         e.command = move command
     } else if !e.insert && e.command.is_empty() && e.modal.prefix.is_empty() {
-        if k == 23 { ws.win.prefix = true; e.modal.count = 0; e.modal.visual = false; return true }
-        if ws.win.dock && ws.desk.show && k != ':' && k != 7 {
+        if k == 23 { ws.win.prefix = true; e.modal.visual = false; return true }
+        if ws.win.dock && ws.desk.show && k != ':' && k != 7 && k != ' ' {
             if k == ESC { ws.win.dock = false }
             else if k == 'q' { ws.win.dock = false; ws.desk.show = false }
             else if k == 'k' || k == ']' { ws.desk.scroll += 1 }
@@ -308,15 +361,38 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
     }
     if e.command.starts_with(":") && (k == ENTER || activate) {
         let cmd = std.mem.take(mut e.command)
+        if !cmd.starts_with(":wincmd ") { e.modal.count = 0 }
+        if cmd == ":bind" || cmd == ":unbind" || cmd.starts_with(":bind ") || cmd.starts_with(":unbind ") {
+            e.note = change_binding(mut ws.registry,cmd)
+            return true
+        }
         if cmd == ":Tutor" || cmd == ":tutor" { tutor(mut ws,mut e); return true }
         if review_command(mut ws,mut e,cmd) { return true }
-        if window_command(mut ws,mut e,cmd) { return true }
+        if cmd == ":Practice" || cmd == ":practice" { tutor(mut ws,mut e,true); return true }
+        // A mirrored practice pane belongs to the encounter. Leave both
+        // views together so the player returns to their parked buffer.
+        if e.tutorial && cmd == ":q!" && ws.win.mirror {
+            ws.split = false
+            ws.win = Windows {}
+        }
+        let mirror = e.hunt.level == 7
+        let step = if mirror { mirror_step(ws,cmd) } else { "" }
+        if window_command(mut ws,mut e,cmd) {
+            if mirror && e.hunt.level == 7 { strike(ws,mut e,step) }
+            return true
+        }
         e.command = cmd.clone()
         if cmd == ":help" || cmd == ":h" || cmd == ":commands" || cmd == ":extensions" {
             e.command.clear()
             let mode = if cmd == ":extensions" { "EXTENSIONS" } else if cmd == ":commands" { "COMMANDS" } else { "KEY GUIDE" }
             command_picker(mut ws.picker,ws.registry,mode)
             if cmd == ":extensions" { ws.picker.hint = ws.registry.status.clone() }
+            return true
+        }
+        if cmd == ":parallel" || cmd.starts_with(":parallel ") {
+            e.command.clear()
+            let path = if cmd.len() > 10 { cmd[10..cmd.len()].clone() } else { "" }
+            start_parallel(mut ws.desk,mut e,ws.tabs,path)
             return true
         }
         if cmd == ":reload" {
@@ -327,9 +403,13 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
         }
         if cmd == ":chats" { e.command.clear(); chat_list(mut ws.picker,ws.desk,false); return true }
         if cmd == ":focus" { e.command.clear(); e.focus = !e.focus; return true }
-        if finder(mut ws,e,cmd) { e.command.clear(); return true }
+        if finder(mut ws,e,cmd) { e.command.clear(); e.modal.count = 0; return true }
         if edit_extension(mut e,cmd) { e.command.clear(); return true }
-        if task_command(mut ws.desk,mut e,cmd) { e.command.clear(); return true }
+        if task_command(mut ws.desk,mut e,cmd) {
+            if !ws.desk.show { ws.win.dock = false }
+            e.command.clear()
+            return true
+        }
         if cmd == ":files" || cmd == ":Ex" || cmd == ":Explore" { e.command.clear(); browse(mut ws); return true }
     }
     // Apply the hidden-review guard to the effective key, including remaps.
@@ -344,7 +424,9 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
         return false
     }
     unlock(mut e)
-    e = ws.tabs.pop() ?? return false
+    if e.hunt.game.level > 0 && ws.alt < ws.tabs.len() {
+        e = ws.tabs.remove(ws.alt) ?? return false
+    } else { e = ws.tabs.pop() ?? return false }
     ws.split = false
     ws.alt = 0
     true
