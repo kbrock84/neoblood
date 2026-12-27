@@ -1,0 +1,145 @@
+namespace neoblood
+
+// One synchronous Blood event loop per worker. No editor state crosses into JS.
+// Frame cells use terminal's public two-lane format. Only the host owns the clock.
+pub extern service Browser {
+    fn next(wait:i32) -> u32 = "nb_next";
+    fn paused() -> i32 = "nb_paused";
+    fn now() -> u64 = "nb_now";
+    fn grid(a:[u64],b:[u64],cursor:i32) = "nb_grid";
+    fn glyph(i:u32,s:[u8]) = "nb_glyph";
+    fn art(rgb:[u8],width:u32,x:u32,y:u32,w:u32,h:u32) = "nb_art";
+    fn info(path:[u8],mode:u32,dirty:bool,rev:u32) = "nb_info";
+    fn inspect(source:[u8],before:[u8],after:[u8],line:u32) = "nb_inspect";
+}
+
+priv const SCENE:u32 = 0x110000
+priv const WIDTH_FILE:str = "viewport.blood"
+
+priv fn scene(mut ws:Workspace,mut e:Editor,which:u32) needs {std.sys.Fs,std.os.Libc,Linux,Adapter} {
+    ws.viewer.open = false
+    ws.picker = Picker {}
+    ws.desk.show = false
+    ws.win = Windows {}
+    ws.split = false
+    if which == 1 || which == 2 {
+        tutor(mut ws,mut e,which == 2)
+        return
+    }
+    if which == 3 && !e.tutorial && !is_scratch(e) { return }
+    if which == 7 {
+        open_tab(mut ws,mut e,"pulse.c",false)
+        open_tab(mut ws,mut e,WIDTH_FILE,true)
+        return
+    }
+    if which == 8 { open_tab(mut ws,mut e,"first-cut.txt",false); return }
+    if e.tutorial || is_scratch(e) || which == 9 { open_tab(mut ws,mut e,WIDTH_FILE,false) }
+    if which == 4 { browse(mut ws) }
+    if which == 5 { let _ = finder(mut ws,e,":find") }
+    if which == 6 { command_picker(mut ws.picker,ws.registry,"EXTENSIONS") }
+}
+
+// Arrow events travel as distinct values through the queue. Only the active
+// Blood mode knows whether h/j/k/l are motions or text.
+priv fn arrow(ws:Workspace,e:Editor,id:u32)->u32 {
+    if !ws.picker.mode.is_empty() {
+        return if id == 1 { 16u32 } else if id == 2 { 14u32 } else { 0u32 }
+    }
+    if ws.viewer.open && !ws.viewer.prompt.is_empty() { return 0 }
+    if !ws.viewer.open && (e.insert || !e.command.is_empty() || e.hunt.game.prefix.starts_with("/")) { return 0 }
+    match id { 1 => 'k', 2 => 'j', 3 => 'h', _ => 'l' }
+}
+
+priv fn send_art(c:render.blood.Canvas,p:Placement) needs { Browser } {
+    Browser.art(c.rgb.view_of(),c.width.to_u32(),p.x.to_u32(),p.y.to_u32(),p.w.to_u32(),p.h.to_u32())
+}
+
+priv fn frame(mut g:terminal.Grid,mut layer:Pictures,mut ws:Workspace,e:Editor,now:u64,motion:bool) -> i32 needs { Browser, std.sys.Fs, Linux } {
+    if ws.refresh { preview(mut ws.viewer); ws.refresh = false }
+    finder_preview(mut ws.picker)
+    let d = e.hunt.game
+    let overlay = ws.viewer.open || !ws.picker.mode.is_empty() || ws.desk.show || ws.split || d.help || d.atlas
+    let box = if overlay { Placement {} } else { placement(.Edit,e,g.cols,g.rows) }
+    let _ = layer.advance(box,.Pixels,now)
+    layer.action_ms = if motion && d.started > 0 && now >= d.started { (now-d.started)/1000000 } else { 500u64 }
+    layer.room.pose = if motion { (now/240000000)%4+1 } else { 0u64 }
+    let _ = layer.room.redraw(d,g.cols,g.rows,.Pixels,layer.action_ms,!overlay)
+    workspace_paint(mut g,e,ws,layer,.Pixels)
+    let count = g.cols*g.rows
+    for i in 0..terminal.pool_len(g.pool) {
+        Browser.glyph(i.to_u32(),terminal.pool_str(g.pool,i.to_u32()))
+    }
+    Browser.grid(g.next_a.slice(0,count),g.next_b.slice(0,count),
+        if g.cursor_visible { (g.cursor_row*g.cols+g.cursor_col).to_i32() } else { -1i32 })
+    let game = layer.room.bounds.w > 0
+    if game { send_art(layer.room.canvas,layer.room.bounds) }
+    else if box.art != .None { send_art(layer.canvas,box) }
+    if !motion { return -1 }
+    if game && layer.action_ms < ATTACK_MS { return 40 }
+    if game && d.state.life > 0 && d.state.hp > 0 { return 240 }
+    if box.art == .Hunt && layer.canvas.animate { return 80 }
+    -1
+}
+
+priv fn snapshot(ws:Workspace,e:Editor) needs { Browser } {
+    let mode = if ws.viewer.open { 5u32 } else if project_picker(ws.picker) { 6u32 } else if e.hunt.game.level != 0 { 1u32 } else if e.tutorial { 2u32 }
+        else if e.insert { 3u32 } else if !e.command.is_empty() { 4u32 } else { 0u32 }
+    Browser.info(e.file.path,mode,e.dirty,e.doc.rev().to_u32())
+    if e.file.path != WIDTH_FILE { return }
+    let text = e.doc.to_str()
+    if suggest(text,e.doc.rev()) is .Some(p) {
+        Browser.inspect(text,p.before,p.after,text[0..p.start].clone().split("\n").len().to_u32())
+    } else { Browser.inspect(text,"","",0) }
+}
+
+priv fn apply_guard(mut e:Editor,rev:u32) {
+    if e.file.path != WIDTH_FILE || e.doc.rev() != rev.to_u64() || e.insert || !e.command.is_empty() { return }
+    let .Some(p) = suggest(e.doc.to_str(),e.doc.rev()) else { return }
+    if !approve(mut e.doc,p) { return }
+    seek(mut e,e.doc.to_str(),p.start)
+    e.dirty = e.doc.to_str() != e.file.baseline
+    record_change(mut e)
+    e.note = "Applied in memory / u undo"
+}
+
+@export("nb_play")
+pub fn browser(cols:u32,seed:u32,motion:bool) {
+    provide { Browser, Linux, Adapter, std.os.Libc, std.sys.MemFs } {
+        let source = demo().doc.to_str()
+        std.sys.write_text("/viewport.blood",source) ?? return
+        std.sys.write_text("/pulse.c","#include <stdio.h>\n\nint main(void) {\n    puts(\"Neoblood\");\n    return 0;\n}\n") ?? return
+        std.sys.write_text("/README.md","# The vault\n\nEdit anything here. All files live in this tab.\n\n- Space e   files\n- Space ff  find\n- Space fb  buffers\n- Space t   Blood Hunt\n- :w        save in memory\n") ?? return
+        std.sys.write_text("/first-cut.txt","FIRST CUT   /   scratch lesson\n\nMove down with j. Append your name with A.\nPress Esc and undo with u.\nHello, ") ?? return
+        std.sys.write_text("/review.braki","diagram[Width guard](right dark)\nsource = [Read viewport.blood]\ncheck = [Check narrow widths]\nreview = [Review patch]\n{source} > {check} > {review}\n") ?? return
+        let ws = Workspace {registry:defaults(),page:21}
+        let e = file_editor(.{path:WIDTH_FILE,baseline:move source})
+        let g = terminal.new_grid(if cols == 72 { 72u64 } else { 100u64 },24)
+        let layer = Pictures {
+            room: RoomLayer {stream:render.blood.PixelStream.create(2200),canvas:render.blood.Canvas.create(0,0,1.0)},
+            stream:render.blood.PixelStream.create(2100),canvas:render.blood.Canvas.create(0,0,1.0),
+            motion:if motion { .Animate } else { .Still } }
+        let k = Browser.next(-1)
+        let first = true
+        loop {
+            let now = Browser.now()
+            if k == 0xffffffff { return }
+            if k > SCENE+16 && k <= SCENE+20 { k = arrow(ws,e,k-SCENE-16) }
+            if k >= 0x80000000 { apply_guard(mut e,k-0x80000000) }
+            else if k >= SCENE { scene(mut ws,mut e,k-SCENE) }
+            else if k != 0 {
+                let turn = e.hunt.game.state.time
+                if !workspace_key(mut ws,mut e,k) { e.note = "Last buffer / choose another example" }
+                if e.hunt.game.state.time != turn { e.hunt.game.started = now }
+            }
+            if first && e.hunt.game.level > 0 {
+                e.hunt.game = dungeon(1,seed.to_u64())
+                first = false
+            }
+            if k != 0 { snapshot(ws,e) }
+            let animate = motion && Browser.paused() == 0
+            layer.motion = if animate { .Animate } else { .Still }
+            let delay = frame(mut g,mut layer,mut ws,e,now,animate)
+            k = Browser.next(delay)
+        }
+    }
+}
