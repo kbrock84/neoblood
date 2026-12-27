@@ -154,14 +154,14 @@ pub fn switch_chat(mut ws: Workspace,id: u64) {
 pub fn chat_leader(mut ws: Workspace) -> bool {
     let draft = ws.desk.tasks[ws.desk.selected].draft
     if draft.insert || draft.modal.visual || !draft.command.is_empty() || !draft.modal.prefix.is_empty() { return false }
+    ws.picker = Picker {mode:"SPACE",from_chat:true}
     for a in ws.registry.actions {
-        if a.command == ":chats" && !a.keys.is_empty() {
-            ws.picker = Picker {mode:"SPACE",from_chat:true}
+        if (a.command == ":chats" || is_control(a.command)) && !a.keys.is_empty() {
             ws.picker.rows.push(.{key:a.keys.clone(),title:a.title.clone(),command:a.command.clone()})
-            filter_picker(mut ws.picker)
-            ws.desk.composing = false
-            return true
         }
     }
-    false
+    if ws.picker.rows.is_empty() { ws.picker = Picker {}; return false }
+    filter_picker(mut ws.picker)
+    ws.desk.composing = false
+    true
 }

@@ -14,6 +14,9 @@ pub struct Picker {
     mode: str = ""
     request: u64 = 0
     review: bool = false
+    session: u64 = 0
+    after: str = ""
+    literal: str = ""
     from_chat: bool = false
     shown: str = ""
     sample: Vec<str> = []

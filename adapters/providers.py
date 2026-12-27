@@ -7,6 +7,7 @@ import stat
 import time
 from pathlib import Path
 import tempfile
+from controls import Controls
 from review import parse_notes, review_prompt
 
 PRESETS = {
@@ -82,6 +83,8 @@ class Session:
         self.answer = ""
         self.streaming = ""
         self.updated = 0
+        self.controls = Controls(job)
+        self.early = {}
 
     def flush(self):
         while self.streaming:
@@ -159,6 +162,15 @@ class Session:
         method = msg["method"]
         valid = self.sid and p.get("sessionId") == self.sid
         if "id" not in msg:
+            if method == "session/update" and self.job.req.get("op") == ":chat":
+                data = p.get("update", {})
+                kind = data.get("sessionUpdate")
+                if kind in ("available_commands_update", "config_option_update"):
+                    if valid:
+                        self.controls.update(data)
+                    elif not self.sid:
+                        self.early[kind] = p
+                    return
             if not valid or method != "session/update":
                 return
             update = p["update"]
@@ -210,25 +222,17 @@ class Session:
         if not self.sid:
             raise ValueError("No session")
         self.job.emit("+ Session ready")
-        option = next((o for o in session.get("configOptions", [])
-                       if o.get("category") == "model" and o["type"] == "select"), None)
-        if option:
-            ids = [v["value"] for group in option["options"]
-                   for v in group.get("options", [group]) if "value" in v]
-        else:
-            ids = [m["modelId"] for m in session.get("models", {}).get("availableModels", [])]
+        self.controls.configure(session.get("configOptions"), session.get("models"))
+        for params in self.early.values():
+            if params.get("sessionId") == self.sid:
+                self.controls.update(params["update"])
+        self.early.clear()
+        ids = self.controls.selects.get("model", (None, None, {}))[2]
         if model:
-            if model not in ids:
-                raise ValueError("Model not advertised")
-            if option:
-                await self.call("session/set_config_option", sessionId=self.sid,
-                                configId=option["id"], value=model)
-            else:
-                await self.call("session/set_model", sessionId=self.sid, modelId=model)
-            self.job.emit("+ Model  "+model)
+            await self.controls.choose(self, "model", model)
         elif ids and self.job.req["op"] != ":chat":
             self.job.emit("/ Models")
-            for identifier in ids[:18]:
+            for identifier in list(ids)[:18]:
                 self.job.emit(identifier)
 
     async def prompt(self, text):
@@ -296,9 +300,17 @@ async def agent(job):
             job.emit("Ctrl-L  /  reply in this session", "ready")
             try:
                 async with asyncio.timeout(300):
-                    text = await session.wait_for_prompt(job.followup)
+                    follow = await session.wait_for_prompt(job.followup)
             except TimeoutError:
                 job.emit("/ Session closed after 5 minutes idle")
                 return
             finally:
                 job.followup = None
+            if follow["op"] == ":say":
+                text = follow["arg"]
+            else:
+                text = ""
+                try:
+                    await asyncio.wait_for(session.controls.choose(session, follow["op"][1:], follow["arg"]), 30)
+                except ValueError as exc:
+                    job.emit(str(exc), "control_error")
