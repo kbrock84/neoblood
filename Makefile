@@ -50,6 +50,7 @@ smoke: build
 	$(PYTHON) tools/hunt.py
 	$(PYTHON) tools/extensions.py
 	$(PYTHON) tools/braki.py
+	$(PYTHON) tools/highlight.py
 	$(PYTHON) tools/finder.py
 	$(PYTHON) tools/quick_runner.py
 	$(PYTHON) tools/windows.py
