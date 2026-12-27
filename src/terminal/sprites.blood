@@ -6,10 +6,6 @@ pub fn dotbox(mut c: render.blood.Canvas,x: f64,y: f64,w: f64,h: f64,ink: u32,al
     c.panel(render.blood.rect(x.floor(),y.floor(),w,h),0.0,ink,alpha)
 }
 
-pub fn tile_center(p: u64) -> render.blood.V2 {
-    point((p%15*20+10).to_f64(),(p/15*20+10).to_f64())
-}
-
 // Shared ramps for ink, bone, blood, brass, steel, frost and witchfire.
 priv fn dye(id: u32) -> u32 {
     match id {
