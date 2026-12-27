@@ -81,6 +81,8 @@ These are proposed integrations. Validate API version, organization access, bill
 
 ## Jobs that outlive the editor
 
+See the [durable worker proposal](durable-worker.md) for the restart protocol, VM profiles and failure tests.
+
 - **Choose the owner before starting.** Attached stdio runs stop on disconnect. For durable runs, one worker service hosts the Braki supervisor and persists its checkpoint, event stream and decisions together. Braki, Neoblood and other clients attach to that same journal. A local graph pauses when the host is offline. Start on a remote service for unattended work. The owner stays fixed for the run.
 - **Record intent before submission.** Store the execution key `run / node / visit / attempt`, approved manifest digest, target and input commit before the network call. A loop increments the visit. A deliberate retry increments the attempt. Changing the runner lease changes neither. Keep the same key across receipts, questions and artifacts. Track `queued → submitting → running → awaiting_input → running → completed`, plus failed, cancelled and unknown states. Run status is separate from review status.
 - **Recover without double billing.** After a lost receipt, reconcile using the provider's client key or a known handle. Verify ownership and input identity. If neither can be established, show `unknown` and require a human decision. Never blindly retry a submission, silently switch providers or count an unknown result as failure. A deliberate retry creates a new attempt. Reconnect by replaying journal events after the last sequence and reconciling gaps against provider state.
