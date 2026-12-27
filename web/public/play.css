@@ -4,8 +4,8 @@
 .playbar,#helper header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#180a0e;padding:10px 14px;color:var(--dim)}
 #status{color:var(--paper);margin-right:auto}
 #status:before{content:'◆';color:var(--red);margin-right:10px}
-#playground button,.jump{border:1px solid #562932;background:#160b0e;padding:5px 10px;color:var(--paper);font:inherit}
-#playground button:hover,.jump:hover,#playground button:focus-visible{background:#49202a;border-color:var(--red)}
+#playground button{border:1px solid #562932;background:#160b0e;padding:5px 10px;color:var(--paper);font:inherit}
+#playground button:hover,#playground button:focus-visible{background:#49202a;border-color:var(--red)}
 #playground button:disabled{opacity:.45;cursor:default}
 #playground .playbar button{background:transparent;border:none;color:#e0bdba;padding:3px}
 #playground .playbar button:hover{color:white;text-decoration:underline}
@@ -31,8 +31,7 @@
 #helper .new,#helper .pass{color:#9ad9bc;background:#0a201b}
 #helper .lanes span{padding:8px;border:1px solid #42202a}
 #helper button{margin:6px 4px 6px 0}
-#helper .start,#helper .apply,#helper form button,.jump{background:#c51c35;color:white;margin:6px 0}
-.jump{margin:14px 0 0}
+#helper .start,#helper .apply,#helper form button{background:#c51c35;color:white;margin:6px 0}
 .sr-only{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 @media(min-width:960px){.stage:has(#helper:not([hidden])){grid-template-columns:minmax(0,1.62fr) minmax(325px,1fr)}}
 @media(max-width:700px){.playbar{gap:8px;font-size:12px}#status{width:100%}#pad{padding:8px 8px 0}#pad button{padding:7px 9px}#next .switch{gap:2px 15px}}
@@ -42,7 +41,8 @@
 #helper .location{color:var(--dim)}
 .privacy a{color:#dbc6cb;text-decoration:underline}
 
-/* Reuse the site's example bar. One worker owns the whole session. */
+/* One worker owns the whole session. */
+#next:not(.playing) .switch{display:none}
 body:has(#next.playing){overflow:hidden}
 #next.playing{
   position:fixed;inset:0;z-index:4;margin:0;padding:0;border:0;

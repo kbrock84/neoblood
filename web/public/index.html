@@ -4,15 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#050405">
-<title>Neoblood — A modal terminal editor written in Blood</title>
-<meta name="description" content="A keyboard-first terminal editor written in Blood. Edit files, review changes with agents and run Braki workflows. See how Blood, render.blood and Drip fit together.">
+<title>Neoblood — Modal editing and agent orchestration</title>
+<meta name="description" content="A modal terminal editor written in Blood. Run agents in parallel with Braki, inspect tool calls and review patches without leaving your code.">
 <link rel="canonical" href="https://neoblood.dev/">
-<meta property="og:title" content="NEOBLOOD">
-<meta property="og:description" content="A modal terminal editor written in Blood. Play Blood Hunt and try the editor in your browser.">
-<meta property="og:image" content="https://neoblood.dev/cover.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Neoblood">
 <meta property="og:url" content="https://neoblood.dev/">
+<meta property="og:title" content="Neoblood — Modal editing. Parallel agents.">
+<meta property="og:description" content="Orchestrate agents with Braki, review patches and play Blood Hunt in a terminal editor built in Blood. Try the editor in your browser.">
+<meta property="og:image" content="https://neoblood.dev/cover.png?v=2">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Neoblood — Modal editing. Parallel agents. A black castle stands against a blood-red moon.">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="/mark.svg">
+<meta name="twitter:title" content="Neoblood — Modal editing. Parallel agents.">
+<meta name="twitter:description" content="Run agents with Braki, review their work and keep editing. Try the Blood-powered terminal editor in your browser.">
+<meta name="twitter:image" content="https://neoblood.dev/cover.png?v=2">
+<meta name="twitter:image:alt" content="Neoblood — Modal editing. Parallel agents. A black castle stands against a blood-red moon.">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
+<link rel="icon" type="image/svg+xml" href="/mark.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/site.css">
 <script defer src="/valley.js"></script>
 <script defer src="/site.js"></script>
@@ -25,33 +37,64 @@
   <div class="scene" aria-hidden="true"><canvas id="valley" width="960" height="600"></canvas><div class="embers"></div></div>
   <header>
     <a href="/" class="brand"><img src="/mark.svg" width="26" height="36" alt=""> NEOBLOOD</a>
-    <nav><a href="#editor">Editor</a><a href="#stack">Stack</a><a href="#run">Install</a>
+    <nav><a href="#editor">Editor</a><a href="#agents">Agents</a><a href="#stack">Stack</a><a href="#run">Install</a>
     <a class="git" href="https://github.com/kbrock84/neoblood">GitHub <span>↗</span></a></nav>
   </header>
   <div class="intro">
     <div class="eyebrow"><i></i> Pre-release &nbsp;/&nbsp; 0.1.0-dev</div>
     <h1><img src="/name.svg" alt="Neoblood" width="612" height="160"></h1>
     <div class="cut" aria-hidden="true"><b></b><b></b><b></b><b></b></div>
-    <p>A modal terminal editor written in <a href="https://blood-lang.org/">Blood</a>.</p>
+    <p>A modal terminal editor written in <a href="https://blood-lang.org/">Blood</a>. <br>Run agents in parallel. Review patches.</p>
     <div class="links"><a class="primary" href="#editor"><strong>&gt;_</strong> Open editor</a>
-    <a class="see" href="#run">Install locally <span>↓</span></a></div>
+    <a class="see" href="#agents">Explore agents <span>↓</span></a></div>
   </div>
   <div class="rim"><span>01 <em></em> The first cut</span><button id="motion" hidden>Ⅱ &nbsp; Pause motion</button></div>
 </section>
-<section class="inside" id="next">
-  <div class="eyebrow" id="tutor">02 <em></em> Browser editor · Blood WASM</div>
-  <h2>Open a workspace<span>.</span></h2>
+<section class="inside" id="agents" aria-labelledby="agents-title">
+  <div class="eyebrow">02 <em></em> Agent orchestration</div>
+  <h2 id="agents-title">One review<span>.</span> Three agents<span>.</span></h2>
+  <p class="lede">Run Codex, Claude Code and Grok in parallel with Braki. Select an agent to inspect its prompt. Approve requests from the editor.</p>
+
+  <div class="workflow">
+    <div class="flow-head">
+      <b>BRAKI</b> parallel-review.braki
+      <a href="https://github.com/kbrock84/neoblood/blob/main/examples/parallel-review.braki">Source ↗</a>
+    </div>
+    <div class="flow-graph">
+      <div class="command"><strong>Scope</strong><code>git status --short</code></div>
+      <svg aria-hidden="true" class="fork" viewBox="0 0 100 200" preserveAspectRatio="none">
+        <path d="M0 100H100M30 100Q50 100 50 80V51Q50 33.33 70 33.33H100M30 100Q50 100 50 120V149Q50 166.67 70 166.67H100"/>
+      </svg>
+      <div class="reviewers" role="group" aria-label="Select an agent to inspect its prompt">
+        <button aria-pressed="true" data-prompt="Read src/agents/desk.blood. Report one concrete race risk, or say none."><b>Codex</b> Adversarial</button>
+        <button aria-pressed="false" data-prompt="Check how src/agents/desk.blood separates the editor from execution. Summarize in two lines."><b>Claude Code</b> Architecture</button>
+        <button aria-pressed="false" data-prompt="Read src/terminal/run.blood. Identify one keyboard navigation issue, or say none."><b>Grok</b> UX</button>
+      </div>
+      <svg aria-hidden="true" class="fork join" viewBox="0 0 100 200" preserveAspectRatio="none">
+        <path d="M0 100H100M30 100Q50 100 50 80V51Q50 33.33 70 33.33H100M30 100Q50 100 50 120V149Q50 166.67 70 166.67H100"/>
+      </svg>
+      <div class="command"><strong>Whitespace</strong><code>git diff --check</code></div>
+    </div>
+    <div class="prompt" aria-live="polite"><b>Codex prompt</b><code>Read src/agents/desk.blood. Report one concrete race risk, or say none.</code></div>
+  </div>
+
+  <div class="try-flow">
+    <a class="try-agent" href="#checks">Try parallel checks <b>↗</b></a>
+    <p>Run four checks, review the patch and rerun in the browser. This local demo uses sample inputs. No provider account required.</p>
+  </div>
+</section>
+<section id="next" aria-label="Browser editor">
   <div class="switch" aria-label="Workspace views" role="group">
-    <button hidden data-scene="edit" aria-pressed="false">Editor</button>
-    <button hidden data-scene="project" aria-pressed="false">Files</button>
-    <button hidden data-scene="find" aria-pressed="false">Find</button>
-    <button hidden data-scene="panes" aria-pressed="false">Splits</button>
-    <button data-id="hunt" aria-pressed="true">Tutor</button>
-    <button data-id="practice" aria-pressed="false">Practice</button>
-    <button data-id="chat" aria-pressed="false">Chat</button>
-    <button data-id="transcript" aria-pressed="false">Tool calls</button>
-    <button data-id="review" aria-pressed="false">Review</button>
-    <button data-id="parallel" aria-pressed="false">Parallel runs</button>
+    <button data-scene="edit" aria-pressed="false">Editor</button>
+    <button data-scene="project" aria-pressed="false">Files</button>
+    <button data-scene="find" aria-pressed="false">Find</button>
+    <button data-scene="panes" aria-pressed="false">Splits</button>
+    <button data-scene="hunt" aria-pressed="false">Tutor</button>
+    <button data-scene="practice" aria-pressed="false">Practice</button>
+    <button data-scene="chat" aria-pressed="false">Chat</button>
+    <button data-scene="transcript" aria-pressed="false">Tool calls</button>
+    <button data-scene="review" aria-pressed="false">Review</button>
+    <button data-scene="parallel" aria-pressed="false">Parallel runs</button>
   </div>
   <div id="playground" hidden>
     <div class="playbar">
@@ -73,37 +116,28 @@
     </div>
     <input id="touch" aria-label="Type terminal keys" placeholder="Type terminal keys…" autocomplete="off" autocapitalize="off" spellcheck="false">
   </div>
-  <figure>
-    <a href="/hunt.png"><img class="shot" src="/hunt.png" width="900" height="428" alt="A hunter follows letters cut into a stone floor. Two glowing letters mark word jumps near the bat." loading="lazy"></a>
-    <figcaption aria-live="polite"><strong>Blood Hunt</strong>Press <kbd>t</kbd> at startup. In a buffer, use <kbd>Space t</kbd> or <kbd>:Tutor</kbd>. Read the inscriptions. Jump to the next word with <kbd>w</kbd> and its end with <kbd>e</kbd>. Jump to the x with <kbd>fx</kbd> and strike the bat with <kbd>x</kbd>.</figcaption>
-  </figure>
-  <p class="tip">Use <kbd>f+</kbd> to collect a flask. Drink with <kbd>p</kbd> when hurt. Go down with <kbd>4j</kbd>, then press <kbd>f&gt;</kbd> and <kbd>Enter</kbd> to descend. Each new floor has its own layout. Press <kbd>m</kbd> for the full map. When you fall, <kbd>Enter</kbd> starts a fresh run.</p>
-  <details id="preview-build">
-    <summary>Desktop build · <span>Blood Hunt</span></summary>
-    <p>Use the <a href="#run">Linux or WSL build tools</a> below for the desktop version. This preview lives on its own branch. Run these commands once in a fresh directory.</p>
-    <div class="snippet"><pre><code>git clone --depth 1 --branch feat/etched-stone https://github.com/kbrock84/neoblood.git neoblood-etched-stone
-cd neoblood-etched-stone
-make
-./neoblood</code></pre><button hidden class="copy">Copy</button></div>
-    <p class="needs">For the side map, use a terminal at least 100 columns wide and 24 rows tall. Kitty and Ghostty display full pixel art.</p>
-  </details>
-  <a class="source" href="https://github.com/kbrock84/neoblood/pull/90">View PR #90 on GitHub ↗</a>
 </section>
-<section class="inside" id="inside">
-  <div class="eyebrow">03 <em></em> On main</div>
-  <h2>Keep your hands on the keys<span>.</span></h2>
-  <div class="switch" role="group" aria-label="Editor previews">
-    <button data-id="panes" aria-pressed="true">Splits</button>
-    <button data-id="tutor" aria-pressed="false">First Cut</button>
+<section class="inside" id="inside" aria-labelledby="gallery-title">
+  <div class="eyebrow">03 <em></em> Desktop captures</div>
+  <div class="gallery-head">
+    <h2 id="gallery-title">Inside Neoblood<span>.</span></h2>
+    <button hidden class="jump">Open editor demo ↗</button>
+  </div>
+  <div class="switch" role="group" aria-label="Desktop screenshots">
+    <button data-id="parallel" aria-pressed="true">Agent workspace</button>
+    <button data-id="chat" aria-pressed="false">Chats</button>
+    <button data-id="transcript" aria-pressed="false">Tool calls</button>
+    <button data-id="review" aria-pressed="false">Review</button>
+    <button data-id="panes" aria-pressed="false">Splits</button>
     <button data-id="project" aria-pressed="false">Files</button>
     <button data-id="find" aria-pressed="false">Find</button>
     <button data-id="code" aria-pressed="false">Extensions</button>
-    <button data-id="agent" aria-pressed="false">Agents</button>
-    <button data-id="workbench" aria-pressed="false">Braki</button>
+    <button data-id="hunt" aria-pressed="false">Blood Hunt</button>
+    <button data-id="practice" aria-pressed="false">Practice</button>
   </div>
   <figure>
-    <a id="enlarge" href="/panes.png"><img id="shot" src="/panes.png" width="1140" height="460" alt="C and Blood buffers side by side with the right pane focused"></a>
-    <figcaption aria-live="polite">Press d at startup, type :vs examples/pulse.c and press Enter. Press Ctrl-W then l to move right. Ctrl-W then h takes you back.</figcaption>
+    <a id="enlarge" href="/parallel.png"><img id="shot" src="/parallel.png" width="1512" height="744" loading="lazy" alt="Braki runs three inspections and four width checks before asking permission to test the patch."></a>
+    <figcaption aria-live="polite">Braki runs three inspections and four width checks before asking permission to test the patch.</figcaption>
   </figure>
 </section>
 <section id="stack" class="inside">
@@ -115,7 +149,7 @@ make
     <a href="https://github.com/kbrock84/render.blood"><b>render.blood</b><small>Graphics</small><p>Draw the splash, workflow artwork and pixel dungeons. The editor keeps text and the caret in terminal cells.</p></a>
     <a href="https://braki.dev/"><b>Braki</b><small>Workflows</small><p>Draw a workflow in the browser, then run it locally. Follow parallel checks and decide which steps may proceed.</p></a>
     <a href="https://agentclientprotocol.com/"><b>ACP</b><small>Agent protocol</small><p>Connect OpenCode, Codex or Claude Code. Each client advertises its own models, commands and controls.</p></a>
-    <a href="https://github.com/kbrock84/neoblood/pull/49"><b>Drip.blood</b><small>Worker prototype</small><p>Test how a local worker recovers after interruption. Connecting that durable execution path to Braki is planned.</p></a>
+    <a href="https://github.com/kbrock84/neoblood/blob/main/docs/durable-worker.md"><b>Drip.blood</b><small>Worker prototype</small><p>Test how a local worker recovers after interruption. Connecting that durable execution path to Braki is planned.</p></a>
   </div>
   <a class="source" href="/stack.svg">Open the architecture diagram ↗</a>
   <a class="source" href="/stack.braki" download>Get the Braki source ↓</a>
@@ -123,12 +157,12 @@ make
 <section id="run">
   <div class="eyebrow">05 <em></em> Linux &nbsp;/&nbsp; WSL</div>
   <h2>Draw first blood<span>.</span></h2>
-  <p>For the <a href="#inside">main branch examples</a>, build with <a href="https://github.com/anomalyco/blood/releases/tag/v0.0.22">Blood 0.0.22</a>, Clang 16+, Make and Git on Linux x86-64 (Intel Haswell, AMD Zen or newer). Project search and integrations need Python 3.11+.</p>
+  <p>Build with <a href="https://github.com/anomalyco/blood/releases/tag/v0.0.22">Blood 0.0.22</a>, Clang 16+, Make and Git on Linux x86-64 (Intel Haswell, AMD Zen or newer). Project search and integrations need Python 3.11+.</p>
   <div class="snippet"><pre><code>git clone https://github.com/kbrock84/neoblood.git
 cd neoblood
 make
 ./neoblood</code></pre><button hidden id="copy">Copy</button></div>
-  <p>On main, press <kbd>t</kbd> for Blood Hunt or <kbd>d</kbd> for the demo. Try the latest <a href="#tutor">Blood Hunt</a> in the browser. Press <kbd>Space</kbd> for shortcuts and <kbd>Esc</kbd> to close the menu. Type <kbd>:q</kbd> then Enter to quit. Use <kbd>:q!</kbd> to discard edits to the lesson.</p>
+  <p>Press <kbd>t</kbd> for Blood Hunt or <kbd>d</kbd> for the demo. Try the latest <a href="#tutor">Blood Hunt</a> in the browser. Press <kbd>Space</kbd> for shortcuts and <kbd>Esc</kbd> to close the menu. Type <kbd>:q</kbd> then Enter to quit. Use <kbd>:q!</kbd> to discard edits to the lesson.</p>
   <p>For the optional language servers, ACP clients and Braki, see the <a href="https://github.com/kbrock84/neoblood/tree/main#readme">setup guide ↗</a></p>
 </section>
 </main>

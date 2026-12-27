@@ -14,7 +14,7 @@ try {
     assert.equal(await page.evaluate(()=>performance.getEntriesByType("resource").filter(r=>r.name.includes('terminal.js')).length),0);
     await page.locator('.primary').click()
     const wait=async key=>page.waitForFunction(k=>document.querySelector('#accessible').textContent.includes(k),key)
-    const go=async key=>page.locator('#next [data-id="'+key+'"],#next [data-scene="'+key+'"]').click()
+    const go=async key=>page.locator('#next [data-scene="'+key+'"]').click()
     const bar=async()=>page.locator('#status').innerText();
     const focus=async()=>page.locator('#terminal').focus();
     const keys=async text=>page.keyboard.type(text)
@@ -108,9 +108,21 @@ try {
     await keys('u')
     await wait('cols - gutter')
     await page.locator('#capture').click()
-    assert(await page.locator('#next figure').isVisible())
+    assert(await page.locator('#inside figure').isVisible())
+    assert.equal(await page.locator('a[href*="/pull/"]').count(),0)
+    for(const reviewer of await page.locator('.reviewers button').all()){
+      await reviewer.click()
+      assert.equal(await page.locator('.prompt code').textContent(),await reviewer.getAttribute('data-prompt'))
+    }
+    await page.locator('.try-agent').click()
+    await page.locator('#helper .start').waitFor()
+    await page.locator('#capture').click()
+    assert.equal(new URL(page.url()).hash,'#agents')
     for(const b of await page.locator('#inside .switch button').all()){
       await b.click()
+      const id=await b.getAttribute('data-id')
+      assert.equal(await page.locator('#enlarge').getAttribute('href'),'/'+id+'.png')
+      await page.locator('#shot').evaluate(img=>img.decode())
       await page.locator('.jump').click()
       await page.waitForFunction(()=>document.querySelectorAll("#next [aria-pressed=true]").length===1)
       assert.equal(await page.locator('#next [aria-pressed=true]').count(),1)
