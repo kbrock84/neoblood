@@ -1,0 +1,10 @@
+diagram[Review the editor](down)
+scope = run("Scope", "git status --short")
+risk = gpt("Adversarial", "Read src/agents/desk.blood. Report one concrete race risk, or say none.")
+fit = claude("Architecture", "Check how src/agents/desk.blood separates the editor from execution. Summarize in two lines.")
+ux = grok("UX", "Read src/terminal/run.blood. Identify one keyboard navigation issue, or say none.")
+check = run("Whitespace", "git diff --check")
+
+{scope} > {risk} > {check}
+{scope} > {fit} > {check}
+{scope} > {ux} > {check}

@@ -7,10 +7,10 @@ pub fn edit_commands(mut r: Registry) {
 
 priv fn comment_token(path: str) -> str {
     let parts = path.split(".")
-    let ext = parts[parts.len()-1]
+    let ext = parts[parts.len()-1].lower()
     if ext == "py" || ext == "rb" || ext == "sh" || ext == "yml" || ext == "yaml" || ext == "toml" || path.ends_with("Makefile") { "#" }
     else if ext == "lua" || ext == "sql" { "--" }
-    else if path.is_empty() || " blood c h cc hh cpp hpp cxx rs go ts tsx js jsx jsonc java cs swift kt scala ".contains(" $ext ") { "//" }
+    else if path.is_empty() || " blood braki c h cc hh cpp hpp cxx rs go ts tsx js jsx jsonc java cs swift kt scala ".contains(" $ext ") { "//" }
     else { "" }
 }
 

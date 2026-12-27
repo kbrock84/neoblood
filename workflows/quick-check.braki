@@ -1,0 +1,4 @@
+diagram[Quick check](down)
+check = run("Check Braki", "braki --version")
+{check:ok} > [Ready]
+{check:failed} > [Check failed]

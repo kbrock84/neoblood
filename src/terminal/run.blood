@@ -1,0 +1,205 @@
+namespace neoblood
+
+pub fn branch_ink(b: Branch) -> u32 {
+    if b.state == "waiting" { return GOLD }
+    if b.state == "done" { return MINT }
+    if b.state == "running" || b.state == "stopped" { return ROSE }
+    SOFT
+}
+
+priv fn run_graph(mut g: terminal.Grid,t: Task,bottom: u64) {
+    let stages = t.branches[t.branches.len()-1].stage+1
+    let stride = (g.cols-2)/stages
+    let width = std.num.min(stride-6,26u64)
+    let offset = (stride-width)/2+1
+    let mid = 5+(bottom-5)/2
+    let first = 0u64
+    for stage in 0..stages {
+        let count = 0u64
+        for b in t.branches { if b.stage == stage { count += 1 } }
+        if count == 0 || count > 4 { return }
+        let x = offset+stage*stride
+        let step = stage+1
+        let tag = if count > 1 { "0$step / x$count" } else { "0$step" }
+        label(mut g,x,4,width,tag,if stage == t.branches[t.cursor].stage { GOLD } else { SOFT },PANEL)
+        let spacing = std.num.min(5u64,(bottom-5)/count)
+        let top = mid-(count-1)*spacing/2
+        let last = top+(count-1)*spacing
+        if stage+1 < stages {
+            let following = 0u64
+            for b in t.branches { if b.stage == stage+1 { following += 1 } }
+            let gap = stride-width
+            for j in 0..gap {
+                if (count > 1 && j < 2) || (following > 1 && j+3 > gap) { continue }
+                label(mut g,x+width+j,mid,1,if j+1 == gap { ">" } else { "─" },CRIMSON,PANEL)
+            }
+        }
+        if count > 1 {
+            for row in top..(last+1) {
+                if stage > 0 { label(mut g,x-3,row,1,if row == mid { "┤" } else { "│" },CRIMSON,PANEL) }
+                if stage+1 < stages { label(mut g,x+width+2,row,1,if row == mid { "├" } else { "│" },CRIMSON,PANEL) }
+            }
+        }
+        for lane in 0..count {
+            let i = first+lane
+            let b = t.branches[i]
+            let y = top+lane*spacing
+            let color = branch_ink(b)
+            let bg = if i == t.cursor { 0x39131bu32 } else if b.state == "waiting" { 0x2b1a10u32 } else { 0x181014u32 }
+            let mark = if b.state == "done" { "✓" } else if b.state == "waiting" { "◇" }
+                else if b.state == "running" { "●" } else if b.state == "stopped" { "!" } else { "○" }
+            if count > 1 {
+                if stage > 0 {
+                    let left = if y == mid { "┼─>" } else if lane == 0 { "┌─>" } else if lane+1 == count { "└─>" } else { "├─>" }
+                    label(mut g,x-3,y,3,left,CRIMSON,PANEL)
+                }
+                if stage+1 < stages {
+                    let right = if y == mid { "──┼" } else if lane == 0 { "──┐" } else if lane+1 == count { "──┘" } else { "──┤" }
+                    label(mut g,x+width,y,3,right,CRIMSON,PANEL)
+                }
+            }
+            fill(mut g,x,y-1,width,3,bg)
+            if i == t.cursor {
+                for row in (y-1)..(y+2) { label(mut g,x,row,1,"▌",CRIMSON,bg) }
+            }
+            label(mut g,x+1,y-1,width-1,"$mark ${b.name}",if i == t.cursor { GOLD } else { TEXT },bg)
+            label(mut g,x+1,y,width-1,b.tool,SOFT,bg)
+            let status = if b.elapsed > 0 { "${b.elapsed} ms" } else { b.state.clone() }
+            label(mut g,x+1,y+1,width-1,status,color,bg)
+        }
+        first += count
+    }
+}
+
+priv fn run_chart(mut g: terminal.Grid,t: Task,bottom: u64) {
+    let span = 1u64
+    for b in t.branches { span = std.num.max(span,b.start+b.elapsed) }
+    let size = g.cols-29
+    let axis = bottom >= 14 && g.cols >= 72
+    let top = if axis { 6u64 } else { 4u64 }
+    if axis {
+        label(mut g,1,4,16,"STAGE / STEP",SOFT,PANEL)
+        label(mut g,18,4,10,"0 ms",SOFT,PANEL)
+        label(mut g,18+size/2-4,4,12,"${span/2} ms",SOFT,PANEL)
+        label(mut g,18+size-10,4,10,"$span ms",SOFT,PANEL)
+        label(mut g,g.cols-10,4,10,"DURATION",GOLD,PANEL)
+    }
+    let n = bottom-top
+    let stride = if n >= 2*t.branches.len() { 2u64 } else { 1u64 }
+    let skip = std.num.max(n,t.cursor+1)-n
+    for row in 0..n {
+        let i = row+skip
+        if i >= t.branches.len() { break }
+        let b = t.branches[i]
+        let y = row*stride+top
+        let bg = if i == t.cursor { LINE } else { PANEL }
+        fill(mut g,0,y,g.cols,1,bg)
+        label(mut g,1,y,16,"${b.stage+1} ${b.name}",if i == t.cursor { GOLD } else { TEXT },bg)
+        let status = if b.elapsed > 0 { "${b.elapsed}ms" } else { b.state.clone() }
+        label(mut g,g.cols-10,y,10,status,branch_ink(b),bg)
+        if axis {
+            for j in 0..5u64 { label(mut g,18+j*(size-1)/4,y,1,"│",0x48212eu32,bg) }
+        }
+        if b.elapsed > 0 {
+            let x = b.start*size/span
+            let end = std.num.min(size,std.num.max(x+1,(b.start+b.elapsed)*size/span))
+            fill(mut g,18+x,y,end-x,1,if i == t.cursor { ROSE } else { 0x96172bu32 })
+        }
+    }
+}
+
+// Keep full-screen approvals limited to the attached runner. Other tasks
+// still use the dock's own visibility and revision checks.
+pub fn run_question_fits(t: Task,g: terminal.Grid) -> bool {
+    if t.title != ":parallel" || t.ask.is_empty() || g.cols < 36 || g.rows < 10 { return false }
+    for i in 0..t.ask.len() { if t.ask.byte(i) < 32 || t.ask.byte(i) > 126 { return false } }
+    t.ask.len() <= (g.cols-4)*3
+}
+
+pub fn draw_run(mut g: terminal.Grid,d: Desk,e: Editor) {
+    let w = g.cols
+    let h = g.rows
+    terminal.hide_cursor(mut g)
+    fill(mut g,0,0,w,h,PANEL)
+    fill(mut g,0,0,w,1,LINE)
+    label(mut g,0,0,12,"  NEOBLOOD  ",PANEL,CRIMSON)
+    label(mut g,14,0,w-14,"AGENTS  /  BRAKI",TEXT,LINE)
+    if w >= 65 { label(mut g,w-34,0,34,"g Graph    t Timeline    e Editor",SOFT,LINE) }
+    let bar = h-2
+    fill(mut g,0,bar,w,1,LINE)
+    label(mut g,1,h-1,w-2,"Esc editor  n next  r demo  t time  x cancel  hjkl select  w run saved .braki",SOFT,PANEL)
+    if d.tasks.is_empty() {
+        label(mut g,2,3,w-4,"No attached runs",GOLD,PANEL)
+        if h >= 16 && w >= 65 {
+            label(mut g,2,9,w-4,"              ┌─ Signature ─┐          ┌─ Standard ─┐",CRIMSON,PANEL)
+            label(mut g,2,10,w-4,"  Snapshot ───┼─ Coverage  ─┼─ Guard ──┼─ Narrow  ──┼─ Verify",TEXT,PANEL)
+            label(mut g,2,11,w-4,"              └─ Underflow ─┘          ├─ Equal   ──┤",CRIMSON,PANEL)
+            label(mut g,2,12,w-4,"                                       └─ Empty   ──┘",CRIMSON,PANEL)
+        }
+        label(mut g,2,5,w-4,"r   Parallel checks in --demo",TEXT,PANEL)
+        label(mut g,2,6,w-4,"w   Run saved .braki / :parallel path.braki",TEXT,PANEL)
+        label(mut g,1,bar,w-2,e.note,ROSE,LINE)
+        return
+    }
+    let t = d.tasks[d.selected]
+    let total = t.branches.len()
+    let done = 0u64
+    let live = 0u64
+    for b in t.branches {
+        if b.state == "done" { done += 1 }
+        if b.state == "running" { live += 1 }
+    }
+    let title = if t.title == ":parallel" { t.graph.clone() } else { t.title.clone() }
+    let status = if !t.ask.is_empty() { "awaiting approval" } else { t.state.clone() }
+    label(mut g,1,2,if w >= 86 { w-34 } else { w-2 },"R-${t.id} / $title    $status",TEXT,PANEL)
+    if w >= 86 && total > 0 {
+        let activity = if !t.ask.is_empty() { "1 permission" } else { "$live running" }
+        label(mut g,w-32,2,32,"$done/$total done   $activity",if !t.ask.is_empty() { GOLD } else { MINT },PANEL)
+    }
+    if w >= 108 && total > 0 && h >= 28 && !d.chart {
+        let left = w/2
+        label(mut g,left,h-7,w-left-2,"RUN LOG   /   all branches",ROSE,PANEL)
+        let start = std.num.max(t.log.len(),4u64)-4
+        for i in start..t.log.len() {
+            label(mut g,left,h-6+i-start,w-left-2,t.log[i],SOFT,PANEL)
+        }
+    }
+    let bottom = if h >= 18 { h-7 } else { h-5 }
+    if total > 0 {
+        if !d.chart && w >= 108 && h >= 28 { run_graph(mut g,t,bottom) }
+        else { run_chart(mut g,t,bottom) }
+    } else {
+        let rows = bottom-4
+        let start = std.num.max(rows,t.log.len())-rows
+        for i in start..t.log.len() { label(mut g,2,4+i-start,w-4,t.log[i],SOFT,PANEL) }
+    }
+    let message = if !e.note.is_empty() { e.note.clone() } else if !t.edits.is_empty() { "Patch ready / e review in editor" }
+        else if t.done && t.state != "done" && !t.log.is_empty() { t.log[t.log.len()-1].clone() }
+        else if t.title != ":parallel" { "e  Open task in editor" } else { "Space a f   /   agent workspace" }
+    label(mut g,1,bar,w-2,message,ROSE,LINE)
+    let detail = if w >= 108 && total > 0 && h >= 28 && !d.chart { w/2-4 } else { w-4 }
+    if !t.ask.is_empty() {
+        if run_question_fits(t,g) {
+            let cols = if t.ask.len() <= detail*3 { detail } else { w-4 }
+            if cols > detail { fill(mut g,w/2,bar-5,w/2,5,PANEL) }
+            if total > 0 && h >= 18 { label(mut g,2,bar-5,detail,"PERMISSION   /   once",GOLD,PANEL) }
+            for j in 0..3u64 {
+                let offset = j*cols
+                if offset >= t.ask.len() { break }
+                label(mut g,2,bar-3+j,cols,t.ask[offset..std.num.min(t.ask.len(),offset+cols)],GOLD,PANEL)
+            }
+            fill(mut g,0,bar,w,1,LINE)
+            let hint = if d.armed == t.id { " Enter confirm once   d Deny " } else { " y Allow once + Enter   d Deny " }
+            label(mut g,0,bar,w,hint,PANEL,GOLD)
+        } else { label(mut g,0,bar,w," e  Review question in editor  ",PANEL,GOLD) }
+        return
+    }
+    if total > 0 {
+        let b = t.branches[t.cursor]
+        label(mut g,2,bottom,detail,"${b.name} / ${b.state}    e :log for output",branch_ink(b),PANEL)
+        let lines = b.output.split("\n")
+        for i in 0..std.num.min(lines.len(),bar-bottom-1) {
+            label(mut g,2,bottom+1+i,detail,lines[i],TEXT,PANEL)
+        }
+    }
+}
