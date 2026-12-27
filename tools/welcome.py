@@ -170,6 +170,21 @@ with session(NO_COLOR="1") as fd:
     assert b"_G" not in data and "▀".encode() not in data
 
 
+with session(100, 26, quit_keys=b":q!\r") as fd:
+    wait_for(fd, b"Tutor")
+    os.write(fd, b"t")
+    first = wait_for(fd, b"FIRST CUT") + read(fd, .18)
+    assert len(list(frames(first))) == 1
+    os.write(fd, b"j")
+    slash = wait_for(fd, b"Lowercase L") + read(fd, .43)
+    assert len(list(frames(slash))) >= 2
+    os.write(fd, b" ")
+    wait_for(fd, b"Key guide")
+    os.write(fd, b"\x1b")
+    restored = wait_for(fd, b"Move right") + read(fd, .32)
+    assert len(list(frames(restored))) == 1
+
+
 with session(NO_COLOR="1", quit_keys=b":q!\r") as fd:
     wait_for(fd, b"Tutor")
     os.write(fd, b"t")

@@ -4,7 +4,7 @@ namespace neoblood
 pub enum Page { Welcome, Guide, Edit }
 
 @derive(Copy, Eq)
-pub enum Artwork { None, Mark, Flow, Pulse }
+pub enum Artwork { None, Mark, Flow, Pulse, Hunt }
 
 // A zero size means the terminal has not supplied a usable measurement.
 @derive(Copy, Eq)
@@ -58,6 +58,11 @@ pub fn placement(page: Page, e: Editor, w: u64, h: u64) -> Placement {
     if page == .Welcome && w >= 64 && h >= 18 {
         let rows = std.num.min(16u64, std.num.min((w-4)/6, h-9))
         return .{ art: .Mark, x: (w-rows*6)/2, y: (h-rows-7)/2, w: rows*6, h: rows }
+    }
+    if page == .Edit && e.tutorial {
+        let box = hunt_box(w,h)
+        box.tone = (100*e.hunt.level + e.hunt.hits + if cleared(e.hunt) { 50u64 } else { 0u64 }).to_u32()
+        return box
     }
     if page == .Edit && is_demo(e) && !e.focus && h >= FLOW_HEIGHT {
         let side = arrange(w,h,.Edit).right
@@ -121,8 +126,10 @@ pub fn Pictures.advance(mut layer: Pictures, p: Placement, display: Display, now
     let fresh = layer.place != p
     if !fresh && (!layer.canvas.animate || now < layer.due) { return false }
     if fresh {
+        // Resizing, switching tabs or closing a menu only restores the art.
+        let hit = layer.place.art == .Hunt && layer.place.tone/100 == p.tone/100 && p.tone > layer.place.tone
         layer.place = p
-        layer.start = now
+        layer.start = if p.art == .Hunt && !hit { 0u64 } else { now }
         if p.art == .Flow || p.art == .Pulse {
             // Oversample when a terminal cannot report its pixel dimensions.
             let cell = if p.cell.w == 0 { CellPixels { w: 20, h: 40 } } else { p.cell }
@@ -132,10 +139,15 @@ pub fn Pictures.advance(mut layer: Pictures, p: Placement, display: Display, now
             return true
         }
         let density = if display == .Cells { 1u64 } else { 10u64 }
-        layer.canvas = render.blood.Canvas.create(p.w*density,p.h*density*2,960.0)
+        layer.canvas = render.blood.Canvas.create(p.w*density,p.h*density*2,if p.art == .Hunt { 36.0 } else { 960.0 })
     }
     if p.art == .None { return true }
-    let elapsed = if layer.motion == .Still { SPLASH_MS } else { (now-layer.start)/1000000 }
+    let elapsed = if layer.motion == .Still || layer.start == 0 { SPLASH_MS } else { (now-layer.start)/1000000 }
+    if p.art == .Hunt {
+        draw_hunt(mut layer.canvas,p.tone,elapsed)
+        layer.due = now+50000000
+        return true
+    }
     layer.canvas.frame_ns = now
     layer.canvas.animate = false
     let split = if layer.motion == .Animate { layer.canvas.tween(layer.start,240) } else { 1.0 }

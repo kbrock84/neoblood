@@ -1,0 +1,114 @@
+namespace neoblood
+
+pub fn hunt_box(w: u64,h: u64) -> Placement {
+    if w < 72 || h < 17 { return .{} }
+    let rows = std.num.min(24u64,std.num.min((w-40)/2,h-5))
+    .{art:.Hunt,x:1,y:(h-rows-1)/2,w:rows*2,h:rows}
+}
+
+priv fn hunt_portrait(mut g: terminal.Grid,layer: Pictures,display: Display,box: Placement) {
+    if display == .Plain {
+        let x = box.x+box.w/2-7
+        let y = box.y+box.h/2-2
+        label(mut g,x,y,16,"  /\\     /\\",ROSE,PANEL)
+        label(mut g,x,y+1,16," /  \\___/  \\",ROSE,PANEL)
+        label(mut g,x,y+2,16,"<   >   <   >",GOLD,PANEL)
+        label(mut g,x,y+3,16," \\_  V V  _/",ROSE,PANEL)
+        label(mut g,x,y+4,16,"   \\_____/",ROSE,PANEL)
+    } else if display == .Cells && layer.place.art == .Hunt {
+        for row in 0..box.h {
+            for col in 0..box.w {
+                label(mut g,box.x+col,box.y+row,1,"▀",half_color(layer.canvas,col,row*2),half_color(layer.canvas,col,row*2+1))
+            }
+        }
+    }
+}
+
+pub fn hunt_view(mut g: terminal.Grid,e: Editor,ws: Workspace,layer: Pictures,display: Display) {
+    let w = g.cols
+    let h = g.rows
+    let a = e.hunt
+    let done = cleared(a)
+    let win = done && a.level == HUNTS
+    let recall = a.level == HUNTS && !a.revealed && !e.insert
+    let keys = if done { "Enter" } else if recall { "? hint" }
+        else if a.steps[a.hits].keys == "Esc" { "sun Esc" } else { a.steps[a.hits].keys.clone() }
+    let tip = if win { "Hunt again from level 1." } else if done { "Enter the next chamber." }
+        else { a.steps[a.hits].hint.clone() }
+    if divide_windows(ws,w,h) {
+        draw_windows(mut g,ws,e)
+        fill(mut g,0,h-1,w,1,PANEL)
+        label(mut g,1,h-1,w-2,"$keys    $tip    R retry   :q! leave",GOLD,PANEL)
+        return
+    }
+    terminal.clear(mut g)
+    terminal.hide_cursor(mut g)
+    fill(mut g,0,0,w,h,PANEL)
+    let box = hunt_box(w,h)
+    if box.w > 0 { hunt_portrait(mut g,layer,display,box) }
+    let x = if box.w > 0 { box.w+3 } else { 2u64 }
+    let width = w-x-2
+    let tall = h >= 17
+    let pad = if h > 22 { (h-22)/2 } else { 0u64 }
+    let y = if tall { pad+2 } else { 1u64 }
+    let name = a.foe.clone()
+    let title = if win { "DAWN BREAKS" } else if done { "$name slain" } else { name.clone() }
+    label(mut g,0,0,14,"  BLOOD HUNT  ",PANEL,CRIMSON)
+    label(mut g,16,0,w-16,"LV ${a.level}/$HUNTS",TEXT,PANEL)
+    if w >= 56 {
+        for i in 0..HUNTS {
+            let tone = if i+1 < a.level || (i+1 == a.level && done) { CRIMSON }
+                else if i+1 == a.level { GOLD } else { 0x41101d }
+            fill(mut g,27+i*3,0,2,1,tone)
+        }
+    }
+    let hp = a.steps.len()-a.hits
+    let count = if done { "CLEAR" } else { "$hp HP" }
+    if tall {
+        let stage = if win { "ALL EIGHT SLAIN" } else if a.level == 1 { "FIRST CUT" }
+            else if a.level == HUNTS { "FINAL BOSS" } else { "CHAMBER 0${a.level}" }
+        label(mut g,x,y,width,"//  $stage",ROSE,PANEL)
+        label(mut g,x,y+2,width-7,title,TEXT,PANEL)
+        label(mut g,x+width-6,y+2,6,count,if done { MINT } else { ROSE },PANEL)
+        let unit = width/a.steps.len()
+        for i in 0..a.steps.len() {
+            fill(mut g,x+i*unit,y+3,unit-1,1,if done { MINT } else if i < hp { CRIMSON } else { 0x3b101e })
+        }
+        let goal = if win { "Eight trophies. The city lives." } else if done {
+            let moves = "Learned"
+            for step in a.steps { moves.push("  ${step.keys}") }
+            moves
+        } else { a.goal.clone() }
+        label(mut g,x,y+5,width,goal,SOFT,PANEL)
+    } else {
+        label(mut g,x,y,width-7,title,TEXT,PANEL)
+        label(mut g,x+width-6,y,6,count,ROSE,PANEL)
+    }
+    let cue = if tall { y+7 } else { y+1 }
+    let hot = if done { MINT } else { GOLD }
+    label(mut g,x,cue,width," $keys ",PANEL,hot)
+    if width >= 47 { label(mut g,x+keys.len()+4,cue,width-keys.len()-4,tip,TEXT,PANEL) }
+    else { label(mut g,x,cue+1,width,tip,TEXT,PANEL) }
+    let top = cue + if tall { 3u64 } else { 2u64 }
+    let body = std.num.min(7u64,h-top-3)
+    fill(mut g,x,top,width,1,LINE)
+    if ws.split && ws.win.mirror {
+        // On compact terminals only the active side fits. Keep focus visible.
+        label(mut g,x+1,top,width-1,if ws.win.lower { "LEFT    [RIGHT ACTIVE]" } else { "[LEFT ACTIVE]    RIGHT" },GOLD,LINE)
+    } else { label(mut g,x+1,top,width-1,"PRACTICE   /   memory only",SOFT,LINE) }
+    fill(mut g,x,top+1,width,body,BASE)
+    paint_code(mut g,e,Layout {code:width,body},x,top,true,e.row)
+    if win && top+body+1 < h-2 {
+        label(mut g,x,top+body+1,width,"Space ff  Files   Space ?  Help",MINT,PANEL)
+    }
+    fill(mut g,0,h-2,w,1,LINE)
+    let mode = if e.insert { "INSERT" } else if e.modal.visual { "VISUAL" } else { "NORMAL" }
+    label(mut g,0,h-2,10,"  $mode  ",BASE,MINT)
+    let msg = if win { "Hunt complete!" } else if done { "Kill confirmed" }
+        else if ws.win.prefix { "Ctrl-W ..." } else if !e.modal.prefix.is_empty() { "${e.modal.prefix} ..." }
+        else { e.note.clone() }
+    label(mut g,11,h-2,w-11,"${e.row+1}:${e.byte+1}   $msg",TEXT,LINE)
+    let help = if e.insert { "Esc normal    R retry in normal" } else if w < 63 { "R retry    :q! leave    Space ?" }
+        else { "R retry    :q! leave    Space ? help    Space ff files" }
+    label(mut g,1,h-1,w-2,help,SOFT,PANEL)
+}

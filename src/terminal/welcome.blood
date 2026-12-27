@@ -1,6 +1,6 @@
 namespace neoblood
 
-priv fn half_color(c: render.blood.Canvas, x: u64, y: u64) -> u32 {
+pub fn half_color(c: render.blood.Canvas, x: u64, y: u64) -> u32 {
     let i = 3*(y*c.width+x)
     (c.rgb[i].to_u32()<<16) | (c.rgb[i+1].to_u32()<<8) | c.rgb[i+2].to_u32()
 }
@@ -45,7 +45,7 @@ pub fn welcome(mut g: terminal.Grid, page: Page, layer: Pictures, display: Displ
     label(mut g,x,y+1,32,"n    New scratch     in memory",TEXT,BASE)
     label(mut g,x,y+2,32,"d    Review demo     ACP + Braki",ROSE,BASE)
     label(mut g,x,y+3,32,"Space  Commands     ?  Key guide",TEXT,BASE)
-    label(mut g,x,y+4,32,"t    Tutor          q   Quit",SOFT,BASE)
+    label(mut g,x,y+4,32,"t    Tutor / Hunt   q   Quit",SOFT,BASE)
     label(mut g,x,y+5,32,"f    Browse files   ^P  Find",MINT,BASE)
     label(mut g,x,y+6,32,"NEOBLOOD   /   0.1.0-dev",SOFT,BASE)
 }
