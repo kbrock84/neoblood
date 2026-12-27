@@ -95,13 +95,13 @@ async def follow(job, graph, root, allow):
     try:
         await relay(job, proc, bool(allow))
     finally:
-        # Braki's signal handler tears down child jobs. Let it run before
+        # Braki's cancellation handler tears down child jobs. Let it run before
         # the adapter's final process-group cleanup or temporary file removal.
-        # Stay within the 100 ms exit budget in nb_stop().
+        # Stay within the 500 ms exit budget in nb_stop().
         if proc.returncode is None:
             try:
-                proc.terminate()
-                await asyncio.wait_for(proc.wait(), .05)
+                proc.stdin.close()
+                await asyncio.wait_for(proc.wait(), .3)
             except (ProcessLookupError, asyncio.TimeoutError):
                 pass
 
