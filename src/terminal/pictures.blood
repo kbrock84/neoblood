@@ -118,6 +118,7 @@ priv fn draw_flow(mut c: render.blood.Canvas, cols: u64) {
 }
 
 pub struct Pictures {
+    room: RoomLayer
     stream: render.blood.PixelStream
     place: Placement = Placement {}
     canvas: render.blood.Canvas

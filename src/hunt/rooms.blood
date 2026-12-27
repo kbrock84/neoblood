@@ -49,8 +49,8 @@ pub fn dungeon(level: u64) -> Dungeon {
     match level {
         1 => {
             d.name = "Vesper Bat"
-            d.lesson = "Move onto * to break the shield."
-            d.tip = "h left   j down   k up   l right    x strike next to M"
+            d.lesson = "Move onto the star to break the shield."
+            d.tip = "h left   j down   k up   l right    x strike up close"
             rows = [
                 "..*...#......",
                 ".###..#..##..",
@@ -91,7 +91,7 @@ pub fn dungeon(level: u64) -> Dungeon {
         },
         4 => {
             d.name = "Grave Knight"
-            d.lesson = "Line up with M. Cut across the gap."
+            d.lesson = "Slash the row with the Knight."
             d.tip = "dd cut your row   u undo a turn   Ctrl-R redo   Enter wait"
             rows = [
                 "......~~.....",

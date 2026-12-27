@@ -1,0 +1,88 @@
+namespace neoblood
+
+// Separate placement from the portrait. Changes on the map don't replace
+// the portrait and menu opens release both graphics layers.
+pub struct RoomLayer {
+    stream: render.blood.PixelStream
+    canvas: render.blood.Canvas
+    previous: Vec<u8> = []
+    level: u64 = 0
+    bounds: Placement = Placement {}
+}
+
+pub fn RoomLayer.redraw(mut room: RoomLayer,d: Dungeon,w: u64,h: u64,display: Display,ms: u64,visible: bool) -> bool {
+    if !visible || d.level == 0 || display == .Plain || w < 60 || h < 23 {
+        room.bounds = Placement {}
+        return room.stream.current != 0
+    }
+    let f = field(w,h)
+    let old = room.bounds
+    room.bounds = Placement {x:f.x,y:f.y,w:f.w*15,h:f.h*9}
+    let scale = if display == .Pixels { f.h } else { 1u64 }
+    let fresh = room.level != d.level || room.canvas.width != 300*scale
+    if room.canvas.width != 300*scale {
+        room.canvas = render.blood.Canvas.create(300*scale,180*scale,300.0)
+        if display == .Pixels { room.previous = Vec.zeroed_u8(room.canvas.rgb.len()) }
+    }
+    if display == .Pixels { std.mem.swap(mut room.previous,mut room.canvas.rgb) }
+    room_frame(mut room.canvas,d,ms,fresh,display == .Cells)
+    room.level = d.level
+    if display != .Pixels { return false }
+    room.canvas.animate = true
+    if fresh || old != room.bounds || room.stream.base.len() != room.canvas.rgb.len() { return true }
+    // Compare with the last frame to skip duplicates, but patch against the
+    // retained full image. Each Kitty patch replaces the preceding overlay.
+    if room.previous == room.canvas.rgb { return false }
+    let left = room.canvas.width
+    let right = 0u64
+    let top = room.canvas.height
+    let bottom = 0u64
+    for y in 0..room.canvas.height {
+        for x in 0..room.canvas.width {
+            let i = (y*room.canvas.width+x)*3
+            if room.stream.base[i] == room.canvas.rgb[i] && room.stream.base[i+1] == room.canvas.rgb[i+1] && room.stream.base[i+2] == room.canvas.rgb[i+2] { continue }
+            left = std.num.min(left,x)
+            top = std.num.min(top,y)
+            right = std.num.max(right,x+1)
+            bottom = y+1
+        }
+    }
+    if right > left {
+        room.canvas.damage(render.blood.rect(left.to_f64()/room.canvas.scale,top.to_f64()/room.canvas.scale,
+            (right-left).to_f64()/room.canvas.scale,(bottom-top).to_f64()/room.canvas.scale))
+    }
+    true
+}
+
+pub fn RoomLayer.present(mut room: RoomLayer) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let b = room.bounds
+    if b.w == 0 { std.sys.Stdio.write_out(room.stream.erase())?; return }
+    room.stream.present(room.canvas,.{left:b.x,top:b.y,cols:b.w,rows:b.h})
+    std.sys.Stdio.write_out("\x1b7${room.stream.packet}\x1b8")?
+}
+
+// One cell contains two physical dots. Re-stamp small command labels after
+// sampling the artwork so the destination letters always stay readable.
+pub fn room_cells(mut g: terminal.Grid,canvas: render.blood.Canvas,d: Dungeon,f: Field) {
+    for y in 0..9*f.h {
+        for x in 0..15*f.w {
+            let i = (x*20+10)/f.w
+            let j = (y*20+5)/f.h
+            let top = half_color(canvas,i,j)
+            let bottom = half_color(canvas,i,j+10/f.h)
+            label(mut g,f.x+x,f.y+y,1,"▀",top,bottom)
+        }
+    }
+    for p in 16..119 {
+        let t = tile(d,p)
+        let s = d.state
+        let seal = ward(s,p)
+        let tag = if t == 'A' || t == 'B' { std.text.from_scalar(t) }
+            else if t == 'H' || t == 'h' { "hex" } else if t == 'W' || t == 'w' { "w" }
+            else if p == s.vial { "+" } else if seal { "*" }
+            else if s.hp > 0 && ground(d,p) && threatened(s,p,barrage(d),d.level == HUNTS) { "!" } else { "" }
+        if tag.is_empty() || p == s.hero || p == s.foe || (s.split && p == s.twin) { continue }
+        let x = fx(f,p)+(f.w-tag.len())/2
+        label(mut g,x,fy(f,p)+f.h/2,tag.len(),tag,if seal { GOLD } else if tag == "!" { ROSE } else { MINT },PANEL)
+    }
+}

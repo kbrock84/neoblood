@@ -9,10 +9,10 @@ pub struct Field {
     rim: u64
 }
 
-priv fn field(w: u64,h: u64) -> Field {
+pub fn field(w: u64,h: u64) -> Field {
     let rim = if h < 14 { 0u64 } else { 1u64 }
     let rows = if h >= 33 && w >= 118 { 3u64 } else if h >= 23 && w >= 60 { 2u64 } else { 1u64 }
-    let cols = if rows == 3 { 6u64 } else if rows == 2 && w >= 109 { 5u64 }
+    let cols = if rows == 3 { 6u64 }
         else { std.num.min(rows*2+if rows == 1 { 1u64 } else { 0u64 },w/15) }
     let span = (13+2*rim)*cols
     let left = if w >= span+20 && h >= 16 { 1u64 } else { (w-span)/2 }
@@ -30,8 +30,8 @@ pub fn dungeon_box(w: u64,h: u64) -> Placement {
     .{art:.Hunt,x:left+(w-left-2*rows)/2,y:3+(h-10-rows)/2,w:2*rows,h:rows}
 }
 
-priv fn fx(f: Field,p: u64) -> u64 { f.x+(p%15+f.rim-1)*f.w }
-priv fn fy(f: Field,p: u64) -> u64 { f.y+(p/15+f.rim-1)*f.h }
+pub fn fx(f: Field,p: u64) -> u64 { f.x+(p%15+f.rim-1)*f.w }
+pub fn fy(f: Field,p: u64) -> u64 { f.y+(p/15+f.rim-1)*f.h }
 
 priv fn stone(mut g: terminal.Grid,f: Field,x: u64,y: u64,p: u64,plain: bool) {
     let brick = if (p*7+p/15)%5 < 2 { 0x542234u32 } else { 0x46202eu32 }
@@ -142,7 +142,8 @@ priv fn actors(mut g: terminal.Grid,d: Dungeon,f: Field,ms: u64,plain: bool) {
         let hit = s.hp < last.hp
         let wounded = s.life < last.life
         if hit || wounded || shields(s) < shields(last) {
-            let at = if hit { d.target } else { s.hero }
+            let seal = if last.a != 0 && !ward(s,last.a) { last.a } else { last.b }
+            let at = if hit { d.target } else if wounded { s.hero } else { seal }
             let dx = 1+ms/55
             let dy = 1+ms/120
             let color = if wounded { ROSE } else if hit { CRIMSON } else { GOLD }
@@ -168,14 +169,14 @@ priv fn actors(mut g: terminal.Grid,d: Dungeon,f: Field,ms: u64,plain: bool) {
             label(mut g,hx,hy,f.w,"*+*",MINT,LINE)
         }
     }
-    actor(mut g,f,x,y,"@",if s.life == 0 || (d.effect == "hurt" && ms < 220) { ROSE } else { MINT },plain,d.level)
+    actor(mut g,f,x,y,"@",if s.life == 0 || (ms < 220 && !d.history.is_empty() && s.life < d.history[d.history.len()-1].life) { ROSE } else { MINT },plain,d.level)
 }
 
 priv fn field_help(mut g: terminal.Grid,d: Dungeon) {
     let w = g.cols
     let h = g.rows
     let lines = [
-        "@ hunter   M monster   + heal",
+        "Mint hunter   + healing flask",
         "Gold seals shield the monster.",
         "! red = dodge or hit this turn",
         "h left   j down   k up   l right",
@@ -206,9 +207,9 @@ priv fn cue(d: Dungeon) -> str {
     if barrage(d) { return if d.level == HUNTS { "Crossfire! Dodge or hit." } else { "Dodge the red row or land a hit!" } }
     if close_to(s.hero,s.foe) && shields(s) == 0 { return "In reach! x strike or dodge" }
     if s.life == 1 && d.message == d.lesson && s.vial != 0 { return "One life! Reach + or rewind." }
-    if s.split && shields(s) != 0 && d.message == d.lesson { return "Take both stars. Mint @ moves." }
+    if s.split && shields(s) != 0 && d.message == d.lesson { return "Take both stars. Mint moves." }
     if d.level == 8 && shields(s) == 0 && d.message == d.lesson { return "Line up dd or slice rows with V" }
-    if shields(s) == 0 && d.message == d.lesson && d.level != 4 && d.level != 6 { return "Hunt M. Strike up close with x." }
+    if shields(s) == 0 && d.message == d.lesson && d.level != 4 && d.level != 6 { return "Strike up close with x." }
     d.message.clone()
 }
 
@@ -223,11 +224,15 @@ pub fn dungeon_view(mut g: terminal.Grid,d: Dungeon,layer: Pictures,display: Dis
     terminal.clear(mut g)
     terminal.hide_cursor(mut g)
     fill(mut g,0,0,w,h,PANEL)
-    let start = 1-f.rim
-    for j in start..9-start {
-        for i in start..15-start { floor_tile(mut g,d,f,j*15+i,ms,plain) }
+    if layer.room.bounds.w == 0 {
+        let start = 1-f.rim
+        for j in start..9-start {
+            for i in start..15-start { floor_tile(mut g,d,f,j*15+i,ms,plain) }
+        }
+        actors(mut g,d,f,ms,plain)
+    } else if display == .Cells {
+        room_cells(mut g,layer.room.canvas,d,f)
     }
-    actors(mut g,d,f,ms,plain)
     let life = if plain { "LIFE ${s.life}" } else if s.life == 3 { "♥ ♥ ♥" }
         else if s.life == 2 { "♥ ♥ -" } else if s.life == 1 { "♥ - -" } else { "- - -" }
     let seals = shields(s)
@@ -249,7 +254,8 @@ pub fn dungeon_view(mut g: terminal.Grid,d: Dungeon,layer: Pictures,display: Dis
         }
         label(mut g,x,1,width,"//  $title",ROSE,PANEL)
         label(mut g,x,h-7,width,"HP ${s.hp}   SEALS $seals",GOLD,PANEL)
-        label(mut g,x,h-5,width,if s.split { "@ YOU   & TWIN" } else { "@ YOU    + HEAL" },MINT,PANEL)
+        label(mut g,x,h-5,width,if plain { "@ YOU   M FOE" }
+            else if s.split { "MINT YOU   TWIN" } else { "MINT YOU   + HEAL" },MINT,PANEL)
     }
     let hint = cue(d)
     let danger = s.hp > 0 && (s.life == 0 || barrage(d) || close_to(s.hero,s.foe))

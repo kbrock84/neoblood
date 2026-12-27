@@ -23,7 +23,7 @@ Press Esc to return to normal mode. **Space shows the shortcut menu**. Use `Spac
 
 ## Blood Hunt
 
-Press `t` on the welcome screen, `Space t` from a buffer or run `:Tutor`. Move the mint hunter (`@`) around eight turn-based dungeons. In the crypt, find a route to the gold star, then get next to the bat (`M`) and press `x` to strike. A hit interrupts an attack. Red tiles marked `!` show where the monster will hit next. Step off them or land a blow. Pick up `+` to heal.
+Press `t` on the welcome screen, `Space t` from a buffer or run `:Tutor`. Move the mint-cloaked hunter around eight turn-based dungeons. In the crypt, find a route to the gold star, then get next to the bat and press `x` to strike. A hit interrupts an attack. Red tiles marked `!` show where the monster will hit next. Step off them or land a blow. Drink a red flask to heal.
 
 ![The Vesper Bat stalking a hunter through the crypt](docs/dungeon.png)
 
@@ -32,7 +32,7 @@ A complete command takes one turn. Take as long as you like to plan. Try `3l` to
 - Press `?` for help or `Esc` to cancel a combo. `Enter` waits or advances after a kill.
 - Use `u` to rewind a turn, even after falling. `Ctrl-R` redoes it. `R` retries the room.
 - Switch buffers to keep your run in memory. `Space t` resumes. `q` leaves and discards the run.
-- Use `NEOBLOOD_MOTION=0` for still frames. Try 100 × 24 or larger for the full map and monster artwork.
+- Use `NEOBLOOD_MOTION=0` for still frames. Try 100 × 24 or larger for the full map and monster artwork. At 60 × 23 and up, render.blood draws the room, hunter and eight different enemy attacks. Direct Kitty and Ghostty sessions show full pixel art. Color terminals without image support use miniature sprites. Smaller and plain terminals use symbols for the hunter (`@`), monster (`M`), star (`*`) and flask (`+`).
 
 The dungeon gives Vim commands game effects. For hands-on editing with the real commands, open `:Practice` or `Space pt` for eight scratch-buffer drills.
 

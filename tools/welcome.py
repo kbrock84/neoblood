@@ -174,17 +174,29 @@ for motion in ("0", "1"):
     with session(100, 24, quit_keys=b":q!\r", NEOBLOOD_MOTION=motion) as fd:
         wait_for(fd, b"Tutor")
         os.write(fd, b"t")
-        wait_for(fd, b"Vesper Bat")
-        read(fd, .12)
+        first = wait_for(fd, b"Vesper Bat") + read(fd, .18)
+        board = [a for a, _ in frames(first) if int(a["i"]) >= 2200]
+        assert len(board) == 1 and board[0]["c"] == "60" and board[0]["r"] == "18"
         os.write(fd, b"l")
-        move = read(fd, .12)
-        tail = read(fd, .28)
-        assert move and (bool(tail) == (motion == "1"))
+        steps = [a for a, _ in frames(read(fd, .55))]
+        assert steps and all(a["f"] == "32" and int(a["c"]) < 60 for a in steps)
+        assert (len(steps) > 1) == (motion == "1")
         assert not read(fd, .2)
         os.write(fd, b"Rh3k2l2l3j3lx")
-        impact = read(fd, .48)
+        impact = read(fd, .62)
         assert len(list(frames(impact))) >= (2 if motion == "1" else 1)
         assert not read(fd, .16)
+        os.write(fd, b"?")
+        hidden = wait_for(fd, b"Gold seals") + read(fd, .15)
+        assert b"a=d,d=I,i=220" in hidden
+        os.write(fd, b"\x1b")
+        restored = wait_for(fd, b"i=2200,p=1") + read(fd, .14)
+        assert any(a["f"] == "24" and a["c"] == "60" for a, _ in frames(restored))
+        resize(fd, 50, 15)
+        wait_for(fd, b"a=d,d=I,i=220")
+        resize(fd, 128, 40)
+        wait_for(fd, b"c=90,r=27,i=2200")
+        read(fd, .2)
 
 
 with session(100, 26, quit_keys=b":q!\r") as fd:
