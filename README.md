@@ -432,6 +432,13 @@ reports its results together. A pending permission can hold the whole batch.
 For a trusted project, `:parallel path.braki` runs from the working directory.
 Save the workflow first, even if it is open in another buffer. Alternate names
 for the same active workflow cannot start a second attached run.
+With a Braki build that supports `opencode()`, run
+`:parallel examples/team-review.braki` to add an OpenCode v2 performance
+review alongside Codex, Claude and Grok. [Preview the graph](examples/team-review.svg)
+or run `braki run examples/team-review.braki --plan` before sending anything.
+OpenCode uses its configured model. Append `(model provider/model)` to the
+`opencode(...)` step to choose a specific ID from `opencode models`.
+
 The [three-provider example](examples/parallel-review.braki) needs installed,
 signed-in Codex, Claude and Grok CLIs. Braki checks executable versions before
 asking to start. Commands have your local permissions. Read-only agents can

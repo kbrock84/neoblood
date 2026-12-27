@@ -5,6 +5,8 @@ from pathlib import Path
 import tempfile
 from time import monotonic
 
+TOOLS = {"runs a command": "local", "gpt": "Codex", "claude": "Claude", "grok": "Grok", "opencode": "OpenCode"}
+
 # Only these literal commands in the private fixture get plan-level approval.
 # Project workflows always require Braki's per-command review.
 GROUPS = [
@@ -64,7 +66,7 @@ def board(plan):
     if not 1 <= len(steps) <= 20 or plan.get("conditional") is not False:
         raise ValueError("Use 1-20 unconditional steps")
     for step in steps.values():
-        if step["edits"] or step["what"] not in ("runs a command", "gpt", "claude", "grok"):
+        if step["edits"] or step["what"] not in TOOLS:
             raise ValueError("Use local commands or read-only agents")
     parents = {i: set() for i in steps}
     for a, b in plan["edges"]:
@@ -81,8 +83,7 @@ def board(plan):
             label = s["label"]
             if not 1 <= len(label) <= 24 or not label.isascii() or not label.isprintable():
                 raise ValueError("Use short printable ASCII labels")
-            tool = {"gpt": "Codex", "claude": "Claude", "grok": "Grok"}.get(s["what"], "local")
-            rows.append(dict(index=i, stage=stage, name=label, tool=tool))
+            rows.append(dict(index=i, stage=stage, name=label, tool=TOOLS[s["what"]]))
         prior = set(group)
         remaining -= prior
         if not remaining:
