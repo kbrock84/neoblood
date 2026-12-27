@@ -24,7 +24,7 @@ A developer starts a change in Neoblood, shuts the laptop, then opens the same r
 
 For durable Braki runs the service hosts the supervisor described in the [agent workspace plan](agent-harness.md#jobs-that-outlive-the-editor). Braki owns the contents of the graph checkpoint. The worker owns its storage. Use one journal per run. The CLI and Neoblood are interchangeable clients. A second workflow system can start with `task/v1` and keep its own graph, or implement the same transition contract for unattended execution.
 
-Prefer Blood for the Braki driver and guest contract. Before fixing the service implementation language, prove database transactions, cancellation, streaming and graceful shutdown with maintained dependencies. Keep the boundary process-based so the first service can use a mature HTTP and database stack without a cross-language runtime in the editor.
+Use Blood for the Braki driver and first offline service. The [feasibility study and crash tests](worker-feasibility.md) cover local transactions and lease handoff. Prove automatic reconciliation, storage faults, bounded streaming and graceful shutdown before handling paid work. Keep the driver process separate so the service can use another implementation if needed.
 
 ### Checkpoint the workflow
 
