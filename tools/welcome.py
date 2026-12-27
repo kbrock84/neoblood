@@ -170,9 +170,57 @@ with session(NO_COLOR="1") as fd:
     assert b"_G" not in data and "▀".encode() not in data
 
 
+for motion in ("0", "1"):
+    with session(100, 24, quit_keys=b":q!\r", NEOBLOOD_MOTION=motion) as fd:
+        wait_for(fd, b"Tutor")
+        os.write(fd, b"t")
+        first = wait_for(fd, b"Vesper Bat") + read(fd, .18)
+        board = [a for a, _ in frames(first) if int(a["i"]) >= 2200]
+        assert len(board) == 1 and board[0]["c"] == "60" and board[0]["r"] == "18"
+        if motion == "1":
+            poses = [a for a, _ in frames(read(fd, 1.6))]
+            assert poses and all(a["f"] == "32" for a in poses)
+        os.write(fd, b"l")
+        steps = [a for a, _ in frames(read(fd, .55))]
+        assert steps and all(a["f"] == "32" and int(a["c"]) < 60 for a in steps)
+        assert (len(steps) > 1) == (motion == "1")
+        idle = read(fd, .65)
+        assert bool(list(frames(idle))) == (motion == "1")
+        os.write(fd, b"4lx")
+        impact = read(fd, .62)
+        assert len(list(frames(impact))) >= (2 if motion == "1" else 1)
+        assert not read(fd, .16)
+        os.write(fd, b"?")
+        hidden = wait_for(fd, b"Gold first") + read(fd, .15)
+        assert b"a=d,d=I,i=220" in hidden
+        os.write(fd, b"\x1b")
+        restored = wait_for(fd, b"i=2200,p=1") + read(fd, .14)
+        assert any(a["f"] == "24" and a["c"] == "60" for a, _ in frames(restored))
+        resize(fd, 50, 15)
+        wait_for(fd, b"a=d,d=I,i=220")
+        resize(fd, 128, 40)
+        wait_for(fd, b"c=90,r=27,i=2200")
+        read(fd, .2)
+
+
+with session(100, 26, quit_keys=b":q!\r") as fd:
+    wait_for(fd, b"Tutor")
+    os.write(fd, b":Practice\r")
+    first = wait_for(fd, b"FIRST CUT") + read(fd, .18)
+    assert len(list(frames(first))) == 1
+    os.write(fd, b"j")
+    slash = wait_for(fd, b"Lowercase L") + read(fd, .43)
+    assert len(list(frames(slash))) >= 2
+    os.write(fd, b" ")
+    wait_for(fd, b"Key guide")
+    os.write(fd, b"\x1b")
+    restored = wait_for(fd, b"Move right") + read(fd, .32)
+    assert len(list(frames(restored))) == 1
+
+
 with session(NO_COLOR="1", quit_keys=b":q!\r") as fd:
     wait_for(fd, b"Tutor")
-    os.write(fd, b"t")
+    os.write(fd, b":Practice\r")
     wait_for(fd, b"FIRST CUT")
     os.write(fd, b"jjjA learner")
     wait_for(fd, b"learner")
