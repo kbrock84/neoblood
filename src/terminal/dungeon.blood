@@ -36,6 +36,15 @@ pub fn visible_tile(d: Dungeon,p: u64) -> bool {
 pub fn fx(f: Field,i: u64) -> u64 { f.x+i%15*f.w }
 pub fn fy(f: Field,i: u64) -> u64 { f.y+(i/15+f.rim-1)*f.h }
 
+// An M in the floor text is not a monster. Resolve the occupant before
+// choosing the ink so the minimap and the cell fallback tell them apart.
+pub fn carved(d: Dungeon,p: u64) -> bool {
+    let ch = floor_letter(d,p)
+    ch != 0 && p != d.state.hero && floor_mark(d,p) == ch
+}
+
+pub const STONE_INK: u32 = 0x998b92
+
 pub fn glyph(d: Dungeon,p: u64) -> str {
     let s = d.state
     if p == s.hero { return "@" }
@@ -45,13 +54,11 @@ pub fn glyph(d: Dungeon,p: u64) -> str {
     if p == s.wisp && p != 0 { return "o" }
     if p == CHEST { return if s.looted { "." } else { "C" } }
     if locked(s,p) { return std.text.from_scalar("HEX".byte(p-LOCK).to_u32()) }
-    let ch = floor_letter(d,p)
-    if ch != 0 { return std.text.from_scalar(ch) }
     if p == d.stairs { return ">" }
     if p == s.vial { return "+" }
     if ward(s,p) { return match tile(d,p) { 'w' => "W", 'A' => "A", 'h' => "H", _ => "*" } }
-    let t = tile(d,p)
-    std.text.from_scalar(t)
+    if carved(d,p) { return std.text.from_scalar(floor_letter(d,p)) }
+    std.text.from_scalar(tile(d,p))
 }
 
 priv fn map_ink(tag: str) -> u32 {
@@ -75,12 +82,13 @@ priv fn grid_room(mut g: terminal.Grid,d: Dungeon,f: Field,plain: bool,ms: u64) 
             let r = p/WIDTH
             let tag = glyph(d,p)
             let lit = motion_glow(d,p)
+            let writing = carved(d,p)
             let danger = ground(d,p) && threatened(d,s,p)
             let aim = d.aim > 0 && r >= std.num.min(s.hero/WIDTH,d.aim) && r <= std.num.max(s.hero/WIDTH,d.aim)
             let beam = ms < 250 && d.effect == "cut" && r >= d.low && r <= d.high
             let bg = if aim { 0x573a24u32 } else if beam || danger { 0x73172cu32 }
                 else if lit { 0x17534bu32 } else if tag == "#" { 0x442232u32 } else if tag == "@" { 0x16413fu32 }
-                else if tag == "M" { 0x840e28u32 } else if p%2 == 0 { 0x1d161eu32 } else { 0x17131bu32 }
+                else if tag == "M" && !writing { 0x840e28u32 } else if p%2 == 0 { 0x1d161eu32 } else { 0x17131bu32 }
             fill(mut g,x,y,f.w,f.h,bg)
             if lit && f.w >= 3 {
                 label(mut g,x+(f.w-3)/2,y+f.h/2,3,"[$tag]",if ward(s,p) || !d.prefix.is_empty() { GOLD } else { MINT },bg)
@@ -89,7 +97,11 @@ priv fn grid_room(mut g: terminal.Grid,d: Dungeon,f: Field,plain: bool,ms: u64) 
             } else {
                 if danger && tag == "." { tag = "!" }
                 if tag == "a" && !plain { tag = "A" }
-                label(mut g,x+(f.w-1)/2,y+f.h/2,1,tag,if p == s.hero { MINT } else if ward(s,p) { GOLD } else { map_ink(tag) },bg)
+                let ink = if p == s.hero { MINT }
+                    else if ward(s,p) || (lit && !d.prefix.is_empty()) { GOLD }
+                    else if lit { MINT } else if writing { if danger { TEXT } else { STONE_INK } }
+                    else { map_ink(tag) }
+                label(mut g,x+(f.w-1)/2,y+f.h/2,1,tag,ink,bg)
             }
         }
     }
@@ -107,13 +119,15 @@ priv fn atlas(mut g: terminal.Grid,d: Dungeon,x: u64,y: u64,compact: bool,plain:
             if compact && p+WIDTH < AREA {
                 let other = glyph(d,p+WIDTH)
                 if tag == "#" || tag == "~" || (tag == "." && ground(d,p+WIDTH)) || other == "@" ||
-                    (tag != "@" && (other == "M" || other == ">" || ward(d.state,p+WIDTH))) { tag = other; p += WIDTH }
+                    (tag != "@" && ((p+WIDTH == d.state.foe && d.state.hp > 0) || p+WIDTH == d.stairs || ward(d.state,p+WIDTH))) { tag = other; p += WIDTH }
             }
             let lit = visible_tile(d,p)
             let bg = if tag == "#" { if lit { 0x5b313fu32 } else { 0x321c27u32 } }
                 else if tag == "~" { if lit { 0x530e23u32 } else { 0x300c18u32 } }
                 else if lit { 0x28212du32 } else { 0x100e14u32 }
-            let color = if ward(d.state,p) && p != d.state.foe { GOLD } else { map_ink(tag) }
+            let color = if ward(d.state,p) && p != d.state.foe { GOLD }
+                else if carved(d,p) { if lit { STONE_INK } else { 0x72616eu32 } }
+                else { map_ink(tag) }
             if !plain {
                 if tag == "a" { tag = "A" }
                 if tag == "#" { tag = " " }

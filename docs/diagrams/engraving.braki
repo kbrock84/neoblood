@@ -1,0 +1,18 @@
+diagram[Blood Hunt   /   Reading the stone](down dark)
+room = [Floor inscription | Words and code by tile](round red 218x72)
+cut = [Terrain cache | Cut and bevel each letter](round purple 226x72)
+aim = [Motion resolver | Match the visible row](round purple 226x72)
+actor = [Tile contents | Creatures and pickups](round teal 218x72)
+view = [Room frame | Light reachable letters](round red 226x72)
+map = [Cell and map views | Separate letters from icons](round teal 226x72)
+grid(gap 70x76) {
+  {room}, {actor}
+  {cut}, {aim}
+  {view}, {map}
+}
+{room} > {cut}
+{room} > {aim}
+{actor} > {aim}
+{cut} > {view}
+{aim} > {view}
+{aim} > {map}

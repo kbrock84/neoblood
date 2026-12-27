@@ -233,7 +233,7 @@ pub fn room_frame(mut c: render.blood.Canvas,d: Dungeon,ms: u64,cam: Camera,smal
         if idle > 0 && small && !floating && idle == 3 { enemy = enemy.plus(point(0.0,-4.0)) }
         if small { miniature(mut c,enemy,d.level,pose,hit && ms < 100) }
         else { creature(mut c,enemy,d.level,pose,hit && ms < 100) }
-    } else if s.foe != d.stairs && !ward(s,s.foe) && tile(d,s.foe) == '.' {
+    } else if s.foe != d.stairs && floor_letter(d,s.foe) == 0 && !ward(s,s.foe) && tile(d,s.foe) == '.' {
         stamp(mut c,foe,[".tttt.","twwwwt","b#tt#b","b#tt#b",".buub.",".u.u.."])
     }
     let hurt = live && s.life < last.life
