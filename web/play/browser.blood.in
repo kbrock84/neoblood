@@ -6,7 +6,7 @@ pub extern service Browser {
     fn next(wait:i32) -> u32 = "nb_next";
     fn paused() -> i32 = "nb_paused";
     fn now() -> u64 = "nb_now";
-    fn grid(a:[u64],b:[u64],cursor:i32) = "nb_grid";
+    fn grid(a:[u64],b:[u64],cursor:i32,cols:u32) = "nb_grid";
     fn glyph(i:u32,s:[u8]) = "nb_glyph";
     fn art(rgb:[u8],width:u32,x:u32,y:u32,w:u32,h:u32) = "nb_art";
     fn info(path:[u8],mode:u32,dirty:bool,rev:u32) = "nb_info";
@@ -14,6 +14,8 @@ pub extern service Browser {
 }
 
 priv const SCENE:u32 = 0x110000
+// Resize travels with input, so a key following a resize sees the new page.
+priv const RESIZE:u32 = 0x200000
 priv const WIDTH_FILE:str = "viewport.blood"
 
 priv fn scene(mut ws:Workspace,mut e:Editor,which:u32) needs {std.sys.Fs,std.os.Libc,Linux,Adapter} {
@@ -70,7 +72,7 @@ priv fn frame(mut g:terminal.Grid,mut layer:Pictures,mut ws:Workspace,e:Editor,n
         Browser.glyph(i.to_u32(),terminal.pool_str(g.pool,i.to_u32()))
     }
     Browser.grid(g.next_a.slice(0,count),g.next_b.slice(0,count),
-        if g.cursor_visible { (g.cursor_row*g.cols+g.cursor_col).to_i32() } else { -1i32 })
+        if g.cursor_visible { (g.cursor_row*g.cols+g.cursor_col).to_i32() } else { -1i32 },g.cols.to_u32())
     let game = layer.room.bounds.w > 0
     if game { send_art(layer.room.canvas,layer.room.bounds) }
     else if box.art != .None { send_art(layer.canvas,box) }
@@ -85,7 +87,7 @@ priv fn covered(ws:Workspace)->bool {
     ws.viewer.open || !ws.picker.mode.is_empty() || ws.win.prefix || ws.win.dock
 }
 
-priv fn snapshot(ws:Workspace,e:Editor) needs { Browser } {
+priv fn browser_snapshot(ws:Workspace,e:Editor) needs { Browser } {
     let mode = if ws.viewer.open { 5u32 } else if project_picker(ws.picker) { 6u32 } else if covered(ws) { 7u32 }
         else if e.hunt.game.level != 0 { 1u32 } else if e.tutorial { 2u32 }
         else if e.insert { 3u32 } else if !e.command.is_empty() { 4u32 } else { 0u32 }
@@ -117,7 +119,7 @@ pub fn browser(cols:u32,seed:u32,motion:bool) {
         std.sys.write_text("/README.md","# The vault\n\nEdit anything here. All files live in this tab.\n\n- Space e   files\n- Space ff  find\n- Space fb  buffers\n- Space t   Blood Hunt\n- :w        save in memory\n") ?? return
         std.sys.write_text("/first-cut.txt","FIRST CUT   /   scratch lesson\n\nMove down with j. Append your name with A.\nPress Esc and undo with u.\nHello, ") ?? return
         std.sys.write_text("/review.braki","diagram[Width guard](right dark)\nsource = [Read viewport.blood]\ncheck = [Check narrow widths]\nreview = [Review patch]\n{source} > {check} > {review}\n") ?? return
-        let ws = Workspace {registry:defaults(),page:21}
+        let ws = Workspace {registry:defaults(),rows:24,cols:if cols == 72 { 72u64 } else { 100u64 }}
         let e = file_editor(.{path:WIDTH_FILE,baseline:move source})
         let g = terminal.new_grid(if cols == 72 { 72u64 } else { 100u64 },24)
         let layer = Pictures {
@@ -128,9 +130,19 @@ pub fn browser(cols:u32,seed:u32,motion:bool) {
         let first = true
         loop {
             let now = Browser.now()
+            e.modal.height = std.num.max(1u64,window_page(ws,e))
+            ws.win.dock_below = ws.cols < 94
             if k == 0xffffffff { return }
             if k > SCENE+16 && k <= SCENE+20 { k = arrow(ws,e,k-SCENE-16) }
             if k >= 0x80000000 { apply_guard(ws,mut e,k-0x80000000) }
+            else if k >= RESIZE && k < RESIZE+65536 {
+                let w = (k%256).to_u64()
+                let h = ((k-RESIZE)/256).to_u64()
+                if w >= 60 && w <= 210 && h >= 23 && h <= 80 && (w != g.cols || h != g.rows) {
+                    g = terminal.new_grid(w,h)
+                    ws.rows = h; ws.cols = w
+                }
+            }
             else if k >= 0x120000 && k < 0x121000 {
                 // The host publishes the entire paste in one write. Never feed
                 // pasted text to the command interpreter, even after a mode switch.
@@ -141,7 +153,7 @@ pub fn browser(cols:u32,seed:u32,motion:bool) {
                 }
                 if e.insert && !covered(ws) { insert_text(mut e,text) }
             }
-            else if k >= SCENE { scene(mut ws,mut e,k-SCENE) }
+            else if k >= SCENE+1 && k <= SCENE+9 { scene(mut ws,mut e,k-SCENE) }
             else if k != 0 {
                 let turn = e.hunt.game.state.time
                 if !workspace_key(mut ws,mut e,k) { e.note = "Last buffer / choose another example" }
@@ -151,7 +163,7 @@ pub fn browser(cols:u32,seed:u32,motion:bool) {
                 e.hunt.game = dungeon(1,seed.to_u64())
                 first = false
             }
-            if k != 0 { snapshot(ws,e) }
+            if k != 0 { browser_snapshot(ws,e) }
             let animate = motion && Browser.paused() == 0
             layer.motion = if animate { .Animate } else { .Still }
             let delay = frame(mut g,mut layer,mut ws,e,now,animate)

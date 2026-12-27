@@ -18,12 +18,12 @@ motion.onclick = () => toggle(!document.body.classList.contains('paused'));
 
 const previews = {
   hunt: {
-    title: 'Blood Hunt', pr: 41, branch: 'endless-hunt', args: '',
+    title: 'Blood Hunt', pr: 80, branch: "hunt-line-motions", args: '',
     alt: select('#next img').alt, caption: select('#next figcaption').innerHTML,
     tip: select('#next .tip').innerHTML, needs: select('#next .needs').innerHTML
   },
   practice: {
-    title: 'Practice', pr: 41, branch: 'endless-hunt', args: ' --demo',
+    title: 'Practice', pr: 80, branch: "hunt-line-motions", args: ' --demo',
     alt: 'The Vesper Bat guards a two-line practice buffer with letters A, B, C and D.',
     caption: 'From the demo, type <kbd>:Practice</kbd> and press <kbd>Enter</kbd>, or press <kbd>Space p t</kbd>. Trace the cage with <kbd>j</kbd> <kbd>l</kbd> <kbd>k</kbd> <kbd>h</kbd> to defeat the bat.',
     tip: 'Press <kbd>Enter</kbd> for the Fang Hound. Jump twice with <kbd>w</kbd>, then cut the splinter out with <kbd>x</kbd>. Press <kbd>R</kbd> to retry a drill.',
@@ -61,7 +61,7 @@ const previews = {
 
 const stable = {
   panes:[select('#shot').alt,select('#inside figcaption').textContent],
-  tutor:['First Cut in the main branch practice buffer','Press t on the welcome screen on main. Move to Hello, press A to append your name, press Esc and undo with u. First Cut lives in memory. For the dungeon and drills, use the preview above.'],
+  tutor:['First Cut in a scratch buffer','Open this lesson in the browser editor. Move to Hello with 5G, press A to append your name, press Esc and undo with u. Your scratch buffer stays in this tab.'],
   project:['File viewer and source preview','Press Space then e to browse. Filter with / and open a split with v.'],
   find:['File picker with a preview of the highlighted match','Press Ctrl-P and type part of a filename. Preview matches with Ctrl-N and Ctrl-P, then press Ctrl-V to open a split.'],
   code:['Searchable extension commands and their key bindings','Type :extensions and press Enter. Search for code to see language commands and their shortcuts. Press Esc to return to your file. With a language server installed, try Space c h for hover help.'],

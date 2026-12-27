@@ -20,17 +20,21 @@ self.onmessage = async ({data:{canvas,buffer,cols,seed,motion}}) => {
     nb_inspect(p,n,b,bn,a,an,line){
       info.guard={source:text(p,n),before:text(b,bn),after:text(a,an),line};
     },
-    nb_grid(a,n,b,count,caret){
+    nb_grid(a,n,b,count,caret,columns=cols){
+      if(canvas.width!==columns*16 || canvas.height!==n/columns*32){
+        canvas.width=columns*16;
+        canvas.height=n/columns*32;
+      }
       const fg = new Uint32Array(memory.buffer,a,2*n);
       const ink = new Uint32Array(memory.buffer,b,2*count);
       ctx.font='26px monospace';
       ctx.textBaseline='middle';
       ctx.imageSmoothingEnabled=false;
       const rows=[];
-      for(let y=0;y<n/cols;y++){
+      for(let y=0;y<n/columns;y++){
         let row='';
-        for(let x=0;x<cols;x++){
-          const i=y*cols+x, code=fg[2*i];
+        for(let x=0;x<columns;x++){
+          const i=y*columns+x, code=fg[2*i];
           const ch=code>>>31 ? glyphs[code&0x7fffffff] : String.fromCodePoint(code||32);
           row+=ch;
           ctx.fillStyle=i===caret ? '#ff465b' : color(ink[2*i+1]);

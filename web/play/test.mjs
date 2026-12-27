@@ -18,12 +18,12 @@ const play = async steps => {
       }
       return cmd??-1
     },
-    nb_grid(p,n){
+    nb_grid(p,n,b,count,caret,cols){
       screen=''
       const cells=new Uint32Array(memory.buffer,p,n*2)
       for(let i=0;i<n;i++){
         screen+=String.fromCodePoint(cells[2*i]||32)
-        if(i%100===99) screen+='\n'
+        if(i%cols===cols-1) screen+='\n'
       }
     },
     nb_art(p,n){images++; assert(n>10000)},
@@ -38,7 +38,11 @@ const play = async steps => {
 }
 const hunt=0x110001, drill=0x110002, edit=0x110003, files=0x110004, find=0x110005;
 const commands=0x110006, splits=0x110007, lesson=0x110008, review=0x110009;
-await play([hunt,/FLOOR 1/,({images})=>assert(images>0),'m',/m close/,'m5lx4wl\r',/FLOOR 2/,
+await play([edit,':braki\r',/Workflow runs require desktop Neoblood/,'\x1b',/namespace/])
+const resize=(cols,rows)=>0x200000+(rows<<8)+cols
+await play([edit,'iXX',resize(132,37),/XXnamespace/,({screen})=>assert.equal(screen.split('\n').length,38),
+  'YY\x1b',resize(60,23),/XXYYnamespace/,resize(0,0),/XXYYnamespace/,'u',({source})=>assert(source.startsWith('namespace'))])
+await play([hunt,/FLOOR 1/,({images})=>assert(images>0),'m',/m close/,'mwefxxf+4jf>\r',/FLOOR 2/,
   edit,'iZZ\x1b:w\r',/Saved/,hunt,/FLOOR 2/,edit,/ZZnamespace/,':e!\r',/ZZnamespace/,
   files,/FILES/,'\x1b',find,0x110012,0x110011,'pulse',/pulse.c/,'\r',/puts/,splits,/VIEW/,commands,/EXTENSIONS/,lesson,/Hello,/]);
 await play([drill,'jlkh',/slain/,'\rwwx',/slain/,'\rAsun\x1b',/slain/,'\rddu\x12',/slain/,

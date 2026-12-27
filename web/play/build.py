@@ -7,8 +7,8 @@ import tempfile
 here = Path(__file__).resolve().parent
 root = here.parents[1]
 public = here.parent / 'public'
-# The tutorial lives on PR #41 until the editor stack lands on main.
-source = '0ebeafe9ee9095ac83159c0a3b38792512df0370'
+# Build the integrated editor and game from PR #80 with the matching browser host.
+source = 'b1484cc556cd03ddbd1156732aab07493735bb09'
 
 
 def build(work):

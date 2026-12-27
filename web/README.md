@@ -1,10 +1,10 @@
 # neoblood.dev
 
-Static Worker assets for neoblood.dev. The playground loads one Blood WASM workspace on demand. The valley is generated locally from a deterministic seed. The lettering and drop use the editor's own outlines. Terminal previews are captured from the demo, including a real two-turn ACP session using only color prompts.
+Static Worker assets for neoblood.dev. The full-window editor loads a single Blood WASM workspace on demand. The valley is generated locally from a deterministic seed. The lettering and drop use the editor's own outlines. Terminal previews are captured from the demo, including a real two-turn ACP session using only color prompts.
 
 ## Build and preview
 
-Follow [the browser build](play/README.md) from the repository root. Run `python3 web/play/build.py` before every deployment, including changes to static files. The WASM module and notices are generated locally and excluded from Git. Run `python3 web/play/serve.py` and visit [the local playground](http://127.0.0.1:8765/#tutor). A plain HTTP server omits the isolation headers required by the worker.
+Follow [the browser build](play/README.md) from the repository root. Run `python3 web/play/build.py` before every deployment, including changes to static files. The WASM module and notices are generated locally and excluded from Git. Run `python3 web/play/serve.py` and visit [the local editor](http://127.0.0.1:8765/#editor). A plain HTTP server omits the isolation headers required by the worker.
 
 The local host uses the same cross-origin isolation and script policy as Cloudflare. The worker sleeps between inputs when off screen or motion is paused. With no worker support the desktop captures and commands are still available.
 
@@ -14,7 +14,7 @@ From `web/` run `wrangler deploy --dry-run` before publishing with `wrangler dep
 
 At each milestone landing, check the tour against the merged build. Refresh affected captures and shortcuts, compare the required Blood version with package.blood and run the published quick start from main. After deployment verify the tour and setup on both custom domains. No analytics, backend or third-party scripts.
 
-The first gallery combines the playground with desktop previews from review branches. The second covers main and links to the matching activity in that same session. Each gallery has its own selected scene. Verify keyboard selection, links, reduced motion and the copy fallback at phone and desktop sizes.
+The first gallery opens the editor with desktop previews as fallback. The second covers main and links to the matching activity in that same session. Each gallery has its own selected scene. Verify keyboard selection, links, reduced motion and the copy fallback at phone and desktop sizes.
 
 [![Neoblood projects and planned worker connection](public/stack.svg)](public/stack.braki)
 

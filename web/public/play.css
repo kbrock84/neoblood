@@ -1,6 +1,6 @@
 /* One live surface shared by all entry points. */
 #playground{margin-top:18px;background:#080607;border:1px solid #42202a;overflow:auto;line-height:1.5;font-size:14px}
-#playground [hidden],#playground[hidden],#next.playing figure,#next.playing .tip,#next.local :is(.source,#preview-build),#playground.still :is(.stage,#pad,#hint,.privacy),#playground.unsupported :is(.playbar,.stage,#pad,.privacy){display:none}
+#playground [hidden],#playground[hidden],#playground.still :is(.stage,#guide,#capture,#keys,#expand),#playground.unsupported :is(.playbar,.stage,#pad,.privacy){display:none}
 .playbar,#helper header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#180a0e;padding:10px 14px;color:var(--dim)}
 #status{color:var(--paper);margin-right:auto}
 #status:before{content:'◆';color:var(--red);margin-right:10px}
@@ -34,9 +34,6 @@
 #helper .start,#helper .apply,#helper form button,.jump{background:#c51c35;color:white;margin:6px 0}
 .jump{margin:14px 0 0}
 .sr-only{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-#playground:fullscreen{padding:2vw;margin:0}
-#playground:fullscreen #terminal{max-height:72vh;object-fit:contain}
-#playground:fullscreen #capture{display:none}
 @media(min-width:960px){.stage:has(#helper:not([hidden])){grid-template-columns:minmax(0,1.62fr) minmax(325px,1fr)}}
 @media(max-width:700px){.playbar{gap:8px;font-size:12px}#status{width:100%}#pad{padding:8px 8px 0}#pad button{padding:7px 9px}#next .switch{gap:2px 15px}}
 
@@ -44,3 +41,43 @@
 @media(pointer:coarse),(max-width:700px){#playground:not(.still,.unsupported) #touch{display:block}}
 #helper .location{color:var(--dim)}
 .privacy a{color:#dbc6cb;text-decoration:underline}
+
+/* Reuse the site's example bar. One worker owns the whole session. */
+body:has(#next.playing){overflow:hidden}
+#next.playing{
+  position:fixed;inset:0;z-index:4;margin:0;padding:0;border:0;
+  display:flex;flex-direction:column;height:100dvh;background:#080607
+}
+#next.playing>:not(.switch,#playground){display:none}
+#next.playing .switch{
+  flex:none;flex-wrap:nowrap;align-items:center;overflow-x:auto;white-space:nowrap;
+  padding:0 14px;gap:clamp(10px,2vw,28px);font-size:13px;border-bottom:1px solid #381019
+}
+#next.playing .switch:before{
+  content:'NEOBLOOD';font-weight:bold;letter-spacing:.1em;color:var(--red)
+}
+#next.playing #playground{
+  flex:1;display:flex;flex-direction:column;min-height:0;border:0;margin:0;overflow:hidden
+}
+#next.playing .stage{flex:1;min-height:0;grid-template-rows:minmax(0,1fr)}
+#next.playing #terminal{width:100%;height:100%;min-width:0;min-height:0;object-fit:contain}
+#next.playing #terminal:focus{outline:none}
+#next.playing #terminal:focus-visible{outline:1px solid #7b0c20}
+#next.playing #helper{min-height:0;overflow:auto}
+#next.playing .playbar{
+  flex:none;order:1;padding:5px 14px;border-top:1px solid #35111c;
+  font-size:13px;gap:14px
+}
+#next.playing #status{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#next.playing #status:after{content:'   /   in memory';color:#bc8b90}
+#next.playing #capture{color:#ff7185}
+#guide{max-height:34vh;overflow:auto}
+#next.playing #touch{flex:none;margin:6px 12px;max-width:none}
+@media(max-width:959px){
+  #next.playing .stage:has(#helper:not([hidden])){grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
+  #next.playing .switch:before{display:none}
+}
+@media(max-width:700px){
+  #next.playing .playbar{font-size:12px;gap:5px 12px}
+  #next.playing .switch{min-height:42px}
+}
