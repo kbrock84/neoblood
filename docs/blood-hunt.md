@@ -16,7 +16,7 @@ The hunter keeps packed flasks across floors. Press `p` to drink one when wounde
 
 Mint brackets show where `w` (next word), `b` (previous word) and `e` (word end) will land. Press `f` for gold targets on the right or `F` for targets on the left, then type a character exactly as shown. Counts work too. For example, on the first inscription, `2fE` finds the second E. Plain terminals use brackets around the available letters.
 
-These jumps stay on the visible row. A failed find leaves the hunter in place and costs no turn. Walk vertically with `j` and `k` to change rows, and use the explicit `/hex` portal search once you earn it.
+These jumps stay on the visible row. Even a 36 × 10 terminal shows all 15 columns. A failed find leaves the hunter in place and costs no turn. Walk vertically with `j` and `k` to change rows, and use the explicit `/hex` portal search once you earn it.
 
 ## Camera and movement
 

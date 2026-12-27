@@ -1,5 +1,5 @@
 diagram[Blood Hunt   /   Read the floor](down dark)
-marks = [Visible glyphs | Words, prizes and exits](round purple 210x70)
+marks = [Visible glyphs | All 15 columns in view](round purple 210x70)
 line = [Line motions | Row, direction and count](round red 210x70)
 targets = [Glow | Mint words or gold finds](round teal 210x70)
 turn = [Movement | Land on the lit glyph](round red 210x70)

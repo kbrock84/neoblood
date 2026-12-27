@@ -99,7 +99,10 @@ pub fn play(mut d: Dungeon,k: u32) {
     if gallery_key(mut d,k,n,prefix) { return }
     if prefix == "Ctrl-W" { twin(mut d,k); return }
     if prefix == "f" || prefix == "F" { line_move(mut d,prefix.byte(0).to_u32(),k,n); return }
+    let can_cut = s.hp > 0 && skill >= 4
     if prefix == "d" {
+        // A locked gate accepts dw before the row attack is unlocked.
+        if !can_cut { d.message = "Use dw to break the HEX wall."; return }
         if k == 'd' {
             d.low = row
             d.high = row
@@ -118,7 +121,7 @@ pub fn play(mut d: Dungeon,k: u32) {
         else { take_turn(mut d,s.hero,"drink") }
     }
     else if k == 'f' || k == 'F' { d.prefix = std.text.from_scalar(k); d.count = if n > 1 { n } else { 0u64 } }
-    else if s.hp > 0 && skill >= 4 && k == 'd' { d.prefix = "d" }
+    else if can_cut && k == 'd' { d.prefix = "d" }
     else if skill >= 5 && k == '/' { d.prefix = "/" }
     else if s.searched && (k == 'n' || k == 'N') { portal(mut d,k == 'n',n) }
     else if s.hp > 0 && skill >= 6 && k == 'V' { d.aim = row }

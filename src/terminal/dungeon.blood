@@ -13,7 +13,7 @@ pub fn field(w: u64,h: u64) -> Field {
     let rim = if h < 14 { 0u64 } else { 1u64 }
     let rows = if h >= 33 && w >= 127 { 3u64 } else if h >= 23 && w >= 60 { 2u64 } else { 1u64 }
     let cols = if rows == 3 { 6u64 } else if rows == 2 { 4u64 } else { std.num.min(3u64,w/15) }
-    let span = (13+2*rim)*cols
+    let span = 15*cols
     let side = if w >= span+37 && h >= 23 { 37u64 } else { 0u64 }
     let bottom = if h >= 15 { 3u64 } else { 2u64 }
     .{x:(w-span-side)/2,y:1+(h-1-bottom-(7+2*rim)*rows)/2,w:cols,h:rows,rim}
@@ -33,7 +33,7 @@ pub fn visible_tile(d: Dungeon,p: u64) -> bool {
     p%WIDTH >= a%WIDTH && p%WIDTH < a%WIDTH+15 && p/WIDTH >= a/WIDTH && p/WIDTH < a/WIDTH+9
 }
 
-pub fn fx(f: Field,i: u64) -> u64 { f.x+(i%15+f.rim-1)*f.w }
+pub fn fx(f: Field,i: u64) -> u64 { f.x+i%15*f.w }
 pub fn fy(f: Field,i: u64) -> u64 { f.y+(i/15+f.rim-1)*f.h }
 
 pub fn glyph(d: Dungeon,p: u64) -> str {
@@ -67,7 +67,7 @@ priv fn grid_room(mut g: terminal.Grid,d: Dungeon,f: Field,plain: bool,ms: u64) 
     let s = d.state
     let start = 1-f.rim
     for j in start..9-start {
-        for i in start..15-start {
+        for i in 0..15u64 {
             let n = j*15+i
             let p = world(d,n)
             let x = fx(f,n)
@@ -264,4 +264,22 @@ pub fn dungeon_view(mut g: terminal.Grid,d: Dungeon,layer: Pictures,display: Dis
         else { ability(std.num.min(lv,8u64)) }
     label(mut g,1,h-1,w-1,tip,MINT,PANEL)
     if w >= 72 && s.life > 0 { label(mut g,w-31,h-1,31,":1 cache   Space a   :cast",SOFT,PANEL) }
+}
+
+test "short terminals show both edges of the find range" {
+    for h in 10..14u64 {
+        let d = dungeon(1)
+        let f = field(36,h)
+        let g = terminal.new_grid(36,h)
+        assert hunt_command(mut d,":1")
+        play(mut d,'f')
+        assert line_target(d,'f','I',1) == WIDTH+14
+        grid_room(mut g,d,f,true,500)
+        assert terminal.cell_text(g,f.x+14*f.w,f.y) == "I"
+        for k in "I2F".chars() { play(mut d,k) }
+        assert line_target(d,'F','D',2) == WIDTH+7
+        grid_room(mut g,d,f,true,500)
+        assert terminal.cell_text(g,f.x,f.y) == "D"
+        assert terminal.verify_invariants(g)
+    }
 }

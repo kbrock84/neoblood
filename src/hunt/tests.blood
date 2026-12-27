@@ -221,7 +221,7 @@ test "an ally can strike, fetch treasure or stay home when no job exists" {
 test "lesser monsters patrol, warn, take damage and respect difficulty" {
     let d = dungeon(1)
     play(mut d,ENTER)
-    assert d.state.rat != RAT_NEST && d.state.wisp != d.nest
+    assert d.state.rat != d.rat_nest && d.state.wisp != d.wisp_nest
     d.state.hero = d.state.rat+1
     d.state.time = 3
     assert threatened(d,d.state,d.state.hero)
@@ -287,4 +287,28 @@ test "a flask fits in the pack at full life and is consumed only when hurt" {
     assert d.state.flasks == 0 && d.state.time == time+1 && d.state.life == 4
     play(mut d,'p')
     assert d.state.time == time+1 && d.state.life == 4
+}
+
+test "every patrol position leaves the entrance inscription readable" {
+    for seed in 1..65u64 {
+        let d = dungeon(2+seed%16,seed)
+        let text = if d.depth%2 == 0 { "IF()" } else { "DUSK" }
+        for t in 0..9u64 {
+            for p in [d.state.rat,d.state.wisp] { assert ground(d,p) && floor_letter(d,p) == 0 }
+            for i in 0..text.len() { assert floor_mark(d,HOME+7+i) == text.byte(i).to_u32() }
+            d.state.time = t+1
+            patrol(mut d)
+        }
+    }
+}
+
+test "an early dw at the gate cannot unlock the dd attack" {
+    let d = dungeon(1)
+    assert hunt_command(mut d,":1")
+    play(mut d,'$')
+    let time = d.state.time
+    for k in "dd".chars() { play(mut d,k) }
+    assert d.state.time == time && d.state.broken == 0 && d.prefix.is_empty()
+    for k in "dw".chars() { play(mut d,k) }
+    assert d.state.time == time+1 && d.state.broken == 3
 }

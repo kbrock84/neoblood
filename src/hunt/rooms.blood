@@ -39,7 +39,8 @@ pub struct Dungeon {
     name: str = ""
     writing: Vec<u8> = []
     difficulty: str = "normal"
-    nest: u64 = 0
+    rat_nest: u64 = 0
+    wisp_nest: u64 = 0
     target: u64 = 0
     state: Turn = Turn {}
     last: Turn = Turn {}
@@ -199,9 +200,12 @@ pub fn dungeon(depth: u64,seed: u64 = 1,life: u64 = 5) -> Dungeon {
         write_floor(mut d,spawn+7,if depth%2 == 0 { "IF()" } else { "DUSK" })
     }
     write_floor(mut d,hubs[3]+WIDTH-1,if depth%2 == 0 { "RUN" } else { "DIE" })
-    d.state.rat = RAT_NEST
-    d.nest = hubs[7]-1
-    d.state.wisp = d.nest
+    // Keep the rat in the opening lane only during the first lesson.
+    // Later floors put a four-letter inscription on that lane.
+    d.rat_nest = if depth == 1 { spawn+8 } else { hubs[1]-WIDTH }
+    d.wisp_nest = hubs[7]-1
+    d.state.rat = d.rat_nest
+    d.state.wisp = d.wisp_nest
     d.last = d.state
     d
 }
