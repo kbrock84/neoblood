@@ -9,6 +9,7 @@ pub struct Editor {
     patch: Option<Proposal> = .None
     sample: bool = false
     tutorial: bool = false
+    hunt: Hunt = Hunt {}
     note: str = ""
     file: FileBuffer = FileBuffer { path: "", baseline: "" }
     command: str = ""

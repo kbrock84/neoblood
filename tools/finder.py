@@ -40,7 +40,7 @@ def run(root):
         send("C-v")
         expect("VIEW", "live home", "unique phrase", absent="FIND FILES")
         send("Space", "fbhome")
-        expect("BUFFERS", "> home", "home.txt", "Modified")
+        expect("BUFFERS", "> home", "home.txt", "Modified", "live home", "unique phrase")
         send("Enter")
         expect("live home", "Modified", absent="BUFFERS")
         send("Space", "fg", "unique phrase")
