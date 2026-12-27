@@ -29,6 +29,8 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
     let image = SixelLayer { stream: render.blood.SixelStream.create() }
     let manual = cell_pixels(std.sys.Env.var("RENDER_CELL") ?? "")
     let reported = CellPixels {}
+    let previous_cell = CellPixels {}
+    let oversized = false
     let querying = (probing || sixel) && manual.w == 0
     let probe_until = std.perf.now_ns()+1500000000
     // WSL can omit both WT_SESSION and the pixel fields of TIOCGWINSZ.
@@ -85,8 +87,31 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
             querying = false
         }
         let resized = scr.cols != w || scr.rows != h
-        let wire = if manual.w > 0 { manual } else if reported.w > 0 { reported } else { tty_pixels(size) }
-        if sixel && display == .Cells && wire.w > 0 {
+        let measured = tty_pixels(size)
+        let geometry = resized || measured != previous_cell
+        previous_cell = measured
+        if sixel && geometry && frame > 0 {
+            oversized = false
+            if manual.w == 0 {
+                // Zoom can change the physical cell size even at the same grid size.
+                // WSL often supplies no measurement, so request fresh virtual pixels.
+                reported = CellPixels {}
+                if measured.w == 0 {
+                    querying = true
+                    probe_until = std.perf.now_ns()+1500000000
+                    std.sys.Stdio.write_out("\x1b[16t")?
+                }
+                image.last = Placement {}
+                terminal.invalidate(mut scr.grid)
+                dirty = true
+            }
+        }
+        let wire = if manual.w > 0 { manual } else if reported.w > 0 { reported } else { measured }
+        if sixel && display == .Pixels && wire.w == 0 {
+            display = .Cells
+            layer.place = Placement {}
+        }
+        if sixel && !oversized && display == .Cells && wire.w > 0 {
             display = .Pixels
             layer.place = Placement {}
             terminal.invalidate(mut scr.grid)
@@ -166,9 +191,12 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
             if scr.present(frame) > 0 { std.sys.Stdio.write_out(scr.out)? }
         }
         if sixel && pixels {
-            if !image.draw(layer,wire,h.to_u64(),changed || board || resized)? {
+            // SIXEL has no retained Kitty base. A changed HUD alone should not
+            // resubmit the identical dungeon while the player types a command.
+            let room_changed = board && layer.room.previous != layer.room.canvas.rgb
+            if !image.draw(layer,wire,h.to_u64(),changed || room_changed || geometry)? {
                 // An oversized or unmeasured raster must not leave a blank pane.
-                sixel = false
+                oversized = true
                 display = .Cells
                 layer.place = Placement {}
                 terminal.invalidate(mut scr.grid)
@@ -207,7 +235,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
                 let reply = std.text.from_utf8_slice(scr.rx.view_span(span)) ?? ""
                 let cell = cell_pixels(reply,true)
                 if cell.w > 0 {
-                    if sixel && cell != reported { image.last = Placement {}; terminal.invalidate(mut scr.grid) }
+                    if sixel && cell != reported { oversized = false; image.last = Placement {}; terminal.invalidate(mut scr.grid) }
                     reported = cell
                     querying = false
                     dirty = true

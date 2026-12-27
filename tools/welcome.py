@@ -199,6 +199,16 @@ with session(100, 24, quit_keys=b":q!\r", **win) as fd:
     assert sixel not in hidden
     os.write(fd, b"\x1b")
     assert sixel + b"600;360#" in wait_for(fd, b"\x1b\\\x1b8")
+    os.write(fd, b":set")
+    assert sixel not in wait_for(fd, b"set")
+    os.write(fd, b"\x1b")
+    read(fd, .1)
+    resize(fd, 111, 28, 14, 28)
+    assert sixel + b"840;504#" in wait_for(fd, b"\x1b\\\x1b8")
+    resize(fd, 128, 40)
+    assert sixel not in wait_for(fd, b"\x1b[16t")
+    os.write(fd, b"\x1b[6;20;10t")
+    assert sixel + b"900;540#" in wait_for(fd, b"\x1b\\\x1b8")
     resize(fd, 50, 15)
     assert sixel not in read(fd, .24)
 
