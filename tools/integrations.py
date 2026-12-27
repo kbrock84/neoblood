@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 
 repo = Path(__file__).resolve().parents[1]
+server_id = 0
 sys.path.insert(0, str(repo / "adapters"))
 from language import position
 
@@ -16,7 +17,7 @@ assert position("x\n😀z", 6) == {"line": 1, "character": 2}
 
 
 def tm(*args):
-    return check_output(["tmux", "-S", str(root / "sock"), "-f", "/dev/null", *args],
+    return check_output(["tmux", "-S", str(root / f"sock-{server_id}"), "-f", "/dev/null", *args],
                         cwd=root, text=True, timeout=5)
 
 
@@ -39,6 +40,9 @@ def expect(*parts, timeout=15, absent=""):
 
 
 def start(args):
+    # kill-server can return before tmux releases its socket.
+    global server_id
+    server_id += 1
     tools = Path(os.environ.get("BLOOD_HOME", Path.home() / ".blood"))
     tm("new-session", "-d", "-x", "132", "-y", "28",
        f"export HOME={quote(str(root))} BLOOD_HOME={quote(str(tools))}; "
