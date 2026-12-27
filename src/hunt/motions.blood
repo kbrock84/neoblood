@@ -4,12 +4,13 @@ namespace neoblood
 // letter cannot be targeted through a creature, nor can a locked tile.
 pub fn floor_letter(d: Dungeon,p: u64) -> u32 { d.writing[p].to_u32() }
 
-pub fn write_floor(mut d: Dungeon,p: u64,text: str) {
+pub fn write_floor(mut d: Dungeon,p: u64,text: str,stride: u64 = 1) {
     for i in 0..text.len() {
-        if tile(d,p+i) != '.' || p/WIDTH != (p+i)/WIDTH { return }
+        let q = p+i*stride
+        if q >= AREA || tile(d,q) != '.' || (stride == 1 && p/WIDTH != q/WIDTH) { return }
     }
     for i in 0..text.len() {
-        if text.byte(i) != ' ' { d.writing[p+i] = text.byte(i) }
+        if text.byte(i) != ' ' { d.writing[p+i*stride] = text.byte(i) }
     }
 }
 
@@ -48,6 +49,7 @@ pub fn line_target(d: Dungeon,k: u32,ch: u32,count: u64) -> u64 {
     let found = 0u64
     while (forward && p < right) || (!forward && p > left) {
         if forward { p += 1 } else { p -= 1 }
+        if !ground(d,p) { break }
         let mark = floor_mark(d,p)
         if mark == 0 { continue }
         let hit = if k == 'f' || k == 'F' { mark == ch }

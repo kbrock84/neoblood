@@ -265,7 +265,7 @@ test "word and find motions stay on the visible row or spend no turn" {
     let d = dungeon(1)
     for k in "f>".chars() { play(mut d,k) }
     assert d.state.time == 0 && !d.message.is_empty()
-    for k in "4w".chars() { play(mut d,k) }
+    for k in "15w".chars() { play(mut d,k) }
     assert d.state.time == 0 && !d.message.is_empty()
     for k in "fxFI".chars() { play(mut d,k) }
     assert d.state.hero == HOME+1
@@ -311,4 +311,106 @@ test "an early dw at the gate cannot unlock the dd attack" {
     assert d.state.time == time && d.state.broken == 0 && d.prefix.is_empty()
     for k in "dw".chars() { play(mut d,k) }
     assert d.state.time == time+1 && d.state.broken == 3
+}
+
+test "inscriptions fill the crypt without touching special tiles or patrols" {
+    for seed in 1..97u64 {
+        let depth = 1+seed%29
+        let d = dungeon(depth,seed)
+        assert d.writing == dungeon(depth,seed).writing
+        let floor = 0u64
+        let ink = 0u64
+        let code = false
+        for p in WIDTH..AREA-WIDTH {
+            if in_gallery(p) { continue }
+            let allowed = tile(d,p) == '.' && p != d.stairs && p != d.state.vial && !ward(d.state,p)
+            if allowed { floor += 1 }
+            let ch = floor_letter(d,p)
+            if ch == 0 {
+                if free_slab(d,p) {
+                    // All ordinary empty slabs separate words, even in a
+                    // narrow north/south passage.
+                    assert (floor_letter(d,p-1) != 0 && floor_letter(d,p+1) != 0) ||
+                        (floor_letter(d,p-WIDTH) != 0 && floor_letter(d,p+WIDTH) != 0)
+                }
+                continue
+            }
+            assert allowed && tile_gap(p,d.rat_nest) > 1 && tile_gap(p,d.wisp_nest) > 1
+            if ch == '(' { code = true }
+            ink += 1
+        }
+        assert code && ink*100 >= 70*floor
+    }
+}
+
+test "words and character counts respect walls, hidden marks and code syntax" {
+    let d = dungeon(1)
+    let p = HOME
+    d.state.foe = HOME+WIDTH
+    d.state.vial = 0
+    d.state.rat = 0
+    d.writing = Vec.zeroed_u8(AREA)
+    write_floor(mut d,p,"RUN(); HUSH")
+    assert line_target(d,'e',0,1) == p+2
+    assert line_target(d,'w',0,1) == p+3
+    assert line_target(d,'w',0,2) == p+7
+    assert line_target(d,'f',';',1) == p+5
+    play(mut d,'2')
+    play(mut d,'f')
+    assert !motion_glow(d,p+7) && motion_glow(d,p+10)
+    play(mut d,'H')
+    assert d.state.hero == p+10 && line_target(d,'b',0,1) == p+7
+    assert line_target(d,'F',';',1) == p+5
+    for wall in [35u8,126u8] {
+        d.tiles[p+6] = wall
+        d.state.hero = p+10
+        assert line_target(d,'F','R',1) == 0 && line_target(d,'b',0,2) == 0
+        d.state.hero = p
+        assert line_target(d,'f','H',1) == 0 && line_target(d,'w',0,2) == 0
+    }
+    d.tiles[p+6] = 46
+    d.state.foe = p+7
+    play(mut d,'f')
+    assert !motion_glow(d,p+7) && motion_glow(d,p+10)
+    assert line_target(d,'f','H',1) == p+10 && line_target(d,'f','H',2) == 0
+}
+
+test "generated writing keeps the follow-up lessons reachable" {
+    for seed in 1..65u64 {
+        let d = dungeon(2,seed)
+        for k in "fWwewf)F(".chars() { play(mut d,k) }
+        assert shields(d.state) == 0 && d.state.hero == HOME+9 && d.state.time == 6
+        d = dungeon(3,seed)
+        for k in "fA".chars() { play(mut d,k) }
+        assert shields(d.state) == 0
+        d = dungeon(4,seed)
+        for k in "dd".chars() { play(mut d,k) }
+        assert shields(d.state) == 0
+    }
+}
+
+test "the opening always has code and the five-wide verse never repeats a line" {
+    for seed in 1..65u64 {
+        let d = dungeon(1,seed)
+        let code = false
+        for p in 3*WIDTH..3*WIDTH+15 {
+            let ch = floor_letter(d,p)
+            if ch == '(' || ch == '=' { code = true }
+        }
+        assert code
+    }
+    let d = dungeon(1)
+    let lines = ["GHOST","RUN()","CLOSE","EYES!"]
+    let rows = [2u64,3,5,6]
+    // Model a room exactly five tiles wide independently of the map seed.
+    for y in rows {
+        for x in 2..9u64 {
+            d.tiles[y*WIDTH+x] = if x == 2 || x == 8 { 35u8 } else { 46u8 }
+        }
+    }
+    d.writing = Vec.zeroed_u8(AREA)
+    inscribe_floor(mut d)
+    for i in 0..rows.len() {
+        for j in 0..5u64 { assert floor_letter(d,rows[i]*WIDTH+3+j) == lines[i].byte(j).to_u32() }
+    }
 }
