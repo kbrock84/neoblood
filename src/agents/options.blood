@@ -74,11 +74,17 @@ pub fn select_control(mut ws: Workspace) {
 
 // Normal-mode / searches the draft. URLs and pasted prompts pass through.
 pub fn chat_completion(mut ws: Workspace,code: u32,mods: u8) -> bool needs { Adapter } {
-    if mods != 0 || code != '/' { return false }
+    if mods != 0 || (code != '/' && code != '@') { return false }
     let draft = ws.desk.tasks[ws.desk.selected].draft
-    if !draft.insert { return false }
+    if !draft.insert || pending_context(ws.desk.tasks[ws.desk.selected]) { return false }
     let at = cursor_at(draft)
     if at > 0 && draft.doc.to_str().byte(at-1) > 32 { return false }
+    if code == '@' {
+        ws.picker = Picker {mode:"ATTACH FILE",from_chat:true,literal:"@"}
+        ws.desk.composing = false
+        refresh_search(mut ws.desk,mut ws.picker)
+        return true
+    }
     pick_control(mut ws,":skills")
     if ws.picker.mode == "SKILLS" { ws.picker.literal = "/" }
     else { chat_paste(mut ws.desk,"/") }

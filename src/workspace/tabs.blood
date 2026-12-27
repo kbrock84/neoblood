@@ -311,6 +311,16 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             else if project_picker(ws.picker) && query != ws.picker.query { refresh_search(mut ws.desk,mut ws.picker) }
             return true
         }
+        if ws.picker.mode == "ATTACH FILE" { attach_path(mut ws,e); return true }
+        if ws.picker.mode == "ATTACHMENTS" {
+            let n = ws.picker.rows[ws.picker.matches[ws.picker.index]].index
+            let i = ws.desk.selected
+            let _ = ws.desk.tasks[i].attachments.remove(n) ?? return true
+            ws.desk.feedback = "Attachment removed"
+            ws.picker = Picker {}
+            ws.desk.composing = true
+            return true
+        }
         if ws.picker.session != 0 { select_control(mut ws); return true }
         if project_picker(ws.picker) || ws.picker.mode == "BUFFERS" {
             finder_select(mut ws,mut e,k)
@@ -333,7 +343,8 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             ws.picker = Picker {}
             if review { let _ = review_command(mut ws,mut e,":review $provider") }
             else {
-                choose_chat(mut ws.desk,mut e,provider)
+                choose_chat(mut ws.desk,mut e,provider,after == ":new-chat")
+                if ws.desk.composing && context_action(after) { context_picker(mut ws,mut e,after) }
                 if ws.desk.composing && is_control(after) { pick_control(mut ws,after) }
             }
             return true
@@ -341,7 +352,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
         let command = choice.command.clone()
         if command.is_empty() { return true }
         ws.picker = Picker {}
-        if returning && is_control(command) { ws.desk.composing = true }
+        if returning && (is_control(command) || context_action(command)) { ws.desk.composing = true }
         e.command = move command
     } else if !e.insert && e.command.is_empty() && e.modal.prefix.is_empty() {
         if k == 23 { ws.win.prefix = true; e.modal.visual = false; return true }
@@ -379,6 +390,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             e.note = change_binding(mut ws.registry,cmd)
             return true
         }
+        if context_action(cmd) { context_picker(mut ws,mut e,cmd); return true }
         if is_control(cmd) { pick_control(mut ws,cmd); return true }
         if cmd == ":Tutor" || cmd == ":tutor" { tutor(mut ws,mut e); return true }
         if review_command(mut ws,mut e,cmd) { return true }

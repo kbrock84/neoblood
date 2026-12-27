@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 882 298" width="882" height="298" role="img" aria-label="Neoblood   /   Chat context" font-family="&#39;Segoe UI&#39;, system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif">
+<title>Neoblood   /   Chat context</title>
+<rect width="100%" height="100%" fill="#11151c"/>
+<text x="441" y="41.25" font-size="18" font-weight="600" text-anchor="middle" fill="#e9edf3">Neoblood / Chat context</text>
+<g transform="translate(441 63)">
+<path d="M-215,34L-107.3,34" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M-101,34L-110,38.05L-110,29.95Z" fill="#78869b"/>
+<path d="M-215,177L-166,177Q-158,177 -158,169L-158,42Q-158,34 -150,34L-107.3,34" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M-101,34L-110,38.05L-110,29.95Z" fill="#78869b"/>
+<path d="M101,34L208.7,34" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M215,34L206,38.05L206,29.95Z" fill="#78869b"/>
+<path d="M0,68L0,136.7" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M0,143L-4.05,134L4.05,134Z" fill="#78869b"/>
+<g transform="translate(-417 0)"><path d="M8,0H194A8,8 0 0 1 202,8V60A8,8 0 0 1 194,68H8A8,8 0 0 1 0,60V8A8,8 0 0 1 8,0Z" fill="#3a1d24" stroke="#de575d" stroke-width="1.5" stroke-linejoin="round"/><text x="101" y="29" font-size="14" font-weight="600" text-anchor="middle" fill="#e6c1c7">Editor</text><text x="101" y="48.5" font-size="12" font-weight="400" text-anchor="middle" fill="#cca8af">Selection / line / file</text></g>
+<g transform="translate(-417 143)"><path d="M8,0H194A8,8 0 0 1 202,8V60A8,8 0 0 1 194,68H8A8,8 0 0 1 0,60V8A8,8 0 0 1 8,0Z" fill="#3a1d24" stroke="#de575d" stroke-width="1.5" stroke-linejoin="round"/><text x="101" y="29" font-size="14" font-weight="600" text-anchor="middle" fill="#e6c1c7">Project search</text><text x="101" y="48.5" font-size="12" font-weight="400" text-anchor="middle" fill="#cca8af">Type @ in chat</text></g>
+<g transform="translate(-101 0)"><path d="M8,0H194A8,8 0 0 1 202,8V60A8,8 0 0 1 194,68H8A8,8 0 0 1 0,60V8A8,8 0 0 1 8,0Z" fill="#282242" stroke="#916edd" stroke-width="1.5" stroke-linejoin="round"/><text x="101" y="29" font-size="14" font-weight="600" text-anchor="middle" fill="#cfc8ed">Draft attachments</text><text x="101" y="48.5" font-size="12" font-weight="400" text-anchor="middle" fill="#b6afd3">Local snapshots</text></g>
+<g transform="translate(215 0)"><path d="M8,0H194A8,8 0 0 1 202,8V60A8,8 0 0 1 194,68H8A8,8 0 0 1 0,60V8A8,8 0 0 1 8,0Z" fill="#282242" stroke="#916edd" stroke-width="1.5" stroke-linejoin="round"/><text x="101" y="29" font-size="14" font-weight="600" text-anchor="middle" fill="#cfc8ed">Inspect or remove</text><text x="101" y="48.5" font-size="12" font-weight="400" text-anchor="middle" fill="#b6afd3">Space ax</text></g>
+<g transform="translate(-101 143)"><path d="M8,0H194A8,8 0 0 1 202,8V60A8,8 0 0 1 194,68H8A8,8 0 0 1 0,60V8A8,8 0 0 1 8,0Z" fill="#102e36" stroke="#2ea1ab" stroke-width="1.5" stroke-linejoin="round"/><text x="101" y="29" font-size="14" font-weight="600" text-anchor="middle" fill="#b2d7de">Single ACP turn</text><text x="101" y="48.5" font-size="12" font-weight="400" text-anchor="middle" fill="#9abec5">Resources or text</text></g>
+<rect x="-181.31" y="23" width="46.62" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="-158" y="38" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Stage</text>
+<rect x="-183.19" y="94.5" width="50.38" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="-158" y="109.5" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Select</text>
+<rect x="133.44" y="23" width="49.12" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="158" y="38" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Check</text>
+<rect x="-21" y="94.5" width="42" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="0" y="109.5" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Send</text>
+</g>
+</svg>

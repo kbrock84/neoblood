@@ -5,9 +5,11 @@ pub fn chat_draft() -> Editor {
     Editor { doc:ui.doc.Document.new("",.{edits:512,bytes:262144}),focus:true,insert:true }
 }
 
+pub fn has_draft(t: Task) -> bool { t.draft.doc.len() > 0 || !t.attachments.is_empty() }
+
 pub fn unsent_chat(d: Desk) -> bool {
     for t in d.tasks {
-        if !t.queued.is_empty() || t.draft.doc.len() > 0 { return true }
+        if !t.queued.is_empty() || has_draft(t) { return true }
     }
     false
 }
@@ -16,7 +18,7 @@ pub fn unsent_chat(d: Desk) -> bool {
 pub fn focus_chat(mut d: Desk,mut p: Picker) needs { Adapter } {
     if d.tasks.is_empty() || !d.tasks[d.selected].chat || d.tasks[d.selected].done {
         // An explicitly selected closed draft needs its own recovery path.
-        let recovery = !d.tasks.is_empty() && d.tasks[d.selected].done && d.tasks[d.selected].draft.doc.len() > 0
+        let recovery = !d.tasks.is_empty() && d.tasks[d.selected].done && has_draft(d.tasks[d.selected])
         let i = d.tasks.len()
         while !recovery && i > 0 {
             i -= 1
@@ -33,14 +35,14 @@ pub fn focus_chat(mut d: Desk,mut p: Picker) needs { Adapter } {
     enter_chat(mut d)
 }
 
-pub fn choose_chat(mut d: Desk,mut e: Editor,provider: str) needs { Adapter } {
+pub fn choose_chat(mut d: Desk,mut e: Editor,provider: str,fresh: bool = false) needs { Adapter } {
     // Never carry a closed session's draft to a different provider.
     let next = d.next
     let resume = 0u64
     let target = provider.clone()
-    if !d.tasks.is_empty() {
+    if !fresh && !d.tasks.is_empty() {
         let t = d.tasks[d.selected]
-        if t.done && t.draft.doc.len() > 0 && t.provider.split("@")[0] == provider {
+        if t.done && has_draft(t) && t.provider.split("@")[0] == provider {
             resume = t.id
             target = t.provider.clone()
         }
@@ -49,10 +51,16 @@ pub fn choose_chat(mut d: Desk,mut e: Editor,provider: str) needs { Adapter } {
     if d.next == next { return }
     if resume != 0 {
         let draft = chat_draft()
+        let refs: Vec<Attachment> = []
         for i in 0..d.tasks.len() {
-            if d.tasks[i].id == resume { std.mem.swap(mut draft,mut d.tasks[i].draft); break }
+            if d.tasks[i].id == resume {
+                std.mem.swap(mut draft,mut d.tasks[i].draft)
+                std.mem.swap(mut refs,mut d.tasks[i].attachments)
+                break
+            }
         }
         d.tasks[d.selected].draft = move draft
+        d.tasks[d.selected].attachments = move refs
     }
     enter_chat(mut d)
 }
@@ -67,8 +75,15 @@ priv fn enter_chat(mut d: Desk) {
     if !d.tasks[i].draft.insert { let _ = press(mut d.tasks[i].draft,'a') }
 }
 
+// Keep a context-bearing prompt and its staged references together until
+// the adapter acknowledges the turn or restores the original draft.
+pub fn pending_context(t: Task) -> bool {
+    !t.queued.is_empty() && !t.attachments.is_empty()
+}
+
 pub fn chat_paste(mut d: Desk,text: str) {
     let i = d.selected
+    if pending_context(d.tasks[i]) { d.feedback = "Connecting / context pending"; return }
     if d.tasks[i].draft.insert {
         insert_text(mut d.tasks[i].draft,text.replace("\r\n","\n").replace("\r","\n"))
     }
@@ -86,6 +101,7 @@ pub fn chat_key(mut d: Desk,code: u32,mods: u8) needs { Adapter, std.sys.Fs, std
         let _ = press(mut d.tasks[i].draft,ESC)
         return
     }
+    if pending_context(d.tasks[i]) { d.feedback = "Connecting / context pending"; return }
     let key = if mods == terminal.MOD_CTRL && code == 'r' { 18u32 }
         else if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) != 0 { return }
         else if code == terminal.KEY_LEFT { 'h' }
@@ -121,18 +137,25 @@ pub fn chat_key(mut d: Desk,code: u32,mods: u8) needs { Adapter, std.sys.Fs, std
 // Use stable task IDs. A session can finish while its row is highlighted.
 pub fn chat_list(mut p: Picker,d: Desk,from_chat: bool) {
     p = Picker { mode:"OPEN CHATS",from_chat }
+    p.rows.push(.{key:"+",title:"New chat",detail:"Choose provider"})
     for i in 0..d.tasks.len() {
         let t = d.tasks[i]
         if !t.chat || t.done { continue }
         let mark = if i == d.selected { "*" } else { " " }
-        let draft = if t.draft.doc.len() > 0 { "  +draft" } else { "" }
+        let draft = if has_draft(t) { "  +draft" } else { "" }
         p.rows.push(.{key:"$mark #${t.id}",title:t.provider.clone(),detail:"${t.state}$draft",index:t.id})
     }
-    if p.rows.is_empty() { p.hint = "No open chats / Ctrl-L to start" }
     filter_picker(mut p)
+    if p.matches.len() > 1 { p.index = 1 }
 }
 
-pub fn switch_chat(mut ws: Workspace,id: u64) {
+pub fn switch_chat(mut ws: Workspace,id: u64) needs { Adapter } {
+    if id == 0 {
+        let back = ws.picker.from_chat
+        ws.picker = Picker {mode:"ACP PROVIDERS",from_chat:back,after:":new-chat"}
+        refresh_search(mut ws.desk,mut ws.picker)
+        return
+    }
     for i in 0..ws.desk.tasks.len() {
         let t = ws.desk.tasks[i]
         if t.id == id && t.chat && !t.done {
@@ -156,7 +179,7 @@ pub fn chat_leader(mut ws: Workspace) -> bool {
     if draft.insert || draft.modal.visual || !draft.command.is_empty() || !draft.modal.prefix.is_empty() { return false }
     ws.picker = Picker {mode:"SPACE",from_chat:true}
     for a in ws.registry.actions {
-        if (a.command == ":chats" || is_control(a.command)) && !a.keys.is_empty() {
+        if (a.command == ":chats" || is_control(a.command) || a.command == ":attachments") && !a.keys.is_empty() {
             ws.picker.rows.push(.{key:a.keys.clone(),title:a.title.clone(),command:a.command.clone()})
         }
     }

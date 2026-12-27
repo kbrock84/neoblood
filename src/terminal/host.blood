@@ -116,7 +116,8 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
                 ws.desk.tasks[ws.desk.selected].draft.modal.height = body
             }
             if ws.picker.mode == "HOVER" && w >= 36 && h >= 10 { prepare_hover(mut ws.picker,scr.grid) }
-            if w >= 88 { finder_preview(mut ws.picker) }
+            if ws.picker.mode == "ATTACH FILE" { preview_context(mut ws,e) }
+            else if w >= 88 { finder_preview(mut ws.picker) }
             if page == .Edit { workspace_paint(mut scr.grid,e,ws,layer,display) }
             else { welcome(mut scr.grid,page,layer,display) }
             frame += 1

@@ -1,0 +1,14 @@
+diagram[Neoblood   /   Chat context](down dark)
+editor = [Editor | Selection / line / file](round red 202x68)
+finder = [Project search | Type @ in chat](round red 202x68)
+draft = [Draft attachments | Local snapshots](round purple 202x68)
+remove = [Inspect or remove | Space ax](round purple 202x68)
+turn = [Single ACP turn | Resources or text](round teal 202x68)
+grid(gap 114x75) {
+  {editor}, {draft}, {remove}
+  {finder}, {turn}
+}
+{editor} -Stage> {draft}
+{finder} -Select> {draft}
+{draft} -Check> {remove}
+{draft} -Send> {turn}

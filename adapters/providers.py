@@ -6,6 +6,7 @@ import shutil
 import stat
 import time
 from pathlib import Path
+from urllib.parse import quote
 import tempfile
 from controls import Controls
 from review import parse_notes, review_prompt
@@ -71,6 +72,22 @@ def permission(params):
     return option["optionId"], question
 
 
+def prompt_blocks(text, attachments, embedded):
+    blocks = [{"type": "text", "text": text}]
+    if len(attachments) > 8 or sum(len(a["text"].encode()) for a in attachments) > 65536:
+        raise ValueError("Too much context")
+    for item in attachments:
+        ref, source = item["name"], item["text"]
+        # Use a private URI. The provider has no access to the source path via ACP.
+        if embedded:
+            blocks.append({"type": "text", "text": "@" + ref})
+            blocks.append({"type": "resource", "resource": {
+                "uri": "neoblood://snapshot/" + quote(ref, safe=""), "text": source, "mimeType": "text/plain"}})
+        else:
+            blocks[0]["text"] += f"\n\n@{ref}\n{source}"
+    return blocks
+
+
 class Session:
     def __init__(self, job, directory):
         self.job = job
@@ -79,6 +96,7 @@ class Session:
         self.directory = Path(directory)
         self.file = self.directory / "buffer.txt"
         self.context = False
+        self.embedded = False
         self.reviewing = job.req.get("op") == ":review"
         self.answer = ""
         self.streaming = ""
@@ -216,6 +234,7 @@ class Session:
                                                           "writeTextFile": self.context}})
         if info["protocolVersion"] != 1:
             raise ValueError("Unsupported ACP version")
+        self.embedded = info.get("agentCapabilities", {}).get("promptCapabilities", {}).get("embeddedContext") is True
         self.job.emit(f"+ {name}   /   ACP v1")
         session = await self.call("session/new", cwd=str(self.directory), mcpServers=[])
         self.sid = session["sessionId"]
@@ -235,13 +254,13 @@ class Session:
             for identifier in list(ids)[:18]:
                 self.job.emit(identifier)
 
-    async def prompt(self, text):
+    async def prompt(self, text, attachments=()):
         before = self.job.req["source"]
         if self.context:
             text += f"\n\nSelected snapshot: {self.file}\n{before}"
         try:
             stop = await self.call("session/prompt", sessionId=self.sid,
-                                   prompt=[{"type": "text", "text": text}])
+                                   prompt=prompt_blocks(text, attachments, self.embedded))
         except asyncio.CancelledError:
             try:
                 await asyncio.wait_for(self.send(method="session/cancel", params={"sessionId": self.sid}), .025)
@@ -289,10 +308,13 @@ async def agent(job):
             notes = parse_notes(session.answer, r["source"])
             job.emit(f"{len(notes)} line notes", "notes", before=json.dumps(notes, ensure_ascii=False))
             return
+        attachments = r.get("attachments", [])
         while True:
             if text:
-                job.emit("> " + text, "prompt")
-                await asyncio.wait_for(session.prompt(text), 120)
+                labels = "".join("  @" + a["name"] for a in attachments)
+                job.emit("> " + text + labels, "prompt")
+                await asyncio.wait_for(session.prompt(text, attachments), 120)
+                attachments = []
             # A snapshot grants access for a single turn only.
             if r["op"] != ":chat" or session.context:
                 return
@@ -308,6 +330,7 @@ async def agent(job):
                 job.followup = None
             if follow["op"] == ":say":
                 text = follow["arg"]
+                attachments = follow.get("attachments", [])
             else:
                 text = ""
                 try:
