@@ -1,19 +1,23 @@
 diagram[Neoblood   /   Chat controls](down dark)
 
-editor = [Editor | Ctrl+L to focus chat](round red 198x72)
-picker = [No open chat | Pick an ACP provider](round teal 198x72)
-draft = [Chat   /   Insert | Enter adds a line](round purple 198x72)
-normal = [Chat   /   Normal | Space a j switches chats](round purple 198x72)
-send = [Send | Selected ACP session](round teal 198x72)
-back = [Editor | Keep the draft](round red 198x72)
+editor = [Editor | Ctrl+L or Space a j](round red 226x72)
+picker = [New chat | Pick an ACP provider](round purple 226x72)
+live = [Live chat | Keep the current session](round teal 226x72)
+stopped = [Reopen chat | Keep transcript and draft](round purple 226x72)
+draft = [Local draft | Esc then Enter to send](round red 226x72)
+fresh = [Fresh connection | Earlier messages stay local](round teal 226x72)
+restore = [Load saved session | Keep draft if load fails](round teal 226x72)
 
-grid(gap 110x74) {
-  {picker}, {editor}, {back}
-  {draft}, {normal}, {send}
+grid(gap 68x68) {
+  ., {editor}, .
+  {picker}, {live}, {stopped}
+  ., {draft}, .
+  {fresh}, ., {restore}
 }
-{editor} -No chat> {picker}
-{picker} -Enter> {draft}
-{editor} -Resume> {draft}
-{draft} -Esc> {normal}
-{normal} -Enter> {send}
-{normal} -Ctrl+H> {back}
+{editor} > {picker}
+{editor} > {live}
+{editor} > {stopped}
+{picker} > {draft}
+{stopped} > {draft}
+{draft} -No saved session> {fresh}
+{draft} -Saved session> {restore}

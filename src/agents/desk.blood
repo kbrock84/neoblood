@@ -57,7 +57,6 @@ pub struct Task {
     management: bool = false
     chat: bool = false
     reassign: bool = false
-    transient: bool = false
     project: bool = false
     resume: str = ""
     proposed_tree: str = ""
@@ -159,14 +158,6 @@ priv fn event(mut d: Desk, r: Reply) {
             d.tasks[i].state = r.tag.clone()
             d.tasks[i].done = true
             d.tasks[i].ask.clear()
-        }
-        if r.tag == "idle" && d.tasks[i].chat {
-            // The worker is closing this idle connection. Keep a local chat
-            // available for a new connection, with no outstanding requests.
-            d.tasks[i].state = "draft"
-            d.tasks[i].id = d.next
-            d.next += 1
-            d.tasks[i].controls.clear()
         }
         if r.tag == "library_changed" { d.library_changed = true; return }
         if r.tag == "session" && d.tasks[i].chat {
@@ -287,8 +278,9 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str,workflow: str = "") nee
     let provider = if op == ":acp" || op == ":chat" { arg.split(" ")[0].clone() }
         else if op == ":opencode" { "opencode" } else { "" }
     let title = if op == ":acp" || op == ":chat" { "ACP $provider" } else { op.clone() }
-    let snapshot = op == ":chat" && arg.starts_with("$provider @buffer ")
-    d.tasks.push(.{id,owner:e.identity,rev:e.doc.rev(),title,path:path.clone(),provider,chat:op == ":chat",transient:snapshot})
+    // Snapshot grants last one turn. Do not offer them as a chat to reopen.
+    let chat = op == ":chat" && !arg.starts_with("$provider @buffer ")
+    d.tasks.push(.{id,owner:e.identity,rev:e.doc.rev(),title,path:path.clone(),provider,chat})
     let source = if op == ":plan" || (op == ":parallel" && !arg.is_empty()) { "" } else { e.doc.to_str() }
     enqueue(mut d,.{id,op:op.clone(),arg:arg.clone(),path,source,rev:e.doc.rev(),at:cursor_at(e)})
 }
@@ -379,6 +371,7 @@ pub fn task_command(mut d: Desk,mut e: Editor,cmd: str) -> bool needs { Adapter 
         if d.tasks[i].done { e.note = "Already finished"; return true }
         if op == ":cancel" && d.tasks[i].state == "draft" {
             d.tasks[i].state = "cancelled"
+            d.tasks[i].chat = false
             d.tasks[i].done = true
             d.tasks[i].attachments.clear()
             d.tasks[i].draft = chat_draft()
@@ -472,14 +465,16 @@ pub fn queue_message(mut d: Desk,op: str,text: str,attach: bool = false) {
     if attach {
         for item in d.tasks[d.selected].attachments { refs.push(.{name:item.name.clone(),text:item.text.clone()}) }
     }
+    let resume = if op == ":chat" { d.tasks[d.selected].resume.clone() } else { "" }
     enqueue(mut d,.{id,op:op.clone(),arg:text.clone(),path:"",source:"",rev:0,at:0,attachments:move refs,
-        project:d.tasks[d.selected].project,resume:d.tasks[d.selected].resume.clone()})
+        project:d.tasks[d.selected].project,resume})
 }
 
 pub fn send_chat(mut d: Desk) needs { Adapter } {
     let i = d.selected
+    reopen_chat(mut d)
     let state = d.tasks[i].state.clone()
-    if d.tasks[i].done { d.feedback = "Session closed / Ctrl-H then Ctrl-L"; return }
+    if d.tasks[i].done { d.feedback = "Session closed"; return }
     if state != "ready" && state != "draft" { d.feedback = "Wait for ready / draft kept"; return }
     if d.tasks[i].reassign { d.feedback = "Confirm access / Space a w"; return }
     let text = d.tasks[i].draft.doc.to_str()
@@ -499,12 +494,22 @@ pub fn send_chat(mut d: Desk) needs { Adapter } {
     d.tasks[i].draft.insert = false
 }
 
-test "idle worktree chats can reconnect without consuming replies from the retired connection" {
-    let d = Desk {next:2}
-    d.tasks.push(.{id:1,owner:0,rev:0,path:"",title:"ACP probe",chat:true,state:"ready",resume:"old"})
-    event(mut d,.{id:1,tag:"idle",text:"",before:"",after:"",at:0})
-    event(mut d,.{id:1,tag:"done",text:"",before:"",after:"",at:0})
-    assert movable(d) && d.tasks[0].id == 2 && d.tasks[0].resume == "old"
-    d.tasks[0].ask = "Review?"
-    assert !movable(d)
+test "a retired chat remains selectable and rejects late replies after local reopen" {
+    let d = Desk {next:4,selected:1}
+    d.tasks.push(.{id:1,owner:1,rev:0,path:"",title:"ACP other",chat:true,state:"ready",provider:"other"})
+    d.tasks.push(.{id:2,owner:1,rev:0,path:"",title:"ACP cursor",chat:true,provider:"cursor",
+        resume:"saved",queued:"my draft",attachments:[.{name:"selection",text:"sample"}]})
+    d.tasks.push(.{id:3,owner:1,rev:0,path:"",title:"ACP one-shot",done:true})
+    let picker = Picker {}
+    chat_list(mut picker,d,false)
+    assert picker.rows.len() == 3 && picker.rows[2].index == 2
+    event(mut d,.{id:2,tag:"cancelled",text:"Cancelled",at:0,before:"",after:""})
+    chat_list(mut picker,d,false)
+    assert picker.rows.len() == 3 && picker.rows[2].detail.contains("reopen")
+    reopen_chat(mut d)
+    assert d.tasks[1].id == 4 && d.tasks[1].resume == "saved" && !d.tasks[1].done
+    assert d.tasks[1].draft.doc.to_str() == "my draft" && d.tasks[1].attachments.len() == 1
+    assert d.pending.is_empty() && d.tasks[0].state == "ready"
+    event(mut d,.{id:2,tag:"done",text:"Finished",at:0,before:"",after:""})
+    assert d.tasks[1].state == "draft" && running(d) == 1
 }

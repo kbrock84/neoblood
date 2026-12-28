@@ -10,9 +10,18 @@ from time import monotonic, sleep
 repo = Path(__file__).resolve().parents[1]
 
 
+server = 0
+
+
 def tm(*args):
-    return check_output(["tmux", "-S", str(root / "sock"), "-f", "/dev/null", *args],
-                        cwd=root, text=True, timeout=5)
+    global server
+    socket = root / f"tm{server}"
+    result = check_output(["tmux", "-S", str(socket), "-f", "/dev/null", *args],
+                          cwd=root, text=True, timeout=5)
+    # A stopped server may still be unlinking its socket when a test restarts.
+    if args[0] == "kill-server":
+        server += 1
+    return result
 
 
 def send(*keys):

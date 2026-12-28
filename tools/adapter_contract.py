@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "adapters"))
 import language
 from discover import discover
 from main import Job
-from providers import available_providers, permission, Session
+from providers import agent, available_providers, permission, Session
 
 
 def check_cursor():
@@ -127,6 +127,22 @@ exit {status}
 
 
 async def check():
+    # Assigning or reconnecting to a real checkout must not inherit the
+    # temporary workspace's automatic Cursor trust.
+    with tempfile.TemporaryDirectory() as tmp, patch.object(Path, "cwd", return_value=Path(tmp)):
+        (Path(tmp) / ".git").mkdir()
+        job = Mock(req=dict(op=":chat", arg="cursor", project=True, resume="previous"))
+        job.argv = lambda group, name, default: default
+        job.start = AsyncMock(side_effect=FileNotFoundError("stop before launching"))
+        with patch("providers.check_cursor", new=AsyncMock()):
+            try:
+                await agent(job)
+            except FileNotFoundError:
+                pass
+        job.start.assert_awaited_once()
+        assert job.start.await_args.args[0] == ["cursor-agent", "acp"]
+        assert job.start.await_args.kwargs["cwd"] == tmp
+
     with patch.object(Path, "is_file", return_value=False):
         assert language.preset("c")[0].endswith("/clangd")
         assert language.preset("markdown")[-2].endswith("/marksman")

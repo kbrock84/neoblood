@@ -40,7 +40,7 @@ pub fn draw_composer(mut g: terminal.Grid,d: Desk,branch: str) {
     label(mut g,11,h-2,w-11,action,TEXT,BASE)
     let help = if !task.ask.is_empty() { "Permission pending / Ctrl-H to review" }
         else if !d.feedback.is_empty() { d.feedback.clone() }
-        else if task.done { "Session closed / Ctrl-H then Ctrl-L" }
+        else if task.done { "Session closed / reconnect on send" }
         else if task.reassign { "Confirm access / Esc then Space a w" }
         else if task.state == "draft" && !task.feed.lines.is_empty() {
             if task.resume.is_empty() { "Local history / new session on send" } else { "Reconnect on send" }

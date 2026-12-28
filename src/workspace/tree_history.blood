@@ -55,7 +55,7 @@ pub fn save_history(mut ws: Workspace) needs { std.sys.Fs, std.os.Libc } {
     let indices: Vec<u64> = []
     for i in 0..ws.desk.tasks.len() {
         let t = ws.desk.tasks[i]
-        if !t.chat || t.transient || t.state == "cancelled" || t.feed.lines.is_empty() && t.resume.is_empty() { continue }
+        if !t.chat || t.state == "cancelled" || t.feed.lines.is_empty() && t.resume.is_empty() { continue }
         if ws.desk.selected == i { saved.selected = saved.chats.len() }
         saved.chats.push(.{provider:t.provider.clone(),feed:Feed {},resume:t.resume.clone(),project:t.project || t.reassign})
         indices.push(i)

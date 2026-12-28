@@ -37,6 +37,7 @@ priv fn stage_reference(mut d: Desk,move item: Attachment) {
     if !d.tasks[i].queued.is_empty() { d.feedback = "Wait for send"; return }
     let total = item.text.len()
     for ref in d.tasks[i].attachments { total += ref.text.len() }
+    reopen_chat(mut d)
     if d.tasks[i].done { d.feedback = "Session closed"; return }
     if total > 65536 || d.tasks[i].attachments.len() >= 8 { d.feedback = "Context limit / 8 items or 64 KiB"; return }
     if item.name.len() > 1024 || item.name.contains("\n") || !is_text(item.name) { d.feedback = "Invalid filename"; return }

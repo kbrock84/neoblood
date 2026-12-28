@@ -120,7 +120,7 @@ class Job:
     async def run(self):
         try:
             op = self.req["op"]
-            # Interactive chats have separate idle and per-turn deadlines.
+            # Interactive chats bound each turn and keep the connection between turns.
             timeout = None if op == ":chat" else 900 if op in (":parallel", ":run-draft", ":install", ":update") else 120
             handler = HANDLERS[op]
             if op == ":update" and self.req["arg"].strip() in ("editor", "all"):

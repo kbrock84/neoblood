@@ -3,7 +3,7 @@ namespace neoblood
 pub fn global_chats(mut p: Picker,ws: Workspace) {
     let folder = if ws.tree.label.is_empty() { ws.tree.path.clone() } else { ws.tree.label.clone() }
     for t in ws.desk.tasks {
-        if !t.chat || t.done { continue }
+        if !t.chat { continue }
         let mark = if !t.ask.is_empty() { "approval" } else if has_draft(t) { "draft" } else { t.state.clone() }
         p.rows.push(.{title:"${t.provider}   /   $folder",key:"#${t.id}",detail:mark,index:t.id,
             path:ws.tree.path.clone(),command:ws.tree.identity.clone()})

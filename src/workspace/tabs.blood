@@ -350,7 +350,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             if after == ":builder" { begin_builder(mut ws.desk,provider); e.note.clear() }
             else if review { let _ = review_command(mut ws,mut e,":review $provider") }
             else {
-                choose_chat(mut ws.desk,mut e,provider,after == ":new-chat")
+                choose_chat(mut ws.desk,mut e,provider)
                 if ws.desk.composing && context_action(after) { context_picker(mut ws,mut e,after) }
                 if ws.desk.composing && is_control(after) { pick_control(mut ws,after) }
             }
