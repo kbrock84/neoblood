@@ -97,10 +97,11 @@ pub fn room_cells(mut g: terminal.Grid,room: RoomLayer,d: Dungeon,f: Field) {
         let p = world(d,i)
         let t = tile(d,p)
         let s = d.state
+        if p == s.rat || p == s.wisp { continue }
         let seal = ward(s,p)
         let lit = motion_glow(d,p)
         let tag = if lit { std.text.from_scalar(floor_mark(d,p)) }
-            else if floor_letter(d,p) != 0 || (in_gallery(p) && (locked(s,p) || p == CHEST)) { glyph(d,p) }
+            else if carved(d,p) || (in_gallery(p) && (locked(s,p) || p == CHEST)) { glyph(d,p) }
             else if p == d.stairs { ">" } else if t == 'A' || t == 'B' { std.text.from_scalar(t) }
             else if t == 'H' || t == 'h' { "hex" } else if t == 'W' || t == 'w' { "w" }
             else if p == s.vial { "+" } else if seal { "*" }
@@ -112,6 +113,9 @@ pub fn room_cells(mut g: terminal.Grid,room: RoomLayer,d: Dungeon,f: Field) {
             continue
         }
         let x = fx(f,i)+(f.w-tag.len())/2
-        label(mut g,x,fy(f,i)+f.h/2,tag.len(),tag,if seal { GOLD } else if tag == "!" { ROSE } else { MINT },PANEL)
+        let text = carved(d,p)
+        let ink = if seal { GOLD } else if text { STONE_INK } else if tag == "!" { ROSE } else { MINT }
+        let base = if text { half_color(room.canvas,i%15*20+4,i/15*20+10) } else { PANEL }
+        label(mut g,x,fy(f,i)+f.h/2,tag.len(),tag,ink,base)
     }
 }

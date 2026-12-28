@@ -1,38 +1,50 @@
 namespace neoblood
 
-// Five rows of three dots, cut into the stone as part of the static floor.
+// A stone carries a five by seven carving. Each byte is one row, top to
+// bottom. The narrow strokes leave the texture and grout visible.
 priv fn inscription(ch: u32) -> u64 {
     match ch {
-        'A' => 0o25755, 'B' => 0o65656, 'C' => 0o34443, 'D' => 0o65556,
-        'E' => 0o74647, 'F' => 0o74644, 'G' => 0o34553, 'H' => 0o55755,
-        'I' => 0o72227, 'J' => 0o11152, 'K' => 0o55655, 'L' => 0o44447,
-        'M' => 0o57755, 'N' => 0o57555, 'O' => 0o25552, 'P' => 0o65644,
-        'Q' => 0o25573, 'R' => 0o65655, 'S' => 0o34216, 'T' => 0o72222,
-        'U' => 0o55557, 'V' => 0o55552, 'W' => 0o55775, 'X' => 0o55255,
-        'Y' => 0o55222, 'Z' => 0o71247, '(' => 0o24442, ')' => 0o21112,
-        '=' => 0o07070, 'x' => 0o00525, '+' => 0o02720, '>' => 0o42124,
-        'w' => 0o00577, 'h' => 0o44655, '*' => 0o25752, _ => 0
+        'A' => 0x0e11111f111111, 'B' => 0x1e11111e11111e, 'C' => 0x0f10101010100f,
+        'D' => 0x1e11111111111e, 'E' => 0x1f10101e10101f, 'F' => 0x1f10101e101010,
+        'G' => 0x0f10101711110e, 'H' => 0x1111111f111111, 'I' => 0x0e04040404040e,
+        'J' => 0x0702020202120c, 'K' => 0x11121418141211, 'L' => 0x1010101010101f,
+        'M' => 0x111b1515111111, 'N' => 0x11191515131111, 'O' => 0x0e11111111110e,
+        'P' => 0x1e11111e101010, 'Q' => 0x0e11111115120d, 'R' => 0x1e11111e141211,
+        'S' => 0x0f10100e01011e, 'T' => 0x1f040404040404, 'U' => 0x1111111111110e,
+        'V' => 0x111111110a0a04, 'W' => 0x1111111515150a, 'X' => 0x11110a040a1111,
+        'Y' => 0x11110a04040404, 'Z' => 0x1f01020408101f,
+        '0' => 0x0e11131519110e, '1' => 0x040c040404040e, '2' => 0x0e11010204081f,
+        '3' => 0x1e01010e01011e, '4' => 0x02060a121f0202, '5' => 0x1f10101e01011e,
+        '6' => 0x0e10101e11110e, '7' => 0x1f010204080808, '8' => 0x0e11110e11110e,
+        '9' => 0x0e11110f01010e, 'x' => 0x0000110a040a11, 'h' => 0x10101e11111111,
+        'w' => 0x0000111115150a, '(' => 0x02040808080402, ')' => 0x08040202020408,
+        '{' => 0x03040408040403, '}' => 0x18040402040418, '=' => 0x00001f001f0000,
+        '+' => 0x0004041f040400, '-' => 0x0000001f000000, '*' => 0x00150e1f0e1500,
+        '<' => 0x01020408040201, '>' => 0x10080402040810, '/' => 0x01010204081010,
+        '!' => 0x04040404040004, '&' => 0x0c12120c15120d, '|' => 0x04040404040404,
+        ';' => 0x00040400040408, ':' => 0x00040400040400, '.' => 0x00000000000606,
+        ',' => 0x00000000040408, _ => 0
     }
 }
 
-priv fn inscribe(mut c: render.blood.Canvas,p: render.blood.V2,ch: u32,ink: u32) {
+priv fn inscribe(mut c: render.blood.Canvas,p: render.blood.V2,ch: u32,ink: u32,alpha: f64 = 1.0) {
     let bits = inscription(ch)
-    for i in 0..15u64 {
-        if bits%2 != 0 { dotbox(mut c,p.x+1.0-(i%3).to_f64()*2.0,p.y+3.0-(i/3).to_f64()*2.0,2.0,2.0,ink) }
-        bits /= 2
+    for row in 0..7u64 {
+        let mask = bits%256
+        for col in 0..5u64 {
+            if mask%2 != 0 { dotbox(mut c,p.x+2.0-col.to_f64(),p.y+3.0-row.to_f64(),1.0,1.0,ink,alpha) }
+            mask /= 2
+        }
+        bits /= 256
     }
 }
 
-pub fn paint_verse(mut c: render.blood.Canvas,d: Dungeon) {
-    for i in 0..AREA {
-        let ch = floor_letter(d,i)
-        if ch == 0 { continue }
-        let p = floor_center(i)
-        let start = ch != 0 && floor_letter(d,i-1) == 0
-        dotbox(mut c,p.x-8.0,p.y-8.0,16.0,16.0,if start { 0x10392fu32 } else { 0x140e18u32 },0.9)
-        inscribe(mut c,p,ch,if start { MINT } else { TEXT })
-        if start { dotbox(mut c,p.x-5.0,p.y+6.0,10.0,1.0,MINT) }
-    }
+// A dark upper lip and a reflected lower edge are baked into the terrain.
+// Only the current reachable marks need to be lit again on moving frames.
+pub fn engrave(mut c: render.blood.Canvas,p: render.blood.V2,ch: u32,stone: u32) {
+    inscribe(mut c,p.plus(point(0.0,-1.0)),ch,0x06050d,0.88)
+    inscribe(mut c,p.plus(point(0.0,1.0)),ch,stone,0.38)
+    inscribe(mut c,p,ch,0xe1d2c9,0.43)
 }
 
 pub fn gallery_prop(mut c: render.blood.Canvas,s: Turn,p: u64,at: render.blood.V2) {
@@ -77,13 +89,33 @@ pub fn familiar(mut c: render.blood.Canvas,kind: str,at: render.blood.V2,t: f64)
 pub fn light_mark(mut c: render.blood.Canvas,d: Dungeon,p: u64,at: render.blood.V2) {
     let find = d.prefix == "f" || d.prefix == "F"
     let ink = if find { GOLD } else { MINT }
-    c.disc(at,12.0,ink,0.17)
-    for offset in [-9.0f64,8.0f64] {
-        dotbox(mut c,at.x+offset,at.y-6.0,1.0,12.0,ink)
-        dotbox(mut c,at.x-6.0,at.y+offset,12.0,1.0,ink)
+    let mark = floor_mark(d,p)
+    c.disc(at,9.0,ink,0.09)
+    c.disc(at,6.0,ink,0.13)
+    if floor_letter(d,p) == mark {
+        inscribe(mut c,at,mark,ink)
+    } else if find {
+        dotbox(mut c,at.x-5.0,at.y-5.0,10.0,10.0,0x211521)
+        inscribe(mut c,at,mark,ink)
     }
-    if find && floor_letter(d,p) == 0 {
-        dotbox(mut c,at.x-7.0,at.y-7.0,14.0,14.0,0x211521)
-        inscribe(mut c,at,floor_mark(d,p),GOLD)
+    dotbox(mut c,at.x-4.0,at.y+6.0,9.0,1.0,ink,0.88)
+}
+
+test "the floor font covers every motion mark in the opening and the code gallery" {
+    let supported = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789xhw(){}=+-*<>/!&|;:.,"
+    for i in 0..supported.len() { assert inscription(supported.byte(i).to_u32()) != 0 }
+    assert inscription(' ') == 0
+    for depth in 1..10u64 {
+        let d = dungeon(depth,depth*37)
+        for i in 0..AREA {
+            let ch = floor_letter(d,i)
+            if ch != 0 { assert inscription(ch) != 0 }
+        }
     }
+    let c = render.blood.Canvas.create(20,20,20.0)
+    c.background(0x201525)
+    engrave(mut c,point(10.0,10.0),'I',0xb98369)
+    assert c.rgb[(10*20+10)*3] > 32
+    assert c.rgb[(6*20+10)*3] < 32 && c.rgb[(14*20+10)*3] > 32
+    assert c.rgb[(3*20+3)*3] == 32
 }

@@ -42,6 +42,12 @@ Neoblood owns editing, window focus and drawing. External tools propose changes 
 
 [Full-size SVG](hunt.braki.svg)
 
+### Reading the stone
+
+The floor stores each line once. A shadow along the upper edge of each letter and a lighter lower edge make the grooves visible against the stone. Mint marks the next word motions. Gold marks the available characters while you aim with `f` or `F`.
+
+[![Cached inscriptions share their letters with the motion resolver. The room highlights reachable tiles while the map distinguishes creatures from letters.](engraving.braki.svg)](engraving.braki)
+
 ## Who owns a run?
 
 [Quick runs](https://github.com/kbrock84/neoblood/pull/25), [attached events](https://github.com/kbrock84/neoblood/pull/43), [the workspace](https://github.com/kbrock84/neoblood/pull/44) and [ACP clients](https://github.com/kbrock84/neoblood/pull/45) are in review. See the [harness design](https://github.com/kbrock84/neoblood/pull/27), [durable architecture](https://github.com/kbrock84/neoblood/pull/49) and [recovery experiment](https://github.com/kbrock84/neoblood/pull/51).

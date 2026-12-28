@@ -50,6 +50,8 @@ def explore():
     expect("SEALS 1", "TURN 0", absent="Summon Rook")
     send("fW")
     expect("TURN 1", "SEALS 0")
+    send("wewf)F(")
+    expect("TURN 6", "SEALS 0")
     tm("resize-window", "-x", "36", "-y", "10")
     expect("LV 2", "w next", "SEALS 0")
     send("m")
