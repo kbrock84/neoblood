@@ -277,7 +277,7 @@
      }
 -    if op != ":compose" && !connect_worker(mut d) { e.note = "Missing adapters / Python 3"; return }
 +    if op != ":compose" {
-+        e.note = if op == ":chat" || op == ":acp" || op == ":opencode" { "Use Chat tab or desktop ACP" }
++        e.note = if op == ":chat" || op == ":acp" || op == ":opencode" { "F1 then c for chat or desktop ACP" }
 +            else { "Requires desktop Neoblood" }
 +        return
 +    }

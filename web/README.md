@@ -1,6 +1,6 @@
 # neoblood.dev
 
-Static Worker assets for neoblood.dev. The full-window editor loads a single Blood WASM workspace on demand. The valley is generated locally from a deterministic seed. The lettering and drop use the editor's own outlines. The gallery shows desktop captures. Agent chat and tool call screenshots use local ACP test clients.
+Static Worker assets for neoblood.dev. The editor opens a splash menu. Press `e` for the editor, `t` for Blood Hunt or `w` for parallel checks. Press `F1` to switch views or resume the same Blood WASM workspace. The valley is generated locally from a deterministic seed. The lettering and drop use the editor's own outlines. The gallery shows desktop captures. Agent chat and tool call screenshots use local ACP test clients.
 
 ## Build and preview
 

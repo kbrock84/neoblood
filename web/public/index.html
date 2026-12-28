@@ -141,21 +141,43 @@
   </div>
 </section>
 <section id="next" aria-label="Browser editor">
-  <div class="switch" aria-label="Workspace views" role="group">
-    <button data-scene="edit" aria-pressed="false">Editor</button>
-    <button data-scene="project" aria-pressed="false">Files</button>
-    <button data-scene="find" aria-pressed="false">Find</button>
-    <button data-scene="panes" aria-pressed="false">Splits</button>
-    <button data-scene="hunt" aria-pressed="false">Tutor</button>
-    <button data-scene="practice" aria-pressed="false">Practice</button>
-    <button data-scene="chat" aria-pressed="false">Chat</button>
-    <button data-scene="transcript" aria-pressed="false">Tool calls</button>
-    <button data-scene="review" aria-pressed="false">Review</button>
-    <button data-scene="parallel" aria-pressed="false">Parallel runs</button>
-  </div>
   <div id="playground" hidden>
+    <div id="launcher" aria-label="Neoblood start menu" role="group" hidden>
+      <div class="launch-inner">
+        <div class="launch-logo">
+          <img src="/name.svg" width="612" height="160" alt="Neoblood">
+          <div class="cut" aria-hidden="true"><b></b><b></b><b></b><b></b></div>
+        </div>
+        <div class="launch-groups">
+          <div>
+            <h3>Editor</h3>
+            <button data-scene="edit"><kbd>e</kbd>Open editor</button>
+            <button data-scene="project"><kbd>p</kbd>Browse files</button>
+            <button data-scene="find"><kbd>f</kbd>Find a file</button>
+            <button data-scene="panes"><kbd>s</kbd>Split panes</button>
+          </div>
+          <div>
+            <h3>Tutor</h3>
+            <button data-scene="hunt"><kbd>t</kbd>Blood Hunt</button>
+            <button data-scene="practice"><kbd>d</kbd>Combat drills</button>
+            <button data-scene="tutor"><kbd>i</kbd>First edit</button>
+            <button data-scene="code"><kbd>x</kbd>Extensions</button>
+          </div>
+          <div>
+            <h3>Local agents</h3>
+            <button data-scene="chat"><kbd>c</kbd>Chat</button>
+            <button data-scene="transcript"><kbd>o</kbd>Tool calls</button>
+            <button data-scene="review"><kbd>r</kbd>Review a patch</button>
+            <button data-scene="parallel"><kbd>w</kbd>Parallel checks</button>
+          </div>
+        </div>
+        <p>Press a letter or choose a command. <kbd>F1</kbd> returns here.</p>
+        <p>One Blood WASM session. Files stay in this tab. Agents are simulated.</p>
+      </div>
+    </div>
     <div class="playbar">
       <span id="status" aria-live="polite">Loading Blood WASM…</span>
+      <button id="menu" aria-controls="launcher" aria-expanded="false">F1 Menu</button>
       <button id="keys" aria-controls="guide" aria-expanded="false">Keys</button>
       <button id="expand">Full screen</button>
       <button id="reset">Reset</button>
