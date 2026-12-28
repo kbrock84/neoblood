@@ -1,0 +1,17 @@
+diagram[Blood Hunt   /   The curse above the crypt](down dark)
+input = [Controls | Motions, Ex, summons](round purple 210x70)
+turn = [Turn | Resolve one action](round red 210x70)
+prowlers = [Enemies | Patrol, warn, strike](round teal 210x70)
+gallery = [Inscription | Words and HEX wall](round purple 210x70)
+treasure = [Chest | Restore life and mana](round teal 210x70)
+allies = [Summons | Rook hits, Moth fetches](round red 210x70)
+grid(gap 100x80) {
+  {input}, {turn}, {prowlers}
+  {gallery}, {treasure}, {allies}
+}
+{input} -Play> {turn}
+{turn} -Threat> {prowlers}
+{input} -Read> {gallery}
+{gallery} -Unlock> {treasure}
+{treasure} -Mana> {allies}
+{allies} -Strike> {prowlers}

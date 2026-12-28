@@ -382,7 +382,8 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
         }
         if k == 'W' && is_demo(e) { return task_command(mut ws.desk,mut e,":flow") }
         if (k == ' ' || k == '\\') {
-            command_picker(mut ws.picker,ws.registry,if k == ' ' { "SPACE" } else { "COMMANDS" })
+            let summons = e.tutorial && e.hunt.game.level != 0 && !ws.split && !ws.desk.show
+            command_picker(mut ws.picker,ws.registry,if k == ' ' { "SPACE" } else { "COMMANDS" },summons)
             return true
         }
     }
@@ -396,6 +397,13 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
         if cmd == ":tools" { tools_picker(mut ws,false); return true }
         if context_action(cmd) { context_picker(mut ws,mut e,cmd); return true }
         if is_control(cmd) { pick_control(mut ws,cmd); return true }
+        if e.tutorial && e.hunt.game.level != 0 && !ws.split && !ws.desk.show {
+            let turn = e.hunt.game.state.time
+            if hunt_command(mut e.hunt.game,cmd) {
+                if turn != e.hunt.game.state.time { e.hunt.game.started = 1 }
+                return true
+            }
+        }
         if cmd == ":Tutor" || cmd == ":tutor" { tutor(mut ws,mut e); return true }
         if review_command(mut ws,mut e,cmd) { return true }
         if cmd == ":Practice" || cmd == ":practice" { tutor(mut ws,mut e,true); return true }

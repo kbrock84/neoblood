@@ -1,13 +1,14 @@
 namespace neoblood
 
-// Invalidate the terrain cache on every floor or camera change.
+// Immutable floor pixels and the moving view have separate lifetimes.
 pub struct RoomLayer {
     stream: render.blood.PixelStream
     canvas: render.blood.Canvas
     previous: Vec<u8> = []
     depth: u64 = 0
     seed: u64 = 0
-    camera: u64 = 0
+    terrain: Vec<u8> = []
+    camera: Camera = Camera {}
     pose: u64 = 0
     due: u64 = 0
     bounds: Placement = Placement {}
@@ -22,19 +23,27 @@ pub fn RoomLayer.redraw(mut room: RoomLayer,d: Dungeon,w: u64,h: u64,display: Di
     let old = room.bounds
     room.bounds = Placement {x:f.x,y:f.y,w:f.w*15,h:f.h*9}
     let scale = if display == .Pixels { f.h } else { 1u64 }
-    let fresh = room.depth != d.depth || room.seed != d.seed || room.camera != origin(d) || room.canvas.width != 300*scale
+    let fresh = room.depth != d.depth || room.seed != d.seed || room.canvas.width != 300*scale
     if room.canvas.width != 300*scale {
         room.canvas = render.blood.Canvas.create(300*scale,180*scale,300.0)
         if display == .Pixels { room.previous = Vec.zeroed_u8(room.canvas.rgb.len()) }
     }
     if display == .Pixels { std.mem.swap(mut room.previous,mut room.canvas.rgb) }
-    room_frame(mut room.canvas,d,ms,fresh,display == .Cells,room.pose)
+    if fresh {
+        let floor = render.blood.Canvas.create(WIDTH*20*scale,HEIGHT*20*scale,(WIDTH*20).to_f64())
+        paint_room(mut floor,d)
+        room.terrain = std.mem.take(mut floor.rgb)
+    }
+    let previous = room.camera.eye
+    room.camera.follow(d,ms,fresh || old.w == 0)
+    let shifted = previous.x != room.camera.eye.x || previous.y != room.camera.eye.y
+    crop_room(mut room.canvas,room.terrain,room.camera.eye)
+    room_frame(mut room.canvas,d,ms,room.camera,display == .Cells,room.pose)
     room.depth = d.depth
     room.seed = d.seed
-    room.camera = origin(d)
     if display != .Pixels { return false }
     room.canvas.animate = true
-    if fresh || old != room.bounds || room.stream.base.len() != room.canvas.rgb.len() { return true }
+    if fresh || shifted || old != room.bounds || room.stream.base.len() != room.canvas.rgb.len() { return true }
     // Compare with the last frame to skip duplicates, but patch against the
     // retained full image. Each Kitty patch replaces the preceding overlay.
     if room.previous == room.canvas.rgb { return false }
@@ -73,27 +82,40 @@ pub fn RoomLayer.present(mut room: RoomLayer) needs { std.sys.Stdio } fails { st
 
 // One cell contains two physical dots. Re-stamp small command labels after
 // sampling the artwork so the destination letters always stay readable.
-pub fn room_cells(mut g: terminal.Grid,canvas: render.blood.Canvas,d: Dungeon,f: Field) {
+pub fn room_cells(mut g: terminal.Grid,room: RoomLayer,d: Dungeon,f: Field) {
     for y in 0..9*f.h {
         for x in 0..15*f.w {
             let i = (x*20+10)/f.w
             let j = (y*20+5)/f.h
-            let top = half_color(canvas,i,j)
-            let bottom = half_color(canvas,i,j+10/f.h)
+            let top = half_color(room.canvas,i,j)
+            let bottom = half_color(room.canvas,i,j+10/f.h)
             label(mut g,f.x+x,f.y+y,1,"▀",top,bottom)
         }
     }
+    if room.camera.moving { return }
     for i in 0..135u64 {
         let p = world(d,i)
         let t = tile(d,p)
         let s = d.state
+        if p == s.rat || p == s.wisp { continue }
         let seal = ward(s,p)
-        let tag = if p == d.stairs { ">" } else if t == 'w' && rank(d) == 1 { "" } else if t == 'A' || t == 'B' { std.text.from_scalar(t) }
+        let lit = motion_glow(d,p)
+        let tag = if lit { std.text.from_scalar(floor_mark(d,p)) }
+            else if carved(d,p) || (in_gallery(p) && (locked(s,p) || p == CHEST)) { glyph(d,p) }
+            else if p == d.stairs { ">" } else if t == 'A' || t == 'B' { std.text.from_scalar(t) }
             else if t == 'H' || t == 'h' { "hex" } else if t == 'W' || t == 'w' { "w" }
             else if p == s.vial { "+" } else if seal { "*" }
-            else if s.hp > 0 && ground(d,p) && threatened(d,s,p) { "!" } else { "" }
+            else if ground(d,p) && threatened(d,s,p) { "!" } else { "" }
         if tag.is_empty() || p == s.hero || (p == s.foe && s.hp > 0) || (s.split && p == s.twin) { continue }
+        if lit {
+            let key = "[$tag]"
+            label(mut g,fx(f,i)+(f.w-3)/2,fy(f,i)+f.h/2,3,key,if seal || !d.prefix.is_empty() { GOLD } else { MINT },PANEL)
+            continue
+        }
         let x = fx(f,i)+(f.w-tag.len())/2
-        label(mut g,x,fy(f,i)+f.h/2,tag.len(),tag,if seal { GOLD } else if tag == "!" { ROSE } else { MINT },PANEL)
+        let text = carved(d,p)
+        let ink = if seal { GOLD } else if text { STONE_INK } else if tag == "!" { ROSE } else { MINT }
+        let base = if text { half_color(room.canvas,i%15*20+4,i/15*20+10) } else { PANEL }
+        label(mut g,x,fy(f,i)+f.h/2,tag.len(),tag,ink,base)
     }
 }

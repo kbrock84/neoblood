@@ -1,0 +1,99 @@
+namespace neoblood
+
+// Complete lines indexed by their width. Even a short passage gets a
+// whole word or expression. A long hall joins two lines with one space.
+priv fn fragment(width: u64,style: u64) -> str {
+    let lines = match width {
+        1 => ["I","X","V","Y","Z"],
+        2 => ["GO","NO","IT","UP","MY"],
+        3 => ["DIE","RUN","X()","THE","END"],
+        4 => ["HIDE","FLEE","GO()","YOUR","TOMB"],
+        5 => ["GHOST","SLEEP","RUN()","CLOSE","EYES!"],
+        6 => ["I KNOW","BEWARE","RUN();","DO NOT","FOLLOW"],
+        7 => ["YOU DIE","NO MOON","HIDE();","THE PIT","IS DEEP"],
+        8 => ["THE BELL","NO LIGHT","SLEEP();","NO MERCY","NO DAWN!"],
+        9 => ["SHUT EYES","NO BREATH","WAKE(IT);","BELOW YOU","THEY WAIT"],
+        10 => ["KEEP STILL","THEY WATCH","DRAIN(HP);","HUSH CHILD","IT LISTENS"],
+        11 => ["THEY LISTEN","HUSH OR DIE","BLEED(INK);","NOW YOU SEE","THE OLD GOD"],
+        12 => ["IT KNOWS YOU","DO NOT SLEEP","WAKE(GHOST);","DARKNESS HAS","A HUMAN FACE"],
+        13 => ["THE WELL SANG","THE DOOR SOBS","RAISE(BONES);","I HEAR VOICES","FROM THE DEEP"],
+        14 => ["THE DEAD SPEAK","THE WALLS MOVE","ALIVE = !DEAD;","THE WELL SINGS","A FUNERAL SONG"],
+        15 => ["THE WELL AWAKES","NO ONE SURVIVES","FEAR = NIGHT();","DO NOT OPEN IT!","LET THE DEAD IN"],
+        _ => ["","","","",""]
+    }
+    lines[style].clone()
+}
+
+priv fn engrave_run(mut d: Dungeon,start: u64,width: u64,stride: u64) {
+    let left = width
+    let p = start
+    while left > 0 {
+        let n = if left <= 15 { left } else { left/2 }
+        let x = p%WIDTH
+        let y = p/WIDTH
+        let choice = (d.seed%17+d.depth%13+x*3+y)%5
+        // Short lines in the first chamber form a verse around the
+        // lesson. Keep fA and fW unambiguous on later entrance rows.
+        let style = if stride == WIDTH { if choice == 2 { 1u64 } else { choice } }
+            else if y == 4 && x < 10 { 0u64 }
+            else if y == 4 && x > 14 { 2u64 }
+            else if d.depth == 1 && x < 8 {
+                match y { 2 => 0u64, 3 => 2u64, 5 => 3u64, 6 => 4u64, _ => choice }
+            } else { choice }
+        write_floor(mut d,p,fragment(n,style),stride)
+        if n == left { break }
+        left -= n+1
+        p += stride*(n+1)
+    }
+}
+
+priv fn free_slab(d: Dungeon,p: u64) -> bool {
+    if tile(d,p) != '.' || in_gallery(p) || p == d.stairs || p == d.state.vial || ward(d.state,p) { return false }
+    // Patrol beats and pickups need clear footing after the actors leave.
+    if tile_gap(p,d.rat_nest) <= 1 || tile_gap(p,d.wisp_nest) <= 1 { return false }
+    if d.depth == 1 {
+        if p >= HOME && p <= HOME+6 { return false }
+        if p >= d.stairs-6 && p < d.stairs { return false }
+    } else if p >= HOME+6 && p <= HOME+11 { return false }
+    true
+}
+
+pub fn inscribe_floor(mut d: Dungeon) {
+    // Script the opening words before filling the other runs. The mask
+    // includes spaces between words, so a vertical run cannot fill them.
+    if d.depth == 1 {
+        write_floor(mut d,HOME+1,"INK x")
+        write_floor(mut d,d.stairs-5,"WAKE")
+    } else {
+        write_floor(mut d,HOME+7,if d.depth%2 == 0 { "IF()" } else { "DUSK" })
+    }
+    let vertical = Vec.zeroed_u8(AREA)
+    let p = WIDTH
+    while p < AREA-WIDTH {
+        if !free_slab(d,p) { p += 1; continue }
+        let start = p
+        while free_slab(d,p) { p += 1 }
+        if p == start+1 { vertical[start] = 1 }
+        else { engrave_run(mut d,start,p-start,1) }
+    }
+    // In narrow north/south passages, read the lettering with j and k.
+    for i in WIDTH..AREA-WIDTH {
+        if vertical[i] == 0 { continue }
+        let end = i
+        while vertical[end] != 0 {
+            vertical[end] = 0
+            end += WIDTH
+        }
+        engrave_run(mut d,i,(end-i)/WIDTH,WIDTH)
+    }
+}
+
+test "every engraving fits its slab with intact word separators" {
+    for n in 1..16u64 {
+        for style in 0..5u64 {
+            let text = fragment(n,style)
+            assert text.len() == n && text.byte(0) != ' ' && text.byte(n-1) != ' '
+            for i in 1..n { assert text.byte(i) != ' ' || text.byte(i-1) != ' ' }
+        }
+    }
+}

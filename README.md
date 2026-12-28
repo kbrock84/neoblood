@@ -32,11 +32,11 @@ Press Esc to return to normal mode. **Space shows the shortcut menu**. Use `Spac
 
 ## Blood Hunt
 
-Press `t` on the welcome screen, `Space t` from a buffer or run `:Tutor`. Blood Hunt is a turn-based roguelike. Your mint-hooded hunter starts five steps from striking distance. Type `5l` (lowercase L), then `x` to kill the bat. You just learned word jumps. Try `4w`, then `l` and `Enter` to descend.
+Press `t` on the welcome screen, `Space t` from a buffer or run `:Tutor`. Blood Hunt is a turn-based roguelike. Follow the mint glow with `w` and `e` across INK. Type `fx` to jump to the little x, then `x` to kill the bat. Pack a flask with `f+`, move down with `4j`, then use `f>` and Enter to descend. Press `p` to drink when wounded.
 
 ![The first floor of a Blood Hunt run with a full map](docs/dungeon.png)
 
-The camera follows you across a generated 33 × 17 floor. Press `m` for the whole map. Find the gold seals, defeat the guardian and take the stairs (`>`). Each kill raises your level. New skills include `w` and `b` to jump between stones, `fA` and `FB` to blink to gates, `dd` to cut across a row, `/hex` and `n` to travel by portal, `Vjd` to sweep two rows, `Ctrl-W v` to summon a twin and `Ctrl-W w` to trade places. At level eight, `u` rewinds one living turn per floor. Later kills heal one life. The Red King returns every eighth floor.
+The [camera](docs/blood-hunt.md) follows you across a generated 33 × 17 floor. Press `m` for the whole map. Find the gold seals, defeat the guardian and take the stairs (`>`). Each kill raises your level. Word and character jumps stay on your visible row. Press `f` to light targets to the right or `F` for the left. Later skills include `dd` to cut across a row, `/hex` and `n` to travel by portal, `Vjd` to sweep two rows, `Ctrl-W v` to summon a twin and `Ctrl-W w` to trade places. At level eight, `u` rewinds one living turn per floor. Later kills heal one life. The Red King returns every eighth floor.
 
 - A complete command takes one turn. Watch for red tiles. Dodge or interrupt an attack with a hit. Move next to a monster to strike with `x`. Diagonals count.
 - `?` lists your skills. `Esc` cancels a combo. `Enter` waits or descends from unlocked stairs. In plain text, `@` marks you, `M` the monster, uppercase `W A H` and `*` the seals, and `+` a healing flask.
@@ -58,6 +58,27 @@ Run `make demo` in Ubuntu. A 120 × 28 terminal gives the editing and review pan
 ![Braki run after two passing tests with inline review](docs/workbench.png)
 
 Use `:plan` to inspect [the milestone delivery graph](workflows/deliver.braki) without dispatching agents. `:plan path/to/file.braki` previews another trusted graph. `:flow` (or `W`) only runs the bundled repair graph on the original demo. The adapter recognizes its exact prompts and verifies the expected two-test result. Braki may retain logs in its own state directory. The [stack guide](docs/demo-stack.md) covers scope, limitations, review order, updating dependent PRs and a proposed upstream permission API.
+
+## Run from Bloodgraph Studio
+
+[Studio](https://bloodgraph.dev/studio/) edits and validates Braki workflows in
+the browser. From a trusted project, run `bloodgraph edit --neoblood` with
+this Neoblood build, Bloodgraph and its `braki` alias on PATH. The private
+link connects Studio to your local .braki files. Keep it private. Save a
+project copy and select a terminal review mode.
+
+| Review | Equivalent local command | Approval |
+| --- | --- | --- |
+| Agent workspace | `neoblood --workflow check.braki` | Review each request with `y` then Enter or decline with `d` |
+| Full Braki review | `neoblood --workflow-tui check.braki` | Approve the entire plan or decline with `n` |
+
+Both modes require a saved, regular, project-relative workflow. Use full review
+for questions, conditions, loops or editing agents. The terminal shows the
+actual run outcome. Return to editing with `e` in the agent workspace or `q`
+after the full review. Quit Neoblood with `:q` before sending another review.
+Press Ctrl+C in the waiting bridge terminal to end the connection.
+
+[Studio diagram](docs/diagrams/studio.braki.svg) · [Editable source](docs/diagrams/studio.braki)
 
 ## Quick-run a Braki workflow
 

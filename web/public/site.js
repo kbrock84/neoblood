@@ -18,12 +18,12 @@ motion.onclick = () => toggle(!document.body.classList.contains('paused'));
 
 const previews = {
   hunt: {
-    title: 'Blood Hunt', pr: 80, branch: "hunt-line-motions", args: '',
+    title: 'Blood Hunt', pr: 90, branch: "etched-stone", args: '',
     alt: select('#next img').alt, caption: select('#next figcaption').innerHTML,
     tip: select('#next .tip').innerHTML, needs: select('#next .needs').innerHTML
   },
   practice: {
-    title: 'Practice', pr: 80, branch: "hunt-line-motions", args: ' --demo',
+    title: 'Practice', pr: 90, branch: "etched-stone", args: ' --demo',
     alt: 'The Vesper Bat guards a two-line practice buffer with letters A, B, C and D.',
     caption: 'From the demo, type <kbd>:Practice</kbd> and press <kbd>Enter</kbd>, or press <kbd>Space p t</kbd>. Trace the cage with <kbd>j</kbd> <kbd>l</kbd> <kbd>k</kbd> <kbd>h</kbd> to defeat the bat.',
     tip: 'Press <kbd>Enter</kbd> for the Fang Hound. Jump twice with <kbd>w</kbd>, then cut the splinter out with <kbd>x</kbd>. Press <kbd>R</kbd> to retry a drill.',

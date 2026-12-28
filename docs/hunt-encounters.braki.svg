@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 878 307" width="878" height="307" role="img" aria-label="Blood Hunt   /   The curse above the crypt" font-family="&#39;Segoe UI&#39;, system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif">
+<title>Blood Hunt   /   The curse above the crypt</title>
+<rect width="100%" height="100%" fill="#11151c"/>
+<text x="439" y="41.25" font-size="18" font-weight="600" text-anchor="middle" fill="#e9edf3">Blood Hunt / The curse above the crypt</text>
+<g transform="translate(439 63)">
+<path d="M-205,35L-111.3,35" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M-105,35L-114,39.05L-114,30.95Z" fill="#78869b"/>
+<path d="M105,35L198.7,35" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M205,35L196,39.05L196,30.95Z" fill="#78869b"/>
+<path d="M-310,70L-310,143.7" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M-310,150L-314.05,141L-305.95,141Z" fill="#78869b"/>
+<path d="M-205,185L-111.3,185" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M-105,185L-114,189.05L-114,180.95Z" fill="#78869b"/>
+<path d="M105,185L198.7,185" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M205,185L196,189.05L196,180.95Z" fill="#78869b"/>
+<path d="M310,150L310,76.3" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M310,70L314.05,79L305.95,79Z" fill="#78869b"/>
+<g transform="translate(-415 0)"><path d="M8,0H202A8,8 0 0 1 210,8V62A8,8 0 0 1 202,70H8A8,8 0 0 1 0,62V8A8,8 0 0 1 8,0Z" fill="#282242" stroke="#916edd" stroke-width="1.5" stroke-linejoin="round"/><text x="105" y="30" font-size="14" font-weight="600" text-anchor="middle" fill="#cfc8ed">Controls</text><text x="105" y="49.5" font-size="12" font-weight="400" text-anchor="middle" fill="#b6afd3">Motions, Ex, summons</text></g>
+<g transform="translate(-105 0)"><path d="M8,0H202A8,8 0 0 1 210,8V62A8,8 0 0 1 202,70H8A8,8 0 0 1 0,62V8A8,8 0 0 1 8,0Z" fill="#3a1d24" stroke="#de575d" stroke-width="1.5" stroke-linejoin="round"/><text x="105" y="30" font-size="14" font-weight="600" text-anchor="middle" fill="#e6c1c7">Turn</text><text x="105" y="49.5" font-size="12" font-weight="400" text-anchor="middle" fill="#cca8af">Resolve one action</text></g>
+<g transform="translate(205 0)"><path d="M8,0H202A8,8 0 0 1 210,8V62A8,8 0 0 1 202,70H8A8,8 0 0 1 0,62V8A8,8 0 0 1 8,0Z" fill="#102e36" stroke="#2ea1ab" stroke-width="1.5" stroke-linejoin="round"/><text x="105" y="30" font-size="14" font-weight="600" text-anchor="middle" fill="#b2d7de">Enemies</text><text x="105" y="49.5" font-size="12" font-weight="400" text-anchor="middle" fill="#9abec5">Patrol, warn, strike</text></g>
+<g transform="translate(-415 150)"><path d="M8,0H202A8,8 0 0 1 210,8V62A8,8 0 0 1 202,70H8A8,8 0 0 1 0,62V8A8,8 0 0 1 8,0Z" fill="#282242" stroke="#916edd" stroke-width="1.5" stroke-linejoin="round"/><text x="105" y="30" font-size="14" font-weight="600" text-anchor="middle" fill="#cfc8ed">Inscription</text><text x="105" y="49.5" font-size="12" font-weight="400" text-anchor="middle" fill="#b6afd3">Words and HEX wall</text></g>
+<g transform="translate(-105 150)"><path d="M8,0H202A8,8 0 0 1 210,8V62A8,8 0 0 1 202,70H8A8,8 0 0 1 0,62V8A8,8 0 0 1 8,0Z" fill="#102e36" stroke="#2ea1ab" stroke-width="1.5" stroke-linejoin="round"/><text x="105" y="30" font-size="14" font-weight="600" text-anchor="middle" fill="#b2d7de">Chest</text><text x="105" y="49.5" font-size="12" font-weight="400" text-anchor="middle" fill="#9abec5">Restore life and mana</text></g>
+<g transform="translate(205 150)"><path d="M8,0H202A8,8 0 0 1 210,8V62A8,8 0 0 1 202,70H8A8,8 0 0 1 0,62V8A8,8 0 0 1 8,0Z" fill="#3a1d24" stroke="#de575d" stroke-width="1.5" stroke-linejoin="round"/><text x="105" y="30" font-size="14" font-weight="600" text-anchor="middle" fill="#e6c1c7">Summons</text><text x="105" y="49.5" font-size="12" font-weight="400" text-anchor="middle" fill="#cca8af">Rook hits, Moth fetches</text></g>
+<rect x="-174.31" y="24" width="38.63" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="-155" y="39" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Play</text>
+<rect x="129.38" y="24" width="51.25" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="155" y="39" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Threat</text>
+<rect x="-331" y="99" width="42" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="-310" y="114" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Read</text>
+<rect x="-181.44" y="174" width="52.87" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="-155" y="189" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Unlock</text>
+<rect x="132.69" y="174" width="44.63" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="155" y="189" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Mana</text>
+<rect x="286.06" y="99" width="47.88" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="310" y="114" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Strike</text>
+</g>
+</svg>

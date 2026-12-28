@@ -6,7 +6,7 @@ const pad=$('#pad'), status=$('#status'), hint=$('#hint');
 const agentTabs=['chat','transcript','review','parallel'];
 const scenes={hunt:1,practice:2,edit:3,project:4,find:5,code:6,panes:7,tutor:8};
 const descriptions={
-  hunt:'Glowing words mark jumps. Use w, b and e along your row. Try w e fx x, then f+ to take a flask. Drink with p. Descend with 4j f> Enter. F finds left. Press ? for help.',
+  hunt:'Read the stone. Jump along your row with w, b and e. Press f or F to light letters on the right or left. Try w e fx x, then f+ to take a flask. Drink with p. Descend with 4j f> Enter. On floor 2, try fW then w e w f) F(.',
   practice:'Follow the hints on screen. Start with j l k h then Enter. R retries a drill. Use the Ctrl-W button for window commands.',
   edit:'Press i to type or paste, Ctrl-S to save or Esc then :w and Enter. u undoes. Space f b lists open buffers.',
   project:'Move with j k. Enter opens the file. v opens it in a split. Press / to filter, Esc to leave.',
