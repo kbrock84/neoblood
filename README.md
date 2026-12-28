@@ -59,6 +59,27 @@ Run `make demo` in Ubuntu. A 120 × 28 terminal gives the editing and review pan
 
 Use `:plan` to inspect [the milestone delivery graph](workflows/deliver.braki) without dispatching agents. `:plan path/to/file.braki` previews another trusted graph. `:flow` (or `W`) only runs the bundled repair graph on the original demo. The adapter recognizes its exact prompts and verifies the expected two-test result. Braki may retain logs in its own state directory. The [stack guide](docs/demo-stack.md) covers scope, limitations, review order, updating dependent PRs and a proposed upstream permission API.
 
+## Run from Bloodgraph Studio
+
+[Studio](https://bloodgraph.dev/studio/) edits and validates Braki workflows in
+the browser. From a trusted project, run `bloodgraph edit --neoblood` with
+this Neoblood build, Bloodgraph and its `braki` alias on PATH. The private
+link connects Studio to your local .braki files. Keep it private. Save a
+project copy and select a terminal review mode.
+
+| Review | Equivalent local command | Approval |
+| --- | --- | --- |
+| Agent workspace | `neoblood --workflow check.braki` | Review each request with `y` then Enter or decline with `d` |
+| Full Braki review | `neoblood --workflow-tui check.braki` | Approve the entire plan or decline with `n` |
+
+Both modes require a saved, regular, project-relative workflow. Use full review
+for questions, conditions, loops or editing agents. The terminal shows the
+actual run outcome. Return to editing with `e` in the agent workspace or `q`
+after the full review. Quit Neoblood with `:q` before sending another review.
+Press Ctrl+C in the waiting bridge terminal to end the connection.
+
+[Studio diagram](docs/diagrams/studio.braki.svg) · [Editable source](docs/diagrams/studio.braki)
+
 ## Quick-run a Braki workflow
 
 Press **Space w w** or type `:braki` and press Enter. The picker searches saved `.braki` files from the launch directory, listing `workflows/` first. Type part of a name and use Ctrl-N / Ctrl-P to move. At 88 columns or wider the picker previews the source.

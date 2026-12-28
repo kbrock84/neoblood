@@ -13,7 +13,7 @@ priv fn partial_size(scr: terminal.Screen) -> bool {
 
 // Linux host. An external Blood 0.0.19 package cannot provide the
 // terminal.HostSys service. Retain Screen's decoder, grid and diff encoder.
-pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.Tty, std.os.Libc, std.sys.Stdio, std.sys.Env, std.sys.Fs, Linux, Adapter } fails { std.sys.IoError } {
+pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) needs { std.sys.Tty, std.os.Libc, std.sys.Stdio, std.sys.Env, std.sys.Fs, Linux, Adapter } fails { std.sys.IoError } {
     let fd = std.os.from_raw(0i32)
     defer { let _ = std.os.into_raw(move fd) }
     let saved = std.sys.Tty.raw_mode(fd)?
@@ -57,6 +57,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool) needs { std.sys.
     defer { for i in 0..ws.tabs.len() { unlock(mut ws.tabs[i]) } }
     reserve(mut e)
     defer { unlock(mut e) }
+    if attached { start_parallel(mut ws.desk,mut e,ws.tabs,e.file.path.clone()) }
     let input = std.bytes.Bytes.new()
     let frame = 0u64
     let dirty = true
