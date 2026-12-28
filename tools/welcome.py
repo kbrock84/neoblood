@@ -1,5 +1,6 @@
 """Check real terminal packets in a PTY. No GPU, emulator or agent required."""
 import os
+from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
 import time
