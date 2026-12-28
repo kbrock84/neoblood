@@ -1,5 +1,7 @@
 """Compare real terminal key sequences and resulting files with clean Neovim."""
+import json
 import os
+import sys
 from pathlib import Path
 from shlex import quote
 from subprocess import run
@@ -122,7 +124,9 @@ def interactive(root):
     editor.root = root
     cfg = root / ".config/neoblood"
     cfg.mkdir(parents=True, exist_ok=True)
-    (cfg / "tools.json").write_text('{"agents":{"codex":["/bin/false"]}}')
+    # This draft needs an executable provider entry, never a live session.
+    stub = [sys.executable, "-c", "raise SystemExit(1)"]
+    (cfg / "tools.json").write_text(json.dumps({"agents": {"codex": stub}}))
     file = root / "sample.txt"
     file.write_text(SAMPLE)
     tm("new-session", "-d", "-x", "96", "-y", "23",
