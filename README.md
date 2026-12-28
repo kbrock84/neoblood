@@ -422,6 +422,17 @@ Neoblood is licensed under [Apache 2.0](LICENSE). See the [Blood license](third_
 
 ## Full-screen agent workspace
 
+![Four concurrent checks in Neoblood, captured in Kitty](docs/run-graph.png)
+
+Open **Space a f** in a direct Kitty or Ghostty session at 108 columns by
+28 rows or larger. Each card shows the step, its tool or provider and its
+status or elapsed time. Follow the red pulses to running steps. A gold
+diamond marks a decision. Read the request below the graph before approving.
+
+The graph uses [render.blood](https://github.com/kbrock84/render.blood).
+Set `NEOBLOOD_MOTION=0` for still graphics or `NEOBLOOD_GRAPHICS=0` for text.
+Multiplexers use the text graph. Small terminals switch to the timeline.
+
 Build the Blood CLI with [attached run support](https://github.com/kbrock84/braki/pull/76)
 and put that `braki` on PATH. Older versions can still run the original repair
 demo. They cannot supply agent workspace events.

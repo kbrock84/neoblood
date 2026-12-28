@@ -311,4 +311,23 @@ with session(36, 10, quit_keys=b":q!\r") as fd:
     wait_for(fd, b"Unsaved!")
 
 
-print("Welcome, patches, cleanup, reduced motion, text fallback and scratch passed.")
+# The full-screen demo preview is the same graph layer as an attached run.
+# Its bounds leave room for shortcuts. A resize must retire the whole image.
+with session(108, 28, args=("--demo",), quit_keys=b"eq", RENDER_CELL="11x23") as fd:
+    wait_for(fd, b"\x1b8")
+    os.write(fd, b" af")
+    data = wait_for(fd, b"\x1b8")
+    assert b"Demo preview" in data and b"\x1b[9;1H" in data
+    (info, image), = frames(data)
+    assert (info["s"], info["v"], info["r"]) == ("1188", "391", "17")
+    assert bytes.fromhex("f4e9d7") in image
+    assert not read(fd, .12), "idle preview should not repaint"
+    resize(fd, 107, 28)
+    data = wait_for(fd, b"a=d,d=I")
+    assert b"Snapshot" in data and b"f=24," not in data
+    resize(fd, 132, 36)
+    data = wait_for(fd, b"\x1b8")
+    (info, _), = frames(data)
+    assert (info["s"], info["v"]) == ("1452", "575")
+
+print("Welcome, workflow graph, patches, cleanup, reduced motion, text fallback and scratch passed.")

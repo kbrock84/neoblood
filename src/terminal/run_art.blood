@@ -1,0 +1,258 @@
+namespace neoblood
+
+// Keep the output pane, approval prompt and keyboard hints outside the image.
+pub fn run_picture(d: Desk,w: u64,h: u64) -> Placement {
+    if w < 108 || h < 28 || d.chart { return .{} }
+    if !d.tasks.is_empty() && d.tasks[d.selected].branches.is_empty() { return .{} }
+    .{art:.Run, y:if d.tasks.is_empty() { 8u64 } else { 4u64 }, w, h:h-11}
+}
+
+pub struct RunArt {
+    font: render.blood.OutlineFont = render.blood.OutlineFont {height:0.0}
+    active: Vec<render.blood.Path2D> = []
+    stamp: str = ""
+}
+
+// The example below the launch shortcuts has no live task or approval.
+priv fn preview_steps() -> Vec<Branch> {
+    let names = ["Snapshot","Signature","Coverage","Underflow","Guard","Standard","Narrow","Equal","Empty","Verify"]
+    let stages = [0u64,1,1,1,2,3,3,3,3,4]
+    let steps: Vec<Branch> = []
+    for i in 0..names.len() {
+        steps.push(.{index:i,stage:stages[i],name:names[i].clone(),tool:"local"})
+    }
+    steps
+}
+
+priv fn wire(mut c: render.blood.Canvas,mut art: RunArt,a: render.blood.V2,b: render.blood.V2,state: str) {
+    let path = render.blood.Path2D {}
+    let mid = (a.x+b.x)*0.5
+    let seam = point(mid,(a.y+b.y)*0.5)
+    let r = (mid-a.x)*0.85
+    path.bend(a,point(mid,a.y),seam,r)
+    path.bend(seam,point(mid,b.y),b,r)
+    let hot = state == "running" || state == "done"
+    let ink = if hot { CRIMSON } else if state == "waiting" { GOLD } else { 0x70404bu32 }
+    c.trace(path,1.7,ink)
+    c.arrowhead(point(b.x-1.0,b.y),point(1.0,0.0),7.5,7.0,ink)
+    if state == "running" { art.active.push(move path) }
+}
+
+priv fn step_icon(mut c: render.blood.Canvas,p: render.blood.V2,state: str,color: u32) {
+    let x = p.x
+    let y = p.y
+    if state == "waiting" {
+        for sign in [-1.0f64,1.0f64] {
+            let tip = point(x,y+sign*9.0)
+            c.stroke(point(x-9.0,y),tip,1.8,color,1.0)
+            c.stroke(tip,point(x+9.0,y),1.8,color,1.0)
+        }
+        c.disc(p,2.2,color,1.0)
+    } else if state == "done" {
+        c.disc(p,8.4,color,1.0)
+        c.stroke(point(x-3.8,y),point(x-1.0,y+2.7),1.8,PANEL,1.0)
+        c.stroke(point(x-1.0,y+2.7),point(x+4.0,y-2.8),1.8,PANEL,1.0)
+    } else if state == "stopped" {
+        for sign in [-1.0f64,1.0f64] {
+            c.stroke(point(x-5.5,y+sign*5.5),point(x+5.5,y-sign*5.5),2.5,color,1.0)
+        }
+    } else if state == "running" {
+        c.light(p,24.0,CRIMSON,0.45)
+        c.ring(p,9.0,1.4,color,1.0)
+        c.disc(p,4.6,CRIMSON,1.0)
+    } else { c.ring(p,7.0,1.6,color,0.8) }
+}
+
+// Braki limits labels to printable ASCII. The detail pane retains the full name.
+priv fn step_name(font: render.blood.OutlineFont,name: str,width: f64,size: f64) -> str {
+    if font.measure(name,size) <= width { return name.clone() }
+    let n = name.len()
+    while n > 0 {
+        n -= 1
+        if name.byte(n) >= 128 { continue }
+        let short = name[0..n]
+        if font.measure("$short...",size) <= width { return "$short..." }
+    }
+    "..."
+}
+
+priv fn step_card(mut c: render.blood.Canvas,font: render.blood.OutlineFont,b: Branch,box: render.blood.Rect,focus: bool) {
+    let x = box.x
+    let y = box.y
+    let w = box.w
+    let h = box.h
+    let waiting = b.state == "waiting"
+    let running = b.state == "running"
+    let tone = branch_ink(b)
+    let edge = if focus { CRIMSON } else if waiting || running { tone } else { 0x50303au32 }
+    let fill = if focus { 0x320e19u32 } else if waiting { 0x241611u32 } else if running { 0x230e17u32 } else { 0x160f14u32 }
+    if focus {
+        c.panel(render.blood.rect(x-4.0,y-4.0,w+8.0,h+8.0),12.0,CRIMSON,0.16)
+    }
+    let trim = if focus { 1.8 } else { 1.0 }
+    c.panel(box,8.0,edge)
+    c.panel(render.blood.rect(x+trim,y+trim,w-2.0*trim,h-2.0*trim),8.0-trim,fill)
+    if focus || running {
+        c.light(point(x+24.0,y+4.0),56.0,CRIMSON,0.13)
+        c.stroke(point(x+10.0,y+1.0),point(x+w*0.34,y+1.0),2.0,ROSE,1.0)
+    }
+    let title = (h*0.4).min(24.0)
+    let small = (h*0.31).min(17.5)
+    let center = y+h*0.33
+    step_icon(mut c,point(x+22.0,center),b.state,tone)
+    c.text_box(font,render.blood.rect(x+40.0,center-title*0.5,w-50.0,title),
+        step_name(font,b.name,w-50.0,title),.{height:title,color:TEXT})
+    let sub = y+h*0.73-small*0.5
+    let status = if b.elapsed > 0 { "${b.elapsed} ms" } else { b.state.clone() }
+    c.text_box(font,render.blood.rect(x+14.0,sub,w*0.4,small),b.tool,.{height:small,color:0xc1aeb5})
+    c.text_box(font,render.blood.rect(x+w*0.42,sub,w*0.58-14.0,small),status,
+        .{height:small,color:tone,align:.Right})
+}
+
+
+// A validated Braki stage is a single step or up to four parallel steps.
+// Derive the connectors from the same rectangles used to paint the cards.
+priv fn paint_graph(mut c: render.blood.Canvas,mut art: RunArt,steps: Vec<Branch>,selected: u64) {
+    let width = c.width.to_f64()/c.scale
+    let height = c.height.to_f64()/c.scale
+    let stages = steps[steps.len()-1].stage+1
+    let stride = ((width-32.0)/stages.to_f64()).min(365.0)
+    let card = (stride*0.74).min(254.0)
+    let left = (width-stride*stages.to_f64()+stride-card)*0.5
+    let count = [0u64,0,0,0,0]
+    let most = 1u64
+    for b in steps {
+        count[b.stage] += 1
+        most = std.num.max(most,count[b.stage])
+    }
+    let space = ((height-54.0)/most.to_f64()).min(113.0)
+    let size = (space*0.79).min(82.0)
+    c.background(PANEL)
+    for i in 1..(width/16.0).to_u64() {
+        for j in 3..(height/16.0).to_u64() {
+            c.disc(point(i.to_f64()*16.0,j.to_f64()*16.0),0.85,0x42262fu32,0.72)
+        }
+    }
+    let boxes: Vec<render.blood.Rect> = []
+    for stage in 0..stages {
+        let x = left+stage.to_f64()*stride
+        let n = count[stage]
+        let active = selected < steps.len() && steps[selected].stage == stage
+        let ink = if active { ROSE } else { SOFT }
+        let number = stage+1
+        c.label(art.font,point(x,7.0),"0$number",19.0,ink)
+        c.stroke(point(x+30.0,17.0),point(x+card-36.0,17.0),1.0,ink,0.32)
+        if n > 1 { c.label(art.font,point(x+card-26.0,8.0),"x$n",17.0,ink) }
+        else { c.disc(point(x+card-19.0,17.0),2.5,ink,1.0) }
+        for lane in 0..n {
+            let center = height*0.5+18.0+(lane.to_f64()-(n-1).to_f64()*0.5)*space
+            boxes.push(render.blood.rect(x,center-size*0.5,card,size))
+        }
+    }
+    for i in 0..steps.len() {
+        for j in 0..i {
+            if steps[j].stage+1 != steps[i].stage { continue }
+            let a = boxes[j]
+            let b = boxes[i]
+            wire(mut c,mut art,point(a.x+card,a.y+size*0.5),point(b.x,b.y+size*0.5),steps[i].state)
+        }
+    }
+    for i in 0..steps.len() {
+        step_card(mut c,art.font,steps[i],boxes[i],i == selected)
+    }
+}
+
+// Each run has an immutable plan. Log lines and arming a permission can
+// change the grid without changing the image.
+priv fn graph_stamp(d: Desk) -> str {
+    if d.tasks.is_empty() { return "preview" }
+    let t = d.tasks[d.selected]
+    let key = "${t.id}:${t.cursor}:${t.state}"
+    for b in t.branches { key.push("/${b.state}:${b.elapsed}") }
+    key
+}
+
+// Keep a whole number of pixels per cell for PixelStream patches. Bound
+// even a 500x200 grid with an unusually large reported font to four MP.
+priv fn graph_cell(p: Placement) -> CellPixels {
+    let cell = if p.cell.w == 0 { CellPixels {w:12,h:24} } else { p.cell }
+    let area = p.w*p.h*cell.w*cell.h
+    if area <= 4000000 { return cell }
+    let k = (4000000.0/area.to_f64()).sqrt()
+    .{w:(cell.w.to_f64()*k).to_u64(),h:(cell.h.to_f64()*k).to_u64()}
+}
+
+pub fn Pictures.run_frame(mut layer: Pictures,p: Placement,d: Desk,now: u64,dirty: bool) -> bool {
+    let fresh = layer.place != p
+    let paint = fresh
+    if dirty || fresh {
+        let stamp = graph_stamp(d)
+        paint = fresh || stamp != layer.run.stamp
+        layer.run.stamp = stamp.clone()
+    }
+    if !paint && (!layer.canvas.animate || now < layer.due) { return false }
+    if fresh {
+        layer.place = p
+        layer.start = now
+        let cell = graph_cell(p)
+        layer.canvas = render.blood.Canvas.create(p.w*cell.w,p.h*cell.h,(p.w*10).to_f64())
+        if layer.run.font.glyphs.is_empty() { layer.run.font = render.blood.default_font() }
+    }
+    layer.due = now+66000000
+    layer.canvas.patch = render.blood.rect(0.0,0.0,0.0,0.0)
+    if paint {
+        layer.run.active.clear()
+        if d.tasks.is_empty() {
+            paint_graph(mut layer.canvas,mut layer.run,preview_steps(),20)
+        } else {
+            let t = d.tasks[d.selected]
+            paint_graph(mut layer.canvas,mut layer.run,t.branches,t.cursor)
+        }
+        layer.canvas.animate = layer.motion == .Animate && !layer.run.active.is_empty() &&
+            !d.tasks[d.selected].done
+        return true
+    }
+    // PixelStream replaces the previous transparent patch. Always restore
+    // the clean graph before drawing the current positions of the signals.
+    if layer.stream.base.len() != layer.canvas.rgb.len() {
+        // A presenter without retained images only needs state changes.
+        layer.canvas.animate = false
+        return false
+    }
+    let base = layer.stream.base.view_of()
+    std.buf.copy_from_slice<u8>(mut layer.canvas.rgb.items,0,base,0,base.len)
+    let phase = ((now-layer.start)%1100000000).to_f64()/1100000000.0
+    for path in layer.run.active {
+        let spot = path.at(path.length*(0.06+0.86*phase))
+        layer.canvas.light(spot,14.0,CRIMSON,0.65)
+        layer.canvas.disc(spot,3.1,0xffdbcbu32,1.0)
+        layer.canvas.damage(render.blood.rect(spot.x-15.0,spot.y-15.0,30.0,30.0))
+    }
+    true
+}
+
+test "graph cells stay bounded for large or unreported terminal sizes" {
+    let p = Placement {w:500,h:189,cell:CellPixels {w:64,h:128}}
+    let cell = graph_cell(p)
+    assert cell.w > 0 && cell.h > 0 && cell.w*cell.h*p.w*p.h <= 4000000
+    assert graph_cell(Placement {w:108,h:17}) == CellPixels {w:12,h:24}
+}
+
+test "a four-way fork animates its live inputs and leaves the join idle" {
+    let art = RunArt {font:render.blood.default_font()}
+    let canvas = render.blood.Canvas.create(1080,340,1080.0)
+    let steps = preview_steps()
+    for i in 5..9u64 { steps[i].state = "running" }
+    steps[6].name = "A very long branch title"
+    let title = step_name(art.font,steps[6].name,105.0,22.0)
+    assert title.ends_with("...") && art.font.measure(title,22.0) <= 105.0
+    paint_graph(mut canvas,mut art,steps,6)
+    assert art.active.len() == 4
+    let y = 0.0
+    for path in art.active {
+        let src = path.at(0.0)
+        let dst = path.at(path.length)
+        assert src.x < dst.x && dst.y > y && dst.y < 340.0
+        y = dst.y
+    }
+}
