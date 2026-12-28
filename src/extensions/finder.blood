@@ -7,8 +7,8 @@ pub fn finder_commands(mut r: Registry) {
 }
 
 priv fn buffer_row(mut p: Picker,e: Editor,idx: u64) {
-    let title = if e.hunt.game.level > 0 { "[Blood Hunt]" } else if e.tutorial { "[Practice]" } else if is_demo(e) { "[Demo]" } else if is_scratch(e) { "[Scratch]" } else { e.file.path.clone() }
-    let note = if e.dirty { "Modified" } else { "Buffer" }
+    let title = if is_terminal(e) { e.shell.title.clone() } else if e.hunt.game.level > 0 { "[Blood Hunt]" } else if e.tutorial { "[Practice]" } else if is_demo(e) { "[Demo]" } else if is_scratch(e) { "[Scratch]" } else { e.file.path.clone() }
+    let note = if e.shell.id > 0 { "Running" } else if is_terminal(e) { "Exited" } else if e.dirty { "Modified" } else { "Buffer" }
     p.rows.push(.{key:if idx == 0 { "%" } else { "$idx" },title,detail:note,index:idx})
 }
 
@@ -48,6 +48,7 @@ pub fn project_picker(p: Picker) -> bool {
 // Responses are addressed to one query, not to the currently visible list.
 pub fn search_reply(mut p: Picker,reply: Reply) {
     if reply.id != p.request || p.request == 0 { return }
+    if tree_picker(p) { tree_reply(mut p,reply); return }
     if p.mode == "LIBRARY" { library_reply(mut p,reply); return }
     if p.mode == "HOVER" {
         if reply.tag == "hover" || reply.tag == "error" { p.hint = reply.text.clone() }

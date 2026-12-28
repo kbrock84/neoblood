@@ -73,6 +73,7 @@ smoke: build
 	$(PYTHON) tools/workspace.py
 	$(PYTHON) tools/hunt.py
 	$(PYTHON) tools/extensions.py
+	$(PYTHON) tools/test_worktrees.py
 	$(PYTHON) tools/test_library.py
 	$(PYTHON) tools/test_update.py
 	$(PYTHON) tools/braki.py
@@ -80,6 +81,7 @@ smoke: build
 	$(PYTHON) tools/finder.py
 	$(PYTHON) tools/quick_runner.py
 	$(PYTHON) tools/windows.py
+	$(PYTHON) tools/test_terminal.py
 	$(PYTHON) tools/vim.py
 	$(PYTHON) tools/test_substitute.py
 	$(PYTHON) tools/integrations.py

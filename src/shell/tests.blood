@@ -1,0 +1,45 @@
+namespace neoblood
+
+test "terminal consumes fragmented UTF-8 and escape sequences without leaking control strings" {
+    let t = Shell {}
+    shell_size(mut t,12,3)
+    shell_output(mut t,"\x1b[1;3")
+    shell_output(mut t,"1mA\x1b[0m\x1b]52;c;ignored")
+    shell_output(mut t,"\x07\x1bPignored\x1b\\")
+    let bytes = std.bytes.of_str("猫")
+    shell_output(mut t,bytes.view_of()[0..1])
+    shell_output(mut t,bytes.view_of()[1..3])
+    shell_output(mut t,"B")
+    assert shell_line(t.screen.lines[0]) == "A猫B"
+    assert t.screen.lines[0].cells[0].style.fg == terminal.ansi(1)
+    assert t.screen.x == 4 && t.pending.is_empty()
+}
+
+test "terminal cursor, erase, query, bracketed paste and alternate screen" {
+    let e = Editor {doc:ui.doc.Document.new("",.{})}
+    shell_size(mut e.shell,12,3)
+    shell_output(mut e.shell,"abcde\rXY\x1b[K\x1b[6n")
+    assert shell_line(e.shell.screen.lines[0]) == "XY"
+    assert (e.shell.pending.to_str() ?? "") == "\x1b[1;3R"
+    e.shell.pending.clear()
+    shell_output(mut e.shell,"\x1b[?2004h\x1b[?1049h\x1b[2;2Hnew")
+    assert shell_line(e.shell.screen.lines[1]) == " new"
+    shell_paste(mut e,"a\nb")
+    assert (e.shell.pending.to_str() ?? "") == "\x1b[200~a\nb\x1b[201~"
+    shell_output(mut e.shell,"\x1b[?1049l\x1b[?2004l!")
+    assert !e.shell.bracketed && shell_line(e.shell.screen.lines[0]) == "XY!"
+}
+
+test "terminal history is bounded, ordered and read-only" {
+    let e = Editor {doc:ui.doc.Document.new("",.{}),shell:Shell {id:1,input:true}}
+    shell_size(mut e.shell,10,2)
+    for i in 0..1030 { shell_output(mut e.shell,"$i\r\n") }
+    assert e.shell.history.len() == 1024
+    shell_normal(mut e)
+    assert e.doc.to_str().starts_with("5\n6\n") && e.doc.to_str().ends_with("1029\n")
+    assert press(mut e,'x') && press(mut e,'o') && !e.insert
+    shell_output(mut e.shell,"later")
+    assert !e.doc.to_str().contains("later") && !e.dirty
+    shell_normal(mut e)
+    assert e.doc.to_str().ends_with("later")
+}

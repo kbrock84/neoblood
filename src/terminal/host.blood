@@ -45,10 +45,15 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
     defer { if layer.stream.current != 0 { std.sys.Stdio.write_out(layer.stream.erase()) ?? () } }
     defer { if layer.room.stream.current != 0 { std.sys.Stdio.write_out(layer.room.stream.erase()) ?? () } }
     let scr = terminal.Screen.from_caps(caps, .Dark, 80, 24)
-    let ws = Workspace { registry: defaults() }
+    let hub = Hub {}
+    let ws = Workspace { registry: defaults(),tree:initial_tree() }
     let home = std.sys.Env.var("HOME") ?? ""
     let metrics = display_metrics(home)
     if home.starts_with("/") {
+        if (std.sys.Env.var("NEOBLOOD_HISTORY") ?? "") != "0" {
+            hub.history = "$home/.local/share/neoblood/sessions"
+            open_history(mut ws,hub.history)
+        }
         ws.registry.library = "$home/.local/share/neoblood/extensions"
         ws.registry.config = "$home/.config/neoblood/extensions.json"
         reload_extensions(mut ws.registry)
@@ -56,14 +61,18 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
     }
     if directory { browse(mut ws) }
     defer { Adapter.stop() }
+    defer { close_history(mut ws) }
+    defer { close_parked(mut hub,ws.tree.slot) }
     defer { for i in 0..ws.tabs.len() { unlock(mut ws.tabs[i]) } }
     reserve(mut e)
     defer { unlock(mut e) }
+    defer { Linux.pty_shutdown() }
     if attached { start_parallel(mut ws.desk,mut e,ws.tabs,e.file.path.clone()) }
     let input = std.bytes.Bytes.new()
     let frame = 0u64
     let dirty = true
     loop {
+        if poll_parked(mut hub,ws.tree.slot) { dirty = true }
         if poll_desk(mut ws.desk,mut ws.picker) { dirty = true }
         if ws.desk.library_changed {
             ws.desk.library_changed = false
@@ -86,6 +95,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
         ws.cols = w.to_u64()
         ws.rows = h.to_u64()
         e.modal.height = std.num.max(1u64,window_page(ws,e))
+        if poll_shells(mut ws,mut e) { dirty = true }
         ws.win.dock_below = w < 94
         if !ws.desk.show { ws.win.dock = false }
         if ws.refresh { preview(mut ws.viewer); ws.refresh = false }
@@ -226,8 +236,10 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
             let now = std.perf.now_ns()
             ((std.num.max(now,layer.due) - now + 999999)/1000000).to_i32()
         } else if ws.desk.alive && (running(ws.desk) > 0 || ws.desk.diff.request != 0 || ws.picker.request != 0) { 25i32 } else { 100i32 }
-        let ready = std.os.term_poll(0i32, 1i16, wait)
-        if ready == -4i32 { continue }
+        // Never let background output flush or postpone an incomplete Escape.
+        let ready = if scr.esc_due != 0 || (ws.terminals == 0 && hub.parked.is_empty()) { std.os.term_poll(0i32, 1i16, wait) }
+            else { Linux.pty_wait(wait) }
+        if ready == -4i32 || ready == 2 { continue }
         if ready < 0 { break }
         // An empty read tells the decoder to flush a timed-out Escape. Once a
         // reply prefix is identifiable, let the outstanding probe bound the
@@ -255,6 +267,13 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                     querying = reply[2] != '6'
                     dirty = true
                 }
+                continue
+            }
+            if page == .Edit && live_shell(ws,e) {
+                if ev is .Key {code,kind,mods,..} && kind != terminal.KEY_RELEASE {
+                    shell_key(mut e,scr.rx.view_span(scr.keys.last_span),code,mods)
+                } else if ev is .Paste {span} { shell_paste(mut e,scr.rx.view_span(span)) }
+                dirty = true
                 continue
             }
             if ev is .Key { code, kind, mods, .. } && kind != terminal.KEY_RELEASE {
@@ -311,6 +330,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                 if page == .Edit && !ws.picker.mode.is_empty() {
                     if w >= 36 && h >= 10 {
                         let key = if left && ws.picker.mode == "ACP PROVIDERS" { ESC }
+                            else if mods == terminal.MOD_CTRL && tree_picker(ws.picker) && (code == 'f' || code == 'g' || code == 'r') { code-'a'+1 }
                             else if mods == terminal.MOD_CTRL && code == 'n' { 14u32 }
                             else if mods == terminal.MOD_CTRL && code == 'p' { 16u32 }
                             else if mods == terminal.MOD_CTRL && code == 'o' && ws.picker.mode == "BRAKI" { 15u32 }
@@ -319,7 +339,9 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                             else if mods == terminal.MOD_CTRL && code == 'c' { ESC }
                             else if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) != 0 { continue }
                             else { code }
-                        if !workspace_key(mut ws,mut e,key) { return }
+                        if ws.picker.mode == "AGENT WORKTREE" && key == ENTER &&
+                            ws.picker.index != 0 && !assignment_fits(scr.grid,ws.picker) { continue }
+                        if !hub_key(mut hub,mut ws,mut e,key) { return }
                         if !ws.workflow.is_empty() {
                             // Braki owns the terminal until the user closes its run view.
                             // Recreate the decoder and grid so no old input or diff survives.
@@ -350,7 +372,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                 if mods & terminal.MOD_CTRL != 0 && code == 'c' {
                     e.command.clear()
                     let _ = press(mut e, ESC)
-                    if !workspace_key(mut ws,mut e,'q') { return }
+                    if !hub_key(mut hub,mut ws,mut e,'q') { return }
                 }
                 if page == .Welcome && w >= 36 && h >= 10 && (code == ':' || code == 'i' || (mods == terminal.MOD_CTRL && (code == 'p' || code == 'l'))) {
                     page = .Edit
@@ -374,7 +396,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                 if !e.review.detail && !ws.desk.diff.open && !ws.viewer.open && ws.picker.mode.is_empty() && mods & terminal.MOD_CTRL != 0 && code == 's' { let _ = execute(mut e, ":w") }
                 if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) == 0 || (mods == terminal.MOD_CTRL && code == 'l') || (mods == terminal.MOD_CTRL && (code == 'i' || code == 'e' || code == 'y' || code == 'o' || code == 'r' || code == 'g' || code == 'p' || code == 'w' || code == 'd' || code == 'u' || code == 'f' || code == 'b') && !e.insert) {
                     if w < 36 || h < 10 {
-                        if !ws.tabs.is_empty() { continue }
+                        if !ws.tabs.is_empty() || !hub.parked.is_empty() { continue }
                         if code == ESC { e.command.clear(); let _ = press(mut e,ESC); dirty = true }
                         if code == 'q' && !e.insert && e.command.is_empty() && !e.dirty && !unsent_chat(ws.desk) { return }
                         continue
@@ -400,7 +422,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                             continue
                         }
                     }
-                    if !workspace_key(mut ws,mut e,key) { return }
+                    if !hub_key(mut hub,mut ws,mut e,key) { return }
                 }
             } else if ev is .Paste { span } && ws.desk.composing {
                 let pasted = std.text.from_utf8_slice(scr.rx.view_span(span)) ?? ""

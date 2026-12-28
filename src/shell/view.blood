@@ -1,0 +1,35 @@
+namespace neoblood
+
+pub fn shell_view(mut g: terminal.Grid,e: Editor,area: Layout,x: u64,y: u64,active: bool) {
+    let s = e.shell.screen
+    fill(mut g,x,y,area.code,area.body,BASE)
+    for j in 0..std.num.min(area.body,s.lines.len()) {
+        let row = s.lines[j]
+        for i in 0..std.num.min(area.code,row.cells.len()) {
+            let cell = row.cells[i]
+            if cell.width > 0 && i+cell.width <= area.code {
+                terminal.put_grapheme(mut g,x+i,y+j,cell.text,cell.style)
+            }
+        }
+    }
+    if active && e.shell.visible {
+        terminal.set_cursor(mut g,x+std.num.min(s.x,area.code-1),y+std.num.min(s.y,area.body-1),true)
+    }
+}
+
+pub fn shell_bar(mut g: terminal.Grid,e: Editor) {
+    let w = g.cols
+    let h = g.rows
+    let live = e.shell.input
+    let name = if live { " TERMINAL " } else if e.modal.visual { "  VISUAL  " } else { "  NORMAL  " }
+    let status = if e.shell.id == 0 { "exited" } else if live { "running" } else { "scrollback" }
+    let hint = if e.shell.prefix { " Ctrl-N  return to editor keys" }
+        else if live { " Ctrl-\\ Ctrl-N   normal mode     Ctrl-C   interrupt" }
+        else if e.shell.id == 0 { " :q close   / search   Space fb buffers" }
+        else { " i input   / search   Space bt hide   Space w panes   :bd! stop" }
+    fill(mut g,0,h-2,w,1,LINE)
+    fill(mut g,0,h-1,w,1,BASE)
+    label(mut g,0,h-2,10,name,BASE,if live { CRIMSON } else { MINT })
+    label(mut g,12,h-2,w-12,"${e.shell.title}   $status   ${e.note}",TEXT,LINE)
+    label(mut g,0,h-1,w,hint,SOFT,BASE)
+}

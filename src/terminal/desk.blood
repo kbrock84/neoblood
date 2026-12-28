@@ -125,7 +125,7 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
 
 }
 
-priv fn wrap(line: str,width: u64, method: ui.tokens.WidthMethod) -> Vec<str> {
+pub fn wrap(line: str,width: u64, method: ui.tokens.WidthMethod) -> Vec<str> {
     let rows: Vec<str> = []
     let start = 0u64
     let used = 0u64

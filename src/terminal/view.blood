@@ -60,6 +60,7 @@ pub fn code(mut g: terminal.Grid, e: Editor, a: Layout) {
 }
 
 pub fn paint_code(mut g: terminal.Grid,e: Editor,a: Layout,left_edge: u64,top_edge: u64,focused: bool,row: u64) {
+    if e.shell.input || (!focused && e.shell.id > 0) { shell_view(mut g,e,a,left_edge,top_edge+1,focused); return }
     let x = a.rail+left_edge
     let lines = e.doc.to_str().split("\n")
     let first = scroll_row(e.modal.top,row,a.body)
@@ -215,7 +216,7 @@ pub fn command_line(mut g: terminal.Grid, e: Editor) {
 }
 
 pub fn editor_view(e: Editor) -> View {
-    if e.focus { .Focus } else if e.patch.is_some() { .Review } else { .Edit }
+    if e.focus || is_terminal(e) { .Focus } else if e.patch.is_some() { .Review } else { .Edit }
 }
 
 pub fn paint(mut g: terminal.Grid, e: Editor, pixels: bool = false) {
@@ -235,7 +236,7 @@ pub fn paint(mut g: terminal.Grid, e: Editor, pixels: bool = false) {
     }
     fill(mut g, 0, 0, w, 1, PANEL)
     label(mut g, 0, 0, 12, "  NEOBLOOD  ", BASE, CRIMSON)
-    let title = if e.tutorial { "TUTOR   /   practice buffer" } else if is_demo(e) { "viewport.blood   /   scratch" }
+    let title = if is_terminal(e) { e.shell.title.clone() } else if e.tutorial { "TUTOR   /   practice buffer" } else if is_demo(e) { "viewport.blood   /   scratch" }
         else if is_scratch(e) { "scratch   /   memory only" }
         else { std.path.OsPath.from_str(e.file.path).display_safe() }
     if e.dirty { label(mut g, 13, 0, 1, "+", ROSE, PANEL) }

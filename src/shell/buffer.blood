@@ -1,0 +1,189 @@
+namespace neoblood
+
+pub fn is_terminal(e: Editor) -> bool { e.shell.id >= 0 }
+
+pub fn live_shell(ws: Workspace,e: Editor) -> bool {
+    e.shell.input && e.shell.id > 0 && !ws.win.dock && !ws.desk.composing && !ws.desk.full &&
+        !ws.desk.diff.open && !ws.viewer.open && ws.picker.mode.is_empty()
+}
+
+// The title never includes command arguments or pasted input.
+priv fn shell_open(mut ws: Workspace,mut e: Editor,cmd: str,horizontal: bool) needs { Linux, std.sys.Fs, std.os.Libc } {
+    if ws.tabs.len() >= 24 { e.note = "24 buffers / close one first"; return }
+    let w = std.num.max(36u64,ws.cols)
+    let h = std.num.max(10u64,ws.rows)
+    let cols = if !horizontal && w >= 76 { w/2 } else { w }
+    let rows = if horizontal && h >= 14 { h-3-(h-2)/2 } else { h-3 }
+    let id = Linux.pty_open(cmd,cols.to_i32(),rows.to_i32())
+    if id <= 0 { e.note = "Could not open a terminal"; return }
+    checkpoint(mut e)
+    let fresh = file_editor(.{path:"",baseline:""})
+    ws.terminals += 1
+    fresh.note.clear()
+    fresh.shell = Shell {id,input:true,title:"[Terminal ${ws.terminals}]",buf:Vec.zeroed_u8(32768)}
+    shell_size(mut fresh.shell,cols,rows)
+    park(mut ws,mut e,move fresh,true)
+    ws.win.lower = true
+    ws.win.horizontal = horizontal
+}
+
+priv fn shell_hide(mut ws: Workspace,mut e: Editor) needs { Linux, std.sys.Fs, std.os.Libc } {
+    if ws.split {
+        ws.desk.show = false
+        let _ = window_command(mut ws,mut e,":close")
+    } else if !ws.tabs.is_empty() {
+        let _ = window_command(mut ws,mut e,":other")
+    } else { e.note = "Only terminal / :bd! to stop" }
+}
+
+priv fn shell_toggle(mut ws: Workspace,mut e: Editor) needs { Linux, std.sys.Fs, std.os.Libc } {
+    if is_terminal(e) { shell_hide(mut ws,mut e); return }
+    let visible = ws.split && !ws.win.mirror && ws.win.peer < ws.tabs.len() && ws.tabs[ws.win.peer].shell.id > 0
+    let count = if visible { ws.win.peer+1 } else { ws.tabs.len() }
+    while count > 0 && ws.tabs[count-1].shell.id <= 0 { count -= 1 }
+    if count > 0 {
+        let i = count-1
+        checkpoint(mut e)
+        std.mem.swap(mut ws.tabs[i],mut e)
+        ws.alt = i
+        ws.desk.show = false
+        if visible { ws.win.lower = !ws.win.lower }
+        else { ws.win = Windows {peer:i,horizontal:true,lower:true} }
+        ws.win.dock = false
+        ws.split = true
+        shell_resume(mut e)
+        return
+    }
+    shell_open(mut ws,mut e,"",true)
+}
+
+pub fn shell_command(mut ws: Workspace,mut e: Editor,cmd: str) -> bool needs { Linux, std.sys.Fs, std.os.Libc } {
+    if cmd == ":terminal-toggle" { shell_toggle(mut ws,mut e); return true }
+    let text = cmd[1..cmd.len()].clone()
+    let horizontal = true
+    for modifier in ["vert ","vertical "] {
+        if text.starts_with(modifier) {
+            horizontal = false
+            text = text[modifier.len()..text.len()].clone()
+            break
+        }
+    }
+    let op = text.split(" ")[0].clone()
+    if op == "term" || op == "terminal" {
+        let arg = if text.len() == op.len() { "" } else { text[op.len()+1..text.len()].clone() }
+        shell_open(mut ws,mut e,arg,horizontal)
+        return true
+    }
+    if !is_terminal(e) { return false }
+    if cmd == ":q" && e.shell.id > 0 { shell_hide(mut ws,mut e); return true }
+    if cmd == ":q!" || cmd == ":q" || cmd == ":bd" || cmd == ":bdelete" || cmd == ":bd!" || cmd == ":bdelete!" {
+        if e.shell.id > 0 && !cmd.ends_with("!") { e.note = "Running / :bd! stops the shell"; return true }
+        if e.shell.id > 0 { Linux.pty_stop(e.shell.id) }
+        let i = if ws.split && !ws.win.mirror { ws.win.peer } else { ws.alt }
+        e = ws.tabs.remove(i) ?? file_editor(.{path:"",baseline:""})
+        ws.alt = 0
+        ws.split = false
+        ws.win = Windows {}
+        return true
+    }
+    if cmd == ":startinsert" { shell_resume(mut e); return true }
+    if cmd == ":w" || cmd.starts_with(":w ") || cmd == ":wq" || cmd == ":x" || cmd == ":e!" {
+        e.note = "Terminal is read-only"
+        return true
+    }
+    false
+}
+
+pub fn shell_resume(mut e: Editor) {
+    if e.shell.id == 0 { e.note = "Process exited / :q closes"; return }
+    e.modal = Modal {}
+    e.shell.input = true
+    e.shell.stale = false
+    e.note.clear()
+}
+
+pub fn shell_key(mut e: Editor,raw: [u8],code: u32,mods: u8) {
+    let ctrl = mods == terminal.MOD_CTRL
+    if e.shell.prefix {
+        e.shell.prefix = false
+        if ctrl && code == 'n' {
+            shell_normal(mut e)
+            return
+        }
+        e.shell.pending.push_byte(28)
+    } else if ctrl && code == 92 {
+        e.shell.prefix = true
+        return
+    }
+    if e.shell.pending.len()+raw.len > 262144 { e.note = "Terminal input full"; return }
+    if e.shell.cursor_keys && mods == 0 && raw.len == 3 && raw[0] == 27 && raw[1] == '[' && raw[2] >= 'A' && raw[2] <= 'D' {
+        e.shell.pending.push_str("\x1bO")
+        e.shell.pending.push_byte(raw[2])
+    } else { e.shell.pending.push_bytes(raw) }
+}
+
+pub fn shell_paste(mut e: Editor,data: [u8]) {
+    if data.len+e.shell.pending.len() > 262144 { e.note = "Paste exceeds terminal input limit"; return }
+    if e.shell.bracketed { e.shell.pending.push_str("\x1b[200~") }
+    e.shell.pending.push_bytes(data)
+    if e.shell.bracketed { e.shell.pending.push_str("\x1b[201~") }
+}
+
+priv fn shell_poll(mut e: Editor,cols: u64,rows: u64,focused: bool) -> bool needs { Linux } {
+    let id = e.shell.id
+    if id <= 0 { return false }
+    if focused && e.shell.stale { shell_normal(mut e) }
+    if cols > 0 && rows > 0 && (cols != e.shell.screen.cols || rows != e.shell.screen.lines.len()) {
+        shell_size(mut e.shell,cols,rows)
+        Linux.pty_resize(id,cols.to_i32(),rows.to_i32())
+    }
+    if !e.shell.pending.is_empty() {
+        let n = Linux.pty_write(id,e.shell.pending.view_of())
+        if n > 0 { e.shell.pending.consume(n.to_u64()) }
+    }
+    let n = Linux.pty_read(id,mut e.shell.buf.items.slice_mut(0,32768))
+    if n == 0 { return false }
+    if n < 0 {
+        e.shell.id = 0
+        e.shell.pending.clear()
+        e.shell.buf.clear()
+        let status = -n-1
+        e.note = "Exit $status / :q closes"
+        shell_normal(mut e)
+        return true
+    }
+    let buf = std.mem.take(mut e.shell.buf)
+    shell_output(mut e.shell,buf.view_of()[0..n.to_u64()])
+    e.shell.buf = move buf
+    e.shell.stale = !focused && !e.shell.input
+    e.shell.input || !focused
+}
+
+pub fn drain_shell(mut e: Editor) needs { Linux } {
+    if e.shell.id > 0 { let _ = shell_poll(mut e,0,0,false) }
+}
+
+pub fn poll_shells(mut ws: Workspace,mut e: Editor) -> bool needs { Linux } {
+    if ws.terminals == 0 { return false }
+    let w = ws.cols
+    let h = ws.rows
+    let visible = w >= 36 && h >= 10 && !ws.viewer.open && !ws.desk.full
+    let active = Layout {code:0,body:0}
+    let peer = Layout {code:0,body:0}
+    if visible {
+        if divide_windows(ws,w,h) {
+            active = pane_area(ws.win,w,h,ws.win.lower)
+            peer = pane_area(ws.win,w,h,!ws.win.lower)
+        } else if ws.desk.show {
+            active = Layout {code:if w >= 94 { w-std.num.min(66u64,w/2) } else { w },body:window_page(ws,e)}
+        } else { active = Layout {code:w,body:h-3} }
+    }
+    let changed = shell_poll(mut e,active.code,active.body,true)
+    for i in 0..ws.tabs.len() {
+        if ws.tabs[i].shell.id <= 0 { continue }
+        if i == ws.win.peer && !ws.win.mirror && peer.code > 0 {
+            if shell_poll(mut ws.tabs[i],peer.code,peer.body,false) { changed = true }
+        } else { drain_shell(mut ws.tabs[i]) }
+    }
+    changed
+}

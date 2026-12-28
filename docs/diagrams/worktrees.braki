@@ -1,0 +1,18 @@
+diagram[Neoblood   /   Worktree workspaces](down dark)
+local = [Space pw | Launch folder](round red 224x74)
+global = [Space pg | Known worktrees](round red 224x74)
+open = [Space po or pp | Open or previous](round red 224x74)
+scan = [Discover | Nested Git checkouts](round purple 224x74)
+index = [Local index | Branch, activity, pins](round purple 224x74)
+picker = [Flat picker | Filter and open](round purple 224x74)
+check = [Verify target | Path and directory ID](round red 224x74)
+active = [Active workspace | Editor and tools](round teal 224x74)
+park = [Parked workspaces | Live agent sessions](round teal 224x74)
+grid(gap 44x56) {
+ {local}, {global}, {open}
+ {scan}, {index}, {picker}
+ {park}, {active}, {check}
+}
+{local} > {scan} > {index} > {picker} > {check} > {active} > {park}
+{global} > {index}
+{open} > {check}

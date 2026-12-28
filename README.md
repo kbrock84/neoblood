@@ -50,6 +50,12 @@ Press Esc to return to normal mode. **Space shows the shortcut menu**. Use `Spac
 
 ![The built-in shortcuts](docs/keys.png)
 
+## Worktrees
+
+Launch from your projects folder. Press **Space pw** for a flat list of nested checkouts, **Space pg** for all known worktrees and **Space pp** to jump back. **Space po** lists open workspaces with their pending work. [Browse, pin and create worktrees](docs/worktrees.md).
+
+Use **Space ag** to follow a chat across workspaces or **Space aw** to move it and choose whether the provider can work in the checkout. [Agent access and local history](docs/worktrees.md#agent-sessions).
+
 ## Blood Hunt
 
 Press `t` on the welcome screen, `Space t` from a buffer or run `:Tutor`. Blood Hunt is a turn-based roguelike. Follow the mint glow with `w` and `e` across INK. Type `fx` to jump to the little x, then `x` to kill the bat. Pack a flask with `f+`, move down with `4j`, then use `f>` and Enter to descend. Press `p` to drink when wounded.
@@ -299,6 +305,29 @@ Try `:vs examples/pulse.c` from the demo. The new file is on the left. Press `Sp
 Use `8 Space w >` to add eight columns. Press `Space w` to see your active shortcuts, including when the task dock has focus. `Space w d` now toggles run details (`:log`). The original Ctrl-W shortcuts still work, including `Ctrl-W w` to cycle panes. The divider keeps its proportion as the terminal changes size.
 
 The layout supports two editor views. A split without a filename shares the document and undo history and keeps separate cursor positions. A narrow terminal temporarily shows the active buffer only. While split, `:q` and `:q!` close a view and keep buffers in `Space fb`. When you focus the task dock, use j/k to scroll, n for the next task, and Esc to resume editing. Hiding the dock leaves tasks running.
+
+## Use a terminal buffer
+
+Press `Space bt` in Normal mode to open a [terminal](docs/diagrams/terminal.braki.svg) below the file. It starts your `$SHELL` (or `/bin/sh`) in the current Neoblood directory. Each terminal has its own process, working directory and history. Switching worktrees leaves the terminal running in its original workspace. No tmux session is required.
+
+| Action | Keys or command |
+| --- | --- |
+| Start a new shell below or on the right | `:term` or `:vert term` |
+| Run a command and keep its output and exit status | `:term make test` |
+| Interrupt the foreground job | `Ctrl-C` in Terminal mode |
+| Switch to Normal mode | `Ctrl-\` then `Ctrl-N` |
+| Browse the captured output | `gg`, `G`, `/pattern`, `n`, `v`, `y` |
+| Copy a line into the file alongside the terminal | `yy`, switch to the file, then `p` |
+| Resume shell input | `i` or `:startinsert` |
+| Move to the file above or on the left | `Space wk` or `Space wh` in Normal mode |
+| Hide a running terminal and return later | `Space bt` in Normal mode, then `Space bt` from the file |
+| Choose among shells and files | `Space fb` |
+| Hide a running shell or close a finished one | `:q` in Normal mode |
+| Stop and remove the current terminal | `:bd!` |
+
+Terminal mode sends keys directly to the program, including Esc and Ctrl-W. Normal mode freezes a read-only snapshot of the screen and up to 1,024 earlier rows. Output continues while you browse, edit another buffer or hide the terminal. `:qa` warns about running terminals. `:qa!` stops them and discards unsaved changes.
+
+The native editor supports text, ANSI colors, cursor movement, alternate screens and bracketed paste. Nested terminal graphics and mouse reporting are unsupported. The browser playground cannot launch local shells.
 
 ## Explore a project
 

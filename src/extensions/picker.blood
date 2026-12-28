@@ -6,6 +6,7 @@ pub struct Choice {
     path: str = ""
     title: str
     detail: str = ""
+    when: str = ""
     command: str = ""
     index: u64 = 0
 }
@@ -42,12 +43,25 @@ priv fn matches_query(value: str, query: str) -> bool {
 pub fn filter_picker(mut p: Picker) {
     p.matches.clear()
     p.index = 0
+    // A fuzzy hit in an absolute parent path can match every checkout.
+    // Preserve stable order within exact, visible and path-only matches.
+    let rank = !p.query.is_empty() && (tree_picker(p) || p.mode == "ACP PROVIDERS")
+    let visible: Vec<u64> = []
+    let paths: Vec<u64> = []
     for i in 0..p.rows.len() {
         let row = p.rows[i]
-        let hit = if p.mode == "SPACE" { !row.key.is_empty() && row.key.starts_with(p.query) }
-            else { matches_query(row.title,p.query) || matches_query(row.detail,p.query) || matches_query(row.key,p.query) }
-        if hit { p.matches.push(i) }
+        if p.mode == "SPACE" {
+            if !row.key.is_empty() && row.key.starts_with(p.query) { p.matches.push(i) }
+        } else if rank {
+            if row.key == p.query || row.title == p.query || row.path == p.query { p.matches.push(i) }
+            else if matches_query(row.key,p.query) || (row.title != row.path && matches_query(row.title,p.query)) {
+                visible.push(i)
+            } else if matches_query(row.path,p.query) || matches_query(row.detail,p.query) { paths.push(i) }
+        } else if matches_query(row.title,p.query) || matches_query(row.detail,p.query) || matches_query(row.key,p.query) ||
+            (p.mode == "ALL CHATS" && matches_query(row.path,p.query)) { p.matches.push(i) }
     }
+    for i in visible { p.matches.push(i) }
+    for i in paths { p.matches.push(i) }
 }
 
 priv fn explain(mut p: Picker, keys: str, title: str) {
@@ -58,6 +72,9 @@ pub fn command_picker(mut p: Picker,r: Registry,mode: str,summons: bool = false)
     p = Picker { mode:mode.clone() }
     if mode == "KEY GUIDE" {
         explain(mut p,"Space","Show shortcuts, then type the keys")
+        explain(mut p,"Space pw pg","Local and global worktrees")
+        explain(mut p,"Space po pp","Open and previous workspace")
+        explain(mut p,"Space ag aw","All open chats and agent worktree")
         explain(mut p,"i a A","Insert / append / append at end")
         explain(mut p,"Esc","Return to normal or cancel")
         explain(mut p,":w :q :wq","Save / quit / save and quit")
@@ -138,4 +155,21 @@ pub fn picker_key(mut p: Picker,k: u32) -> bool {
     if project_picker(p) { return false }
     filter_picker(mut p)
     p.mode == "SPACE" && p.matches.len() == 1 && p.rows[p.matches[0]].key == p.query
+}
+
+test "exact agent and worktree names precede incidental path matches" {
+    let p = Picker {mode:"WORKTREES",query:"retired",rows:[
+        Choice {title:"/tmp/retired/side",key:"back",path:"/tmp/retired/side"},
+        Choice {title:"retired-docs",key:"docs",path:"/tmp/retired/docs"},
+        Choice {title:"replaced",key:"retired",path:"/tmp/retired/replaced"}]}
+    filter_picker(mut p)
+    assert p.matches.len() == 3 && p.matches[0] == 2 && p.matches[1] == 1 && p.matches[2] == 0
+    p.mode = "ACP PROVIDERS"
+    p.query = "claude"
+    p.rows = [Choice {title:"Claude staging",key:"claude-staging"},Choice {title:"Claude Code",key:"claude"}]
+    filter_picker(mut p)
+    assert p.matches.len() == 2 && p.matches[0] == 1
+    p.query.clear()
+    filter_picker(mut p)
+    assert p.matches[0] == 0
 }
