@@ -80,6 +80,12 @@ The floor stores each line once. A shadow along the upper edge of each letter an
 
 [![Cached inscriptions share their letters with the motion resolver. The room highlights reachable tiles while the map distinguishes creatures from letters.](engraving.braki.svg)](engraving.braki)
 
+## Building a workflow
+
+[![Neoblood turns streamed ACP steps into a graph, checks the plan with Braki and waits for the user to revise, edit or run it.](builder.braki.svg)](builder.braki)
+
+[Full-size SVG](builder.braki.svg)
+
 ## Who owns a run?
 
 [Quick runs](https://github.com/kbrock84/neoblood/pull/25), [attached events](https://github.com/kbrock84/neoblood/pull/43), [the workspace](https://github.com/kbrock84/neoblood/pull/44) and [ACP clients](https://github.com/kbrock84/neoblood/pull/45) are in review. See the [harness design](https://github.com/kbrock84/neoblood/pull/27), [durable architecture](https://github.com/kbrock84/neoblood/pull/49) and [recovery experiment](https://github.com/kbrock84/neoblood/pull/51).

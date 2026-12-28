@@ -106,6 +106,28 @@ Press Ctrl+C in the waiting bridge terminal to end the connection.
 
 [Studio diagram](docs/diagrams/studio.braki.svg) · [Editable source](docs/diagrams/studio.braki)
 
+## Build a workflow with an agent
+
+Press **Space wb** or type `:builder`. From the full agent workspace (`Space af`), press `b`. Choose an installed ACP provider, type a request and press Enter. Tab fills in an example.
+
+> Check the diff, run tests and a Codex review in parallel, then summarize.
+
+Neoblood sends your request to a new ACP session in a temporary directory. It does not attach the current buffer. The graph grows as the provider returns complete steps. A provider that batches its reply may show several steps together. Braki checks the finished plan without running it.
+
+| Key | In the [workflow builder](docs/diagrams/builder.braki.svg) |
+| --- | --- |
+| `h j k l` | Inspect stages, commands, prompts and edit access |
+| `i` | Ask the agent to revise the current draft or retry a failed request |
+| `r` | Request a run of this exact draft in the current workspace |
+| `e` | Open a separate unsaved `.braki` buffer. Use `:w` to save it |
+| `w` | Run the saved workflow currently open in the editor |
+| `x` | Cancel generation or the attached run |
+| `n` / Esc | Cycle through tasks and earlier drafts / return to the editor |
+
+Revisions include the prior draft. Save a copy to keep it across editor restarts. To run your manual changes, save the file, press `Space af` and then `w`. The original draft stays unchanged.
+
+The builder follows the attached runner's graph limits of five stages and four parallel branches per stage, with a single join after a fork. Steps can run a local command or call OpenCode, Codex, Claude or Grok. The ACP provider designing the graph can differ from the tools used to run it. Agent calls can be billable. Review the run and each step before approving with `y` then Enter, or press `d` to deny.
+
 ## Quick-run a Braki workflow
 
 Press **Space w w** or type `:braki` and press Enter. The picker searches saved `.braki` files from the launch directory, listing `workflows/` first. Type part of a name and use Ctrl-N / Ctrl-P to move. At 88 columns or wider the picker previews the source.

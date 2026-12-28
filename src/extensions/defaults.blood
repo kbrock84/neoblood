@@ -50,6 +50,7 @@ pub fn defaults() -> Registry {
     register(mut r,"Review","aj","Switch agent chats",":chats")
     register(mut r,"Review","at","Toggle task dock",":tasks")
     register(mut r,"Review","an","Next task",":next")
+    register(mut r,"Braki","wb","Build workflow with agent",":builder")
     register(mut r,"Braki","ww","Quick run workflow",":braki")
     register(mut r,"Braki","wr","Run demo repair",":flow")
     register(mut r,"Braki","wp","Plan delivery",":plan")

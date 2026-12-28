@@ -171,6 +171,11 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
             dirty = true
         }
         if !idle { layer.room.pose = 0 }
+        if ws.desk.full && ws.desk.builder.provider.is_empty() && !ws.desk.tasks.is_empty() &&
+            ws.desk.tasks[ws.desk.selected].title == ":builder" && !ws.desk.tasks[ws.desk.selected].done {
+            let pulse = (now/125000000)%8
+            if pulse != ws.desk.beat { ws.desk.beat = pulse; dirty = true }
+        }
         let changed = if art.art == .Run { layer.run_frame(art,ws.desk,now,dirty,sixel) }
             else { layer.advance(art,display,now) }
         let board = false
@@ -200,7 +205,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
             if !e.review.detail && !ws.desk.diff.open && !ws.viewer.open && ws.picker.mode.is_empty() && ws.desk.show && !ws.desk.tasks.is_empty() && w >= 36 && h >= 10 {
                 if ws.desk.full {
                     let t = ws.desk.tasks[ws.desk.selected]
-                    if run_question_fits(t,scr.grid) { ws.desk.visible_ask = t.id }
+                    if ws.desk.builder.provider.is_empty() && run_question_fits(t,scr.grid) { ws.desk.visible_ask = t.id }
                 } else { presented(mut ws.desk,scr.grid,pixels) }
             }
             if ws.desk.armed != ws.desk.visible_ask { ws.desk.armed = 0 }
@@ -277,12 +282,12 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                 continue
             }
             if ev is .Key { code, kind, mods, .. } && kind != terminal.KEY_RELEASE {
-                if ws.desk.full {
-                    if kind == terminal.KEY_REPEAT && code != 'h' && code != 'j' && code != 'k' && code != 'l' { continue }
-                    if mods == terminal.MOD_CTRL && code == 'c' { run_key(mut ws.desk,mut e,ws.tabs,ESC) }
+                if ws.desk.full && ws.picker.mode.is_empty() {
+                    if ws.desk.builder.provider.is_empty() && kind == terminal.KEY_REPEAT && code != 'h' && code != 'j' && code != 'k' && code != 'l' { continue }
+                    if mods == terminal.MOD_CTRL && code == 'c' { workspace_run_key(mut ws,mut e,ESC) }
                     else if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) == 0 &&
                         (code == ESC || (w >= 36 && h >= 10)) {
-                        run_key(mut ws.desk,mut e,ws.tabs,code)
+                        workspace_run_key(mut ws,mut e,code)
                     }
                     dirty = true
                     continue
@@ -403,6 +408,10 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                     }
                     if !hub_key(mut hub,mut ws,mut e,key) { return }
                 }
+            } else if ev is .Paste { span } && ws.desk.full && !ws.desk.builder.provider.is_empty() {
+                let pasted = std.text.from_utf8_slice(scr.rx.view_span(span)) ?? ""
+                insert_text(mut ws.desk.builder.prompt,pasted.replace("\r\n","\n").replace("\r","\n"))
+                dirty = true
             } else if ev is .Paste { span } && ws.desk.composing {
                 let pasted = std.text.from_utf8_slice(scr.rx.view_span(span)) ?? ""
                 chat_paste(mut ws.desk,pasted)
