@@ -154,9 +154,10 @@ make full            # also build the standalone Drip worker
 [Build diagram](docs/diagrams/build.braki.svg) · [Pinned sources and compilers](tools/build-tool.sh)
 
 Both targets fetch exact Git commits and reuse matching binaries in `.blood/bin`.
-Braki uses Blood 0.0.20 and Drip uses 0.0.23. Missing compilers download into a
+Braki uses Blood 0.0.25 and Drip uses 0.0.23. Missing compilers download into a
 temporary directory and are verified by SHA-256. Your default compiler stays unchanged.
-Node generates Braki's embedded assets during the build.
+Node generates Braki's embedded assets during the build. The bundled Braki
+recognizes `opencode()` steps. Running them requires a separate OpenCode v2 installation.
 
 The editor finds these tools beside its executable, even from another project.
 Set `NEOBLOOD_SYSTEM_TOOLS=1` to use your normal PATH instead. Plain `make` leaves

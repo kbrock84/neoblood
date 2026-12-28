@@ -21,6 +21,7 @@ full: with-braki
 	@echo "Ready: ./neoblood, .blood/bin/braki and .blood/bin/drip"
 
 full-test: full workflow-test agent-test
+	printf '%s\n' 'opencode("Review", "Preview only")' | .blood/bin/braki check - --safe
 	$(PYTHON) tools/quick_runner.py --live
 	.blood/bin/drip --help
 

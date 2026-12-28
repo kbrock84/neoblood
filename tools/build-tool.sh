@@ -5,9 +5,9 @@ tool=$1
 case "$tool" in
     braki)
         repo=braki
-        rev=09a55ca3bfd1deffe82879350dd7970c1b27f3c6
-        version=0.0.20
-        sha=84c56ebaf9043debfb346ecb1e1463bfe58f95ad533884f2b26b890d7d7d91c7
+        rev=833f9dc4a8b10ef2c902692b710b8c95e9732cab
+        version=0.0.25
+        sha=0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84
         ;;
     drip)
         repo=drip.blood

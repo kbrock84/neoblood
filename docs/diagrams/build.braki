@@ -6,7 +6,7 @@ editor = group[make](row gap 54 red) {
   {source} > {app}
 }
 workflows = group[make with-braki   /   adds](row gap 54 purple) {
-  graph = [Blood 0.0.20 | Pinned Braki source](round purple 234x74)
+  graph = [Blood 0.0.25 | Pinned Braki source](round purple 234x74)
   runner = terminal[.blood/bin/braki | Workflows and LSP](round purple 234x74)
   {graph} > {runner}
 }
