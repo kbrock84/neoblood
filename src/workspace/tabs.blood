@@ -148,7 +148,7 @@ priv fn viewer_key(mut ws: Workspace,mut e: Editor,k: u32) needs { std.sys.Fs, L
     ws.viewer.status.clear()
     if k == 'o' || k == ENTER || k == 'l' || k == 'v' || ws.viewer.confirm && k == 'y' {
         let fd = Linux.directory(ws.viewer.path)
-        defer { Linux.release(fd) }
+        defer { Linux.unpin(fd) }
         if fd < 0 || directory_id(fd) != ws.viewer.directory {
             ws.viewer.status = "Directory changed / refresh"
             ws.viewer.confirm = false

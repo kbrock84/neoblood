@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Keep the project as the working directory so search and LSP use its root.
 set -euo pipefail
-root=$(dirname "$(dirname "$(readlink -f -- "$0")")")
+root=$(dirname "$(dirname "$(realpath "$0")")")
 if [[ $# == 1 && $1 != -* && -d $1 ]]; then
     CDPATH= cd -- "$1"
     set -- .

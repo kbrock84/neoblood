@@ -17,7 +17,7 @@ A modal terminal editor written in [Blood](https://blood-lang.org/). Browse a pr
 
 ## Start with the keys
 
-After [building](#start-on-linux-or-ubuntu-in-wsl), run `make install-user` once. This adds a launcher in `~/.local/bin` linked to this checkout. Keep it on PATH. Run `make` again after switching branches. The launcher keeps your project's working directory and discovers the optional private ACP clients.
+After [building](#build-neoblood), run `make install-user` once. This adds a launcher in `~/.local/bin` linked to this checkout. Keep it on PATH. Run `make` again after switching branches. The launcher keeps your project's working directory and discovers the optional private ACP clients.
 
 ```sh
 neoblood             # press t to play Blood Hunt
@@ -47,7 +47,7 @@ The dungeon gives Vim commands game effects. For hands-on editing with the real 
 
 ## Five-minute tour
 
-Run `make demo` in Ubuntu. A 120 × 28 terminal gives the editing and review panes room to sit together. In a small window, the dock moves below the code. Use `./neoblood` for the animated startup and press `d` to enter the same demo.
+Run `make demo` from the repository root. A 120 × 28 terminal gives the editing and review panes room to sit together. In a small window, the dock moves below the code. Use `./neoblood` for the animated startup and press `d` to enter the same demo.
 
 1. Press `W` to run [repair.braki](examples/repair.braki) in a temporary Blood project. Build the CLI with `make with-braki` or put `braki` on PATH. The initial sample runs entirely offline.
 2. Read each request and type `:yes` or `:no`. Braki runs the approved steps, inspects the sample, asks about the change and tests the fix. Try `:log`, `:tasks` and `:cancel`. Typing still edits the buffer while work proceeds.
@@ -97,7 +97,22 @@ Use trusted projects only. Braki's TUI approval covers the entire run, including
 
 Discovery needs Python 3.11+. Use `make with-braki` or put a Braki build with `run --tui` on PATH. To test the real terminal handoff, run `python3 tools/quick_runner.py --live`.
 
-## Start on Linux or Ubuntu in WSL
+## Build Neoblood
+
+### Apple Silicon macOS
+
+Use macOS 15 or later in a native arm64 terminal. Install the Xcode command line tools (`xcode-select --install`) and [Blood 0.0.22 for macOS arm64](https://github.com/anomalyco/blood/releases/tag/v0.0.22). Make sure `blood --version` reports `0.0.22` and `clang --version` reports Clang 16 or newer. The system `/usr/bin/make` works. For search, language servers and agent workflows, install Python 3.11+ and Node.js 22.12+.
+
+```sh
+git clone https://github.com/kbrock84/neoblood.git
+cd neoblood
+make
+./neoblood
+```
+
+For the full stack, run `make full` and `./neoblood --demo`. Press `Space af` then `r` for a local parallel run. Use `make demo-languages` to configure the language servers and `make demo-clients` for the private ACP tools. Each provider needs its own login to send prompts. The editor finds Homebrew Python under `/opt/homebrew/bin`. For another installation, set `export NEOBLOOD_PYTHON="$(command -v python3)"`.
+
+### Start on Linux or Ubuntu in WSL
 
 Use a recent Linux distribution with procfs, such as Ubuntu 24.04, on Intel Haswell, AMD Zen or newer hardware. Keep the checkout on the Linux filesystem, for example in `~/repos/neoblood`. Install [Blood 0.0.22 for Linux x86-64](https://github.com/anomalyco/blood/releases/tag/v0.0.22), Clang 16 or newer, Git and Make. The first build may need GitHub access to fetch the dependencies in [package.lock](package.lock).
 
@@ -143,7 +158,7 @@ Insert mode accepts UTF-8 text, Enter, Backspace, Tab and bracketed paste. A pas
 
 ### Optional workflow tools
 
-Install Node.js 22.12+, LLD and curl. Choose one build target from the same checkout.
+Install Node.js 22.12+, Python 3.11+ and curl. Linux also needs LLD. Choose one build target from the same checkout.
 
 ```sh
 make with-braki      # editor + workflow runner and Braki language server
@@ -262,7 +277,7 @@ Trash moves a file to a hidden `.trash-` sibling. Show hidden files and move it 
 
 ## Try the language servers
 
-On Linux x86-64 with Node.js 22+, npm, curl and unzip, run `make demo-languages` once. It installs clangd, Marksman, Pyright, TypeScript, Bash, YAML, JSON, HTML and CSS servers under `~/.local/share/neoblood/languages-v1`, then checks real symbols and diagnostics. Blood uses its own `blood lsp`. No shell edits are required. Marksman runs with .NET invariant globalization so it works on minimal WSL installations.
+On Linux x86-64 or Apple Silicon with Node.js 22+, npm, curl and unzip, run `make demo-languages` once. It installs clangd, Marksman, Pyright, TypeScript, Bash, YAML, JSON, HTML and CSS servers under `~/.local/share/neoblood/languages-v1`, then checks real symbols and diagnostics. Blood uses its own `blood lsp`. No shell edits are required. Marksman runs with .NET invariant globalization so it works on minimal WSL installations.
 
 Open `./neoblood examples/repair.braki`. Braki files have built-in highlighting in buffers, the file viewer and picker previews. Use `gcc` to toggle a line comment. These work offline with no Braki installation.
 
@@ -278,7 +293,7 @@ Open a Blood package, position the cursor, then use `:lsp` for diagnostics, `:ho
 
 Try `:extension` in `--demo` to run the [Blood width guard](examples/guard.blood) in a temporary working directory. Review the patch and use `:accept` or `:reject`. Acceptance requires the entire diff to fit on screen, the original buffer and an unchanged revision. Press `u` to undo. The ordinary demo keys work with the dock hidden.
 
-The optional adapters need Python 3.11+ at `/usr/bin/python3` and the `adapters` and `examples` directories beside the binary. Offline editing has no Python dependency. In `~/.config/neoblood/tools.json`, configure trusted tools with argument arrays. A process has the user's filesystem privileges. The protocol limits editor operations, not OS access. The bundled guard uses the snapshot and response types in its source. External extensions have 12 seconds to return a UTF-8 JSON line. Their messages remain text and edits require approval.
+The optional adapters need Python 3.11+ (`/usr/bin/python3` on Linux, Homebrew Python or `NEOBLOOD_PYTHON` on macOS) and the `adapters` and `examples` directories beside the binary. Offline editing has no Python dependency. In `~/.config/neoblood/tools.json`, configure trusted tools with argument arrays. A process has the user's filesystem privileges. The protocol limits editor operations, not OS access. The bundled guard uses the snapshot and response types in its source. External extensions have 12 seconds to return a UTF-8 JSON line. Their messages remain text and edits require approval.
 
 ```json
 {
@@ -359,9 +374,9 @@ Prompts only include the text you type by default. For a single edit turn type `
 
 ![Live two-turn ACP conversation in Neoblood](docs/agent.png)
 
-On Linux x86-64, run `make demo-clients` once with Linux Node.js 22+ and npm, then `make demo`. This installs optional clients in `~/.local/share/neoblood/clients-v1`. It leaves shell startup files untouched. ACP checks your PATH first, then the private clients, even when you launch `./neoblood` directly.
+On Linux x86-64 or Apple Silicon, run `make demo-clients` once with Node.js 22+ and npm, then `make demo`. This installs optional clients in `~/.local/share/neoblood/clients-v1`. It leaves shell startup files untouched. ACP checks your PATH first, then the private clients, even when you launch `./neoblood` directly.
 
-Sign in through each provider CLI in the same Linux account. Check `codex login status` and `claude auth status`. Run `python3 tools/live_acp.py codex claude` to test both connections without sending a prompt. Omit the names to include OpenCode. A connection check does not verify model access.
+Sign in through each provider CLI in the same user account. Check `codex login status` and `claude auth status`. Run `python3 tools/live_acp.py codex claude` to test both connections without sending a prompt. Omit the names to include OpenCode. A connection check does not verify model access.
 
 To connect an existing ChatGPT subscription with OpenCode v2 in WSL, run `opencode auth login openai --method chatgpt-token-sharing` and complete the browser approval. Check `opencode auth list`, then use `:opencode` to inspect model IDs and `:chat opencode@MODEL` to choose one. In `tools.json`, optional `"agents": {"local": ["/path/to/client", "acp"]}` entries add named providers. Use trusted executables only. Each one runs as you, in a fresh temporary directory. This isolates session state and staged edits, but is not an OS sandbox.
 

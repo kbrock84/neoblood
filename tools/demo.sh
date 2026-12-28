@@ -3,9 +3,14 @@
 set -euo pipefail
 tools="$HOME/.local/share/neoblood/clients-v1"
 if [[ ${1:-} == install ]]; then
-    command -v node >/dev/null || { echo "Use Linux Node.js 22+ in WSL." >&2; exit 1; }
+    command -v node >/dev/null || { echo "Use Node.js 22+." >&2; exit 1; }
+    case "$(uname -sm)" in
+        "Linux x86_64") target=linux-x64 ;;
+        "Darwin arm64") target=darwin-arm64 ;;
+        *) echo "Use Linux x86-64 or Apple Silicon macOS" >&2; exit 1 ;;
+    esac
     npm install --prefix "$tools" --no-audit --no-fund --ignore-scripts --save-exact \
-        @opencode/cli-linux-x64@2.6.7 @agentclientprotocol/codex-acp@2.18.0 \
+        "@opencode/cli-$target@2.6.7" @agentclientprotocol/codex-acp@2.18.0 \
         @agentclientprotocol/claude-agent-acp@0.119.2
     mkdir -p "$tools/bin"
     ln -sfn "$(command -v node)" "$tools/bin/node"

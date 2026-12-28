@@ -1,0 +1,49 @@
+name: macOS
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  apple-silicon:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install test dependencies
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+        run: |
+          uname -sm
+          sw_vers
+          /usr/bin/make --version
+          node --version
+          brew install tmux neovim
+          echo "NEOBLOOD_PYTHON=$(command -v python3)" >> "$GITHUB_ENV"
+      - name: Install Blood
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o blood.tar.gz https://github.com/anomalyco/blood/releases/download/v0.0.22/blood-0.0.22-macos-arm64.tar.gz
+          echo "c25990eff1787df0a1be04a66173f5f46c32d0c9c90766ec3b28a70d6f17d5c4  blood.tar.gz" | shasum -a 256 -c -
+          mkdir blood-toolchain
+          tar -xzf blood.tar.gz -C blood-toolchain
+          echo "$RUNNER_TEMP/blood-toolchain" >> "$GITHUB_PATH"
+      - name: Build with the system Make
+        run: |
+          /usr/bin/make
+          ./neoblood --measure
+          git diff --exit-code -- package.blood package.lock
+      - name: Check editor, Braki, Drip and user launcher
+        run: |
+          /usr/bin/make -k ci full-test install-user
+          ~/.local/bin/neoblood --measure
+      - name: Verify language servers and ACP entry points
+        if: success() || failure()
+        run: |
+          /usr/bin/make demo-languages demo-clients
+          export PATH="$HOME/.local/share/neoblood/clients-v1/node_modules/.bin:$HOME/.local/share/neoblood/clients-v1/node_modules/@opencode/cli-darwin-arm64/bin:$PATH"
+          opencode --version
+          command -v codex-acp
+          command -v claude-agent-acp
