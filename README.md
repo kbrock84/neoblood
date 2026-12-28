@@ -50,6 +50,10 @@ Press Esc to return to normal mode. **Space shows the shortcut menu**. Use `Spac
 
 ![The built-in shortcuts](docs/keys.png)
 
+## Worktrees
+
+Launch from your projects folder. Press **Space pw** for a flat list of nested checkouts, **Space pg** for all known worktrees and **Space pp** to jump back. **Space po** lists open workspaces with their pending work. [Browse, pin and create worktrees](docs/worktrees.md).
+
 ## Blood Hunt
 
 Press `t` on the welcome screen, `Space t` from a buffer or run `:Tutor`. Blood Hunt is a turn-based roguelike. Follow the mint glow with `w` and `e` across INK. Type `fx` to jump to the little x, then `x` to kill the bat. Pack a flask with `f+`, move down with `4j`, then use `f>` and Enter to descend. Press `p` to drink when wounded.

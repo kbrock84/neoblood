@@ -12,6 +12,7 @@ pub fn defaults() -> Registry {
     register(mut r,"Guide","?","Key guide",":help")
     register(mut r,"Guide",":","Search commands",":commands")
     register(mut r,"Files","e","Explore directory",":files")
+    tree_commands(mut r)
     register(mut r,"Buffers","bn","Next buffer",":tab")
     register(mut r,"Buffers","ba","Alternate buffer",":other")
     register(mut r,"Window","z","Toggle focus mode",":focus")

@@ -3,6 +3,7 @@ namespace neoblood
 // The active editor is borrowed by the host. Park whole editors when
 // switching tabs so cursor, undo, approval revision and recovery stay together.
 pub struct Workspace {
+    tree: Tree = Tree {}
     viewer: Viewer = Viewer {}
     desk: Desk = Desk {}
     tabs: Vec<Editor> = []
@@ -395,6 +396,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             e.note = change_binding(mut ws.registry,cmd)
             return true
         }
+        if tree_command(mut ws,mut e,cmd) { return true }
         if cmd == ":tools" { tools_picker(mut ws,false); return true }
         if context_action(cmd) { context_picker(mut ws,mut e,cmd); return true }
         if is_control(cmd) { pick_control(mut ws,cmd); return true }

@@ -1,0 +1,250 @@
+namespace neoblood
+
+pub struct Tree {
+    slot: u64 = 0
+    path: str = ""
+    identity: str = ""
+    base: str = ""
+    label: str = ""
+    intent: str = ""
+}
+
+struct Parked { ws: Workspace, editor: Editor }
+
+pub struct Hub {
+    parked: Vec<Parked> = []
+}
+
+@derive(std.Json)
+struct TreeQuery { base: str, global_view: bool, refresh: bool, pin: str }
+
+pub fn tree_commands(mut r: Registry) {
+    register(mut r,"Projects","pw","Worktrees below launch folder",":worktrees")
+    register(mut r,"Projects","pg","All known worktrees",":worktrees global")
+    register(mut r,"Projects","pp","Previous workspace",":treeback")
+    register(mut r,"Projects","po","Open workspaces",":workspaces")
+}
+
+pub fn initial_tree() -> Tree needs { Adapter, std.sys.Fs } {
+    let buf = Vec.zeroed_u8(4096)
+    let n = Adapter.working_dir(mut buf.items.slice_mut(0,4096))
+    if n <= 0 { return Tree {} }
+    let path = std.text.from_utf8_slice(buf.view_of()[0..n.to_u64()]) ?? return Tree {}
+    let st = std.sys.Fs.lstat(".") ?? return Tree {}
+    Tree {base:path.clone(),identity:"${st.dev}:${st.inode}",path}
+}
+
+pub fn tree_picker(p: Picker) -> bool {
+    p.mode == "WORKTREES" || p.mode == "GLOBAL WORKTREES"
+}
+
+pub fn tree_reply(mut p: Picker,r: Reply) {
+    if r.tag == "tree" && p.rows.len() < 512 {
+        let info = r.after.split("\n")
+        if info.len() != 4 || !r.before.starts_with("/") || !is_text(r.before) { return }
+        p.rows.push(.{title:r.text.clone(),path:r.before.clone(),key:info[0].clone(),
+            detail:info[1].clone(),when:info[2].clone(),command:info[3].clone(),index:r.at})
+    } else if r.tag == "log" { p.hint = r.text.clone() }
+    else if r.tag == "done" || r.tag == "error" {
+        p.request = 0
+        if r.tag == "error" { p.hint = r.text.clone() }
+        else if p.rows.is_empty() { p.hint = "No worktrees / Ctrl-G global" }
+        else if p.hint == "Searching..." { p.hint.clear() }
+        filter_picker(mut p)
+    }
+}
+
+priv fn query_trees(mut ws: Workspace,all: bool,refresh: bool,pin: str) needs { Adapter } {
+    ws.picker.mode = if all { "GLOBAL WORKTREES" } else { "WORKTREES" }
+    ws.picker.shown = std.json.encode(TreeQuery {base:ws.picker.literal.clone(),global_view:all,refresh,pin:pin.clone()})
+    refresh_search(mut ws.desk,mut ws.picker)
+}
+
+pub fn tree_command(mut ws: Workspace,mut e: Editor,cmd: str) -> bool needs { Adapter } {
+    if cmd == ":treeback" || cmd == ":workspaces" {
+        ws.tree.intent = cmd.clone()
+        return true
+    }
+    if cmd.starts_with(":worktree add ") {
+        launch(mut ws.desk,mut e,":worktree",cmd[14..cmd.len()].clone())
+        return true
+    }
+    if cmd != ":worktrees" && !cmd.starts_with(":worktrees ") { return false }
+    if ws.tree.path.is_empty() { e.note = "Cannot identify current directory"; return true }
+    let all = cmd == ":worktrees global"
+    let base = if all || cmd == ":worktrees" { ws.tree.base.clone() } else { cmd[11..cmd.len()].clone() }
+    ws.picker = Picker { literal:base }
+    query_trees(mut ws,all,false,"")
+    true
+}
+
+priv fn poll_space(mut ws: Workspace) -> bool needs { Adapter } {
+    poll_desk(mut ws.desk,mut ws.picker)
+}
+
+pub fn poll_parked(mut hub: Hub,active: u64) -> bool needs { Adapter } {
+    let changed = false
+    for item in mut hub.parked {
+        if !item.ws.desk.alive { continue }
+        Adapter.select_worker(item.ws.tree.slot)
+        if poll_space(mut item.ws) { changed = true }
+    }
+    Adapter.select_worker(active)
+    changed
+}
+
+priv fn close_space(mut ws: Workspace,mut e: Editor) needs { Adapter, Linux, std.sys.Fs, std.os.Libc } {
+    Adapter.select_worker(ws.tree.slot)
+    Adapter.stop()
+    unlock(mut e)
+    for tab in mut ws.tabs { unlock(mut tab) }
+}
+
+pub fn close_parked(mut hub: Hub,active: u64) needs { Adapter, Linux, std.sys.Fs, std.os.Libc } {
+    while !hub.parked.is_empty() {
+        let item = hub.parked.pop() ?? break
+        close_space(mut item.ws,mut item.editor)
+    }
+    Adapter.select_worker(active)
+}
+
+priv fn pending(ws: Workspace,e: Editor) -> bool {
+    if e.dirty || unsent_chat(ws.desk) { return true }
+    for tab in ws.tabs { if tab.dirty { return true } }
+    busy(ws.desk)
+}
+
+priv fn busy(d: Desk) -> bool {
+    for t in d.tasks {
+        if !t.done && t.state != "ready" && t.state != "draft" || !t.edits.is_empty() { return true }
+    }
+    false
+}
+
+priv fn workspace_row(mut p: Picker,ws: Workspace,e: Editor,active: bool) {
+    let count = ws.tabs.len()+1
+    let name = if ws.tree.label.is_empty() { "Launch folder" } else { ws.tree.label.clone() }
+    let status = if pending(ws,e) { " / pending" } else { "" }
+    let tasks = ws.desk.tasks.len()
+    p.rows.push(.{key:if active { "* current" } else { name },title:ws.tree.path.clone(),detail:"$count files / $tasks tasks$status",
+        path:ws.tree.path.clone(),command:ws.tree.identity.clone()})
+}
+
+pub fn select_space(mut hub: Hub,mut ws: Workspace,mut e: Editor,path: str,key: str,branch: str,closing: bool) -> bool
+    needs { Adapter, Linux, std.sys.Fs, std.os.Libc } {
+    if path == ws.tree.path {
+        if key != ws.tree.identity { e.note = "Directory replaced / close this workspace"; return false }
+        if !branch.is_empty() { ws.tree.label = branch.clone() }
+        ws.picker = Picker {}
+        return true
+    }
+    let next = hub.parked.len()
+    for i in 0..hub.parked.len() {
+        if hub.parked[i].ws.tree.path == path {
+            if hub.parked[i].ws.tree.identity != key { e.note = "Directory replaced / reopen worktrees"; return false }
+            next = i
+            break
+        }
+    }
+    let fresh = next == hub.parked.len()
+    if fresh && next >= 31 { e.note = "32 open workspaces / close one first"; return false }
+    if !closing { checkpoint(mut e) }
+    if Adapter.enter_tree(path,key) != 0 { e.note = "Worktree changed / refresh"; return false }
+    if fresh {
+        let slot = 0u64
+        loop {
+            let taken = slot == ws.tree.slot
+            for item in hub.parked { if slot == item.ws.tree.slot { taken = true } }
+            if !taken { break }
+            slot += 1
+        }
+        let label = if branch.is_empty() { path.clone() } else { branch.clone() }
+        let tree = Tree { path:path.clone(),identity:key.clone(),slot,base:ws.tree.base.clone(),label }
+        let editor = Editor { doc:ui.doc.Document.new("",.{edits:4096,bytes:4194304}),focus:true,note:"Worktree / $path" }
+        hub.parked.push(.{ws:Workspace {tree},editor})
+    }
+    let parked = hub.parked.remove(next) ?? return false
+    ws.picker = Picker {}
+    ws.desk.visible = 0
+    ws.desk.visible_ask = 0
+    ws.desk.armed = 0
+    // Key mappings belong to the user, while edits, tasks and layouts are local.
+    std.mem.swap(mut ws.registry,mut parked.ws.registry)
+    std.mem.swap(mut ws,mut parked.ws)
+    std.mem.swap(mut e,mut parked.editor)
+    if !branch.is_empty() { ws.tree.label = branch.clone() }
+    if closing { close_space(mut parked.ws,mut parked.editor) }
+    else { hub.parked.push(move parked) }
+    Adapter.select_worker(ws.tree.slot)
+    true
+}
+
+priv fn previous(mut hub: Hub,mut ws: Workspace,mut e: Editor,close: bool)
+    needs { Adapter, Linux, std.sys.Fs, std.os.Libc } {
+    if hub.parked.is_empty() { e.note = "No previous workspace"; return }
+    let last = hub.parked.len()-1
+    let path = hub.parked[last].ws.tree.path.clone()
+    let key = hub.parked[last].ws.tree.identity.clone()
+    let _ = select_space(mut hub,mut ws,mut e,path,key,"",close)
+}
+
+pub fn hub_key(mut hub: Hub,mut ws: Workspace,mut e: Editor,k: u32) -> bool
+    needs { Adapter, Linux, std.sys.Fs, std.os.Libc } {
+    let returning = ws.picker.from_chat
+    if tree_picker(ws.picker) || ws.picker.mode == "OPEN WORKSPACES" {
+        if tree_picker(ws.picker) && (k == 7 || k == 18 || k == 6) {
+            let pin = ""
+            if k == 6 {
+                if ws.picker.index >= ws.picker.matches.len() { return true }
+                pin = ws.picker.rows[ws.picker.matches[ws.picker.index]].path.clone()
+            }
+            let all = ws.picker.mode == "GLOBAL WORKTREES"
+            query_trees(mut ws,if k == 7 { !all } else { all },k == 18,pin)
+            return true
+        }
+        let last = ws.picker.request
+        if picker_key(mut ws.picker,k) && ws.picker.request == 0 {
+            let choice = ws.picker.rows[ws.picker.matches[ws.picker.index]]
+            let path = choice.path.clone()
+            let key = choice.command.clone()
+            let branch = choice.key.clone()
+            ws.picker = Picker {}
+            let _ = select_space(mut hub,mut ws,mut e,path,key,branch,false)
+        } else if ws.picker.mode.is_empty() { ws.desk.composing = returning; cancel_search(mut ws.desk,last) }
+        return true
+    }
+    let quitting = k == ENTER && (e.command == ":qa" || e.command == ":qall" || e.command == ":wqa" ||
+        e.command == ":wqall" || e.command == ":xa" || e.command == ":xall")
+    if quitting {
+        for item in hub.parked {
+            if pending(item.ws,item.editor) { e.command.clear(); e.note = "Pending workspace / Space p o"; return true }
+        }
+    }
+    let force = k == ENTER && (e.command == ":qa!" || e.command == ":qall!")
+    let last_buffer = ws.tabs.is_empty() && (e.command == ":q" || e.command == ":wq" || e.command == ":x")
+    if !hub.parked.is_empty() && k == ENTER && (quitting || last_buffer) && busy(ws.desk) {
+        e.command.clear()
+        e.note = "Pending task / :tasks or :q! discard"
+        return true
+    }
+    let keep = workspace_key(mut ws,mut e,k)
+    if !keep && !quitting && !force && !hub.parked.is_empty() {
+        previous(mut hub,mut ws,mut e,true)
+        return true
+    }
+    if returning && tree_picker(ws.picker) { ws.picker.from_chat = true }
+    let intent = std.mem.take(mut ws.tree.intent)
+    if intent == ":treeback" { previous(mut hub,mut ws,mut e,false) }
+    if intent == ":workspaces" {
+        let p = Picker { mode:"OPEN WORKSPACES",from_chat:returning }
+        workspace_row(mut p,ws,e,true)
+        ws.picker = move p
+        for i in 0..hub.parked.len() {
+            let item = hub.parked[hub.parked.len()-1-i]
+            workspace_row(mut ws.picker,item.ws,item.editor,false)
+        }
+        filter_picker(mut ws.picker)
+        if ws.picker.matches.len() > 1 { ws.picker.index = 1 }
+    }
+    keep
+}
