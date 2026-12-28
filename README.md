@@ -18,7 +18,7 @@ make
 
 `make` sets up [Blood](#build-neoblood) and builds Neoblood, Braki and Drip. For the editor alone, use `make build` without Node.js or Python.
 
-To launch `neoblood` from any project, press `q` on the welcome screen to quit, then run `make install-user`. This links `~/.local/bin/neoblood` to the checkout. Add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile if needed. Rerun `make` after switching branches.
+To launch `neoblood` from any project, press `q` on the welcome screen to quit, then run `make install-user` with Python 3 installed. This links `~/.local/bin/neoblood` to the checkout. It leaves any other launcher at that path untouched. Add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile if needed. Rerun `make` after switching branches.
 
 [Product roadmap](docs/roadmap.md) · [Deliver a GitHub ticket with Braki](docs/delivery.md) · [Runnable graph](workflows/deliver.braki)
 
