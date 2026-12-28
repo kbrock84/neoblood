@@ -373,7 +373,7 @@ To connect an existing ChatGPT subscription with OpenCode v2 in WSL, run `openco
 
 ### Cursor Agent
 
-Use a separately installed [Cursor CLI with ACP](https://github.com/agentclientprotocol/registry/blob/main/cursor/agent.json). Run `cursor-agent --version` and `cursor-agent help acp`. Look for `Usage: agent acp`. Sign in with `cursor-agent login`, then run `python3 tools/live_acp.py cursor` or `:acp cursor` to check the connection without sending a prompt. The script checks Cursor only when named. Start a chat with `Space a u`, or send a question with `:chat cursor How does undo work?`.
+Install the [Cursor CLI with ACP](https://github.com/agentclientprotocol/registry/blob/main/cursor/agent.json) separately. `make demo-clients` installs OpenCode, Codex and Claude Code only. Run `cursor-agent --version` and `cursor-agent help acp`. Look for `Usage: agent acp`. Sign in with `cursor-agent login`, then run `python3 tools/live_acp.py cursor` or `:acp cursor` to check the connection without sending a prompt. The script checks Cursor only when named. Start a chat with `Space a u`, or send a question with `:chat cursor How does undo work?`.
 
 [Grok Build can install a command named `cursor-agent`](https://grok.com/product/build/changelog?date=2026-12-03). The Cursor preset skips a shared Grok executable in the picker and checks for the ACP subcommand before running `cursor-agent acp`. If your organization supplies a specific Cursor build, pin the approved executable in `~/.config/neoblood/tools.json`. This also works for a legacy executable named `agent`. Custom commands run as configured.
 
@@ -382,6 +382,8 @@ Use a separately installed [Cursor CLI with ACP](https://github.com/agentclientp
 ```
 
 Neoblood never switches a Cursor chat to Grok. To use [Grok ACP](https://docs.grok.com/build/cli/headless-scripting) separately, add `"grok": ["grok", "agent", "stdio"]` under `agents` and check `:acp grok`. Confirm your organization's [team restrictions](https://docs.grok.com/build/agents-window/enterprise/tenancy-restriction) for each CLI. Braki's `grok()` workflow steps use their own launcher.
+
+[![Check the Cursor preset or configure Grok separately for ACP.](docs/diagrams/providers.braki.svg)](docs/diagrams/providers.braki)
 
 ## Review the current buffer
 

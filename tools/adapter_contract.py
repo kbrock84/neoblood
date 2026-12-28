@@ -1,5 +1,6 @@
 """Local adapter contract checks. No provider accounts or installed tools needed."""
 import asyncio
+import json
 import os
 import subprocess
 import sys
@@ -64,6 +65,9 @@ sys.stdin.read()
         result = handshake()
         assert result.returncode and "cursor-agent login" in result.stdout, result
         assert "example.invalid" not in result.stdout + result.stderr
+        pinned = root / "approved build" / "cursor-agent"
+        pinned.parent.mkdir()
+        cursor.rename(pinned)
         # Neither a generic help page nor a failed probe can authorize a launch.
         for output, status in [("Usage: grok [OPTIONS] [PROMPT]...", 0), ("Usage: agent acp [options]", 1)]:
             cursor.write_text(f"""#!/bin/sh
@@ -71,6 +75,7 @@ echo "$@" >> "$HOME/calls"
 echo "{output}"
 exit {status}
 """)
+            cursor.chmod(0o755)
             assert "Cursor ACP unavailable" in handshake().stdout
         before = calls.read_text().splitlines()
         assert before == ["help acp", "acp"] * 2 + ["help acp"] * 2
@@ -79,6 +84,16 @@ exit {status}
         assert "cursor" not in available_providers({})
         assert "Cursor ACP unavailable" in handshake().stdout
         assert calls.read_text().splitlines() == before
+        # A pinned Cursor can coexist with the alias and runs exactly as configured.
+        (root / "signed-out").unlink()
+        agents = {"cursor": [str(pinned), "acp"]}
+        config = root / ".config/neoblood/tools.json"
+        config.parent.mkdir(parents=True)
+        config.write_text(json.dumps({"agents": agents}))
+        assert "cursor" in available_providers(agents)
+        result = handshake()
+        assert result.returncode == 0 and "cursor Session ready" in result.stdout, result
+        assert calls.read_text().splitlines() == before + ["acp"]
 
 
 async def check():
