@@ -60,13 +60,40 @@ def git(root, *args):
 
 def start():
     tm("new-session", "-d", "-x", "144", "-y", "33",
-       f"export HOME={quote(str(home))} NEOBLOOD_HISTORY=1; {quote(str(repo/'neoblood'))}; echo CLOSED; sleep 5")
+       f"export HOME={quote(str(home))} SHELL=/bin/sh NEOBLOOD_HISTORY=1; {quote(str(repo/'neoblood'))}; echo CLOSED; sleep 5")
     expect("Key guide")
 
 
 def step(want, *keys):
     send(*keys)
     return expect(want)
+
+
+def terminals():
+    from time import monotonic, sleep
+
+    start()
+    try:
+        step("side tree", "Space", "pw")
+        step("Worktree /", "main", "Enter")
+        # Confirm the child has started in this worktree before parking it.
+        # The interactive input path is exercised separately in test_terminal.
+        step("park-ready", ":term echo park-ready; while [ ! -f go ]; do sleep 0.1; done; "
+                           "seq 1 12000; pwd > pending; mv pending done", "Enter")
+        expect("TERMINAL", "park-ready")
+        step("scrollback", "C-\\", "C-n")
+        step("side tree", "Space", "pw")
+        step("Worktree /", "back", "Enter")
+        step("Pending workspace", ":qa", "Enter")
+        (a / "go").touch()
+        end = monotonic() + 10
+        while monotonic() < end and not (a / "done").is_file():
+            sleep(.05)
+        assert (a / "done").read_text().strip() == str(a)
+        step("12000", "Space", "pp")
+        step("CLOSED", ":qa!", "Enter")
+    finally:
+        tm("kill-server")
 
 
 def files():
@@ -206,6 +233,7 @@ with TemporaryDirectory(prefix="nb-tree-") as tmp:
             assert warm == rows
             rows, _ = worktrees.listing(dict(query, global_view=True, refresh=False, pin=str(b)))
             assert rows[0][6] and rows[0][1] == str(b) and any(r[2] == "elsewhere" for r in rows)
+    terminals()
     files()
     sessions()
     print("Worktree discovery, cached global list, creation, isolated edits, ACP handoff and resume passed")

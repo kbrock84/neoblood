@@ -7,6 +7,7 @@ pub struct Workspace {
     viewer: Viewer = Viewer {}
     desk: Desk = Desk {}
     tabs: Vec<Editor> = []
+    terminals: u64 = 0
     cols: u64 = 0
     rows: u64 = 0
     win: Windows = Windows {}
@@ -50,7 +51,7 @@ pub fn open_tab(mut ws: Workspace, mut e: Editor, path: str, split: bool) needs 
 }
 
 pub fn park(mut ws: Workspace,mut e: Editor,move fresh: Editor,split: bool) {
-    let empty = !split && ws.tabs.is_empty() && is_scratch(e) && !is_demo(e) && !e.tutorial &&
+    let empty = !split && ws.tabs.is_empty() && !is_terminal(e) && is_scratch(e) && !is_demo(e) && !e.tutorial &&
         e.identity == 0 && !e.dirty && e.doc.len() == 0 && e.doc.undo_len() == 0 && e.modal.redo.is_empty()
     std.mem.swap(mut fresh,mut e)
     ws.alt = ws.tabs.len()
@@ -392,6 +393,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
     if e.command.starts_with(":") && (k == ENTER || activate) {
         let cmd = std.mem.take(mut e.command)
         if !cmd.starts_with(":wincmd ") { e.modal.count = 0 }
+        if shell_command(mut ws,mut e,cmd) { return true }
         if cmd == ":bind" || cmd == ":unbind" || cmd.starts_with(":bind ") || cmd.starts_with(":unbind ") {
             e.note = change_binding(mut ws.registry,cmd)
             return true
@@ -462,8 +464,23 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
         let key = if mapped(e,k) { e.modal.mapping.byte(7).to_u32() } else { k }
         if key == 'y' || key == 'n' { e.note = "Use :only to review demo"; return true }
     }
+    if is_terminal(e) && e.command.is_empty() && !activate {
+        if !e.modal.visual && e.modal.prefix.is_empty() && (k == 'i' || k == 'a' || k == 'I' || k == 'A' || k == ENTER) {
+            shell_resume(mut e)
+            return true
+        }
+        if e.modal.prefix.is_empty() && k == 'q' { let _ = shell_command(mut ws,mut e,":q"); return true }
+    }
     let discard = e.command == ":q!"
-    if dispatch(mut e,if activate { ENTER } else { k }) { return true }
+    if dispatch(mut e,if activate { ENTER } else { k }) {
+        // Registers live in each editor. Let a yank from a read-only
+        // terminal be pasted directly into the file alongside it.
+        if is_terminal(e) && ws.split && !ws.win.mirror && ws.win.peer < ws.tabs.len() &&
+            !e.modal.register.is_empty() && !is_terminal(ws.tabs[ws.win.peer]) {
+            ws.tabs[ws.win.peer].modal.register = std.mem.take(mut e.modal.register)
+        }
+        return true
+    }
     if ws.tabs.is_empty() {
         if !discard && unsent_chat(ws.desk) { e.note = "Unsent chat / Ctrl-L resume or :q! discard"; return true }
         return false

@@ -83,6 +83,12 @@ pub fn all_buffers(mut ws: Workspace,mut e: Editor,cmd: str) -> bool needs { std
     let discard = cmd == ":qa!" || cmd == ":qall!"
     let write = cmd != ":qa" && cmd != ":qall" && !discard
     let quit = cmd != ":wa" && cmd != ":wall"
+    if quit && !discard {
+        if e.shell.id > 0 { e.note = "Terminal running / :qa! stops all"; return true }
+        for tab in ws.tabs {
+            if tab.shell.id > 0 { e.note = "Terminal running / :qa! stops all"; return true }
+        }
+    }
     if discard {
         if !e.recovery.pending { forget(mut e) }
         for i in 0..ws.tabs.len() {
