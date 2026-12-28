@@ -56,8 +56,10 @@ priv fn shell_mode(mut t: Shell,n: u64,on: bool) {
 }
 
 priv fn shell_shift(mut row: ShellRow,x: u64,w: u64,n: u64,right: bool,style: terminal.Style) {
-    if row.cells.len() < w { row.cells.reserve(w-row.cells.len()) }
-    while row.cells.len() < w { row.cells.push(ShellCell {}) }
+    if row.cells.len() < w {
+        row.cells.reserve(w-row.cells.len())
+        while row.cells.len() < w { row.cells.push(ShellCell {}) }
+    }
     for i in 0..(w-x) {
         let dst = if right { w-1-i } else { x+i }
         if (right && dst >= x+n) || (!right && dst+n < w) {

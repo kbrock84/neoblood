@@ -300,7 +300,7 @@ The layout supports two editor views. A split without a filename shares the docu
 
 ## Use a terminal buffer
 
-Press `Space bt` in Normal mode to open a [terminal](docs/diagrams/terminal.braki.svg) below the file. It starts your `$SHELL` (or `/bin/sh`) in the current Neoblood directory. Each terminal has its own process, working directory and history. No tmux session is required.
+Press `Space bt` in Normal mode to open a [terminal](docs/diagrams/terminal.braki.svg) below the file. It starts your `$SHELL` (or `/bin/sh`) in the current Neoblood directory. Each terminal has its own process, working directory and history. Switching worktrees leaves the terminal running in its original workspace. No tmux session is required.
 
 | Action | Keys or command |
 | --- | --- |
@@ -309,6 +309,7 @@ Press `Space bt` in Normal mode to open a [terminal](docs/diagrams/terminal.brak
 | Interrupt the foreground job | `Ctrl-C` in Terminal mode |
 | Switch to Normal mode | `Ctrl-\` then `Ctrl-N` |
 | Browse the captured output | `gg`, `G`, `/pattern`, `n`, `v`, `y` |
+| Copy a line into the file alongside the terminal | `yy`, switch to the file, then `p` |
 | Resume shell input | `i` or `:startinsert` |
 | Move to the file above or on the left | `Space wk` or `Space wh` in Normal mode |
 | Hide a running terminal and return later | `Space bt` in Normal mode, then `Space bt` from the file |

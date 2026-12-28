@@ -159,6 +159,10 @@ priv fn shell_poll(mut e: Editor,cols: u64,rows: u64,focused: bool) -> bool need
     e.shell.input || !focused
 }
 
+pub fn drain_shell(mut e: Editor) needs { Linux } {
+    if e.shell.id > 0 { let _ = shell_poll(mut e,0,0,false) }
+}
+
 pub fn poll_shells(mut ws: Workspace,mut e: Editor) -> bool needs { Linux } {
     if ws.terminals == 0 { return false }
     let w = ws.cols
@@ -179,7 +183,7 @@ pub fn poll_shells(mut ws: Workspace,mut e: Editor) -> bool needs { Linux } {
         if ws.tabs[i].shell.id <= 0 { continue }
         if i == ws.win.peer && !ws.win.mirror && peer.code > 0 {
             if shell_poll(mut ws.tabs[i],peer.code,peer.body,false) { changed = true }
-        } else { let _ = shell_poll(mut ws.tabs[i],0,0,false) }
+        } else { drain_shell(mut ws.tabs[i]) }
     }
     changed
 }

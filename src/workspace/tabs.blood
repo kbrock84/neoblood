@@ -465,14 +465,22 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
         if key == 'y' || key == 'n' { e.note = "Use :only to review demo"; return true }
     }
     if is_terminal(e) && e.command.is_empty() && !activate {
-        if e.modal.prefix.is_empty() && (k == 'i' || k == 'a' || k == 'I' || k == 'A' || k == ENTER) {
+        if !e.modal.visual && e.modal.prefix.is_empty() && (k == 'i' || k == 'a' || k == 'I' || k == 'A' || k == ENTER) {
             shell_resume(mut e)
             return true
         }
         if e.modal.prefix.is_empty() && k == 'q' { let _ = shell_command(mut ws,mut e,":q"); return true }
     }
     let discard = e.command == ":q!"
-    if dispatch(mut e,if activate { ENTER } else { k }) { return true }
+    if dispatch(mut e,if activate { ENTER } else { k }) {
+        // Registers live in each editor. Let a yank from a read-only
+        // terminal be pasted directly into the file alongside it.
+        if is_terminal(e) && ws.split && !ws.win.mirror && ws.win.peer < ws.tabs.len() &&
+            !e.modal.register.is_empty() && !is_terminal(ws.tabs[ws.win.peer]) {
+            ws.tabs[ws.win.peer].modal.register = std.mem.take(mut e.modal.register)
+        }
+        return true
+    }
     if ws.tabs.is_empty() {
         if !discard && unsent_chat(ws.desk) { e.note = "Unsent chat / Ctrl-L resume or :q! discard"; return true }
         return false

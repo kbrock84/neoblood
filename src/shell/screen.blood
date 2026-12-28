@@ -70,8 +70,10 @@ pub fn shell_size(mut t: Shell,w: u64,h: u64) {
         t.screen.y = h-1
     }
     while t.screen.lines.len() > h { let _ = t.screen.lines.pop() ?? return }
-    if t.screen.lines.len() < h { t.screen.lines.reserve(h-t.screen.lines.len()) }
-    while t.screen.lines.len() < h { t.screen.lines.push(ShellRow {}) }
+    if t.screen.lines.len() < h {
+        t.screen.lines.reserve(h-t.screen.lines.len())
+        while t.screen.lines.len() < h { t.screen.lines.push(ShellRow {}) }
+    }
     for row in mut t.screen.lines {
         while row.cells.len() > w { let _ = row.cells.pop() ?? return }
     }
@@ -112,8 +114,10 @@ pub fn shell_erase(mut row: ShellRow,x: u64,end: u64,style: terminal.Style) {
     if x >= end { return }
     if x > 0 && x < row.cells.len() && row.cells[x].width == 0 { row.cells[x-1] = ShellCell {} }
     if end < row.cells.len() && row.cells[end].width == 0 { row.cells[end] = ShellCell {} }
-    if row.cells.len() < end { row.cells.reserve(end-row.cells.len()) }
-    while row.cells.len() < end { row.cells.push(ShellCell {}) }
+    if row.cells.len() < end {
+        row.cells.reserve(end-row.cells.len())
+        while row.cells.len() < end { row.cells.push(ShellCell {}) }
+    }
     for i in x..end { row.cells[i] = ShellCell {style} }
 }
 

@@ -237,7 +237,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
             ((std.num.max(now,layer.due) - now + 999999)/1000000).to_i32()
         } else if ws.desk.alive && (running(ws.desk) > 0 || ws.desk.diff.request != 0 || ws.picker.request != 0) { 25i32 } else { 100i32 }
         // Never let background output flush or postpone an incomplete Escape.
-        let ready = if scr.esc_due != 0 || ws.terminals == 0 { std.os.term_poll(0i32, 1i16, wait) }
+        let ready = if scr.esc_due != 0 || (ws.terminals == 0 && hub.parked.is_empty()) { std.os.term_poll(0i32, 1i16, wait) }
             else { Linux.pty_wait(wait) }
         if ready == -4i32 || ready == 2 { continue }
         if ready < 0 { break }
