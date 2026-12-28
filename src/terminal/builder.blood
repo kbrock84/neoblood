@@ -1,0 +1,97 @@
+namespace neoblood
+
+pub fn draw_builder_prompt(mut g: terminal.Grid,d: Desk,e: Editor) {
+    let w = g.cols
+    let h = g.rows
+    let width = std.num.min(90u64,w-4)
+    let x = (w-width)/2
+    let top = if h >= 20 { (h-12)/2 } else { 2u64 }
+    let rows = std.num.min(5u64,h-top-5)
+    let draft = d.builder.prompt
+    let revise = !d.builder.prior.is_empty()
+    let title = if revise { "What should change?" } else { "Describe a workflow" }
+    label(mut g,14,0,w-14,"BRAKI  /  BUILDER",TEXT,LINE)
+    label(mut g,x,top,width,title,TEXT,PANEL)
+    fill(mut g,x,top+1,width,1,LINE)
+    label(mut g,x,top+1,width," ◆  ${d.builder.provider}   /   ACP",ROSE,LINE)
+    fill(mut g,x,top+2,width,rows,BASE)
+    paint_code(mut g,draft,.{code:width,body:rows},x,top+1,true,draft.row)
+    if h >= 20 {
+        let y = top+rows+3
+        let sample = builder_example(revise)
+        label(mut g,x,y,width,"Tab   $sample",SOFT,PANEL)
+        if h >= 25 {
+            label(mut g,x,y+2,width,"01  DESCRIBE        02  REVIEW THE GRAPH        03  APPROVE EACH STEP",ROSE,PANEL)
+        }
+    }
+    let mode = if draft.insert { "  INSERT  " } else { "  NORMAL  " }
+    label(mut g,0,h-2,10,mode,BASE,if draft.insert { CRIMSON } else { MINT })
+    let hint = if draft.insert { "Enter build   Esc normal   Tab example" } else { "Enter build   i edit   Esc back" }
+    label(mut g,12,h-2,w-12,hint,TEXT,LINE)
+    let context = if revise { "Sends your request and this draft. The previous version stays in the workspace." }
+        else { "Only your request goes to the agent. Review the plan before running it." }
+    label(mut g,1,h-1,w-2,if e.note.is_empty() { context } else { e.note },if e.note.is_empty() { SOFT } else { GOLD },PANEL)
+}
+
+priv fn builder_lines(mut g: terminal.Grid,x: u64,y: u64,width: u64,count: u64,text: str) {
+    let lines = wrap(text.replace("\n"," "),width+4,g.width_method)
+    for i in 0..std.num.min(lines.len(),count) { label(mut g,x,y+i,width,lines[i],TEXT,PANEL) }
+}
+
+// Compact screens keep the selected step visible without showing invented timing.
+priv fn builder_list(mut g: terminal.Grid,t: Task,bottom: u64) {
+    let n = bottom-4
+    let skip = std.num.max(n,t.cursor+1)-n
+    for j in 0..n {
+        let i = skip+j
+        if i >= t.branches.len() { return }
+        let b = t.branches[i]
+        let bg = if i == t.cursor { 0x39131bu32 } else { PANEL }
+        fill(mut g,1,4+j,g.cols-2,1,bg)
+        let marker = if i == t.cursor { "▌" } else { " " }
+        label(mut g,1,4+j,6,"$marker 0${b.stage+1}",ROSE,bg)
+        label(mut g,7,4+j,g.cols-21,b.name,if i == t.cursor { GOLD } else { TEXT },bg)
+        label(mut g,g.cols-14,4+j,13,b.tool,SOFT,bg)
+    }
+}
+
+pub fn draw_builder(mut g: terminal.Grid,d: Desk,e: Editor,art: bool) {
+    let w = g.cols
+    let h = g.rows
+    let bar = h-2
+    let t = d.tasks[d.selected]
+    let ready = built(t)
+    let n = t.branches.len()
+    let bottom = if h >= 18 { h-7 } else { h-5 }
+    let stage = if n > 0 { t.branches[n-1].stage+1 } else { 0u64 }
+    let state = if ready { "Plan ready" } else if !t.done { "Building" } else { t.state.clone() }
+    label(mut g,14,0,w-14,"BRAKI  /  BUILDER",TEXT,LINE)
+    if w >= 66 { label(mut g,w-32,0,32,"b New    n Next    Esc Editor",SOFT,LINE) }
+    label(mut g,2,2,w-4,"$state   /   ${t.provider}   /   draft ${t.id}",if ready { MINT } else { ROSE },PANEL)
+    if w >= 70 { label(mut g,w-26,2,25,"STAGES $stage   /   STEPS $n",TEXT,PANEL) }
+    if n > 0 {
+        if w >= 108 && h >= 28 {
+            if !art { run_graph(mut g,t,bottom) }
+        } else { builder_list(mut g,t,bottom) }
+        let b = t.branches[t.cursor]
+        let span = if w >= 110 && h >= 18 { w/2-3 } else { w-4 }
+        label(mut g,2,bottom,span,"${b.name}  /  ${b.tool}",GOLD,PANEL)
+        builder_lines(mut g,2,bottom+1,span,bar-bottom-1,b.output)
+        if span < w-4 {
+            label(mut g,w/2+1,bottom,span,"REQUEST",ROSE,PANEL)
+            builder_lines(mut g,w/2+1,bottom+1,span,bar-bottom-1,t.goal)
+        }
+    } else if h >= 14 {
+        label(mut g,2,4,w-4,"REQUEST",ROSE,PANEL)
+        builder_lines(mut g,2,5,w-4,3,t.goal)
+    }
+    let message = if !e.note.is_empty() { e.note.clone() }
+        else if ready { "Checked by Braki   /   No steps executed" }
+        else if !t.log.is_empty() { t.log[t.log.len()-1].clone() }
+        else { "Connecting to ACP" }
+    label(mut g,1,bar,w-2,message,if ready { MINT } else { GOLD },LINE)
+    if !t.done && w >= 55 { draw_beat(mut g,d,w-10,bar) }
+    let keys = if ready { "r run draft   e edit copy   i revise   hjkl inspect   w run saved   b new   n next   Esc editor" }
+        else if !t.done { "x cancel   hjkl inspect   Esc editor" } else { "i retry   b new   n next   Esc editor" }
+    label(mut g,1,h-1,w-2,keys,SOFT,PANEL)
+}

@@ -14,13 +14,14 @@ import worktrees
 from discover import discover
 from workflow import plan, workflow
 from parallel import parallel
+from builder import draft
 from providers import agent, available_providers
 from review import git_diff
 from language import check, extension, git_status
 
 HANDLERS = {name: check for name in (":lsp", ":symbols", ":hover", ":definition", ":folds")}
 HANDLERS.update({":braki": discover, ":find": discover, ":grep": discover, ":chat": agent, ":plan": plan, ":flow": workflow, ":opencode": agent, ":acp": agent, ":extension": extension, ":git": git_status})
-HANDLERS[":parallel"] = parallel
+HANDLERS.update({":parallel": parallel, ":builder": agent, ":run-draft": draft})
 HANDLERS.update({":worktrees": worktrees.browse, ":worktree": worktrees.add})
 HANDLERS.update({":library": browse, ":install": manage, ":update": manage, ":uninstall": manage})
 LIMIT = 4 << 20
@@ -120,7 +121,7 @@ class Job:
         try:
             op = self.req["op"]
             # Interactive chats have separate idle and per-turn deadlines.
-            timeout = None if op == ":chat" else 900 if op in (":parallel", ":install", ":update") else 120
+            timeout = None if op == ":chat" else 900 if op in (":parallel", ":run-draft", ":install", ":update") else 120
             handler = HANDLERS[op]
             if op == ":update" and self.req["arg"].strip() in ("editor", "all"):
                 handler = update_editor
@@ -142,13 +143,16 @@ class Job:
         except Exception as e:
             self.emit("! Adapter failed / " + type(e).__name__, "error")
         finally:
-            # A launcher may exit before the helpers in its session.
-            if self.proc:
-                try:
-                    os.killpg(self.proc.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                await self.proc.wait()
+            await self.stop()
+
+    async def stop(self):
+        # A launcher may exit before the helpers in its session.
+        if self.proc:
+            try:
+                os.killpg(self.proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            await self.proc.wait()
 
 
 async def main():

@@ -346,7 +346,8 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             let after = ws.picker.after.clone()
             let review = ws.picker.review
             ws.picker = Picker {}
-            if review { let _ = review_command(mut ws,mut e,":review $provider") }
+            if after == ":builder" { begin_builder(mut ws.desk,provider); e.note.clear() }
+            else if review { let _ = review_command(mut ws,mut e,":review $provider") }
             else {
                 choose_chat(mut ws.desk,mut e,provider,after == ":new-chat")
                 if ws.desk.composing && context_action(after) { context_picker(mut ws,mut e,after) }
@@ -399,6 +400,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             return true
         }
         if tree_command(mut ws,mut e,cmd) { return true }
+        if cmd == ":builder" { pick_builder(mut ws); return true }
         if cmd == ":tools" { tools_picker(mut ws,false); return true }
         if context_action(cmd) { context_picker(mut ws,mut e,cmd); return true }
         if is_control(cmd) { pick_control(mut ws,cmd); return true }

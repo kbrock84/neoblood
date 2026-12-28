@@ -2,12 +2,13 @@ namespace neoblood
 
 pub fn branch_ink(b: Branch) -> u32 {
     if b.state == "waiting" { return GOLD }
+    if b.state == "draft" { return ROSE }
     if b.state == "done" { return MINT }
     if b.state == "running" || b.state == "stopped" { return ROSE }
     SOFT
 }
 
-priv fn run_graph(mut g: terminal.Grid,t: Task,bottom: u64) {
+pub fn run_graph(mut g: terminal.Grid,t: Task,bottom: u64) {
     let stages = t.branches[t.branches.len()-1].stage+1
     let stride = (g.cols-2)/stages
     let width = std.num.min(stride-6,26u64)
@@ -124,10 +125,12 @@ pub fn draw_run(mut g: terminal.Grid,d: Desk,e: Editor,art: bool = false) {
     fill(mut g,0,0,w,1,LINE)
     label(mut g,0,0,12,"  NEOBLOOD  ",PANEL,CRIMSON)
     label(mut g,14,0,w-14,"AGENTS  /  BRAKI",TEXT,LINE)
-    if w >= 65 { label(mut g,w-34,0,34,"g Graph    t Timeline    e Editor",SOFT,LINE) }
     let bar = h-2
     fill(mut g,0,bar,w,1,LINE)
-    label(mut g,1,h-1,w-2,"Esc editor  n next  r demo  t time  x cancel  hjkl select  w run saved .braki",SOFT,PANEL)
+    if !d.builder.provider.is_empty() { draw_builder_prompt(mut g,d,e); return }
+    if !d.tasks.is_empty() && d.tasks[d.selected].title == ":builder" { draw_builder(mut g,d,e,art); return }
+    if w >= 65 { label(mut g,w-34,0,34,"g Graph    t Timeline    e Editor",SOFT,LINE) }
+    label(mut g,1,h-1,w-2,"b build   Esc editor  n next  r demo  t time  x cancel  hjkl select  w run saved .braki",SOFT,PANEL)
     if d.tasks.is_empty() {
         let title = if art { "No attached runs    /    Demo preview" } else { "No attached runs" }
         label(mut g,2,3,w-4,title,GOLD,PANEL)
@@ -137,6 +140,7 @@ pub fn draw_run(mut g: terminal.Grid,d: Desk,e: Editor,art: bool = false) {
             label(mut g,2,11,w-4,"              └─ Underflow ─┘          ├─ Equal   ──┤",CRIMSON,PANEL)
             label(mut g,2,12,w-4,"                                       └─ Empty   ──┘",CRIMSON,PANEL)
         }
+        label(mut g,2,4,w-4,"b   Build a workflow with an agent",ROSE,PANEL)
         label(mut g,2,5,w-4,"r   Parallel checks in --demo",TEXT,PANEL)
         label(mut g,2,6,w-4,"w   Run saved .braki / :parallel path.braki",TEXT,PANEL)
         label(mut g,1,bar,w-2,e.note,ROSE,LINE)

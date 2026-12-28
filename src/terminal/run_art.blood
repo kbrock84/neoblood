@@ -2,7 +2,7 @@ namespace neoblood
 
 // Keep the output pane, approval prompt and keyboard hints outside the image.
 pub fn run_picture(d: Desk,w: u64,h: u64) -> Placement {
-    if w < 108 || h < 28 || d.chart { return .{} }
+    if !d.builder.provider.is_empty() || w < 108 || h < 28 || d.chart { return .{} }
     if !d.tasks.is_empty() && d.tasks[d.selected].branches.is_empty() { return .{} }
     .{art:.Run, y:if d.tasks.is_empty() { 8u64 } else { 4u64 }, w, h:h-11}
 }
@@ -33,7 +33,7 @@ priv fn wire(mut c: render.blood.Canvas,mut art: RunArt,a: render.blood.V2,b: re
     path.bend(a,point(mid,a.y),seam,r)
     path.bend(seam,point(mid,b.y),b,r)
     let hot = state == "running" || state == "done"
-    let ink = if hot { CRIMSON } else if state == "waiting" { GOLD } else if state == "preview" { 0xbb394du32 } else { 0x875461u32 }
+    let ink = if hot { CRIMSON } else if state == "waiting" { GOLD } else if state == "preview" || state == "draft" { 0xbb394du32 } else { 0x875461u32 }
     c.trace(path,1.7,ink)
     if arrow { c.arrowhead(point(b.x-1.0,b.y),point(1.0,0.0),7.5,7.0,ink) }
     if state == "running" { art.active.push(move path) }

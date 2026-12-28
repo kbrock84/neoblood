@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import quote
 import tempfile
 from controls import Controls
+from builder import Builder, draft
 from worktrees import requested_target
 from transcript import render, tool_event
 from review import parse_notes, review_prompt
@@ -133,6 +134,7 @@ class Session:
         self.context = False
         self.embedded = False
         self.reviewing = job.req.get("op") == ":review"
+        self.builder = Builder(job) if self.job.req.get("op") == ":builder" else None
         self.answer = ""
         self.streaming = ""
         self.updated = 0
@@ -240,6 +242,10 @@ class Session:
             update = p["update"]
             kind = update.get("sessionUpdate")
             if kind == "agent_message_chunk" and update["content"]["type"] == "text":
+                if self.builder:
+                    if prompting:
+                        self.builder.feed(update["content"]["text"])
+                    return
                 if self.reviewing:
                     if prompting:
                         self.answer += update["content"]["text"]
@@ -262,7 +268,7 @@ class Session:
             await self.send(id=msg["id"], result={"requested": bool(path)})
         elif valid and method == "session/request_permission":
             await self.flush()
-            grant = permission(p) if prompting and not self.reviewing else None
+            grant = permission(p) if prompting and not self.reviewing and not self.builder else None
             outcome = {"outcome": "cancelled"}
             if grant:
                 option_id, question = grant
@@ -379,7 +385,7 @@ async def agent(job):
             session.login_hint = "Run cursor-agent login in a terminal, then reconnect"
         if session.reviewing:
             text = review_prompt(r["source"], text)
-        session.context = not session.reviewing and text.startswith("@buffer ")
+        session.context = not session.reviewing and not session.builder and text.startswith("@buffer ")
         if session.context:
             if assigned:
                 raise ValueError("Snapshot commands require an isolated session")
@@ -387,6 +393,13 @@ async def agent(job):
             session.stage(r["source"])
         await job.start(args, cwd=directory, env=env)
         await asyncio.wait_for(session.connect(name, model), 60)
+        if session.builder:
+            await session.prompt(session.builder.prompt(text))
+            source = session.builder.source()
+            await job.stop()
+            job.proc = None
+            await draft(job, source)
+            return
         if session.reviewing:
             await asyncio.wait_for(session.prompt(text), 120)
             notes = parse_notes(session.answer, r["source"])
