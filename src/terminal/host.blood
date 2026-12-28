@@ -134,6 +134,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                 querying = true
             }
             art.cell = if cell.w > 0 { cell } else { reported }
+            if art.art == .Run && !sixel { fit_graph(mut art) }
         } else if pixels && !sixel { querying = false }
         let now = std.perf.now_ns()
         // An Ex or picker action requests animation on the next host frame.

@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import re
+import struct
 from tempfile import TemporaryDirectory
 import time
 
@@ -317,5 +318,22 @@ with session(108, 28, args=("--demo",), quit_keys=b"eq", RENDER_CELL="11x23") as
     data = wait_for(fd, b"\x1b8")
     (info, _), = frames(data)
     assert (info["s"], info["v"]) == ("1452", "575")
+
+# Actual Ghostty report on Apple Silicon. The window includes an extra
+# padding pixel, and the graph used to encode 7x14 instead of 17x34 per cell.
+with session(args=("--demo",), quit_keys=b"eq", TERM="xterm-ghostty", TERM_PROGRAM="ghostty",
+             winsize=struct.pack("HHHH", 106, 393, 6682, 3604)) as fd:
+    wait_for(fd, b"\x1b8")
+    os.write(fd, b" af")
+    data = wait_for(fd, b"\x1b8")
+    (info, raw), = frames(data)
+    assert int(info["s"]) == int(info["c"]) * 17 and int(info["v"]) == int(info["r"]) * 34, info
+    assert int(info["s"])*int(info["v"]) <= 4_000_000
+    assert b"\x1b[43;104H" in data and bytes.fromhex("f4e9d7") in raw
+    assert not read(fd, .12), "idle graph should not repaint"
+    resize(fd, 108, 28, 11, 23)
+    data = wait_for(fd, b"\x1b8")
+    (info, _), = frames(data)
+    assert (info["s"], info["v"]) == ("1188", "391") and b"a=d,d=I" in data
 
 print("Welcome, workflow graph, patches, cleanup, reduced motion, text fallback and scratch passed.")

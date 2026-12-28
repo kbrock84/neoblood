@@ -415,6 +415,8 @@ The provider returns up to 32 notes with one-based line numbers, optional inclus
 
 Run `./neoblood --demo` to skip the welcome screen. The demo edits an in-memory scratch buffer. The guided Braki run uses a temporary project. Start with a wide terminal, then resize it to see the outline collapse and the activity pane move below the code.
 
+On large Kitty and Ghostty displays, the workflow graph drops unused margins before lowering raster resolution. The cards keep their spacing and the canvas stays within four megapixels. Run `python3 tools/graph_probe.py` to check the display scale. At `1.000x` each graph pixel maps to one display pixel.
+
 Neoblood rechecks cell dimensions when the terminal resizes. For Kitty or Noctty bridges that omit the size, `RENDER_CELL=13x29 ./neoblood --demo` supplies a 13 by 29 cell.
 
 [Windows Terminal reports virtual SIXEL pixels](https://github.com/microsoft/terminal/blob/main/src/terminal/adapter/adaptDispatch.cpp#L3291-L3300). Neoblood draws the sidebar, live pulse and workflow graph using the physical cell aspect when the PTY supplies it. The packet keeps its original dimensions. If WSL supplies no physical measurement, use `RENDER_DISPLAY_CELL=14x32 ./neoblood --demo` for 14 by 32 screen cells. To save a fallback for 10 by 20 SIXEL sessions, put `14x32` on one line in `~/.config/neoblood/sixel-display-cell`. An explicit `RENDER_DISPLAY_CELL` wins over live measurements and the saved value. Recheck the ratio after changing fonts or line spacing.
