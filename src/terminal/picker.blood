@@ -16,6 +16,7 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
     let prompt = p.query.clone()
     let help = if !p.literal.is_empty() && p.hint.starts_with("Enter insert") { "Enter insert    Esc keep typed text" }
         else if !p.hint.is_empty() { p.hint.clone() }
+        else if mode == "LIBRARY" { "Type to filter   Enter manage   Esc close" }
         else if mode == "BRAKI" {
             if w < 58 { "Enter review ^O plan ^V edit" }
             else { "Enter review run   Ctrl-O plan   Ctrl-V edit   Esc close" }
@@ -50,11 +51,17 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
         if keys > 0 { label(mut g,x+2,row,keys-1,item.key,if sel { TEXT } else { ROSE },bg) }
         let end = if wide { w/2 } else if project { w-1 } else if w > 64 { w-28 } else { w-1 }
         label(mut g,x+2+keys,row,end-keys-2,item.title,if sel { TEXT } else { 0xdacdd0u32 },bg)
-        if !project && w > 64 { label(mut g,x+end,row,w-end-1,item.detail,SOFT,bg) }
+        if !project && w > 64 {
+            let tone = if mode == "LIBRARY" && item.detail.starts_with("Installed") { MINT }
+                else if mode == "LIBRARY" && item.detail.starts_with("Update") { GOLD } else { SOFT }
+            label(mut g,x+end,row,w-end-1,item.detail,tone,bg)
+        }
     }
     if p.index < total {
         let item = p.rows[p.matches[p.index]]
-        let detail = if p.review { "Share buffer for line notes" } else if mode == "ACP PROVIDERS" && is_control(p.after) { "Connect to read options / no prompt" }
+        let detail = if mode == "LIBRARY" && w <= 64 { "${item.detail} / ${item.path}" }
+            else if mode == "LIBRARY" { item.path.clone() }
+            else if p.review { "Share buffer for line notes" } else if mode == "ACP PROVIDERS" && is_control(p.after) { "Connect to read options / no prompt" }
             else if mode == "ACP PROVIDERS" { "Draft only / connect on send" }
             else if mode == "OPEN CHATS" && item.index == 0 { "New chat / choose an ACP provider" }
             else if p.session != 0 && mode != "SKILLS" { item.path.clone() }

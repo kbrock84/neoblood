@@ -250,6 +250,10 @@ Run `./neoblood` for the welcome screen. Press `n` for a memory-only scratch buf
 
 ## Extensions and shortcuts
 
+Press **Space x i** or type `:library`. Filter by name, press Enter to manage a package, choose Install and confirm with `:yes`. For Go use `:install go` with Go on PATH. With Node.js 22+ and npm, install `typescript` for TS, TSX, JS and JSX, `yaml` for YAML and `json` for JSON, JSONC, HTML and CSS. Run `:symbols` or `:lsp` in a source file.
+
+Try `:install stats` and then `:extension stats` on a buffer. [Install, update and write extensions](docs/extensions.md).
+
 Press `Space` once to see the next keys in a menu floating over your panes. Press `Space ?` to search the key guide or `\` for commands. Type to filter, move with the arrows or Ctrl-N / Ctrl-P, then press Enter. Esc backs out. `:extensions` shows contributions and `:reload` loads your [personal keymap](docs/extensions.md). Try `vj` then `Space cc` to comment two lines. Undo the whole change with `u`.
 
 ## Find anything

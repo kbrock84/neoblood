@@ -2,6 +2,32 @@
 
 Press `Space` in normal mode to see the available shortcuts. Press the remaining letters without holding Space. For example, `Space c` shows code actions. Use `Space ?` to search the guide, `\` to search commands or `:extensions` to see their origins. Ctrl-N and Ctrl-P move through results. Esc cancels.
 
+## Install from the library
+
+Use `Space x i` or `:library` to browse the bundled catalog offline. Type to filter, move with the arrows or Ctrl-N / Ctrl-P, then press Enter to see actions. Select Install, then type `:yes` when the package and version appear in the task dock. `:no` declines and `:cancel` stops the active job. Installing does not send buffer text to a package manager.
+
+| Command | Adds | Needs |
+| --- | --- | --- |
+| `:install go` | Go via gopls | Go on PATH |
+| `:install typescript` | TypeScript, TSX, JavaScript, JSX | Node.js 22+ and npm |
+| `:install yaml` | YAML, YML | Node.js 22+ and npm |
+| `:install json` | JSON, JSONC, HTML, CSS, SCSS, Less | Node.js 22+ and npm |
+| `:install python` or `:install bash` | Pyright or Bash language server | Node.js 22+ and npm |
+| `:install stats` | Word and byte counts | Bundled Blood |
+| `:install dedupe` | Propose removing the first adjacent duplicate line | Bundled Blood |
+
+Language servers start on request. In a trusted project press `Space c s` for symbols, `Space c d` for diagnostics, `K` for hover and `gd` for definition. Server capabilities vary. Use `:extension stats` for a message or `:extension dedupe` for a diff. Approve edits with `:accept` or decline with `:reject`. New commands appear in `:extensions` immediately.
+
+`:update go` checks the Go package. `:update extensions` updates or repairs every installed library package against the bundled [catalog](../extensions/catalog.json). `:uninstall go` deactivates its copy. Version directories stay cached under `~/.local/share/neoblood/extensions` so existing processes can finish. Personal `tools.json` entries take priority over managed packages. The optional `make demo-languages` tools are a separate fallback.
+
+The manager needs Python 3.11+ and the `adapters/` and `extensions/` directories beside the editor. Downloads run with your user permissions. The catalog pins direct package versions and disables npm install scripts. It never reads a package list from the project you open.
+
+[![Extension library installation flow](diagrams/library.braki.svg)](diagrams/library.braki)
+
+## Write a Blood extension
+
+Copy [stats.blood](../extensions/stats.blood) for a read-only command or [dedupe.blood](../extensions/dedupe.blood) for an edit. Give it a new name and change the response. Register its absolute path using the two files below. The local example does not need a catalog entry. To contribute to the bundled library, add a file in `extensions/` and an entry in `catalog.json` with `source` set to `blood`. Raise its three-part version for every change, including dependency changes.
+
 ## Try a binding in the current session
 
 Use `:extensions` to find a command. Type `:bind rr :wincmd l` and press Enter to move the right-pane action from `Space w l` to `Space r r`. The Space menu and searchable guide update immediately. Use `:unbind rr` to leave that action available through the command palette only. A successful `:reload` restores saved settings and defaults across all buffers.

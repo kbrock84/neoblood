@@ -1,0 +1,10 @@
+{
+  "go": {"title":"Go", "version":"0.24.0", "source":"gopls", "languages":["go"]},
+  "typescript": {"title":"TypeScript · TSX · JS · JSX", "version":"6.1.0", "source":"typescript-language-server", "extra":["typescript@5.9.3"], "languages":["typescript","typescriptreact","javascript","javascriptreact"]},
+  "yaml": {"title":"YAML · YML", "version":"2.0.0", "source":"yaml-language-server", "languages":["yaml"]},
+  "json": {"title":"JSON · JSONC · HTML · CSS", "version":"4.10.0", "source":"vscode-langservers-extracted", "languages":["json","jsonc","html","css","scss","less"]},
+  "python": {"title":"Python", "version":"1.1.414", "source":"pyright", "languages":["python"]},
+  "bash": {"title":"Bash", "version":"5.8.1", "source":"bash-language-server", "languages":["shellscript"]},
+  "stats": {"title":"Buffer stats", "version":"1.0.0", "source":"blood"},
+  "dedupe": {"title":"Remove adjacent duplicate lines", "version":"1.0.0", "source":"blood"}
+}

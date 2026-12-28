@@ -73,6 +73,7 @@ smoke: build
 	$(PYTHON) tools/workspace.py
 	$(PYTHON) tools/hunt.py
 	$(PYTHON) tools/extensions.py
+	$(PYTHON) tools/test_library.py
 	$(PYTHON) tools/braki.py
 	$(PYTHON) tools/highlight.py
 	$(PYTHON) tools/finder.py

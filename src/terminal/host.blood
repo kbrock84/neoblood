@@ -49,6 +49,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
     let home = std.sys.Env.var("HOME") ?? ""
     let metrics = display_metrics(home)
     if home.starts_with("/") {
+        ws.registry.library = "$home/.local/share/neoblood/extensions"
         ws.registry.config = "$home/.config/neoblood/extensions.json"
         reload_extensions(mut ws.registry)
         if ws.registry.status.starts_with("Invalid") { e.note = ws.registry.status.clone() }
@@ -64,6 +65,10 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
     let dirty = true
     loop {
         if poll_desk(mut ws.desk,mut ws.picker) { dirty = true }
+        if ws.desk.library_changed {
+            ws.desk.library_changed = false
+            sync_library(mut ws.registry)
+        }
         if e.review.job != 0 { collect_notes(mut e,ws.desk) }
         if ws.desk.diff.request != 0 && !ws.desk.alive {
             ws.desk.diff.request = 0
