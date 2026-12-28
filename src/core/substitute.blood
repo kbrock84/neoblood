@@ -136,7 +136,7 @@ priv fn prepare_sub(e: Editor,cmd: str,view: bool) -> SubScan fails { SubError }
 }
 
 pub fn substitute_preview(e: Editor) -> Vec<PreviewHit> {
-    if !candidate(e.command) || e.doc.len() > 65536 { return [] }
+    if is_terminal(e) || !candidate(e.command) || e.doc.len() > 65536 { return [] }
     let b = prepare_sub(e,e.command,true) ?? return []
     std.mem.take(mut b.hits)
 }
@@ -149,6 +149,10 @@ pub fn substitute(mut e: Editor,cmd: str) -> bool {
             e.note = message.clone()
             return true
         }
+    }
+    if is_terminal(e) && !b.spec.count {
+        e.note = "Terminal is read-only"
+        return true
     }
     if !b.spec.repeat {
         e.modal.find = b.spec.pattern.clone()
