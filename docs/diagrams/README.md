@@ -2,6 +2,12 @@
 
 Select a diagram to open its editable Braki source. Each full-size SVG is also available separately.
 
+## Build options
+
+[![The basic build produces the editor. The two optional targets add Braki and Drip.](build.braki.svg)](build.braki)
+
+[Full-size SVG](build.braki.svg)
+
 ## From a keypress to the next frame
 
 Neoblood owns editing, window focus and drawing. External tools propose changes against a specific buffer revision. The [original Neovim comparison](../feasibility.md#architecture-comparison) includes deferred compatibility work.

@@ -5,6 +5,7 @@
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/prctl.h>
 #include <sys/socket.h>
@@ -17,14 +18,34 @@
 static pid_t child = -1;
 static int channel = -1;
 
+static int sibling(char path[PATH_MAX], const char *name) {
+    ssize_t n = readlink("/proc/self/exe",path,PATH_MAX);
+    if (n <= 0 || n >= PATH_MAX) return -1;
+    path[n] = 0;
+    char *base = strrchr(path,'/') + 1;
+    if (strlen(name) >= PATH_MAX - (size_t)(base-path)) return -1;
+    strcpy(base,name);
+    return 0;
+}
+
+// Only the adapter and runner inherit this PATH. Never search the project
+// being edited for tools, even when the editor was started via a symlink.
+static void use_tools(void) {
+    char bin[PATH_MAX], *path;
+    const char *system = getenv("NEOBLOOD_SYSTEM_TOOLS");
+    if ((system && !strcmp(system,"1")) || sibling(bin,".blood/bin") ||
+        strchr(bin,':') || access(bin,X_OK)) return;
+    const char *old = getenv("PATH");
+    if (asprintf(&path,"%s:%s",bin,old && *old ? old : "/usr/bin:/bin") < 0) _exit(126);
+    if (setenv("PATH",path,1)) _exit(126);
+    free(path);
+}
+
 int nb_start(void) {
     int pair[2];
     if (channel >= 0) return 0;
     char path[PATH_MAX];
-    ssize_t n = readlink("/proc/self/exe",path,sizeof path-1);
-    if (n <= 0 || n >= (ssize_t)sizeof path-24) return -1;
-    path[n] = 0;
-    strcpy(strrchr(path,'/')+1,"adapters/main.py");
+    if (sibling(path,"adapters/main.py")) return -1;
     if (access(path,R_OK) || socketpair(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC,0,pair)) return -1;
     pid_t parent = getpid();
     child = fork();
@@ -35,6 +56,7 @@ int nb_start(void) {
         int log = open("/dev/null",O_WRONLY);
         if (log<0 || dup2(log,2)<0) _exit(126);
         close_range(3,~0U,0);
+        use_tools();
         execl("/usr/bin/python3","/usr/bin/python3","-I","-u",path,(char*)NULL);
         _exit(127);
     }
@@ -81,6 +103,7 @@ int nb_braki(const unsigned char *path, size_t len) {
     if (pid < 0) return -1;
     if (!pid) {
         close_range(3,~0U,0);
+        use_tools();
         execlp("braki","braki","run",file,"--tui","--agent","gpt",(char *)NULL);
         _exit(errno == ENOENT ? 127 : 126);
     }
