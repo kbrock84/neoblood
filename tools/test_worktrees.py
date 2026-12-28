@@ -76,8 +76,11 @@ def terminals():
     try:
         step("side tree", "Space", "pw")
         step("Worktree /", "main", "Enter")
-        step("TERMINAL", ":term", "Enter")
-        send("while [ ! -f go ]; do sleep 0.1; done; seq 1 12000; pwd > done", "Enter")
+        # Confirm the child has started in this worktree before parking it.
+        # The interactive input path is exercised separately in test_terminal.
+        step("park-ready", ":term echo park-ready; while [ ! -f go ]; do sleep 0.1; done; "
+                           "seq 1 12000; pwd > pending; mv pending done", "Enter")
+        expect("TERMINAL", "park-ready")
         step("scrollback", "C-\\", "C-n")
         step("side tree", "Space", "pw")
         step("Worktree /", "back", "Enter")
