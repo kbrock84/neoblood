@@ -26,3 +26,26 @@ Use `:worktree add feature/buttons ui-buttons` from a checkout to create a branc
 Closing the last buffer with `:q` returns to the previous workspace. `:qa` and `:wqa` stop if another workspace has pending work. Save those buffers in their own workspace first. `:qa!` explicitly discards unsaved work across the editor.
 
 [![Worktree browser and workspace switching](diagrams/worktrees.braki.svg)](diagrams/worktrees.braki)
+
+## Agent sessions
+
+`Space aj` switches chats in the active workspace. **Space ag** lists chats in all open workspaces. Selecting a chat follows it to its checkout without restarting the provider. In the composer, press Esc before using a Space shortcut.
+
+Use **Space aw** with an idle chat. Clear attachments and resolve pending edits first. Check the provider and full destination path. Cancel is selected by default.
+
+- **Move** transfers the local chat and draft. The provider starts in a temporary directory on the next send.
+- **Assign** starts the provider inside the selected checkout on the next send. Its tools can read and edit files directly. Use trusted providers. Both modes run with your system privileges.
+
+Switching the checkout for a chat closes its old connection. Earlier messages stay in the local transcript and are never replayed to a different checkout. After five minutes of inactivity the live connection closes. A subsequent send requests [ACP session loading](https://agentclientprotocol.com/protocol/v1/session-setup) when available. Otherwise the provider starts a new conversation.
+
+When you close a Git workspace, Neoblood stores recent chat history and resumable session IDs in private, unencrypted files under `~/.local/share/neoblood/sessions/`. This includes prompts, replies and tool output. The editor keeps up to 24 chats per workspace, with up to 192 recent lines per chat. It skips cancelled chats and one-turn `@buffer` reviews. It never restores pending commands, unsent drafts, attachments, approvals or edits. Project access must be confirmed again after restart. Only one editor can own a workspace archive at a time. Set `NEOBLOOD_HISTORY=0` before starting to disable archive reads and writes.
+
+An ACP client can [extend the protocol](https://agentclientprotocol.com/protocol/v1/extensibility) with a worktree suggestion. Neoblood advertises `clientCapabilities._meta["neoblood.dev/worktree"]` during interactive chat. A provider can send the following request with its current session ID and a known absolute path.
+
+```json
+{"jsonrpc":"2.0","id":37,"method":"_neoblood/worktree","params":{"sessionId":"current-id","path":"/home/me/repos/ui-buttons"}}
+```
+
+`{"requested":true}` means the request prefilled the target picker. The user still selects the destination and access level with `Space aw`. Providers without this extension can use the same user-driven picker.
+
+[![Agent assignment and local history](diagrams/worktree-agents.braki.svg)](diagrams/worktree-agents.braki)

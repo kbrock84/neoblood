@@ -232,3 +232,18 @@ async def add(job):
     finally:
         db.close()
     job.emit(f"Created {relative} / Space p w")
+
+
+def requested_target(path):
+    """Only suggest an already discovered worktree with its original identity."""
+    if not isinstance(path, str) or not usable(Path(path)):
+        return
+    db = store()
+    try:
+        row = db.execute("SELECT identity FROM trees WHERE path = ?", (path,)).fetchone()
+        if row and identity(path) == row[0] and (Path(path) / ".git").exists():
+            return path
+    except OSError:
+        return
+    finally:
+        db.close()

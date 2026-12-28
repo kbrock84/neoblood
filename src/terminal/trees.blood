@@ -16,7 +16,7 @@ pub fn draw_trees(mut g: terminal.Grid,p: Picker) {
     label(mut g,x+2,y,w-10,p.mode,ROSE,LINE)
     label(mut g,x+w-7,y,6,"$total",TEXT,LINE)
     let query = p.query.clone()
-    let mode = "Filter"
+    let mode = if p.after == "assign" { "Agent target" } else { "Filter" }
     label(mut g,x+2,y+1,w-3,"$mode  /  $query",TEXT,PANEL)
     label(mut g,x+5,y+2,branch-6,"WORKSPACE",SOFT,PANEL)
     if wide {
@@ -55,4 +55,42 @@ pub fn draw_trees(mut g: terminal.Grid,p: Picker) {
     let hint = if wide { "Enter open    Ctrl-F pin    Ctrl-G local/global    Ctrl-R refresh    Esc back" }
         else { "Enter open  ^F pin  ^G scope  ^R refresh" }
     label(mut g,x+2,footer+2,w-3,hint,SOFT,PANEL)
+}
+
+priv fn assignment_lines(g: terminal.Grid,p: Picker) -> Vec<str> {
+    wrap("${p.hint}  /  ${p.literal}",std.num.min(g.cols-2,100u64),g.width_method)
+}
+
+pub fn assignment_fits(g: terminal.Grid,p: Picker) -> bool {
+    g.cols >= 36 && assignment_lines(g,p).len()+9 <= g.rows
+}
+
+pub fn draw_assignment(mut g: terminal.Grid,p: Picker) {
+    let w = std.num.min(g.cols-2,100u64)
+    let x = (g.cols-w)/2
+    let lines = assignment_lines(g,p)
+    terminal.hide_cursor(mut g)
+    if !assignment_fits(g,p) {
+        fill(mut g,x,g.rows/2,w,1,LINE)
+        label(mut g,x+1,g.rows/2,w-2,"Widen to confirm / Esc cancel",GOLD,LINE)
+        return
+    }
+    let y = (g.rows-lines.len()-9)/2
+    fill(mut g,x,y,w,lines.len()+9,PANEL)
+    fill(mut g,x,y,w,1,LINE)
+    fill(mut g,x,y,1,lines.len()+9,CRIMSON)
+    label(mut g,x+2,y,w-3,"AGENT WORKTREE   /   ${p.shown}",ROSE,LINE)
+    for i in 0..lines.len() { label(mut g,x+2,y+1+i,w-3,lines[i],TEXT,PANEL) }
+    let row = y+2+lines.len()
+    for i in 0..3u64 {
+        let sel = i == p.index
+        let bg = if sel { 0x480918u32 } else { PANEL }
+        let item = p.rows[i]
+        if sel { fill(mut g,x+1,row+i,w-1,1,bg) }
+        label(mut g,x+2,row+i,8,item.key,if sel { ROSE } else { SOFT },bg)
+        label(mut g,x+10,row+i,w-11,item.title,TEXT,bg)
+    }
+    label(mut g,x+2,row+4,w-3,"Assign allows reads and edits",GOLD,PANEL)
+    label(mut g,x+2,row+5,w-3,"Reconnect on send / local history",SOFT,PANEL)
+    label(mut g,x+2,row+6,w-3,"Up/Down  Enter select  Esc back",SOFT,PANEL)
 }

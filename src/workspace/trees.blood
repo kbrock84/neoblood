@@ -1,6 +1,8 @@
 namespace neoblood
 
 pub struct Tree {
+    history: str = ""
+    lock: i32 = -1
     slot: u64 = 0
     path: str = ""
     identity: str = ""
@@ -12,6 +14,7 @@ pub struct Tree {
 struct Parked { ws: Workspace, editor: Editor }
 
 pub struct Hub {
+    history: str = ""
     parked: Vec<Parked> = []
 }
 
@@ -19,6 +22,8 @@ pub struct Hub {
 struct TreeQuery { base: str, global_view: bool, refresh: bool, pin: str }
 
 pub fn tree_commands(mut r: Registry) {
+    register(mut r,"Chat","aw","Move chat or assign worktree",":agentmove")
+    register(mut r,"Chat","ag","Agents in open workspaces",":allchats")
     register(mut r,"Projects","pw","Worktrees below launch folder",":worktrees")
     register(mut r,"Projects","pg","All known worktrees",":worktrees global")
     register(mut r,"Projects","pp","Previous workspace",":treeback")
@@ -61,7 +66,14 @@ priv fn query_trees(mut ws: Workspace,all: bool,refresh: bool,pin: str) needs { 
 }
 
 pub fn tree_command(mut ws: Workspace,mut e: Editor,cmd: str) -> bool needs { Adapter } {
-    if cmd == ":treeback" || cmd == ":workspaces" {
+    if cmd == ":agentmove" {
+        if !movable(ws.desk) { e.note = "Select an idle chat / clear attachments and edits"; return true }
+        let target = ws.desk.tasks[ws.desk.selected].proposed_tree.clone()
+        ws.picker = Picker {literal:ws.tree.base.clone(),after:"assign",query:target}
+        query_trees(mut ws,true,false,"")
+        return true
+    }
+    if cmd == ":treeback" || cmd == ":workspaces" || cmd == ":allchats" {
         ws.tree.intent = cmd.clone()
         return true
     }
@@ -95,6 +107,7 @@ pub fn poll_parked(mut hub: Hub,active: u64) -> bool needs { Adapter } {
 
 priv fn close_space(mut ws: Workspace,mut e: Editor) needs { Adapter, Linux, std.sys.Fs, std.os.Libc } {
     Adapter.select_worker(ws.tree.slot)
+    close_history(mut ws)
     Adapter.stop()
     unlock(mut e)
     for tab in mut ws.tabs { unlock(mut tab) }
@@ -173,6 +186,7 @@ pub fn select_space(mut hub: Hub,mut ws: Workspace,mut e: Editor,path: str,key: 
     std.mem.swap(mut ws,mut parked.ws)
     std.mem.swap(mut e,mut parked.editor)
     if !branch.is_empty() { ws.tree.label = branch.clone() }
+    if fresh { open_history(mut ws,hub.history) }
     if closing { close_space(mut parked.ws,mut parked.editor) }
     else { hub.parked.push(move parked) }
     Adapter.select_worker(ws.tree.slot)
@@ -191,6 +205,13 @@ priv fn previous(mut hub: Hub,mut ws: Workspace,mut e: Editor,close: bool)
 pub fn hub_key(mut hub: Hub,mut ws: Workspace,mut e: Editor,k: u32) -> bool
     needs { Adapter, Linux, std.sys.Fs, std.os.Libc } {
     let returning = ws.picker.from_chat
+    if ws.picker.mode == "AGENT WORKTREE" || ws.picker.mode == "ALL CHATS" {
+        if k == ESC { ws.picker = Picker {}; ws.desk.composing = returning; return true }
+        if ws.picker.mode == "AGENT WORKTREE" && k != ENTER && k != 14 && k != 16 &&
+            k != terminal.KEY_DOWN && k != terminal.KEY_UP { return true }
+        if picker_key(mut ws.picker,k) { agent_select(mut hub,mut ws,mut e) }
+        return true
+    }
     if tree_picker(ws.picker) || ws.picker.mode == "OPEN WORKSPACES" {
         if tree_picker(ws.picker) && (k == 7 || k == 18 || k == 6) {
             let pin = ""
@@ -205,10 +226,17 @@ pub fn hub_key(mut hub: Hub,mut ws: Workspace,mut e: Editor,k: u32) -> bool
         let last = ws.picker.request
         if picker_key(mut ws.picker,k) && ws.picker.request == 0 {
             let choice = ws.picker.rows[ws.picker.matches[ws.picker.index]]
+            if ws.picker.after == "assign" {
+                let review = assignment(choice,ws.desk.tasks[ws.desk.selected].provider)
+                review.from_chat = returning
+                ws.picker = move review
+                return true
+            }
             let path = choice.path.clone()
             let key = choice.command.clone()
             let branch = choice.key.clone()
             ws.picker = Picker {}
+            ws.desk.composing = returning
             let _ = select_space(mut hub,mut ws,mut e,path,key,branch,false)
         } else if ws.picker.mode.is_empty() { ws.desk.composing = returning; cancel_search(mut ws.desk,last) }
         return true
@@ -234,7 +262,18 @@ pub fn hub_key(mut hub: Hub,mut ws: Workspace,mut e: Editor,k: u32) -> bool
     }
     if returning && tree_picker(ws.picker) { ws.picker.from_chat = true }
     let intent = std.mem.take(mut ws.tree.intent)
-    if intent == ":treeback" { previous(mut hub,mut ws,mut e,false) }
+    if intent == ":treeback" {
+        ws.desk.composing = returning
+        previous(mut hub,mut ws,mut e,false)
+    }
+    if intent == ":allchats" {
+        let p = Picker { mode:"ALL CHATS",from_chat:returning,hint:"Enter switch workspace and chat / Esc cancel" }
+        global_chats(mut p,ws)
+        for item in hub.parked { global_chats(mut p,item.ws) }
+        if p.rows.is_empty() { p.hint = "No chats / Ctrl-L to start" }
+        filter_picker(mut p)
+        ws.picker = move p
+    }
     if intent == ":workspaces" {
         let p = Picker { mode:"OPEN WORKSPACES",from_chat:returning }
         workspace_row(mut p,ws,e,true)

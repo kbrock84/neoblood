@@ -1,0 +1,82 @@
+namespace neoblood
+
+// Persist only local conversation content. Never replay queued sends, pending
+// permissions, file attachments, edits or project access after a restart.
+@derive(std.Json)
+struct Conversation {
+    provider: str
+    feed: Feed
+    resume: str
+    project: bool
+}
+
+@derive(std.Json)
+struct Archive {
+    path: str
+    selected: u64
+    chats: Vec<Conversation>
+}
+
+const HISTORY_BYTES: u64 = 8388608
+
+pub fn open_history(mut ws: Workspace,folder: str) needs { Adapter, std.sys.Fs } {
+    if folder.is_empty() || ws.tree.identity.is_empty() { return }
+    let _ = std.sys.Fs.lstat(".git") ?? return
+    let id = ws.tree.identity.clone()
+    let fd = Adapter.history_lock(id)
+    if fd < 0 { ws.desk.feedback = "Chat history unavailable / another editor?"; return }
+    ws.tree.lock = fd
+    let path = "$folder/$id.json"
+    let _ = std.sys.Fs.lstat(path) ?? { ws.tree.history = path; return }
+    ws.desk.feedback = "Chat history unavailable / archive preserved"
+    let data = std.sys.Fs.read_regular_bounded_nofollow(path,HISTORY_BYTES) ?? return
+    let saved = std.json.decode<Archive>(data.to_str() ?? return) ?? return
+    if saved.path != ws.tree.path || saved.chats.len() > 24 { return }
+    for item in saved.chats {
+        if item.provider.is_empty() || !is_text(item.provider) || item.provider.contains(" ") { return }
+    }
+    ws.tree.history = path
+    ws.desk.feedback.clear()
+    for item in mut saved.chats {
+        let name = item.provider.clone()
+        let t = Task {id:ws.desk.next,owner:0,rev:0,path:"",title:"ACP $name",provider:name,
+            chat:true,state:"draft",resume:item.resume.clone(),reassign:item.project}
+        std.mem.swap(mut t.feed,mut item.feed)
+        finish_feed(mut t.feed)
+        ws.desk.tasks.push(move t)
+        ws.desk.next += 1
+    }
+    if saved.selected < ws.desk.tasks.len() { ws.desk.selected = saved.selected }
+}
+
+pub fn save_history(mut ws: Workspace) needs { std.sys.Fs, std.os.Libc } {
+    if ws.tree.history.is_empty() { return }
+    let saved = Archive {path:ws.tree.path.clone(),selected:0,chats:[]}
+    let indices: Vec<u64> = []
+    for i in 0..ws.desk.tasks.len() {
+        let t = ws.desk.tasks[i]
+        if !t.chat || t.transient || t.state == "cancelled" || t.feed.lines.is_empty() && t.resume.is_empty() { continue }
+        if ws.desk.selected == i { saved.selected = saved.chats.len() }
+        saved.chats.push(.{provider:t.provider.clone(),feed:Feed {},resume:t.resume.clone(),project:t.project || t.reassign})
+        indices.push(i)
+    }
+    if saved.chats.is_empty() { let _ = std.sys.Fs.lstat(ws.tree.history) ?? return }
+    // Borrow feeds for one serialization without copying entire transcripts.
+    for i in 0..indices.len() {
+        std.mem.swap(mut saved.chats[i].feed,mut ws.desk.tasks[indices[i]].feed)
+    }
+    let data = std.json.encode(saved)
+    for i in 0..indices.len() {
+        std.mem.swap(mut saved.chats[i].feed,mut ws.desk.tasks[indices[i]].feed)
+    }
+    if data.len() > HISTORY_BYTES { ws.desk.feedback = "Chat history full"; return }
+    std.os.save_atomic(ws.tree.history,data) ?? { ws.desk.feedback = "Cannot save chat history"; return }
+}
+
+pub fn close_history(mut ws: Workspace) needs { Linux, std.sys.Fs, std.os.Libc } {
+    if ws.tree.lock >= 0 {
+        save_history(mut ws)
+        Linux.release(ws.tree.lock)
+        ws.tree.lock = -1
+    }
+}
