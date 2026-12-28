@@ -142,6 +142,9 @@ Press `i`, type a line, press `Esc`, then type `:wq` and press Enter. A missing 
 | `W B E`, `^` | Whitespace-delimited words and first nonblank |
 | `Ctrl-D/U`, `Ctrl-F/B` | Half-page and full-page movement |
 | `V`, `D C Y`, `s S` | Visual lines, delete or change to end, yank line, substitute |
+| `ysiw)`, `ysiw(`, `yss"` | Surround a word tightly, pad it with spaces, or quote a line |
+| `cs"'`, `csi]`, `ds)` | Change quotes, change the innermost pair, or remove parentheses |
+| Visual `S` then a delimiter | Surround the selection |
 | `gcc` / visual `gc` | Toggle line comments |
 | `gd` | Show definition results in the task dock |
 | `K`, `Space ch` | Float documentation by the cursor. Scroll with `j` and `k`, close with Esc |
@@ -219,6 +222,14 @@ File edits checkpoint into private `~/.neoblood-recovery` snapshots. After inter
 [![Code motions, selections and edits](docs/diagrams/motions.braki.svg)](docs/diagrams/motions.braki)
 
 Named marks and the last 100 jumps are local to the buffer. The demo keeps one named register and one session mapping. Repeat covers simple edits. Search is literal. Vim regexes, macros and persistent histories are outside this slice.
+
+### Surround
+
+The built-in extension works in files and chat drafts. Use `ys` followed by a motion or text object and a delimiter. Try `ysiw)` for `(word)`, `ysiw(` for `( word )`, `ysiW]` for a whitespace-delimited word, `ys2w"` for two words, `2ysiw)` for two pairs, or `ys$}` to wrap the rest of the line. In Visual mode, type `S` then a delimiter. Normal `S` still substitutes a line.
+
+Use `cs` with the old and new delimiters, or `ds` with just the old one. `csi]` replaces the innermost surrounding pair with brackets. `dsi` removes it. `csiw)` wraps a word. Use `b B r a` for parentheses, braces, brackets and angle brackets. Opening brackets add or remove inner padding. `Esc` cancels the pending operation. Normal-mode surround edits support `.`, `u` and `Ctrl-R` without changing the yank register.
+
+Search for "surround" in the command palette or bind `:surround`, `:change-surround` and `:delete-surround` with `:bind`.
 
 ## Try the welcome screen
 

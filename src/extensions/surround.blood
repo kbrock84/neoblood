@@ -1,0 +1,169 @@
+namespace neoblood
+
+// Keep input as a prefix until the final delimiter. No provisional yank,
+// visual selection, cursor change, or document mutation is needed.
+pub fn in_surround(op: str) -> bool {
+    op == "S" || op.starts_with("ys") || op.starts_with("cs") || op.starts_with("ds")
+}
+
+priv fn pair_keys(c: u32) -> str {
+    if c == '(' || c == ')' || c == 'b' { "()" }
+    else if c == '[' || c == ']' || c == 'r' { "[]" }
+    else if c == '{' || c == '}' || c == 'B' { "{}" }
+    else if c == '<' || c == '>' || c == 'a' { "<>" }
+    else if c >= 33 && c <= 126 && (!word(std.text.from_scalar(c),0) || c == '_') {
+        let ch = std.text.from_scalar(c)
+        "$ch$ch"
+    } else { "" }
+}
+
+priv fn wrapped(s: str,at: u64,key: u32,count: u64) -> Option<ObjectRange> {
+    let any = key == 'i' || key == 's' || key == 'q'
+    let keys = if key == 'q' { "\"'`" } else if any { "\"'`)]}>" } else { pair_keys(key) }
+    let found: Option<ObjectRange> = .None
+    for c in keys.chars() {
+        let inner = object_range(s,at,c,false,count) ?? {
+            if !any { break }
+            continue
+        }
+        // Vim's quote object can also look ahead. Inference must enclose
+        // the caret and must never remove a later pair by accident.
+        if any && inner.lo > at+1 { continue }
+        if found is .Some(old) && old.hi-old.lo <= inner.hi-inner.lo+2 { continue }
+        found = .Some(.{lo:inner.lo-1,hi:inner.hi+1})
+        if !any { break }
+    }
+    found
+}
+
+priv fn addition(e: Editor,s: str,at: u64,keys: str,count: u64) -> Option<ObjectRange> {
+    if keys == "S" && e.modal.visual {
+        let lo = std.num.min(e.modal.anchor,at)
+        let hi = std.num.max(e.modal.anchor,at)
+        if hi > s.len() { return .None }
+        if e.modal.linewise { return .Some(.{lo:motion(s,lo,'0'),hi:motion(s,hi,'$'),lines:true}) }
+        if hi < s.len() { hi = std.text.next_grapheme(s,hi) }
+        return .Some(.{lo,hi})
+    }
+    if keys == "s" {
+        let lo = nonblank(s,motion(s,at,'0'))
+        let hi = motion(s,at,'$')
+        for _ in 1..count {
+            if hi == s.len() || hi+1 == s.len() { break }
+            hi = motion(s,hi+1,'$')
+        }
+        return .Some(.{lo,hi})
+    }
+    if keys.len() == 2 && (keys.starts_with("i") || keys.starts_with("a")) {
+        return object_range(s,at,keys.byte(1).to_u32(),keys.starts_with("a"),count)
+    }
+    let c = keys.byte(0).to_u32()
+    let to = at
+    let inclusive = false
+    let lines = false
+    if keys.len() == 2 && "fFtT".contains(keys[0..1].clone()) {
+        to = locate_char(s,at,keys[0..1].clone(),keys[1..2].clone(),count,false) ?? return .None
+        inclusive = to >= at
+    } else if keys.len() == 1 && "hlwWeEbB^0$$".contains(keys) {
+        for _ in 0..count {
+            let next = motion(s,to,c)
+            if next == to { break }
+            to = next
+        }
+        inclusive = c == 'e' || c == 'E'
+    } else {
+        let m = code_motion(e,s,at,keys,count,count > 1) ?? return .None
+        to = m.pos
+        inclusive = m.inclusive
+        lines = m.whole
+    }
+    let lo = std.num.min(at,to)
+    let hi = std.num.max(at,to)
+    if lines { return .Some(.{lo:motion(s,lo,'0'),hi:motion(s,hi,'$'),lines:true}) }
+    if inclusive && hi < s.len() { hi = std.text.next_grapheme(s,hi) }
+    .Some(.{lo,hi})
+}
+
+priv fn apply_surround(mut e: Editor,s: str,at: u64,op: str,key: u32,count: u64,layers: u64) {
+    let delete = op == "ds"
+    let add = op.starts_with("ys") || op == "S" || op == "csiw" || op == "csiW" || op == "csw" || op == "csW"
+    let target = if delete { key } else if add { 0u32 } else { op.byte(2).to_u32() }
+    let range = if add {
+        let argument = if op == "S" { "S" } else if op.starts_with("cs") {
+            if op.ends_with("w") { "iw" } else { "iW" }
+        } else { op[2..op.len()].clone() }
+        addition(e,s,at,argument,count)
+    } else { wrapped(s,at,target,count) }
+    let span = range ?? { e.note = "No matching surround"; return }
+    let lo = span.lo
+    let hi = span.hi
+    if add && op != "S" {
+        if op == "ysaw" || op == "ysaW" { lo = nonblank(s,lo) }
+        while hi > lo && blank_at(s,hi-1) { hi -= 1 }
+    }
+    if add && lo >= hi { e.note = "Nothing to surround"; return }
+    let first = if add { lo } else { lo+1 }
+    let end = if add { hi } else { hi-1 }
+    if !add && "([{<".contains(std.text.from_scalar(target)) {
+        while first < end && blank_at(s,first) { first += 1 }
+        while end > first && blank_at(s,end-1) { end -= 1 }
+    }
+    let value = s[first..end].clone()
+    if !delete {
+        let pair = pair_keys(key)
+        if pair.is_empty() { e.note = "Choose a quote or bracket"; return }
+        let left = pair[0..1].clone()
+        let right = pair[1..2].clone()
+        let gap = if span.lines { "\n" } else if "([{<".contains(std.text.from_scalar(key)) { " " } else { "" }
+        let before = ""
+        let after = ""
+        for _ in 0..layers {
+            before.push("$left$gap")
+            after.push("$gap$right")
+        }
+        value = "$before$value$after"
+    }
+    if s.len()-(hi-lo)+value.len() > MAX_FILE_BYTES { e.note = "1 MiB limit"; return }
+    if s[lo..hi] == value { e.note = "Unchanged"; return }
+    update(mut e,.Replace {selection:.{anchor:lo,caret:hi},text:move value},false)
+    if op != "S" {
+        let ch = std.text.from_scalar(key)
+        let trace = if count > 1 && op.starts_with("ys") {
+            let motion_keys = op[2..op.len()].clone()
+            "ys$count$motion_keys$ch"
+        } else if count > 1 { "$count$op$ch" } else { "$op$ch" }
+        e.modal.last = if layers > 1 { "$layers$trace" } else { trace.clone() }
+    }
+}
+
+pub fn surround_key(mut e: Editor,s: str,at: u64,op: str,c: u32) -> bool {
+    let start = c == 's' && (op == "y" || op == "c" || op == "d")
+    let visual = c == 'S' && op.is_empty() && e.modal.visual
+    if !start && !visual && !in_surround(op) { return false }
+    if op == "ys" && c >= '0' && c <= '9' && (c != '0' || e.modal.count > 0) {
+        e.modal.count = std.num.min(999u64,e.modal.count*10+c.to_u64()-48)
+        e.modal.prefix = op.clone()
+        return true
+    }
+    let ch = std.text.from_scalar(c)
+    if c >= 32 && c <= 126 && (start || visual || op == "ys" || op == "cs" ||
+        (op.len() == 3 && op.starts_with("ys") && "iafFtTg[]".contains(op[2..3].clone())) ||
+        (op == "csi" && (c == 'w' || c == 'W'))) {
+        e.modal.prefix = "$op$ch"
+        e.note = if e.modal.prefix == "ys" { "Surround / motion, iw or s for line" }
+            else if e.modal.prefix == "cs" || e.modal.prefix == "ds" { "Surround / current pair, i for innermost" }
+            else if e.modal.prefix == "ysi" || e.modal.prefix == "ysa" { "Surround / text object" }
+            else { "Surround / choose delimiter" }
+        return true
+    }
+    // 2ysw adds two pairs. ys2w extends the motion to two words.
+    let layers = if op.starts_with("ys") { e.modal.factor } else { 1u64 }
+    let factor = if op.starts_with("ys") { 1u64 } else { e.modal.factor }
+    let count = std.num.min(999u64,factor*std.num.max(1u64,e.modal.count))
+    e.modal.factor = 1
+    e.modal.count = 0
+    e.modal.counted = false
+    if c >= 33 && c <= 126 { apply_surround(mut e,s,at,op,c,count,layers) }
+    else { e.note = "Surround cancelled" }
+    true
+}

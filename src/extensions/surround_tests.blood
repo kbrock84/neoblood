@@ -1,0 +1,66 @@
+namespace neoblood
+
+priv fn trace_surround(source: str,keys: str,want: str) {
+    let e = file_editor(.{path:"test",baseline:source.clone()})
+    for key in keys.chars() { assert press(mut e,key) }
+    assert !e.insert && !e.modal.visual && e.modal.prefix.is_empty()
+    assert e.doc.to_str() == want
+}
+
+test "surround motions, padding, quotes and selections" {
+    trace_surround("one two","lysiw)","(one) two")
+    trace_surround("one two","ysiw(","( one ) two")
+    trace_surround("one two three","ys2w]","[one two] three")
+    trace_surround("one two","ysaw]","[one] two")
+    trace_surround("one.two three","ysiW\"","\"one.two\" three")
+    trace_surround("  hello there   ","yss]","  [hello there]   ")
+    trace_surround("abc: def","yst:]","[abc]: def")
+    trace_surround("alpha","viwS)","(alpha)")
+    trace_surround("αéz","lvhS'","'αé'z")
+    trace_surround("  one\ntwo\n","VjS}","{\n  one\ntwo\n}\n")
+    trace_surround("hello","csiw)","(hello)")
+    trace_surround("one two","ysiw)W.","(one) (two)")
+}
+
+test "surround changes preserve interior content and target nested pairs" {
+    trace_surround("x (inner)","3lcs)]","x [inner]")
+    trace_surround("( xyz )","cs)]","[ xyz ]")
+    trace_surround("( xyz )","cs(]","[xyz]")
+    trace_surround("('abc')","2lcsi]","([abc])")
+    trace_surround("a'b\\'c'","2lcs'\"","a\"b\\'c\"")
+    trace_surround("  \"abc\"  ","3lds\"","  abc  ")
+    trace_surround("{a {b} c}","4l2dsB","a {b} c")
+    trace_surround("x<hi>","2ldsa","xhi")
+    trace_surround("x()","lds)","x")
+    trace_surround("*emphasis*","3lds*","emphasis")
+    trace_surround("plain","csi]","plain")
+    trace_surround("no pair","ds)","no pair")
+}
+
+test "surround uses one undo entry, can be cancelled and preserves yanks" {
+    let e = file_editor(.{path:"test",baseline:"one two"})
+    for c in "yiwwysiw".chars() { assert press(mut e,c) }
+    assert e.doc.rev() == 0 && e.modal.register == "one"
+    assert press(mut e,ESC) && e.doc.rev() == 0 && e.modal.prefix.is_empty()
+    assert edit_extension(mut e,":surround")
+    assert press(mut e,']') && e.doc.to_str() == "one [two]"
+    assert e.doc.rev() == 1 && e.modal.register == "one"
+    assert press(mut e,'u') && !e.dirty
+    assert press(mut e,18) && e.doc.to_str() == "one [two]"
+    for c in "cs]".chars() { assert press(mut e,c) }
+    assert press(mut e,ESC) && e.doc.to_str() == "one [two]"
+}
+
+test "surround counts, whitespace and literal delimiters round trip" {
+    trace_surround("one two three","2diw","two three")
+    trace_surround("one two three","wd2iw","one three")
+    trace_surround("one two three","2wdaw","one two")
+    trace_surround("one two three","eldaw","one three")
+    trace_surround("one two three","elysaw)","one (two) three")
+    trace_surround("one two three","2wysaw)","one two (three)")
+    trace_surround("one two three","2ysiw)W.","((one)) ((two)) three")
+    trace_surround("one two three","2ys2w)","((one two)) three")
+    trace_surround("one two three four","ys2w]2W.","[one two] [three four]")
+    trace_surround("one two","ysiw$$lds$$","one two")
+    trace_surround("one two","ysiw\\lds\\","one two")
+}

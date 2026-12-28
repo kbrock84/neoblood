@@ -75,8 +75,8 @@ priv fn structural_bytes(s: str) -> Vec<u8> {
 // Starting just outside the cursor, balance nested delimiters in the
 // direction of the requested unmatched character.
 priv fn unmatched(s: str,at: u64,want: u8,count: u64) -> Option<u64> {
-    let back = opening(want)
-    let other = partner(want)
+    let back = opening(want) || want == '<'
+    let other = if want == '<' { 62u8 } else if want == '>' { 60u8 } else { partner(want) }
     let tokens = structural_bytes(s)
     let i = at
     let depth = count
@@ -234,6 +234,38 @@ pub fn scroll_row(top: u64,row: u64,height: u64) -> u64 {
 pub struct ObjectRange { lo: u64, hi: u64, lines: bool = false }
 
 pub fn object_range(s: str,at: u64,key: u32,around: bool,count: u64) -> Option<ObjectRange> {
+    if key == 'w' || key == 'W' {
+        if at >= s.len() || s.byte(at) == 10 { return .None }
+        let left = at
+        let right = at
+        let space = blank_at(s,at)
+        while left > 0 && s.byte(left-1) != 10 {
+            let prev = std.text.prev_grapheme(s,left)
+            if blank_at(s,prev) != space || (!space && key == 'w' && word(s,prev) != word(s,at)) { break }
+            left = prev
+        }
+        // iw counts runs of whitespace as objects. aw instead includes
+        // one side of the word, preferring following whitespace.
+        for _ in 0..count {
+            if around { right = nonblank(s,right) }
+            if right == s.len() || s.byte(right) == 10 { return .None }
+            let start = right
+            while right < s.len() && s.byte(right) != 10 && blank_at(s,right) == blank_at(s,start) &&
+                (key == 'W' || word(s,right) == word(s,start)) {
+                right = std.text.next_grapheme(s,right)
+            }
+        }
+        if around && !space {
+            let end = nonblank(s,right)
+            if end == right {
+                let start = left
+                while start > 0 && (s.byte(start-1) == 32 || s.byte(start-1) == 9) { start -= 1 }
+                if start > 0 && s.byte(start-1) != 10 { left = start }
+            }
+            right = end
+        }
+        return .Some(.{lo:left,hi:right})
+    }
     if key == 'p' {
         let lines = s.split("\n")
         let row = std.bytes.count_byte(s[0..at],10)
@@ -263,12 +295,13 @@ pub fn object_range(s: str,at: u64,key: u32,around: bool,count: u64) -> Option<O
     }
     let left = at
     let right = at
-    if key == 39 || key == 34 || key == 96 {
+    if key == 39 || key == 34 || key == 96 || key == 36 || key == 92 || "*_~/|!#%&+=:;,.?@^-".contains(std.text.from_scalar(key)) {
+        right = 0
         while left > 0 && s.byte(left-1) != 10 { left -= 1 }
         let found = false
         let i = left
         while i < s.len() && s.byte(i) != 10 {
-            if s.byte(i) == 92 && i+1 < s.len() && s.byte(i+1) != 10 { i += 2; continue }
+            if key != 92 && s.byte(i) == 92 && i+1 < s.len() && s.byte(i+1) != 10 { i += 2; continue }
             if s.byte(i).to_u32() == key {
                 if !found { left = i; found = true }
                 else if i >= at { right = i; break }
@@ -287,10 +320,11 @@ pub fn object_range(s: str,at: u64,key: u32,around: bool,count: u64) -> Option<O
     } else {
         let want = if key == 'b' || key == '(' || key == ')' { 40u8 }
             else if key == 'B' || key == '{' || key == '}' { 123u8 }
-            else if key == '[' || key == ']' { 91u8 } else { return .None }
+            else if key == '[' || key == ']' { 91u8 }
+            else if key == '<' || key == '>' { 60u8 } else { return .None }
         let from = if at < s.len() && s.byte(at) == want { at+1 } else { at }
         left = unmatched(s,from,want,count) ?? return .None
-        right = unmatched(s,left,partner(want),1) ?? return .None
+        right = unmatched(s,left,if want == '<' { 62u8 } else { partner(want) },1) ?? return .None
         if right < at { return .None }
     }
     if around { .Some(.{lo:left,hi:right+1}) } else { .Some(.{lo:left+1,hi:right}) }

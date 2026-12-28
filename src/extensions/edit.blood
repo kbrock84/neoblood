@@ -1,6 +1,9 @@
 namespace neoblood
 
 pub fn edit_commands(mut r: Registry) {
+    register(mut r,"Edit","","Surround word or selection",":surround")
+    register(mut r,"Edit","","Change surround",":change-surround")
+    register(mut r,"Edit","","Delete surround",":delete-surround")
     register(mut r,"Edit","cc","Toggle line comment",":comment")
     register(mut r,"Edit","ct","Trim trailing whitespace",":trim")
 }
@@ -34,6 +37,13 @@ priv fn toggle_comment(s: str, token: str, remove: bool) -> str {
 
 // A command produces one revision-checked replacement and one undo group.
 pub fn edit_extension(mut e: Editor,cmd: str) -> bool {
+    if cmd == ":surround" || cmd == ":change-surround" || cmd == ":delete-surround" {
+        let seq = if cmd == ":surround" { if e.modal.visual { "S" } else { "ysiw" } }
+            else if cmd == ":change-surround" { "cs" } else { "ds" }
+        if cmd != ":surround" { e.modal.visual = false }
+        for c in seq.chars() { let _ = press(mut e,c) }
+        return true
+    }
     if cmd != ":comment" && cmd != ":trim" { return false }
     let text = e.doc.to_str()
     let lines = text.split("\n")
