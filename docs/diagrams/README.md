@@ -26,6 +26,8 @@ Neoblood owns editing, window focus and drawing. External tools propose changes 
 
 [![Browse local and global worktrees, then switch workspaces.](worktrees.braki.svg)](worktrees.braki)
 
+[![Move a chat or assign checkout access.](worktree-agents.braki.svg)](worktree-agents.braki)
+
 ## Bloodgraph Studio
 
 [![A local pairing opens the saved workflow in Neoblood. Terminal review gates execution.](studio.braki.svg)](studio.braki)

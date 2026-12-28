@@ -14,6 +14,7 @@
 #endif
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/file.h>
 #include <inttypes.h>
 #include <sys/wait.h>
 #include <termios.h>
@@ -183,4 +184,30 @@ int nb_braki(const unsigned char *path, size_t len) {
     }
     tcflush(STDIN_FILENO,TCIFLUSH);
     return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+}
+
+// One writer per tree, independent of the file recovery locks. The sessions
+// folder is private and is never created inside the project itself.
+int nb_history_lock(const unsigned char *raw, size_t len) {
+    const char *home = getenv("HOME");
+    char path[PATH_MAX];
+    if (!home || home[0] != '/' || !len || len >= 96) return -1;
+    for (size_t i = 0; i < len; i++)
+        if (!(raw[i] >= '0' && raw[i] <= '9') && raw[i] != ':') return -1;
+    const char *dirs[] = {".local",".local/share",".local/share/neoblood",".local/share/neoblood/sessions"};
+    struct stat st;
+    for (int i = 0; i < 4; i++) {
+        if (snprintf(path,sizeof path,"%s/%s",home,dirs[i]) >= (int)sizeof path) return -1;
+        if (mkdir(path,0700) && errno != EEXIST) return -1;
+    }
+    if (lstat(path,&st) || !S_ISDIR(st.st_mode) || st.st_uid != geteuid() || (st.st_mode & 0077)) return -1;
+    if (snprintf(path,sizeof path,"%s/%s/%.*s.lock",home,dirs[3],(int)len,raw) >= (int)sizeof path) return -1;
+    int fd = open(path,O_RDWR|O_CREAT|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK,0600);
+    if (fd < 0) return -1;
+    if (fstat(fd,&st) || !S_ISREG(st.st_mode) || st.st_uid != geteuid() || st.st_nlink != 1 ||
+        flock(fd,LOCK_EX|LOCK_NB)) {
+        close(fd);
+        return -1;
+    }
+    return fd;
 }

@@ -9,11 +9,13 @@ pub struct ChatLine { block: str, parts: Vec<Fragment> }
 @derive(std.Json)
 pub struct ToolCall { id: str, title: str, state: str, detail: str }
 
+@derive(std.Json)
 pub struct Card {
     call: ToolCall
     open: bool = false
 }
 
+@derive(std.Json)
 pub struct Feed {
     size: u64 = 0
     revision: u64 = 0

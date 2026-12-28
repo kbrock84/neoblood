@@ -1,6 +1,7 @@
 namespace neoblood
 
 pub extern service Adapter {
+    fn history_lock(path: [u8]) -> i32 = "nb_history_lock";
     fn working_dir(mut buf: [u8]) -> i32 = "nb_working_dir";
     fn enter_tree(path: [u8], key: [u8]) -> i32 = "nb_enter_tree";
     fn select_worker(slot: u64) = "nb_select_worker";
@@ -14,6 +15,8 @@ pub extern service Adapter {
 @derive(std.Json)
 struct Request {
     id: u64
+    project: bool = false
+    resume: str = ""
     attachments: Vec<Attachment> = []
     op: str
     arg: str
@@ -51,6 +54,11 @@ pub struct Task {
     provider: str = ""
     management: bool = false
     chat: bool = false
+    reassign: bool = false
+    transient: bool = false
+    project: bool = false
+    resume: str = ""
+    proposed_tree: str = ""
     draft: Editor = chat_draft()
     attachments: Vec<Attachment> = []
     controls: Vec<ChatOption> = []
@@ -145,7 +153,22 @@ priv fn event(mut d: Desk, r: Reply) {
             d.tasks[i].done = true
             d.tasks[i].ask.clear()
         }
+        if r.tag == "idle" && d.tasks[i].chat {
+            // The worker is closing this idle connection. Keep a local chat
+            // available for a new connection, with no outstanding requests.
+            d.tasks[i].state = "draft"
+            d.tasks[i].id = d.next
+            d.next += 1
+            d.tasks[i].controls.clear()
+        }
         if r.tag == "library_changed" { d.library_changed = true; return }
+        if r.tag == "session" && d.tasks[i].chat {
+            d.tasks[i].resume = r.before.clone()
+            return
+        }
+        if r.tag == "tree_request" && d.tasks[i].chat {
+            d.tasks[i].proposed_tree = r.before.clone()
+        }
         if r.tag == "controls" {
             d.tasks[i].controls = std.json.decode<Vec<ChatOption>>(r.before) ?? []
             return
@@ -249,7 +272,8 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str) needs { Adapter } {
     let provider = if op == ":acp" || op == ":chat" { arg.split(" ")[0].clone() }
         else if op == ":opencode" { "opencode" } else { "" }
     let title = if op == ":acp" || op == ":chat" { "ACP $provider" } else { op.clone() }
-    d.tasks.push(.{id,owner:e.identity,rev:e.doc.rev(),title,path:path.clone(),provider,chat:op == ":chat"})
+    let snapshot = op == ":chat" && arg.starts_with("$provider @buffer ")
+    d.tasks.push(.{id,owner:e.identity,rev:e.doc.rev(),title,path:path.clone(),provider,chat:op == ":chat",transient:snapshot})
     let source = if op == ":plan" || (op == ":parallel" && !arg.is_empty()) { "" } else { e.doc.to_str() }
     enqueue(mut d,.{id,op:op.clone(),arg:arg.clone(),path,source,rev:e.doc.rev(),at:cursor_at(e)})
 }
@@ -415,6 +439,7 @@ pub fn refresh_search(mut d: Desk,mut p: Picker) needs { Adapter } {
 }
 
 pub fn connect_chat(mut d: Desk) -> bool needs { Adapter } {
+    if d.tasks[d.selected].reassign { d.feedback = "Confirm access / Space a w"; return false }
     if d.pending.len() > 1048576 || running(d) >= 8 { d.feedback = "Task queue full"; return false }
     if !connect_worker(mut d) { d.feedback = "Missing adapters / Python 3"; return false }
     let provider = d.tasks[d.selected].provider.clone()
@@ -431,7 +456,8 @@ pub fn queue_message(mut d: Desk,op: str,text: str,attach: bool = false) {
     if attach {
         for item in d.tasks[d.selected].attachments { refs.push(.{name:item.name.clone(),text:item.text.clone()}) }
     }
-    enqueue(mut d,.{id,op:op.clone(),arg:text.clone(),path:"",source:"",rev:0,at:0,attachments:move refs})
+    enqueue(mut d,.{id,op:op.clone(),arg:text.clone(),path:"",source:"",rev:0,at:0,attachments:move refs,
+        project:d.tasks[d.selected].project,resume:d.tasks[d.selected].resume.clone()})
 }
 
 pub fn send_chat(mut d: Desk) needs { Adapter } {
@@ -439,6 +465,7 @@ pub fn send_chat(mut d: Desk) needs { Adapter } {
     let state = d.tasks[i].state.clone()
     if d.tasks[i].done { d.feedback = "Session closed / Ctrl-H then Ctrl-L"; return }
     if state != "ready" && state != "draft" { d.feedback = "Wait for ready / draft kept"; return }
+    if d.tasks[i].reassign { d.feedback = "Confirm access / Space a w"; return }
     let text = d.tasks[i].draft.doc.to_str()
     if text.trim().is_empty() { d.feedback = "Empty message"; return }
     if text.starts_with("@buffer ") { d.feedback = "Use :chat to attach a file"; return }
@@ -454,4 +481,14 @@ pub fn send_chat(mut d: Desk) needs { Adapter } {
     d.tasks[i].queued = move text
     d.tasks[i].draft = chat_draft()
     d.tasks[i].draft.insert = false
+}
+
+test "idle worktree chats can reconnect without consuming replies from the retired connection" {
+    let d = Desk {next:2}
+    d.tasks.push(.{id:1,owner:0,rev:0,path:"",title:"ACP probe",chat:true,state:"ready",resume:"old"})
+    event(mut d,.{id:1,tag:"idle",text:"",before:"",after:"",at:0})
+    event(mut d,.{id:1,tag:"done",text:"",before:"",after:"",at:0})
+    assert movable(d) && d.tasks[0].id == 2 && d.tasks[0].resume == "old"
+    d.tasks[0].ask = "Review?"
+    assert !movable(d)
 }

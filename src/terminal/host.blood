@@ -50,6 +50,10 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
     let home = std.sys.Env.var("HOME") ?? ""
     let metrics = display_metrics(home)
     if home.starts_with("/") {
+        if (std.sys.Env.var("NEOBLOOD_HISTORY") ?? "") != "0" {
+            hub.history = "$home/.local/share/neoblood/sessions"
+            open_history(mut ws,hub.history)
+        }
         ws.registry.library = "$home/.local/share/neoblood/extensions"
         ws.registry.config = "$home/.config/neoblood/extensions.json"
         reload_extensions(mut ws.registry)
@@ -57,6 +61,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
     }
     if directory { browse(mut ws) }
     defer { Adapter.stop() }
+    defer { close_history(mut ws) }
     defer { close_parked(mut hub,ws.tree.slot) }
     defer { for i in 0..ws.tabs.len() { unlock(mut ws.tabs[i]) } }
     reserve(mut e)
@@ -302,6 +307,8 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                             else if mods == terminal.MOD_CTRL && code == 'c' { ESC }
                             else if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) != 0 { continue }
                             else { code }
+                        if ws.picker.mode == "AGENT WORKTREE" && key == ENTER &&
+                            ws.picker.index != 0 && !assignment_fits(scr.grid,ws.picker) { continue }
                         if !hub_key(mut hub,mut ws,mut e,key) { return }
                         if !ws.workflow.is_empty() {
                             // Braki owns the terminal until the user closes its run view.
