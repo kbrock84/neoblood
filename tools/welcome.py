@@ -134,7 +134,12 @@ with TemporaryDirectory() as folder:
         original = preview_packet(fd, da1 + b"\x1b[6;20;10t")
         # A fresh PTY measurement and the virtual reply can disagree.
         resize(fd, 121, 34, 14, 32)
-        wait_for(fd, b"\x1b[14t")
+        # The resize paints once with PTY pixels before the terminal replies.
+        # The query and this provisional image may arrive in separate reads.
+        interim = wait_for(fd, b"\x1b[14t")
+        if b"\x1b\\\x1b8" not in interim:
+            interim += wait_for(fd, b"\x1b\\\x1b8")
+        assert sixel + b"504;128#" in interim, interim[:150]
         measured = preview_packet(fd, b"\x1b[6;20;10t")
         assert original != measured
     profile.write_text("14x32\n")
