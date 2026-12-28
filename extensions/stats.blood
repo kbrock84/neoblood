@@ -1,0 +1,24 @@
+namespace stats
+
+@derive(std.Json)
+struct Snapshot { command: str, revision: u64, text: str, cursor: u64, capabilities: Vec<str> }
+
+@derive(std.Json)
+struct Message { revision: u64, kind: str = "message", text: str }
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    let input = std.bytes.Bytes.new()
+    while (std.sys.Stdio.read_in(mut input) ?? return 1) > 0 {
+        if input.len() > 4194304 { return 1 }
+    }
+    let s = std.json.decode<Snapshot>(input.to_str() ?? return 1) ?? return 1
+    let words = 0u64
+    let inside = false
+    for ch in s.text.chars() {
+        if ch <= 32 { inside = false }
+        else if !inside { inside = true; words += 1 }
+    }
+    let output = Message { revision:s.revision,text:"$words words / ${s.text.len()} bytes" }
+    std.sys.Stdio.write_out("${std.json.encode(output)}\n") ?? return 1
+    0
+}

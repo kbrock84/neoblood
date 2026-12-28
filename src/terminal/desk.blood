@@ -38,7 +38,7 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     let task = d.tasks[d.selected]
     let title = if task.title == ":flow" { "BRAKI" } else { task.title.clone() }
     let agent = title.starts_with("ACP ") || title == ":opencode"
-    let stale = title != ":plan" && (!agent || !task.edits.is_empty()) && (task.owner != e.identity || task.rev != e.doc.rev())
+    let stale = !task.management && title != ":plan" && (!agent || !task.edits.is_empty()) && (task.owner != e.identity || task.rev != e.doc.rev())
     let state = if stale { "${task.state} STALE" } else { task.state.clone() }
     let name = task.path.clone()
     let count = d.selected+1
@@ -48,7 +48,7 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     fill(mut g,x,y,width,1,LINE)
     label(mut g,x,y,10,"  $count / $tasks   ",BASE,tone)
     label(mut g,x+11,y,width-12,"$title  /  $state   $name",TEXT,LINE)
-    if agent && !question && task.state == "running" && width >= 40 { draw_beat(mut g,d,x+width-10,y) }
+    if (agent || task.management) && !question && task.state == "running" && width >= 40 { draw_beat(mut g,d,x+width-10,y) }
     let room = bottom-y
     if room < 4 { return }
     let footer = if question { ":yes  once      :no  decline" }

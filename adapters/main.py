@@ -8,6 +8,7 @@ import socket
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from library import browse, manage
 from discover import discover
 from workflow import plan, workflow
 from parallel import parallel
@@ -18,6 +19,7 @@ from language import check, extension, git_status
 HANDLERS = {name: check for name in (":lsp", ":symbols", ":hover", ":definition", ":folds")}
 HANDLERS.update({":braki": discover, ":find": discover, ":grep": discover, ":chat": agent, ":plan": plan, ":flow": workflow, ":opencode": agent, ":acp": agent, ":extension": extension, ":git": git_status})
 HANDLERS[":parallel"] = parallel
+HANDLERS.update({":library": browse, ":install": manage, ":update": manage, ":uninstall": manage})
 LIMIT = 4 << 20
 
 
@@ -115,7 +117,7 @@ class Job:
         try:
             op = self.req["op"]
             # Interactive chats have separate idle and per-turn deadlines.
-            timeout = None if op == ":chat" else 900 if op == ":parallel" else 120
+            timeout = None if op == ":chat" else 900 if op in (":parallel", ":install", ":update") else 120
             await asyncio.wait_for(HANDLERS[op](self), timeout)
             self.emit("+ Finished", "done")
         except asyncio.CancelledError:

@@ -1,0 +1,72 @@
+namespace neoblood
+
+// A catalog row is data. Only the fixed actions below can start a task.
+pub fn library_reply(mut p: Picker,r: Reply) {
+    if r.tag == "package" && p.rows.len() < 128 {
+        let info = r.after.split("\n")
+        if info.len() != 2 || r.before.is_empty() || r.before.contains(" ") { return }
+        p.rows.push(.{key:r.before.clone(),title:r.text.clone(),detail:info[0].clone(),path:info[1].clone(),index:r.at})
+    } else if r.tag == "done" || r.tag == "error" {
+        p.request = 0
+        p.hint = if r.tag == "error" { r.text.clone() } else { "" }
+        filter_picker(mut p)
+    }
+}
+
+pub fn library_actions(mut p: Picker) {
+    let item = p.rows[p.matches[p.index]]
+    let name = item.key.clone()
+    let title = item.title.clone()
+    let status = item.detail.clone()
+    let installed = item.index == 1 || item.index == 3
+    let blood = item.index >= 2
+    p = Picker { mode:title,hint:"$name  /  $status" }
+    if installed {
+        if blood {
+            p.rows.push(.{key:"Run",title:"Run on this buffer",command:":extension $name"})
+        } else {
+            p.rows.push(.{key:"Symbols",title:"Symbols for current file",command:":symbols"})
+        }
+        p.rows.push(.{key:"Update",title:"Update or repair",command:":update $name"})
+        p.rows.push(.{key:"Remove",title:"Uninstall from library",command:":uninstall $name"})
+    } else {
+        p.rows.push(.{key:"Install",title:if blood { "Install Blood command" } else { "Install language server" },command:":install $name"})
+    }
+    p.rows.push(.{key:"Back",title:"Extension library",command:":library"})
+    filter_picker(mut p)
+}
+
+test "library routes installed commands by package name, not title" {
+    let p = Picker { mode:"LIBRARY",request:1,query:"stats" }
+    library_reply(mut p,.{id:1,tag:"package",text:"Count words",at:3,before:"stats",after:"Installed 1.0.0\nBlood"})
+    library_reply(mut p,.{id:1,tag:"done",text:"",at:0,before:"",after:""})
+    assert p.matches.len() == 1
+    library_actions(mut p)
+    assert p.rows[0].command == ":extension stats"
+    assert p.rows[2].command == ":uninstall stats"
+}
+
+// Refresh only managed commands. Keep session bindings and user overrides.
+pub fn sync_library(mut r: Registry) needs { std.sys.Fs } {
+    if r.library.is_empty() { return }
+    let i = 0u64
+    while i < r.actions.len() {
+        let action = r.actions[i]
+        if action.group == "Library" && !(std.sys.Fs.exists("${r.library}/${action.title}/current/main.blood") ?? false) {
+            let _ = r.actions.remove(i) ?? return
+        } else { i += 1 }
+    }
+    let entries = std.sys.Fs.list(r.library) ?? return
+    for ent in entries {
+        if ent.kind != .Dir || ent.name.is_empty() || ent.name.len() > 36 { continue }
+        let valid = true
+        for c in ent.name.chars() {
+            if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') { valid = false; break }
+        }
+        if !valid || !(std.sys.Fs.exists("${r.library}/${ent.name}/current/main.blood") ?? false) { continue }
+        let cmd = ":extension ${ent.name}"
+        let known = false
+        for a in r.actions { if a.command == cmd { known = true; break } }
+        if !known { register(mut r,"Library","",ent.name,cmd) }
+    }
+}

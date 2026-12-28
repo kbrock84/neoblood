@@ -12,6 +12,7 @@ pub struct Action {
 pub struct Registry {
     actions: Vec<Action> = []
     config: str = ""
+    library: str = ""
     status: str = ""
     custom_keys: bool = false
 }
@@ -62,7 +63,14 @@ priv fn customize(mut r: Registry, data: str) -> bool {
         for c in item.name.chars() {
             if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-') { return false }
         }
-        register(mut r,"User",item.keys,item.title,":extension ${item.name}")
+        let cmd = ":extension ${item.name}"
+        for j in 0..r.actions.len() {
+            if r.actions[j].group == "Library" && r.actions[j].command == cmd {
+                let _ = r.actions.remove(j) ?? return false
+                break
+            }
+        }
+        register(mut r,"User",item.keys,item.title,cmd)
     }
     for n in 0..settings.bindings.len() {
         let item = settings.bindings[n]
@@ -77,7 +85,9 @@ priv fn customize(mut r: Registry, data: str) -> bool {
                 break
             }
         }
-        if !found { return false }
+        // An uninstalled extension may still have saved keys. Preserve
+        // unrelated user commands until the package is installed again.
+        if !found && !item.command.starts_with(":extension ") { return false }
     }
     r.custom_keys = !settings.bindings.is_empty()
     validate(r)
@@ -124,6 +134,8 @@ pub fn change_binding(mut r: Registry,cmd: str) -> str {
 pub fn reload_extensions(mut r: Registry) needs { std.sys.Fs } {
     let next = defaults()
     next.config = r.config.clone()
+    next.library = r.library.clone()
+    sync_library(mut next)
     r.status = "Invalid extensions.json / previous keys kept"
     if !r.config.is_empty() && (try std.sys.Fs.lstat(r.config)).is_ok() {
         let bytes = std.sys.Fs.read_regular_bounded_nofollow(r.config,32768) ?? return

@@ -3,6 +3,7 @@ import asyncio
 import json
 from pathlib import Path
 import tempfile
+import library
 
 
 TYPES = {
@@ -26,17 +27,11 @@ def preset(lang):
         return [str(root / "bin/clangd"), "--background-index=false", "--enable-config=false"]
     if lang == "markdown":
         return ["/usr/bin/env", "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1", str(root / "bin/marksman"), "server"]
-    servers = {
-        "typescript": "typescript-language-server", "typescriptreact": "typescript-language-server",
-        "javascript": "typescript-language-server", "javascriptreact": "typescript-language-server",
-        "python": "pyright-langserver", "shellscript": "bash-language-server",
-        "html": "vscode-html-language-server", "css": "vscode-css-language-server",
-        "scss": "vscode-css-language-server", "less": "vscode-css-language-server",
-        "json": "vscode-json-language-server", "jsonc": "vscode-json-language-server",
-        "yaml": "yaml-language-server",
-    }
-    if lang in servers and (root / "bin/node").is_file():
-        return [str(root / "bin/node"), str(root / "node_modules/.bin" / servers[lang]),
+    root = library.server(lang) or root
+    if lang == "go":
+        return [str(root / "gopls")] if (root / "gopls").is_file() else ["gopls"]
+    if lang in library.NODE_SERVERS and (root / "bin/node").is_file():
+        return [str(root / "bin/node"), str(root / "node_modules/.bin" / library.NODE_SERVERS[lang]),
                 "start" if lang == "shellscript" else "--stdio"]
 
 
@@ -172,7 +167,7 @@ async def extension(job):
     r = job.req
     name = r["arg"] or "guard"
     program = Path(__file__).resolve().parents[1] / "examples/guard.blood"
-    args = job.argv("extensions", name, ["blood", "run", str(program)] if name == "guard" else None)
+    args = job.argv("extensions", name, ["blood", "run", str(program)] if name == "guard" else library.command(name))
     with tempfile.TemporaryDirectory(prefix="nb-extension-") as cwd:
         proc = await job.start(args, cwd=cwd)
         frame = dict(command=name, text=r["source"], revision=r["rev"], cursor=r["at"],

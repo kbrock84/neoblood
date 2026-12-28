@@ -1,0 +1,37 @@
+namespace dedupe
+
+@derive(std.Json)
+struct Snapshot { command: str, revision: u64, text: str, cursor: u64, capabilities: Vec<str> }
+
+@derive(std.Json)
+struct Reply {
+    revision: u64
+    kind: str = "message"
+    text: str = ""
+    at: u64 = 0
+    before: str = ""
+    after: str = ""
+}
+
+priv fn inspect(s: Snapshot) -> Reply {
+    let lines = s.text.split("\n")
+    let offset = 0u64
+    for i in 0..lines.len() {
+        let line = lines[i]
+        if i > 0 && !line.is_empty() && line == lines[i-1] {
+            return .{revision:s.revision,kind:"propose",at:offset-1,before:"\n$line"}
+        }
+        offset += line.len()+1
+    }
+    .{revision:s.revision,text:"No adjacent duplicate lines"}
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    let input = std.bytes.Bytes.new()
+    while (std.sys.Stdio.read_in(mut input) ?? return 1) > 0 {
+        if input.len() > 4194304 { return 1 }
+    }
+    let s = std.json.decode<Snapshot>(input.to_str() ?? return 1) ?? return 1
+    std.sys.Stdio.write_out("${std.json.encode(inspect(s))}\n") ?? return 1
+    0
+}
