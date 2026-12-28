@@ -49,6 +49,7 @@ priv fn reset_chat(mut t: Task,project: bool,id: u64,same: bool = false) {
     t.owner = 0
     t.rev = 0
     t.path.clear()
+    t.origin.clear()
     t.project = project
     t.proposed_tree.clear()
     t.controls.clear()

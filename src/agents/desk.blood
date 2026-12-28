@@ -17,6 +17,7 @@ struct Request {
     id: u64
     project: bool = false
     resume: str = ""
+    origin: str = ""
     attachments: Vec<Attachment> = []
     op: str
     arg: str
@@ -59,6 +60,7 @@ pub struct Task {
     reassign: bool = false
     project: bool = false
     resume: str = ""
+    origin: str = ""
     proposed_tree: str = ""
     draft: Editor = chat_draft()
     attachments: Vec<Attachment> = []
@@ -161,6 +163,10 @@ priv fn event(mut d: Desk, r: Reply) {
         }
         if r.tag == "library_changed" { d.library_changed = true; return }
         if r.tag == "session" && d.tasks[i].chat {
+            if r.before.is_empty() && !d.tasks[i].origin.is_empty() {
+                d.tasks[i].origin.clear()
+                d.tasks[i].project = false
+            }
             d.tasks[i].resume = r.before.clone()
             return
         }
@@ -426,6 +432,16 @@ pub fn request_hover(mut d: Desk,mut p: Picker,e: Editor) needs { Adapter } {
     enqueue(mut d,.{id:p.request,op:":hover",arg:"",path,source:e.doc.to_str(),rev:e.doc.rev(),at:cursor_at(e)})
 }
 
+pub fn request_history(mut d: Desk,mut p: Picker,preview: bool) needs { Adapter } {
+    if d.pending.len() > 1048576 || !connect_worker(mut d) { p.hint = "History unavailable / check Python 3"; return }
+    p.request = d.next
+    d.next += 1
+    p.hint = if preview { "Reading messages..." } else { "Looking for conversations..." }
+    let op = if preview { ":transcript" } else { ":history" }
+    let arg = if preview { p.rows[p.matches[p.index]].command.clone() } else { p.after.clone() }
+    enqueue(mut d,.{id:p.request,op,arg,path:"",source:"",rev:0,at:0})
+}
+
 pub fn refresh_search(mut d: Desk,mut p: Picker) needs { Adapter } {
     cancel_search(mut d,p.request)
     p.request = 0
@@ -467,7 +483,7 @@ pub fn queue_message(mut d: Desk,op: str,text: str,attach: bool = false) {
     }
     let resume = if op == ":chat" { d.tasks[d.selected].resume.clone() } else { "" }
     enqueue(mut d,.{id,op:op.clone(),arg:text.clone(),path:"",source:"",rev:0,at:0,attachments:move refs,
-        project:d.tasks[d.selected].project,resume})
+        project:d.tasks[d.selected].project,origin:d.tasks[d.selected].origin.clone(),resume})
 }
 
 pub fn send_chat(mut d: Desk) needs { Adapter } {

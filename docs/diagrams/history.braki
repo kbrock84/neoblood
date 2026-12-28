@@ -1,0 +1,22 @@
+diagram[Neoblood   /   Conversation history](down dark)
+
+local = [Local sources | Apps, CLIs and exports](round purple 232x74)
+pick = [Space a h | All folders or here](round red 232x74)
+view = [Read transcript | Preview on this device](round teal 232x74)
+copy = [New chat | Pick any ACP provider](round purple 232x74)
+attach = [Stage context | Remove with Space a x](round purple 232x74)
+grant = [Resume original | Confirm folder access](round red 232x74)
+load = [Load saved session | Same provider and ID](round red 232x74)
+send = [Send new prompt | Esc then Enter](round teal 232x74)
+
+grid(gap 50x54) {
+ ., {local}, .
+ ., {pick}, .
+ ., {view}, .
+ {copy}, ., {grant}
+ {attach}, ., {load}
+ ., {send}, .
+}
+{local} > {pick} > {view}
+{view} -Enter> {copy} > {attach} > {send}
+{view} -Ctrl+R> {grant} > {load} > {send}

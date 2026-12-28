@@ -23,6 +23,7 @@ struct TreeQuery { base: str, global_view: bool, refresh: bool, pin: str }
 
 pub fn tree_commands(mut r: Registry) {
     register(mut r,"Chat","aw","Move chat or assign worktree",":agentmove")
+    register(mut r,"Chat","ah","Conversation history",":history")
     register(mut r,"Chat","ag","Agents in open workspaces",":allchats")
     register(mut r,"Projects","pw","Worktrees below launch folder",":worktrees")
     register(mut r,"Projects","pg","All known worktrees",":worktrees global")
@@ -66,6 +67,10 @@ priv fn query_trees(mut ws: Workspace,all: bool,refresh: bool,pin: str) needs { 
 }
 
 pub fn tree_command(mut ws: Workspace,mut e: Editor,cmd: str) -> bool needs { Adapter } {
+    if cmd == ":history" || cmd == ":history here" {
+        list_history(mut ws,cmd == ":history here",false)
+        return true
+    }
     if cmd == ":agentmove" {
         if !movable(ws.desk) { e.note = "Select an idle chat / clear attachments and edits"; return true }
         let target = ws.desk.tasks[ws.desk.selected].proposed_tree.clone()
@@ -209,6 +214,7 @@ priv fn previous(mut hub: Hub,mut ws: Workspace,mut e: Editor,close: bool)
 pub fn hub_key(mut hub: Hub,mut ws: Workspace,mut e: Editor,k: u32) -> bool
     needs { Adapter, Linux, std.sys.Fs, std.os.Libc } {
     let returning = ws.picker.from_chat
+    if history_picker(ws.picker) { history_key(mut hub,mut ws,mut e,k); return true }
     if ws.picker.mode == "AGENT WORKTREE" || ws.picker.mode == "ALL CHATS" {
         if k == ESC { ws.picker = Picker {}; ws.desk.composing = returning; return true }
         if ws.picker.mode == "AGENT WORKTREE" && k != ENTER && k != 14 && k != 16 &&
@@ -264,7 +270,7 @@ pub fn hub_key(mut hub: Hub,mut ws: Workspace,mut e: Editor,k: u32) -> bool
         previous(mut hub,mut ws,mut e,true)
         return true
     }
-    if returning && tree_picker(ws.picker) { ws.picker.from_chat = true }
+    if returning && (tree_picker(ws.picker) || history_picker(ws.picker)) { ws.picker.from_chat = true }
     let intent = std.mem.take(mut ws.tree.intent)
     if intent == ":treeback" {
         ws.desk.composing = returning

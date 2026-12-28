@@ -58,7 +58,9 @@ Neoblood owns editing, window focus and drawing. External tools propose changes 
 
 ## Agent conversations
 
-[![Choose the Cursor preset or configure a separate Grok command for ACP.](providers.braki.svg)](providers.braki)
+[![Find old conversations, resume a session or bring its transcript into a new chat.](history.braki.svg)](history.braki)
+
+[![Choose separate Cursor or Grok Build clients for ACP.](providers.braki.svg)](providers.braki)
 
 [![Focus a chat, edit its draft with Vim commands, and send it to a provider.](chat.braki.svg)](chat.braki)
 

@@ -7,8 +7,8 @@ cursor = group[Cursor Agent   /   preset](row gap 56 teal) {
   legacy = terminal[Cursor CLI | cursor-agent acp](round teal 208x72)
   {select} > {check} > {scratch} > {legacy}
 }
-grok = group[Grok Build   /   opt in](row gap 56 purple) {
-  config = [Edit tools.json | Add agents.grok](round purple 208x72)
+grok = group[Grok Build   /   preset](row gap 56 purple) {
+  config = [Find Grok Build | grok on PATH](round purple 208x72)
   explicit = [Choose Grok | :acp grok](round purple 208x72)
   cli = terminal[Grok CLI | grok agent stdio](round purple 208x72)
   {config} > {explicit} > {cli}

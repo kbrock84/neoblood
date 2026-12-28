@@ -50,7 +50,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
     let home = std.sys.Env.var("HOME") ?? ""
     let metrics = display_metrics(home)
     if home.starts_with("/") {
-        if (std.sys.Env.var("NEOBLOOD_HISTORY") ?? "") != "0" {
+        if !is_demo(e) && (std.sys.Env.var("NEOBLOOD_HISTORY") ?? "") != "0" {
             hub.history = "$home/.local/share/neoblood/sessions"
             open_history(mut ws,hub.history)
         }
@@ -335,7 +335,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                 if page == .Edit && !ws.picker.mode.is_empty() {
                     if w >= 36 && h >= 10 {
                         let key = if left && ws.picker.mode == "ACP PROVIDERS" { ESC }
-                            else if mods == terminal.MOD_CTRL && tree_picker(ws.picker) && (code == 'f' || code == 'g' || code == 'r') { code-'a'+1 }
+                            else if mods == terminal.MOD_CTRL && (tree_picker(ws.picker) || history_picker(ws.picker)) && (code == 'f' || code == 'g' || code == 'r') { code-'a'+1 }
                             else if mods == terminal.MOD_CTRL && code == 'n' { 14u32 }
                             else if mods == terminal.MOD_CTRL && code == 'p' { 16u32 }
                             else if mods == terminal.MOD_CTRL && code == 'o' && ws.picker.mode == "BRAKI" { 15u32 }
@@ -344,6 +344,8 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                             else if mods == terminal.MOD_CTRL && code == 'c' { ESC }
                             else if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) != 0 { continue }
                             else { code }
+                        if ws.picker.mode == "RESUME CHAT" && key == 'y' && !assignment_fits(scr.grid,ws.picker) { continue }
+                        if ws.picker.mode == "TRANSCRIPT" { scroll_history(mut ws.picker,scr.grid,key) }
                         if ws.picker.mode == "AGENT WORKTREE" && key == ENTER &&
                             ws.picker.index != 0 && !assignment_fits(scr.grid,ws.picker) { continue }
                         if !hub_key(mut hub,mut ws,mut e,key) { return }

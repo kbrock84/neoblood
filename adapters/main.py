@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from library import browse, manage
 from update import update_editor
 import worktrees
+import history
 from discover import discover
 from workflow import plan, workflow
 from parallel import parallel
@@ -38,7 +39,13 @@ async def providers(job):
         job.emit(name, "provider")
 
 
+async def conversations(job):
+    clients = set(available_providers(configured("agents")))
+    await history.browse(job, clients)
+
+
 HANDLERS.update({":providers": providers, ":diff": git_diff, ":review": agent})
+HANDLERS.update({":history": conversations, ":transcript": conversations})
 
 
 def argv(group, name, default=None, fallback_key=None):

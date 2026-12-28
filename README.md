@@ -428,6 +428,21 @@ The transcript formats streamed Markdown with headings, emphasis, lists, tables,
 
 [![Agent transcript](docs/diagrams/transcript.braki.svg)](docs/diagrams/transcript.braki)
 
+### Find an earlier conversation
+
+Press **Space ah** in Normal mode or run `:history`. Search local conversations by title, provider or path, including chats started outside Neoblood. `Ctrl-G` switches between all folders and the current directory. `:history here` opens the directory view directly. `Ctrl-R` refreshes the list.
+
+Press `Enter` to read a conversation. Scroll with `j` and `k` or jump with `g` and `G`. Browsing and previewing run locally without starting an agent.
+
+- **Start a new chat** with `Enter`. Choose a provider, type your follow-up, then press `Esc` and `Enter` to send. The preview is attached to that first message only. Use `Space ax` in Normal mode to remove it before sending. Review it for private information, especially when switching providers.
+- **Resume the original** with `Ctrl-R` when offered. Check the folder and provider, then press `y`. Neoblood switches to that folder, which can be outside Git. The original provider can read and edit the confirmed folder. Opening a draft sends nothing. On connection, the provider must accept [ACP session loading](https://agentclientprotocol.com/protocol/session-setup). If it refuses the ID, the draft stays local. A resume does not send the transcript as a prompt.
+
+Neoblood reads recent local Claude Code, Grok Build and Codex sessions, Cursor desktop databases and agent transcripts, and saved Neoblood conversations. Cursor desktop messages are available as context only. Cloud-only conversations, deleted text and empty records may be unavailable. Put a trusted Markdown or text export in `~/.local/share/neoblood/imports/` to include it. Exports are included as plain text, so review the entire preview.
+
+The browser considers up to 256 recent files per source pattern, shows up to 512 results and attaches up to 64 KiB of text. Long logs use the most recent 4 MiB of records. Native readers select user and assistant text, excluding tool events and hidden reasoning. Use `NEOBLOOD_HISTORY=0` to disable history. In WSL, optionally set `NEOBLOOD_WINDOWS_HOME=/mnt/c/Users/YOUR_NAME` to include Windows transcripts as context.
+
+[![Find and continue earlier conversations](docs/diagrams/history.braki.svg)](docs/diagrams/history.braki)
+
 ### Send code to a chat
 
 `Space aj` lists live chats, drafts, and stopped conversations marked **reopen**. Select a stopped chat to edit its draft beside the original transcript. Just opening it does not start a provider. Type `new` and press `Enter` to choose a provider for a separate draft.
@@ -495,9 +510,9 @@ If Cursor reports a connection error, check `cursor-agent status` first. When si
 {"agents": {"cursor": ["/opt/cursor/bin/cursor-agent", "acp"]}}
 ```
 
-Neoblood never switches a Cursor chat to Grok. To use [Grok ACP](https://docs.grok.com/build/cli/headless-scripting) separately, add `"grok": ["grok", "agent", "stdio"]` under `agents` and check `:acp grok`. Confirm your organization's [team restrictions](https://docs.grok.com/build/agents-window/enterprise/tenancy-restriction) for each CLI. Braki's `grok()` workflow steps use their own launcher.
+Neoblood never switches a Cursor chat to Grok. When `grok` is on PATH, the [Grok Build](https://docs.grok.com/build/features/sessions) preset runs `grok agent stdio`. Check it with `:acp grok`. Override `agents.grok` in `tools.json` or set it to `false` to hide it. Confirm your organization's [team restrictions](https://docs.grok.com/build/agents-window/enterprise/tenancy-restriction) for each CLI. Braki's `grok()` workflow steps use their own launcher.
 
-[![Check the Cursor preset or configure Grok separately for ACP.](docs/diagrams/providers.braki.svg)](docs/diagrams/providers.braki)
+[![Choose a Cursor or Grok Build ACP client.](docs/diagrams/providers.braki.svg)](docs/diagrams/providers.braki)
 
 ## Review the current buffer
 

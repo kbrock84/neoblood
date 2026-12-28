@@ -21,7 +21,6 @@ const HISTORY_BYTES: u64 = 8388608
 
 pub fn open_history(mut ws: Workspace,folder: str) needs { Adapter, std.sys.Fs } {
     if folder.is_empty() || ws.tree.identity.is_empty() { return }
-    let _ = std.sys.Fs.lstat(".git") ?? return
     let id = ws.tree.identity.clone()
     let fd = Adapter.history_lock(id)
     if fd < 0 { ws.desk.feedback = "Chat history unavailable / another editor?"; return }
