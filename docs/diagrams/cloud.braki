@@ -1,0 +1,22 @@
+diagram[Neoblood   /   Cloud agents](down dark)
+
+menu = [Space a d | Pick a cloud action](round red 240x72)
+login = [Sign in | Provider CLI and browser](round purple 240x72)
+task = [New task | Prompt and destination](round red 240x72)
+recent = [Recent agents | Grok Build list](round purple 240x72)
+allow = [Review handoff | Confirm once or cancel](round red 240x72)
+env = [Codex Cloud | Published environment](round teal 240x72)
+clone = [Claude Code or Grok | Verify fresh GitHub clone](round teal 240x72)
+remote = [Provider runs task | Check progress there](round red 240x72)
+
+grid(gap 45x48) {
+ ., {menu}, .
+ {login}, {task}, {recent}
+ ., {allow}, .
+ {env}, ., {clone}
+ ., {remote}, .
+}
+{menu} > {login}, {task}, {recent}
+{task} > {allow}
+{allow} > {env}, {clone}
+{env}, {clone} > {remote}
