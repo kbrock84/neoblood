@@ -8,7 +8,7 @@ priv fn partial_size(scr: terminal.Screen) -> bool {
     if bytes.len < i+2 || bytes.len > i+128 { return false }
     if bytes.len >= i+3 && bytes[i] == 27 && bytes[i+1] == '[' && bytes[i+2] == '?' { return true }
     bytes[i] == 27 && bytes[i+1] == '[' &&
-        (bytes.len == i+2 || (bytes[i+2] == '6' && (bytes.len == i+3 || bytes[i+3] == ';')))
+        (bytes.len == i+2 || ((bytes[i+2] == '6' || bytes[i+2] == '4') && (bytes.len == i+3 || bytes[i+3] == ';')))
 }
 
 // Linux host. An external Blood 0.0.19 package cannot provide the
@@ -27,7 +27,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
     let probing = direct && !caps.remote && mode == "auto"
     let sixel = direct && mode == "sixel"
     let image = SixelLayer { stream: render.blood.SixelStream.create() }
-    let manual = cell_pixels(std.sys.Env.var("RENDER_CELL") ?? "")
+    let manual = bounded_cell(render.blood.cell_override(std.sys.Env.var("RENDER_CELL") ?? ""))
     let reported = CellPixels {}
     let previous_cell = CellPixels {}
     let oversized = false
@@ -35,7 +35,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
     let probe_until = std.perf.now_ns()+1500000000
     // WSL can omit both WT_SESSION and the pixel fields of TIOCGWINSZ.
     if probing { std.sys.Stdio.write_out("\x1b[c")? }
-    if querying { std.sys.Stdio.write_out("\x1b[16t")? }
+    if querying { std.sys.Stdio.write_out("\x1b[16t\x1b[14t")? }
     let page = if start { Page.Welcome } else { Page.Edit }
     let layer = Pictures {
         room: RoomLayer {stream:render.blood.PixelStream.create(2200),canvas:render.blood.Canvas.create(0,0,1.0)},
@@ -47,6 +47,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
     let scr = terminal.Screen.from_caps(caps, .Dark, 80, 24)
     let ws = Workspace { registry: defaults() }
     let home = std.sys.Env.var("HOME") ?? ""
+    let metrics = display_metrics(home)
     if home.starts_with("/") {
         ws.registry.config = "$home/.config/neoblood/extensions.json"
         reload_extensions(mut ws.registry)
@@ -83,12 +84,12 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
         ws.win.dock_below = w < 94
         if !ws.desk.show { ws.win.dock = false }
         if ws.refresh { preview(mut ws.viewer); ws.refresh = false }
-        if (probing || (querying && display == .Cells)) && std.perf.now_ns() > probe_until {
+        if (probing || querying) && std.perf.now_ns() > probe_until {
             probing = false
             querying = false
         }
         let resized = scr.cols != w || scr.rows != h
-        let measured = tty_pixels(size)
+        let measured = bounded_cell(render.blood.tty_cell(size))
         let geometry = resized || measured != previous_cell
         previous_cell = measured
         if sixel && geometry && frame > 0 {
@@ -97,11 +98,9 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                 // Zoom can change the physical cell size even at the same grid size.
                 // WSL often supplies no measurement, so request fresh virtual pixels.
                 reported = CellPixels {}
-                if measured.w == 0 {
-                    querying = true
-                    probe_until = std.perf.now_ns()+1500000000
-                    std.sys.Stdio.write_out("\x1b[16t")?
-                }
+                querying = true
+                probe_until = std.perf.now_ns()+1500000000
+                std.sys.Stdio.write_out("\x1b[16t\x1b[14t")?
                 image.last = Placement {}
                 terminal.invalidate(mut scr.grid)
                 dirty = true
@@ -127,10 +126,11 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                 else { pulse(ws.desk,w.to_u64(),h.to_u64()) }
         }
         if art.art == .Flow || art.art == .Pulse || art.art == .Run {
-            let cell = if sixel { wire } else if manual.w > 0 { manual } else { tty_pixels(size) }
+            let cell = if sixel { drawing_cell(wire,measured,metrics) } else if manual.w > 0 { manual } else { measured }
             // WSL can relay Kitty graphics while omitting pixel sizes from winsize.
             if cell.w == 0 && (layer.place.art != art.art || resized) {
-                std.sys.Stdio.write_out("\x1b[16t")?
+                probe_until = std.perf.now_ns()+1500000000
+                std.sys.Stdio.write_out("\x1b[16t\x1b[14t")?
                 querying = true
             }
             art.cell = if cell.w > 0 { cell } else { reported }
@@ -236,13 +236,13 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                 continue
             }
             if querying && ev is .Unknown { span } {
-                if span.len > 12 { continue }
-                let reply = std.text.from_utf8_slice(scr.rx.view_span(span)) ?? ""
-                let cell = cell_pixels(reply,true)
+                let reply = scr.rx.view_span(span)
+                let cell = bounded_cell(render.blood.reported_cell(reply,size.cols.to_u64(),size.rows.to_u64()))
                 if cell.w > 0 {
                     if sixel && cell != reported { oversized = false; image.last = Placement {}; terminal.invalidate(mut scr.grid) }
                     reported = cell
-                    querying = false
+                    // Prefer a direct cell reply over a text-area estimate.
+                    querying = reply[2] != '6'
                     dirty = true
                 }
                 continue

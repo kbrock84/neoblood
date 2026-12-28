@@ -366,7 +366,9 @@ The provider returns up to 32 notes with one-based line numbers, optional inclus
 
 Run `./neoblood --demo` to skip the welcome screen. The demo edits an in-memory scratch buffer. The guided Braki run uses a temporary project. Start with a wide terminal, then resize it to see the outline collapse and the activity pane move below the code.
 
-The Braki diagram uses the cell size reported by your terminal. If the diagram looks stretched and your terminal bridge omits pixel sizes, you can set the width and height explicitly. For example, use `RENDER_CELL=13x29 ./neoblood --demo` for 13 by 29 pixel cells.
+Neoblood rechecks cell dimensions when the terminal resizes. For Kitty or Noctty bridges that omit the size, `RENDER_CELL=13x29 ./neoblood --demo` supplies a 13 by 29 cell.
+
+[Windows Terminal reports virtual SIXEL pixels](https://github.com/microsoft/terminal/blob/main/src/terminal/adapter/adaptDispatch.cpp#L3291-L3300). Neoblood draws the sidebar, live pulse and workflow graph using the physical cell aspect when the PTY supplies it. The packet keeps its original dimensions. If WSL supplies no physical measurement, use `RENDER_DISPLAY_CELL=14x32 ./neoblood --demo` for 14 by 32 screen cells. To save a fallback for 10 by 20 SIXEL sessions, put `14x32` on one line in `~/.config/neoblood/sixel-display-cell`. An explicit `RENDER_DISPLAY_CELL` wins over live measurements and the saved value. Recheck the ratio after changing fonts or line spacing.
 
 ![Demo showing the outline, code, suggested edit and activity at 148 × 25](docs/wide.png)
 
