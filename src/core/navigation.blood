@@ -244,16 +244,26 @@ pub fn object_range(s: str,at: u64,key: u32,around: bool,count: u64) -> Option<O
             if blank_at(s,prev) != space || (!space && key == 'w' && word(s,prev) != word(s,at)) { break }
             left = prev
         }
-        for n in 0..count {
-            if n > 0 || around { right = nonblank(s,right) }
-            if right == s.len() || s.byte(right) == 10 { break }
+        // iw counts runs of whitespace as objects. aw instead includes
+        // one side of the word, preferring following whitespace.
+        for _ in 0..count {
+            if around { right = nonblank(s,right) }
+            if right == s.len() || s.byte(right) == 10 { return .None }
             let start = right
             while right < s.len() && s.byte(right) != 10 && blank_at(s,right) == blank_at(s,start) &&
                 (key == 'W' || word(s,right) == word(s,start)) {
                 right = std.text.next_grapheme(s,right)
             }
         }
-        if around { right = nonblank(s,right) }
+        if around && !space {
+            let end = nonblank(s,right)
+            if end == right {
+                let start = left
+                while start > 0 && (s.byte(start-1) == 32 || s.byte(start-1) == 9) { start -= 1 }
+                if start > 0 && s.byte(start-1) != 10 { left = start }
+            }
+            right = end
+        }
         return .Some(.{lo:left,hi:right})
     }
     if key == 'p' {
@@ -285,13 +295,13 @@ pub fn object_range(s: str,at: u64,key: u32,around: bool,count: u64) -> Option<O
     }
     let left = at
     let right = at
-    if key == 39 || key == 34 || key == 96 || "*_~/|!#%&+=:;,.?@^-".contains(std.text.from_scalar(key)) {
+    if key == 39 || key == 34 || key == 96 || key == 36 || key == 92 || "*_~/|!#%&+=:;,.?@^-".contains(std.text.from_scalar(key)) {
         right = 0
         while left > 0 && s.byte(left-1) != 10 { left -= 1 }
         let found = false
         let i = left
         while i < s.len() && s.byte(i) != 10 {
-            if s.byte(i) == 92 && i+1 < s.len() && s.byte(i+1) != 10 { i += 2; continue }
+            if key != 92 && s.byte(i) == 92 && i+1 < s.len() && s.byte(i+1) != 10 { i += 2; continue }
             if s.byte(i).to_u32() == key {
                 if !found { left = i; found = true }
                 else if i >= at { right = i; break }

@@ -84,7 +84,7 @@ priv fn addition(e: Editor,s: str,at: u64,keys: str,count: u64) -> Option<Object
     .Some(.{lo,hi})
 }
 
-priv fn apply_surround(mut e: Editor,s: str,at: u64,op: str,key: u32,count: u64) {
+priv fn apply_surround(mut e: Editor,s: str,at: u64,op: str,key: u32,count: u64,layers: u64) {
     let delete = op == "ds"
     let add = op.starts_with("ys") || op == "S" || op == "csiw" || op == "csiW" || op == "csw" || op == "csW"
     let target = if delete { key } else if add { 0u32 } else { op.byte(2).to_u32() }
@@ -98,6 +98,7 @@ priv fn apply_surround(mut e: Editor,s: str,at: u64,op: str,key: u32,count: u64)
     let lo = span.lo
     let hi = span.hi
     if add && op != "S" {
+        if op == "ysaw" || op == "ysaW" { lo = nonblank(s,lo) }
         while hi > lo && blank_at(s,hi-1) { hi -= 1 }
     }
     if add && lo >= hi { e.note = "Nothing to surround"; return }
@@ -114,14 +115,24 @@ priv fn apply_surround(mut e: Editor,s: str,at: u64,op: str,key: u32,count: u64)
         let left = pair[0..1].clone()
         let right = pair[1..2].clone()
         let gap = if span.lines { "\n" } else if "([{<".contains(std.text.from_scalar(key)) { " " } else { "" }
-        value = "$left$gap$value$gap$right"
+        let before = ""
+        let after = ""
+        for _ in 0..layers {
+            before.push("$left$gap")
+            after.push("$gap$right")
+        }
+        value = "$before$value$after"
     }
     if s.len()-(hi-lo)+value.len() > MAX_FILE_BYTES { e.note = "1 MiB limit"; return }
     if s[lo..hi] == value { e.note = "Unchanged"; return }
     update(mut e,.Replace {selection:.{anchor:lo,caret:hi},text:move value},false)
     if op != "S" {
         let ch = std.text.from_scalar(key)
-        e.modal.last = if count > 1 { "$count$op$ch" } else { "$op$ch" }
+        let trace = if count > 1 && op.starts_with("ys") {
+            let motion_keys = op[2..op.len()].clone()
+            "ys$count$motion_keys$ch"
+        } else if count > 1 { "$count$op$ch" } else { "$op$ch" }
+        e.modal.last = if layers > 1 { "$layers$trace" } else { trace.clone() }
     }
 }
 
@@ -145,11 +156,14 @@ pub fn surround_key(mut e: Editor,s: str,at: u64,op: str,c: u32) -> bool {
             else { "Surround / choose delimiter" }
         return true
     }
-    let count = std.num.min(999u64,e.modal.factor*std.num.max(1u64,e.modal.count))
+    // 2ysw adds two pairs. ys2w extends the motion to two words.
+    let layers = if op.starts_with("ys") { e.modal.factor } else { 1u64 }
+    let factor = if op.starts_with("ys") { 1u64 } else { e.modal.factor }
+    let count = std.num.min(999u64,factor*std.num.max(1u64,e.modal.count))
     e.modal.factor = 1
     e.modal.count = 0
     e.modal.counted = false
-    if c >= 33 && c <= 126 { apply_surround(mut e,s,at,op,c,count) }
+    if c >= 33 && c <= 126 { apply_surround(mut e,s,at,op,c,count,layers) }
     else { e.note = "Surround cancelled" }
     true
 }

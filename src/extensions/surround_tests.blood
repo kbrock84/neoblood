@@ -50,3 +50,17 @@ test "surround uses one undo entry, can be cancelled and preserves yanks" {
     for c in "cs]".chars() { assert press(mut e,c) }
     assert press(mut e,ESC) && e.doc.to_str() == "one [two]"
 }
+
+test "surround counts, whitespace and literal delimiters round trip" {
+    trace_surround("one two three","2diw","two three")
+    trace_surround("one two three","wd2iw","one three")
+    trace_surround("one two three","2wdaw","one two")
+    trace_surround("one two three","eldaw","one three")
+    trace_surround("one two three","elysaw)","one (two) three")
+    trace_surround("one two three","2wysaw)","one two (three)")
+    trace_surround("one two three","2ysiw)W.","((one)) ((two)) three")
+    trace_surround("one two three","2ys2w)","((one two)) three")
+    trace_surround("one two three four","ys2w]2W.","[one two] [three four]")
+    trace_surround("one two","ysiw$$lds$$","one two")
+    trace_surround("one two","ysiw\\lds\\","one two")
+}

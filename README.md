@@ -225,7 +225,7 @@ Named marks and the last 100 jumps are local to the buffer. The demo keeps one n
 
 ### Surround
 
-The built-in extension works in files and chat drafts. Use `ys` followed by a motion or text object and a delimiter. Try `ysiw)` for `(word)`, `ysiw(` for `( word )`, `ysiW]` for a whitespace-delimited word, `ys2w"` for two words, or `ys$}` to wrap the rest of the line. In Visual mode, type `S` then a delimiter. Normal `S` still substitutes a line.
+The built-in extension works in files and chat drafts. Use `ys` followed by a motion or text object and a delimiter. Try `ysiw)` for `(word)`, `ysiw(` for `( word )`, `ysiW]` for a whitespace-delimited word, `ys2w"` for two words, `2ysiw)` for two pairs, or `ys$}` to wrap the rest of the line. In Visual mode, type `S` then a delimiter. Normal `S` still substitutes a line.
 
 Use `cs` with the old and new delimiters, or `ds` with just the old one. `csi]` replaces the innermost surrounding pair with brackets. `dsi` removes it. `csiw)` wraps a word. Use `b B r a` for parentheses, braces, brackets and angle brackets. Opening brackets add or remove inner padding. `Esc` cancels the pending operation. Normal-mode surround edits support `.`, `u` and `Ctrl-R` without changing the yank register.
 
