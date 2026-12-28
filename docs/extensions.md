@@ -24,6 +24,22 @@ The manager needs Python 3.11+ and the `adapters/` and `extensions/` directories
 
 [![Extension library installation flow](diagrams/library.braki.svg)](diagrams/library.braki)
 
+## Update Neoblood
+
+Press `Space x u` or type `:update` to choose what to update. Each action asks for approval in the task dock. Type `:yes` or `:no` and press Enter. Use `:tasks` to hide or show progress and `:cancel` to stop the selected job.
+
+| Command | What changes |
+| --- | --- |
+| `:update all` | Build the editor, then update every managed package using the new catalog. |
+| `:update editor` | Build Neoblood, Braki and Drip from the official [main branch](https://github.com/kbrock84/neoblood/tree/main). |
+| `:update extensions` | Check installed library packages against the catalog bundled with the running editor. |
+
+Editor updates require the [full build prerequisites](../README.md#install) and network access. The updater builds at `~/.local/share/neoblood/editors/` and checks the launcher and tools before switching `~/.local/bin/neoblood`. It can create the link, switch it from this checkout or replace a link to a managed version. It leaves unrelated launchers alone. A failed build leaves the old launcher in place.
+
+Keep editing while it builds. Save normally and reopen with `~/.local/bin/neoblood` to use the new version. Running `./neoblood` still uses your source checkout. Previous builds remain under the editors directory. Managed packages switch individually on success, so cancelling or failing later steps keeps completed updates. The updater leaves custom commands in `tools.json`, manually installed tools and their update policies to you.
+
+[![Editor and extension update flow](diagrams/updates.braki.svg)](diagrams/updates.braki)
+
 ## Write a Blood extension
 
 Copy [stats.blood](../extensions/stats.blood) for a read-only command or [dedupe.blood](../extensions/dedupe.blood) for an edit. Give it a new name and change the response. Register its absolute path using the two files below. The local example does not need a catalog entry. To contribute to the bundled library, add a file in `extensions/` and an entry in `catalog.json` with `source` set to `blood`. Raise its three-part version for every change, including dependency changes.

@@ -52,7 +52,7 @@ pub fn defaults() -> Registry {
     register(mut r,"Braki","wd","Toggle run details",":log")
     register(mut r,"Blood","xg","Run width guard",":extension")
     register(mut r,"Guide","xx","Installed extensions",":extensions")
-    register(mut r,"Extensions","xu","Update extensions",":update extensions")
+    register(mut r,"Extensions","xu","Update Neoblood and extensions",":update")
     register(mut r,"Guide","xr","Reload extensions",":reload")
     register(mut r,"Edit","s","Save buffer",":w")
     register(mut r,"Edit","","Recover snapshot",":recover")

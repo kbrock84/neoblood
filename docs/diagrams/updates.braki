@@ -1,0 +1,17 @@
+diagram[Neoblood   /   In-editor updates](down dark)
+start = terminal[Space x u | Choose what to update](round red 228x74)
+ask = [Approve the scope | :yes or :no](round red 228x74)
+source = [GitHub main | Check commit](round purple 228x74)
+build = [New directory | Make and verify](round purple 228x74)
+switch = [Switch launcher | Next session](round teal 228x74)
+packages = [Installed extensions | Compare catalog pins](round purple 228x74)
+stage = [Stage each package | Preserve on failure](round purple 228x74)
+ready = [Activate each | Use immediately](round teal 228x74)
+grid(gap 46x61) {
+  {start}, {ask}, .
+  {source}, {build}, {switch}
+  {packages}, {stage}, {ready}
+}
+{start} > {ask}
+{ask} > {source} > {build} > {switch}
+{ask} > {packages} > {stage} > {ready}

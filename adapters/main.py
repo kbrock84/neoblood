@@ -9,6 +9,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from library import browse, manage
+from update import update_editor
 from discover import discover
 from workflow import plan, workflow
 from parallel import parallel
@@ -118,7 +119,10 @@ class Job:
             op = self.req["op"]
             # Interactive chats have separate idle and per-turn deadlines.
             timeout = None if op == ":chat" else 900 if op in (":parallel", ":install", ":update") else 120
-            await asyncio.wait_for(HANDLERS[op](self), timeout)
+            handler = HANDLERS[op]
+            if op == ":update" and self.req["arg"].strip() in ("editor", "all"):
+                handler = update_editor
+            await asyncio.wait_for(handler(self), timeout)
             self.emit("+ Finished", "done")
         except asyncio.CancelledError:
             self.emit("Cancelled", "cancelled")
