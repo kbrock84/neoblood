@@ -6,6 +6,7 @@ pub struct Choice {
     path: str = ""
     title: str
     detail: str = ""
+    when: str = ""
     command: str = ""
     index: u64 = 0
 }
@@ -45,7 +46,8 @@ pub fn filter_picker(mut p: Picker) {
     for i in 0..p.rows.len() {
         let row = p.rows[i]
         let hit = if p.mode == "SPACE" { !row.key.is_empty() && row.key.starts_with(p.query) }
-            else { matches_query(row.title,p.query) || matches_query(row.detail,p.query) || matches_query(row.key,p.query) }
+            else { matches_query(row.title,p.query) || matches_query(row.detail,p.query) || matches_query(row.key,p.query) ||
+                (tree_picker(p) && matches_query(row.path,p.query)) }
         if hit { p.matches.push(i) }
     }
 }
@@ -58,6 +60,8 @@ pub fn command_picker(mut p: Picker,r: Registry,mode: str,summons: bool = false)
     p = Picker { mode:mode.clone() }
     if mode == "KEY GUIDE" {
         explain(mut p,"Space","Show shortcuts, then type the keys")
+        explain(mut p,"Space pw pg","Local and global worktrees")
+        explain(mut p,"Space po pp","Open and previous workspace")
         explain(mut p,"i a A","Insert / append / append at end")
         explain(mut p,"Esc","Return to normal or cancel")
         explain(mut p,":w :q :wq","Save / quit / save and quit")

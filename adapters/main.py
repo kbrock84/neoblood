@@ -10,6 +10,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from library import browse, manage
 from update import update_editor
+import worktrees
 from discover import discover
 from workflow import plan, workflow
 from parallel import parallel
@@ -20,6 +21,7 @@ from language import check, extension, git_status
 HANDLERS = {name: check for name in (":lsp", ":symbols", ":hover", ":definition", ":folds")}
 HANDLERS.update({":braki": discover, ":find": discover, ":grep": discover, ":chat": agent, ":plan": plan, ":flow": workflow, ":opencode": agent, ":acp": agent, ":extension": extension, ":git": git_status})
 HANDLERS[":parallel"] = parallel
+HANDLERS.update({":worktrees": worktrees.browse, ":worktree": worktrees.add})
 HANDLERS.update({":library": browse, ":install": manage, ":update": manage, ":uninstall": manage})
 LIMIT = 4 << 20
 

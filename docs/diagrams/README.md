@@ -22,6 +22,10 @@ Neoblood owns editing, window focus and drawing. External tools propose changes 
 
 [![Write the current file or all modified buffers. Preserve extended attributes and keep the editor open on failure.](save.braki.svg)](save.braki)
 
+## Worktrees
+
+[![Browse local and global worktrees, then switch workspaces.](worktrees.braki.svg)](worktrees.braki)
+
 ## Bloodgraph Studio
 
 [![A local pairing opens the saved workflow in Neoblood. Terminal review gates execution.](studio.braki.svg)](studio.braki)
