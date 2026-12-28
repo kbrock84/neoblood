@@ -234,6 +234,7 @@ Run `./neoblood` for the welcome screen. Press `n` for a memory-only scratch buf
 
 - Open Neoblood directly in Windows Terminal over WSL. It checks for SIXEL and measures the raster cell size. If a bridge drops the replies, try `NEOBLOOD_GRAPHICS=sixel RENDER_CELL=10x20 ./neoblood` with Windows Terminal. The size refers to virtual SIXEL pixels.
 - Direct Kitty and Ghostty sessions use Kitty graphics. In Noctty, try `NEOBLOOD_GRAPHICS=1 ./neoblood` to select that protocol explicitly.
+- Run `python3 tools/graph_probe.py` in that window to compare the terminal size with the actual preview image and label mode. The probe opens an isolated demo without starting a workflow.
 - `NEOBLOOD_GRAPHICS=0 ./neoblood` uses the [half-block version](docs/cells.png). Multiplexers also use the cell layout. Small screens and `NO_COLOR=1` get plain text.
 - `NEOBLOOD_MOTION=0 ./neoblood` displays the final mark immediately.
 
