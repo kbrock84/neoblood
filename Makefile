@@ -53,6 +53,7 @@ demo-languages:
 
 agent-test: build
 	$(PYTHON) tools/test_parallel.py
+	$(PYTHON) tools/test_builder.py
 
 workflow-test: build
 	PATH="$$PWD/.blood/bin:$$PATH" $(PYTHON) tools/test_workflow.py
@@ -69,10 +70,12 @@ check: test
 
 smoke: build
 	$(PYTHON) tools/adapter_contract.py
+	$(PYTHON) tools/builder_contract.py
 	$(PYTHON) tools/files.py
 	$(PYTHON) tools/workspace.py
 	$(PYTHON) tools/hunt.py
 	$(PYTHON) tools/extensions.py
+	$(PYTHON) tools/test_worktrees.py
 	$(PYTHON) tools/test_library.py
 	$(PYTHON) tools/test_update.py
 	$(PYTHON) tools/braki.py
@@ -80,6 +83,7 @@ smoke: build
 	$(PYTHON) tools/finder.py
 	$(PYTHON) tools/quick_runner.py
 	$(PYTHON) tools/windows.py
+	$(PYTHON) tools/test_terminal.py
 	$(PYTHON) tools/vim.py
 	$(PYTHON) tools/integrations.py
 	$(PYTHON) tools/chat_options.py

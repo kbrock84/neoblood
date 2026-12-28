@@ -1,0 +1,24 @@
+diagram[Neoblood   /   Terminal buffers](down dark)
+open = terminal[:term or Space bt | Open in a split](round red 230x74)
+keys = [Terminal input | Keys and bracketed paste](round purple 235x74)
+job = terminal[Local shell | One PTY per buffer](round red 230x74)
+gridview = monitor[Live pane | ANSI cells and resize](round teal 230x74)
+stream = [Blood terminal parser | Screen and 1024 history rows](round purple 243x74)
+hidden = [Hidden buffer | Keep draining output](round purple 235x74)
+normal = monitor[Normal mode | Search and select text](round teal 230x74)
+finish = [Process exit | Retain output and status](round teal 235x74)
+grid(gap 60x56) {
+  {keys}, {open}, .
+  ., {job}, .
+  ., {stream}, .
+  {gridview}, {normal}, {hidden}
+  ., {finish}, .
+}
+{open} > {job}
+{keys} > {job}
+{job} > {stream}
+{stream} > {gridview}
+{stream} > {normal}
+{stream} > {hidden}
+{normal} > {finish}
+{hidden} > {finish}

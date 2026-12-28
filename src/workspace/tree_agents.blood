@@ -1,0 +1,105 @@
+namespace neoblood
+
+pub fn global_chats(mut p: Picker,ws: Workspace) {
+    let folder = if ws.tree.label.is_empty() { ws.tree.path.clone() } else { ws.tree.label.clone() }
+    for t in ws.desk.tasks {
+        if !t.chat { continue }
+        let mark = if !t.ask.is_empty() { "approval" } else if has_draft(t) { "draft" } else { t.state.clone() }
+        p.rows.push(.{title:"${t.provider}   /   $folder",key:"#${t.id}",detail:mark,index:t.id,
+            path:ws.tree.path.clone(),command:ws.tree.identity.clone()})
+    }
+}
+
+pub fn movable(d: Desk) -> bool {
+    if d.tasks.is_empty() { return false }
+    let t = d.tasks[d.selected]
+    t.chat && (t.state == "draft" || t.state == "ready") && !t.done && t.ask.is_empty() &&
+        t.queued.is_empty() && t.attachments.is_empty() && t.edits.is_empty()
+}
+
+pub fn assignment(item: Choice,provider: str) -> Picker {
+    let p = Picker {mode:"AGENT WORKTREE",literal:item.path.clone(),after:item.command.clone(),
+        shown:item.key.clone(),hint:provider.clone()}
+    p.rows.push(.{key:"Cancel",title:"Keep current workspace"})
+    p.rows.push(.{key:"Move",title:"Move chat only",detail:"Isolated provider",index:1})
+    p.rows.push(.{key:"Assign",title:"Allow project access",detail:"Read and edit worktree",index:2})
+    filter_picker(mut p)
+    p
+}
+
+priv fn relocate(mut src: Desk,mut dest: Desk,project: bool) needs { Adapter } {
+    let active = src.selected
+    let t = src.tasks.remove(active) ?? return
+    if t.state == "ready" { cancel_search(mut src,t.id) }
+    src.selected = if src.tasks.is_empty() { 0u64 } else { std.num.min(active,src.tasks.len()-1) }
+    src.show = !src.tasks.is_empty()
+    src.composing = false
+    src.visible_ask = 0
+    src.visible = 0
+    src.armed = 0
+    reset_chat(mut t,project,dest.next)
+    dest.next += 1
+    dest.selected = dest.tasks.len()
+    dest.tasks.push(move t)
+}
+
+priv fn reset_chat(mut t: Task,project: bool,id: u64,same: bool = false) {
+    t.state = "draft"
+    t.id = id
+    t.owner = 0
+    t.rev = 0
+    t.path.clear()
+    t.project = project
+    t.proposed_tree.clear()
+    t.controls.clear()
+    if !same || !t.reassign || !project { t.resume.clear() }
+    t.reassign = false
+    finish_feed(mut t.feed)
+    feed_log(mut t.feed,if project { "/ Assigned to worktree / reconnect on send" } else { "/ Moved / isolated connection on send" })
+}
+
+pub fn agent_select(mut hub: Hub,mut ws: Workspace,mut e: Editor) needs { Adapter, Linux, std.sys.Fs, std.os.Libc } {
+    let returning = ws.picker.from_chat
+    let choice = ws.picker.rows[ws.picker.matches[ws.picker.index]]
+    let index = choice.index
+    if ws.picker.mode == "ALL CHATS" {
+        let path = choice.path.clone()
+        let key = choice.command.clone()
+        ws.picker = Picker {}
+        ws.desk.composing = returning
+        if select_space(mut hub,mut ws,mut e,path,key,"",false) { switch_chat(mut ws,index) }
+        return
+    }
+    let path = ws.picker.literal.clone()
+    let key = ws.picker.after.clone()
+    let branch = ws.picker.shown.clone()
+    ws.picker = Picker {}
+    if index == 0 { ws.desk.composing = returning; return }
+    if !movable(ws.desk) { e.note = "Chat busy or ended / move cancelled"; return }
+    if path == ws.tree.path {
+        if key != ws.tree.identity || Adapter.enter_tree(path,key) != 0 { e.note = "Worktree changed"; return }
+        let i = ws.desk.selected
+        if ws.desk.tasks[i].state == "ready" {
+            let id = ws.desk.tasks[i].id
+            cancel_search(mut ws.desk,id)
+        }
+        reset_chat(mut ws.desk.tasks[i],index == 2,ws.desk.next,true)
+        ws.desk.next += 1
+    } else {
+        if !select_space(mut hub,mut ws,mut e,path,key,branch,false) { return }
+        let last = hub.parked.len()-1
+        if ws.desk.tasks.len() >= 24 {
+            let back = hub.parked[last].ws.tree.path.clone()
+            let id = hub.parked[last].ws.tree.identity.clone()
+            let _ = select_space(mut hub,mut ws,mut e,back,id,"",false)
+            e.note = "Destination task list full"
+            return
+        }
+        relocate(mut hub.parked[last].ws.desk,mut ws.desk,index == 2)
+        save_history(mut ws)
+        save_history(mut hub.parked[last].ws)
+    }
+    let id = ws.desk.tasks[ws.desk.selected].id
+    switch_chat(mut ws,id)
+    ws.desk.feedback = if index == 2 { "Assigned / $path" } else { "Moved / $path" }
+}

@@ -1,0 +1,18 @@
+diagram[Neoblood   /   Assign an agent](down dark)
+chats = [Space ag | Select an open chat](round red 232x74)
+choose = [Space aw | Choose a worktree](round red 232x74)
+agent = [ACP request | Suggest a known path](round purple 232x74)
+confirm = [Review destination | Cancel by default](round red 232x74)
+move = [Move | Temporary directory](round purple 232x74)
+assign = [Assign | Project directory](round purple 232x74)
+connect = [Next explicit send | Connect in target](round teal 232x74)
+history = [Local transcript | Per worktree](round teal 232x74)
+grid(gap 44x60) {
+ {chats}, {choose}, {agent}
+ {move}, {confirm}, {assign}
+ {connect}, {history}, .
+}
+{chats} > {choose} > {confirm}
+{agent} > {choose}
+{confirm} > {move} > {connect} > {history}
+{confirm} > {assign} > {connect}

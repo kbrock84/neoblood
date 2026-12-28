@@ -1,6 +1,7 @@
 namespace neoblood
 
 pub struct Editor {
+    shell: Shell = Shell {}
     doc: ui.doc.Document
     row: u64 = 0
     byte: u64 = 0
@@ -36,6 +37,7 @@ pub fn is_demo(e: Editor) -> bool { e.sample }
 pub fn is_scratch(e: Editor) -> bool { e.file.path.is_empty() }
 
 pub fn update(mut e: Editor, edit: ui.doc.Edit, advance: bool) {
+    if is_terminal(e) { e.note = "Read-only terminal"; return }
     let rev = e.doc.rev()
     let replace = edit is .Replace { .. }
     let .Some(d) = e.doc.apply(rev, edit) else { return }
@@ -117,6 +119,12 @@ pub fn press(mut e: Editor, c: u32) -> bool {
         }
         return true
     }
+    if is_terminal(e) && e.modal.prefix.is_empty() && c < 128 && "dDcCxXrsSpoOuP.~".contains(std.text.from_scalar(c)) {
+        e.note = "Read-only terminal"
+        e.modal.count = 0
+        e.modal.counted = false
+        return true
+    }
     e.modal.serial += 1
     if e.modal.prefix.is_empty() && c == 'q'  { return request_quit(mut e) }
     if e.modal.prefix.is_empty() && c == ' ' { e.focus = !e.focus }
@@ -148,6 +156,7 @@ pub fn press(mut e: Editor, c: u32) -> bool {
             }
         } else { for k in keys.chars() { normal(mut e,k) } }
     } else { normal(mut e,c); if e.insert { e.modal.inserted.clear() } }
+    if is_terminal(e) { e.insert = false }
     e.modal.top = scroll_row(e.modal.top,e.row,e.modal.height)
     let current = e.doc.to_str().split("\n")[e.row]
     let last = if current.is_empty() { 0u64 } else { std.text.prev_grapheme(current, current.len()) }

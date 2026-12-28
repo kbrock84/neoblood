@@ -1,0 +1,96 @@
+namespace neoblood
+
+pub fn draw_trees(mut g: terminal.Grid,p: Picker) {
+    let w = std.num.min(126u64,g.cols-4)
+    let rows = std.num.min(17u64,g.rows-8)
+    let x = (g.cols-w)/2
+    let y = (g.rows-rows-7)/2
+    let wide = w >= 78
+    let state = w - if wide { 31u64 } else { 12u64 }
+    let branch = if wide { state*3/5 } else { state }
+    let total = p.matches.len()
+    terminal.hide_cursor(mut g)
+    fill(mut g,x,y,w,rows+7,PANEL)
+    fill(mut g,x,y,w,1,LINE)
+    fill(mut g,x,y,1,rows+7,CRIMSON)
+    label(mut g,x+2,y,w-10,p.mode,ROSE,LINE)
+    label(mut g,x+w-7,y,6,"$total",TEXT,LINE)
+    let query = p.query.clone()
+    let mode = if p.after == "assign" { "Agent target" } else { "Filter" }
+    label(mut g,x+2,y+1,w-3,"$mode  /  $query",TEXT,PANEL)
+    label(mut g,x+5,y+2,branch-6,"WORKSPACE",SOFT,PANEL)
+    if wide {
+        label(mut g,x+branch,y+2,16,"BRANCH",SOFT,PANEL)
+        label(mut g,x+state,y+2,16,"CHANGES",SOFT,PANEL)
+    }
+    label(mut g,x+w-11,y+2,10,"ACTIVITY",SOFT,PANEL)
+    let start = if p.index >= rows { p.index+1-rows } else { 0u64 }
+    for i in 0..std.num.min(rows,total) {
+        let item = p.rows[p.matches[start+i]]
+        let sel = p.index == start+i
+        let bg = if sel { 0x480918u32 } else { PANEL }
+        let row = y+3+i
+        if sel { fill(mut g,x+1,row,w-1,1,bg) }
+        if item.index >= 2 { label(mut g,x+2,row,1,">",MINT,bg) }
+        if item.index%2 == 1 { label(mut g,x+3,row,1,"*",GOLD,bg) }
+        let offset = scroll_start(item.title,item.title.len(),branch-6,g.width_method)
+        label(mut g,x+5,row,branch-6,item.title[offset..item.title.len()],if sel { TEXT } else { 0xdacdd0u32 },bg)
+        if wide {
+            label(mut g,x+branch,row,state-branch-1,item.key,if sel { ROSE } else { TEXT },bg)
+            let tone = if item.detail.starts_with("clean") { MINT } else if item.detail.contains("conflict") { ROSE } else { GOLD }
+            label(mut g,x+state,row,19,item.detail,tone,bg)
+        }
+        label(mut g,x+w-11,row,10,item.when,SOFT,bg)
+    }
+    let footer = y+rows+3
+    if total == 0 {
+        label(mut g,x+2,y+3,w-3,if !p.hint.is_empty() { p.hint.clone() } else { "No matches / Ctrl-U clear" },GOLD,PANEL)
+    } else if p.index < total {
+        let pick = p.rows[p.matches[p.index]]
+        let at = scroll_start(pick.path,pick.path.len(),w-4,g.width_method)
+        label(mut g,x+2,footer,w-3,pick.path[at..pick.path.len()],TEXT,PANEL)
+        let detail = "${pick.key}   /   ${pick.detail}   /   ${pick.when}"
+        label(mut g,x+2,footer+1,w-3,if p.hint.is_empty() { detail } else { p.hint.clone() },ROSE,PANEL)
+    }
+    let hint = if wide { "Enter open    Ctrl-F pin    Ctrl-G local/global    Ctrl-R refresh    Esc back" }
+        else { "Enter open  ^F pin  ^G scope  ^R refresh" }
+    label(mut g,x+2,footer+2,w-3,hint,SOFT,PANEL)
+}
+
+priv fn assignment_lines(g: terminal.Grid,p: Picker) -> Vec<str> {
+    wrap("${p.hint}  /  ${p.literal}",std.num.min(g.cols-2,100u64),g.width_method)
+}
+
+pub fn assignment_fits(g: terminal.Grid,p: Picker) -> bool {
+    g.cols >= 36 && assignment_lines(g,p).len()+9 <= g.rows
+}
+
+pub fn draw_assignment(mut g: terminal.Grid,p: Picker) {
+    let w = std.num.min(g.cols-2,100u64)
+    let x = (g.cols-w)/2
+    let lines = assignment_lines(g,p)
+    terminal.hide_cursor(mut g)
+    if !assignment_fits(g,p) {
+        fill(mut g,x,g.rows/2,w,1,LINE)
+        label(mut g,x+1,g.rows/2,w-2,"Widen to confirm / Esc cancel",GOLD,LINE)
+        return
+    }
+    let y = (g.rows-lines.len()-9)/2
+    fill(mut g,x,y,w,lines.len()+9,PANEL)
+    fill(mut g,x,y,w,1,LINE)
+    fill(mut g,x,y,1,lines.len()+9,CRIMSON)
+    label(mut g,x+2,y,w-3,"AGENT WORKTREE   /   ${p.shown}",ROSE,LINE)
+    for i in 0..lines.len() { label(mut g,x+2,y+1+i,w-3,lines[i],TEXT,PANEL) }
+    let row = y+2+lines.len()
+    for i in 0..3u64 {
+        let sel = i == p.index
+        let bg = if sel { 0x480918u32 } else { PANEL }
+        let item = p.rows[i]
+        if sel { fill(mut g,x+1,row+i,w-1,1,bg) }
+        label(mut g,x+2,row+i,8,item.key,if sel { ROSE } else { SOFT },bg)
+        label(mut g,x+10,row+i,w-11,item.title,TEXT,bg)
+    }
+    label(mut g,x+2,row+4,w-3,"Assign allows reads and edits",GOLD,PANEL)
+    label(mut g,x+2,row+5,w-3,"Reconnect on send / local history",SOFT,PANEL)
+    label(mut g,x+2,row+6,w-3,"Up/Down  Enter select  Esc back",SOFT,PANEL)
+}
