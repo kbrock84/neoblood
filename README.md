@@ -53,7 +53,7 @@ Run `make demo` in Ubuntu. A 120 × 28 terminal gives the editing and review pan
 2. Read each request and type `:yes` or `:no`. Braki runs the approved steps, inspects the sample, asks about the change and tests the fix. Try `:log`, `:tasks` and `:cancel`. Typing still edits the buffer while work proceeds.
 3. Review the red and green lines. Use `:accept` to apply, `u` to undo or `:reject` to discard. Any intervening edit invalidates the proposal.
 4. Press `Space e` to explore the project, `v` to open a split and `\` for commands. Try `:extension`, `:lsp` on a Blood package and `:git` inside a repository.
-5. Try `:opencode`, `:acp codex` or `:acp claude` to check a provider connection. A prompt is a separate, explicit action. See the [provider setup](#opencode-and-acp).
+5. Try `:opencode`, `:acp codex`, `:acp claude` or `:acp cursor` to check a provider connection. A prompt is a separate, explicit action. See the [provider setup](#opencode-and-acp).
 
 ![Braki run after two passing tests with inline review](docs/workbench.png)
 
@@ -298,6 +298,7 @@ Press the keys in sequence from normal mode. Each shortcut opens a separate conv
 | OpenCode | `Space a a` | `:chat opencode` | `:opencode` |
 | Codex | `Space a c` | `:chat codex` | `:acp codex` |
 | Claude Code | `Space a l` (lowercase L) | `:chat claude` | `:acp claude` |
+| [Cursor Agent](#cursor-agent) | `Space a u` | `:chat cursor` | `:acp cursor` |
 
 Press **`Ctrl+L`** to move from the editor to the active chat and start typing. With no open conversation or draft, choose an ACP provider. Type to filter, use the arrow keys or `Ctrl+N` / `Ctrl+P` to move and press `Enter` to start a draft. The provider starts when you send.
 
@@ -369,6 +370,18 @@ To connect an existing ChatGPT subscription with OpenCode v2 in WSL, run `openco
 - Follow streamed text and tool activity. Answer a visible request with `:yes` for one use or `:no` to deny. Ambiguous options, oversized prompts and persistent grants are refused.
 - A completed turn can offer a change to the staged file. Review it with `:tasks`, then `:accept` or `:reject`. The provider cannot commit edits through this interface. The original document must still match and the entire diff must fit.
 - Start another task to work concurrently, switch with `:next`, or `:cancel`. Run the command again for a fresh connection. These commands end after one turn.
+
+### Cursor Agent
+
+Use a separately installed [Cursor CLI with ACP](https://github.com/agentclientprotocol/registry/blob/main/cursor/agent.json). Run `cursor-agent --version` and `cursor-agent help acp`. Look for `Usage: agent acp`. Sign in with `cursor-agent login`, then run `python3 tools/live_acp.py cursor` or `:acp cursor` to check the connection without sending a prompt. The script checks Cursor only when named. Start a chat with `Space a u`, or send a question with `:chat cursor How does undo work?`.
+
+[Grok Build can install a command named `cursor-agent`](https://grok.com/product/build/changelog?date=2026-12-03). The Cursor preset skips a shared Grok executable in the picker and checks for the ACP subcommand before running `cursor-agent acp`. If your organization supplies a specific Cursor build, pin the approved executable in `~/.config/neoblood/tools.json`. This also works for a legacy executable named `agent`. Custom commands run as configured.
+
+```json
+{"agents": {"cursor": ["/opt/cursor/bin/cursor-agent", "acp"]}}
+```
+
+Neoblood never switches a Cursor chat to Grok. To use [Grok ACP](https://docs.grok.com/build/cli/headless-scripting) separately, add `"grok": ["grok", "agent", "stdio"]` under `agents` and check `:acp grok`. Confirm your organization's [team restrictions](https://docs.grok.com/build/agents-window/enterprise/tenancy-restriction) for each CLI. Braki's `grok()` workflow steps use their own launcher.
 
 ## Review the current buffer
 

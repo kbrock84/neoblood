@@ -7,10 +7,11 @@ import subprocess
 import tempfile
 
 worker = Path(__file__).resolve().parents[1] / "adapters/main.py"
-presets = ("opencode", "codex", "claude")
+defaults = ("opencode", "codex", "claude")
+presets = defaults + ("cursor",)
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("providers", nargs="*", metavar="PROVIDER", help=", ".join(presets))
-providers = parser.parse_args().providers or presets
+providers = parser.parse_args().providers or defaults
 if not set(providers) <= set(presets):
     parser.error("choose from " + ", ".join(presets))
 
