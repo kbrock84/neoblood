@@ -125,6 +125,7 @@ class Session:
     def __init__(self, job, directory):
         self.job = job
         self.login_hint = "Authenticate in the provider CLI, then reconnect"
+        self.cursor_trust_hint = ""
         self.sid = None
         self.procid = 0
         self.directory = Path(directory).resolve()
@@ -190,9 +191,19 @@ class Session:
                 await self.update(msg, prompting=method == "session/prompt")
             elif msg.get("id") == self.procid:
                 if "error" in msg:
-                    if msg["error"].get("code") == -32000:
+                    error = msg["error"]
+                    code = error.get("code")
+                    if code == -32000:
                         raise ValueError(self.login_hint)
-                    raise ValueError(f"{method} failed / RPC {msg['error'].get('code')}")
+                    # Cursor uses JSON-RPC Invalid Request for untrusted roots.
+                    # Never print arbitrary server messages or workspace paths.
+                    if code == -32600 and self.cursor_trust_hint and method in ("session/new", "session/load"):
+                        data = error.get("data")
+                        detail = data.get("message") if isinstance(data, dict) else ""
+                        if any(isinstance(v, str) and "workspace trust required" in v.lower()
+                               for v in (error.get("message"), detail)):
+                            raise ValueError(self.cursor_trust_hint)
+                    raise ValueError(f"{method} failed / RPC {code}")
                 return msg["result"]
 
     async def wait_for_prompt(self, followup):
@@ -340,12 +351,22 @@ async def agent(job):
     name, _, model = (target or "opencode").partition("@")
     args = job.argv("agents", name, PRESETS.get(name))
     with tempfile.TemporaryDirectory(prefix="nb-acp-") as directory:
+        scratch = Path(directory).resolve()
         env = client_env()
         session = Session(job, directory)
-        if name == "cursor" and args == PRESETS["cursor"]:
-            await check_cursor(job, args[0], directory, env)
+        if name == "cursor":
             # Calling authenticate(cursor_login) can open a browser, even for :acp.
             session.login_hint = "Run cursor-agent login in a terminal, then reconnect"
+            session.cursor_trust_hint = "Cursor workspace trust required / open Cursor CLI in this checkout to review"
+            if session.directory == scratch:
+                session.cursor_trust_hint = "Cursor workspace trust required / check agents.cursor in tools.json"
+            if args == PRESETS["cursor"]:
+                env["PWD"] = str(session.directory)
+                await check_cursor(job, args[0], directory, env)
+                # A new, private cwd has no previous Cursor trust decision.
+                # Never add this flag to a project or a user-supplied command.
+                if session.directory == scratch:
+                    args = [*args, "--trust"]
         if session.reviewing:
             text = review_prompt(r["source"], text)
         session.context = not session.reviewing and text.startswith("@buffer ")

@@ -34,13 +34,24 @@ with (Path.home() / "calls").open("a") as f:
 if sys.argv[1:] == ["help", "acp"]:
     print("Usage: agent acp [options]")
     sys.exit(0)
-assert sys.argv[1:] == ["acp"]
+assert sys.argv[1:] in (["acp"], ["acp", "--trust"])
+if "--trust" in sys.argv:
+    import os
+    assert Path(os.environ["PWD"]) == Path.cwd()
+    assert Path.cwd().name.startswith("nb-acp-") and not list(Path.cwd().iterdir())
 for method, result in [
     ("initialize", dict(protocolVersion=1, authMethods=[dict(id="cursor_login")])),
     ("session/new", dict(sessionId="local")),
 ]:
     msg = json.loads(input())
     assert msg["method"] == method
+    if method == "session/new":
+        assert msg["params"]["cwd"] == str(Path.cwd())
+        failure = Path.home() / "rejection"
+        if failure.exists():
+            error = json.loads(failure.read_text())
+            print(json.dumps(dict(jsonrpc="2.0", id=msg["id"], error=error)), flush=True)
+            break
     if method == "session/new" and (Path.home() / "signed-out").exists():
         error = dict(code=-32000, message="https://example.invalid/private")
         print(json.dumps(dict(jsonrpc="2.0", id=msg["id"], error=error)), flush=True)
@@ -60,7 +71,7 @@ sys.stdin.read()
 
         result = handshake()
         assert result.returncode == 0 and "cursor Session ready" in result.stdout, result
-        assert calls.read_text().splitlines() == ["help acp", "acp"]
+        assert calls.read_text().splitlines() == ["help acp", "acp --trust"]
         (root / "signed-out").touch()
         result = handshake()
         assert result.returncode and "cursor-agent login" in result.stdout, result
@@ -78,7 +89,7 @@ exit {status}
             cursor.chmod(0o755)
             assert "Cursor ACP unavailable" in handshake().stdout
         before = calls.read_text().splitlines()
-        assert before == ["help acp", "acp"] * 2 + ["help acp"] * 2
+        assert before == ["help acp", "acp --trust"] * 2 + ["help acp"] * 2
         # A unified Grok alias must neither appear in the picker nor run as Cursor.
         (root / "grok").symlink_to(cursor)
         assert "cursor" not in available_providers({})
@@ -94,6 +105,20 @@ exit {status}
         result = handshake()
         assert result.returncode == 0 and "cursor Session ready" in result.stdout, result
         assert calls.read_text().splitlines() == before + ["acp"]
+
+        # Pinned clients keep their argv. Explain trust only when Cursor
+        # names it, and never leak its raw error, path or login URL.
+        failure = root / "rejection"
+        for message, data, expected in [
+            ("Invalid request: Workspace Trust Required: /private/foo", {}, "Cursor workspace trust required"),
+            ("Invalid request", {"message": "Workspace Trust Required: /private/foo"}, "Cursor workspace trust required"),
+            ("Invalid request", {"message": "Other issue /private/foo"}, "session/new failed / RPC -32600"),
+        ]:
+            failure.write_text(json.dumps(dict(code=-32600, message=message, data=data)))
+            result = handshake()
+            assert result.returncode and expected in result.stdout, result
+            assert "/private/foo" not in result.stdout + result.stderr
+        assert calls.read_text().splitlines() == before + ["acp"] * 4
 
 
 async def check():

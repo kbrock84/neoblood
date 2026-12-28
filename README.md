@@ -426,7 +426,9 @@ To connect an existing ChatGPT subscription with OpenCode v2 in WSL, run `openco
 
 Install the [Cursor CLI with ACP](https://github.com/agentclientprotocol/registry/blob/main/cursor/agent.json) separately. `make demo-clients` installs OpenCode, Codex and Claude Code only. Run `cursor-agent --version` and `cursor-agent help acp`. Look for `Usage: agent acp`. Sign in with `cursor-agent login`, then run `python3 tools/live_acp.py cursor` or `:acp cursor` to check the connection without sending a prompt. The script checks Cursor only when named. Start a chat with `Space a u`, or send a question with `:chat cursor How does undo work?`.
 
-[Grok Build can install a command named `cursor-agent`](https://grok.com/product/build/changelog?date=2026-12-03). The Cursor preset skips a shared Grok executable in the picker and checks for the ACP subcommand before running `cursor-agent acp`. If your organization supplies a specific Cursor build, pin the approved executable in `~/.config/neoblood/tools.json`. This also works for a legacy executable named `agent`. Custom commands run as configured.
+If Cursor reports a connection error, check `cursor-agent status` first. When signed out, run `cursor-agent login` and reconnect with `:acp cursor`. Cursor also uses RPC `-32600` for workspace trust failures. The built-in preset passes `--trust` only for Neoblood's fresh temporary directory. It leaves existing checkout trust decisions to Cursor. For a real checkout, run the Cursor CLI interactively there and review the folder before approving it. A custom command runs exactly as configured.
+
+[Grok Build can install a command named `cursor-agent`](https://grok.com/product/build/changelog?date=2026-12-03). The Cursor preset skips a shared Grok executable in the picker and checks for the ACP subcommand before running `cursor-agent acp`. If your organization supplies a specific Cursor build, pin the approved executable in `~/.config/neoblood/tools.json`. This also works for a legacy executable named `agent`.
 
 ```json
 {"agents": {"cursor": ["/opt/cursor/bin/cursor-agent", "acp"]}}

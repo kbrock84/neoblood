@@ -3,8 +3,9 @@ diagram[Neoblood   /   Choose an ACP provider](down dark)
 cursor = group[Cursor Agent   /   preset](row gap 56 teal) {
   select = [Choose Cursor | :acp cursor](round teal 208x72)
   check = [Verify ACP support | Stop on a Grok alias](round teal 208x72)
+  scratch = [Temporary directory | Trust this folder only](round teal 208x72)
   legacy = terminal[Cursor CLI | cursor-agent acp](round teal 208x72)
-  {select} > {check} > {legacy}
+  {select} > {check} > {scratch} > {legacy}
 }
 grok = group[Grok Build   /   opt in](row gap 56 purple) {
   config = [Edit tools.json | Add agents.grok](round purple 208x72)
