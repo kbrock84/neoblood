@@ -1,0 +1,261 @@
+namespace neoblood
+
+pub struct SubError { message: str }
+
+pub struct SubSpec {
+    pattern: str = ""
+    rhs: str = ""
+    flags: str = ""
+    first: u64 = 0
+    last: u64 = 0
+    magic: bool = true
+    repeat: bool = false
+    global: bool = false
+    confirm: bool = false
+    count: bool = false
+    quiet: bool = false
+    ignore: bool = false
+    print: str = ""
+}
+
+pub fn row_offsets(s: str) -> Vec<u64> {
+    let rows: Vec<u64> = [0]
+    let i = 0u64
+    while i < s.len() {
+        let n = s.find_from("\n",i) ?? break
+        i = n+1
+        if i < s.len() { rows.push(i) }
+    }
+    rows
+}
+
+pub fn row_for(rows: Vec<u64>,at: u64) -> u64 {
+    let lo = 0u64
+    let hi = rows.len()
+    while lo+1 < hi {
+        let mid = lo+(hi-lo)/2
+        if rows[mid] > at { hi = mid } else { lo = mid }
+    }
+    lo
+}
+
+priv fn ex_spaces(s: str,mut i: u64) {
+    while i < s.len() && (s.byte(i) == ' ' || s.byte(i) == 9) { i += 1 }
+}
+
+priv fn ex_number(s: str,mut i: u64,otherwise: u64) -> u64 {
+    let start = i
+    let value = 0u64
+    while i < s.len() && s.byte(i) >= '0' && s.byte(i) <= '9' {
+        value = std.num.min(MAX_FILE_BYTES+1,value*10+s.byte(i).to_u64()-48)
+        i += 1
+    }
+    if start == i { otherwise } else { value }
+}
+
+// Keep addresses one-based until range validation. A semicolon makes the
+// address on its left the current line for evaluating the next address.
+priv fn address(e: Editor,rows: Vec<u64>,s: str,mut i: u64,current: u64,mut previous: str) -> u64 fails { SubError } {
+    ex_spaces(s,mut i)
+    if i == s.len() { return current }
+    let value = current
+    let c = s.byte(i)
+    if c == '$' { value = rows.len(); i += 1 }
+    else if c == '.' { i += 1 }
+    else if c == 39 && i+1 < s.len() {
+        let name = s.byte(i+1).to_u32()
+        if name >= 128 { fail SubError {message:"Invalid mark"} }
+        let pos = MAX_FILE_BYTES+1
+        if (name == '<' || name == '>') && e.sub.visual.first > 0 {
+            let line = if name == '<' { e.sub.visual.first } else { e.sub.visual.last }
+            if line <= rows.len() { pos = rows[line-1] }
+        }
+        else if name == 39 { pos = e.modal.jump }
+        else { for mark in e.modal.marks { if mark.name == name { pos = mark.pos; break } } }
+        if pos > e.doc.len() { fail SubError {message:"Mark not set"} }
+        value = row_for(rows,pos)+1
+        i += 2
+    } else if c == '/' || c == '?' || c == 92 && i+1 < s.len() &&
+        (s.byte(i+1) == '/' || s.byte(i+1) == '?' || s.byte(i+1) == '&') {
+        i += 1
+        let back = c == '?'
+        if c == 92 {
+            back = s.byte(i) == '?'
+            if s.byte(i) == '&' { previous = e.sub.pattern.clone() }
+            i += 1
+        } else {
+            let pattern = sub_field(s,mut i,c,true)
+            if !pattern.is_empty() { previous = move pattern }
+        }
+        if previous.is_empty() { fail SubError {message:"No previous search"} }
+        let hits = search_matches(e,previous)?
+        if hits.is_empty() { fail SubError {message:"No match for address"} }
+        value = row_for(rows,if back { hits[hits.len()-1] } else { hits[0] })+1
+        for j in 0..hits.len() {
+            let at = if back { hits.len()-1-j } else { j }
+            let line = row_for(rows,hits[at])+1
+            if back && line < current || !back && line > current { value = line; break }
+        }
+    } else { value = ex_number(s,mut i,current) }
+    loop {
+        ex_spaces(s,mut i)
+        if i == s.len() || s.byte(i) != '+' && s.byte(i) != '-' { break }
+        let plus = s.byte(i) == '+'
+        i += 1
+        ex_spaces(s,mut i)
+        let n = ex_number(s,mut i,1)
+        if plus { value += n }
+        else if n <= value { value -= n }
+        else { fail SubError {message:"Invalid range"} }
+    }
+    value
+}
+
+priv fn sub_field(s: str,mut i: u64,sep: u8,pattern: bool) -> str {
+    let start = i
+    let brackets = true
+    while i < s.len() {
+        let c = s.byte(i)
+        if c == sep {
+            let result = s[start..i].clone()
+            i += 1
+            return result
+        }
+        i += 1
+        if c == 92 && i < s.len() {
+            if s.byte(i) == 'V' || s.byte(i) == 'M' { brackets = false }
+            if s.byte(i) == 'v' || s.byte(i) == 'm' { brackets = true }
+            i += 1
+        } else if pattern && brackets && c == '[' {
+            while i < s.len() {
+                let b = s.byte(i)
+                i += 1
+                if b == ']' { break }
+                if b == 92 && i < s.len() { i += 1 }
+            }
+        }
+    }
+    s[start..i].clone()
+}
+
+// Expand ~ once, when a replacement becomes history. Never recursively
+// expand the previous replacement when repeating a command.
+priv fn replacement(s: str,magic: bool,previous: str) -> str fails { SubError } {
+    if s.starts_with("\\=") { return s.clone() }
+    let out = ""
+    let i = 0u64
+    while i < s.len() {
+        let slash = s.byte(i) == 92 && i+1 < s.len()
+        if slash { i += 1 }
+        let c = take_char(s,mut i)
+        if c == "~" && slash != magic { out.push(previous) }
+        else {
+            if c == "&" { if slash == magic { out.push("\\") } }
+            else if slash { out.push("\\") }
+            out.push(c)
+        }
+        if out.len() > 65536 { fail SubError {message:"Replacement too long"} }
+    }
+    out
+}
+
+priv fn keep_flags(spec: SubSpec) -> str {
+    let out = ""
+    if spec.global { out.push("g") }
+    if spec.confirm { out.push("c") }
+    if spec.count { out.push("n") }
+    if spec.quiet { out.push("e") }
+    if spec.ignore { out.push("i") }
+    out.push(spec.print)
+    out
+}
+
+pub fn parse_sub(e: Editor,s: str,rows: Vec<u64>) -> SubSpec fails { SubError } {
+    let current = std.num.min(e.row+1,rows.len())
+    let previous = if e.modal.whole_word { "\\<${e.modal.find}\\>" } else { e.modal.find.clone() }
+    let spec = SubSpec {first:current,last:current}
+    let i = 1u64
+    ex_spaces(s,mut i)
+    if i < s.len() && s.byte(i) == '%' {
+        spec.first = 1
+        spec.last = rows.len()
+        i += 1
+    } else {
+        spec.last = address(e,rows,s,mut i,current,mut previous)?
+        spec.first = spec.last
+        while i < s.len() && (s.byte(i) == ',' || s.byte(i) == ';') {
+            let base = if s.byte(i) == ';' { spec.last } else { current }
+            spec.first = spec.last
+            i += 1
+            spec.last = address(e,rows,s,mut i,base,mut previous)?
+        }
+    }
+    ex_spaces(s,mut i)
+    if i >= s.len() { fail SubError {message:""} }
+    let op = s.byte(i)
+    if op != 's' && op != '&' && op != '~' { fail SubError {message:""} }
+    i += 1
+    if op == 's' {
+        let name = if s[i..s.len()].starts_with("m") { "magic" }
+            else if s[i..s.len()].starts_with("no") { spec.magic = false; "nomagic" }
+            else { "ubstitute" }
+        let n = 0u64
+        while n < name.len() && i < s.len() && s.byte(i) == name.byte(n) { i += 1; n += 1 }
+    }
+    ex_spaces(s,mut i)
+    let last_search = op == '~'
+    let delim = i < s.len() && s.byte(i) > 32 && s.byte(i) < 127 &&
+        !(s.byte(i) >= '0' && s.byte(i) <= '9' || s.byte(i) >= 'a' && s.byte(i) <= 'z' ||
+        s.byte(i) >= 'A' && s.byte(i) <= 'Z' || s.byte(i) == 34 || s.byte(i) == '|')
+    if op == 's' && delim {
+        let sep = s.byte(i)
+        i += 1
+        if sep == 92 {
+            if i == s.len() || s.byte(i) != '/' && s.byte(i) != '?' && s.byte(i) != '&' {
+                fail SubError {message:"Invalid substitute delimiter"}
+            }
+            sep = s.byte(i)
+            i += 1
+            if sep == '&' { spec.pattern = e.sub.pattern.clone() }
+        } else { spec.pattern = sub_field(s,mut i,sep,true) }
+        spec.rhs = replacement(sub_field(s,mut i,sep,false),spec.magic,e.sub.rhs)?
+    } else {
+        spec.repeat = true
+        spec.pattern = e.sub.pattern.clone()
+        spec.rhs = e.sub.rhs.clone()
+    }
+    let flags = ""
+    if i < s.len() && s.byte(i) == '&' { flags = e.sub.flags.clone(); i += 1 }
+    while i < s.len() && s.byte(i) != ' ' && s.byte(i) != 9 && !(s.byte(i) >= '0' && s.byte(i) <= '9') {
+        flags.push(take_char(s,mut i))
+    }
+    for c in flags.chars() {
+        if c == 'g' { spec.global = !spec.global }
+        else if c == 'c' { spec.confirm = !spec.confirm }
+        else if c == 'i' || c == 'I' { spec.ignore = c == 'i' }
+        else if c == 'n' { spec.count = true }
+        else if c == 'e' { spec.quiet = !spec.quiet }
+        else if c == 'r' { last_search = true }
+        else if c == 'p' || c == '#' || c == 'l' { spec.print = std.text.from_scalar(c) }
+        else { fail SubError {message:"Invalid substitute flags"} }
+    }
+    spec.flags = keep_flags(spec)
+    ex_spaces(s,mut i)
+    if i < s.len() {
+        let count = ex_number(s,mut i,0)
+        if count == 0 { fail SubError {message:"Invalid count"} }
+        spec.first = spec.last
+        spec.last = std.num.min(rows.len(),spec.last + count - 1)
+        ex_spaces(s,mut i)
+        if i < s.len() { fail SubError {message:"Trailing characters"} }
+    }
+    if spec.first == 0 { spec.first = 1 }
+    if spec.last == 0 { spec.last = 1 }
+    if spec.first > spec.last || spec.last > rows.len() { fail SubError {message:"Invalid range"} }
+    if spec.repeat && e.sub.pattern.is_empty() { fail SubError {message:"No previous substitute"} }
+    if spec.pattern.is_empty() || last_search {
+        spec.pattern = move previous
+    }
+    if spec.pattern.is_empty() { fail SubError {message:"No previous search"} }
+    spec
+}

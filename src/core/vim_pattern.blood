@@ -1,0 +1,206 @@
+namespace neoblood
+
+// Translate Vim's four magic levels into the ordered Blood regex engine.
+// Synthetic zero-width captures keep \zs, \ze and \%V out of Vim's numbering.
+pub struct VimPattern {
+    expr: str = ""
+    icase: bool = false
+    rich: bool = false
+    groups: Vec<u64> = [0]
+    slots: u64 = 0
+    from: u64 = 0
+    to: u64 = 0
+    visual: Vec<u64> = []
+}
+
+pub fn take_char(s: str,mut i: u64) -> str {
+    let start = i
+    i += 1
+    while i < s.len() && !s.is_char_boundary(i) { i += 1 }
+    s[start..i].clone()
+}
+
+priv fn literal_rx(mut out: str,c: str) {
+    if ".^$*+?()[]{}|\\~".contains(c) { out.push("\\") }
+    out.push(c)
+}
+
+priv fn vim_class(c: str) -> str {
+    if c == "s" { return "[ \\t]" }
+    if c == "S" { return "[^ \\t\\n]" }
+    if c == "k" || c == "i" { return "[\\p{L}\\p{N}_]" }
+    if c == "K" || c == "I" { return "[\\p{L}_]" }
+    let range = if c == "d" || c == "D" { "0-9" }
+        else if c == "x" || c == "X" { "a-fA-F0-9" }
+        else if c == "o" || c == "O" { "0-7" }
+        else if c == "w" || c == "W" { "a-zA-Z0-9_" }
+        else if c == "h" || c == "H" { "a-zA-Z_" }
+        else if c == "a" || c == "A" { "a-zA-Z" }
+        else if c == "l" || c == "L" { "a-z" }
+        else if c == "u" || c == "U" { "A-Z" }
+        else { return "" }
+    if c == c.upper() { "[^$range\\n]" } else { "[$range]" }
+}
+
+priv fn collection(s: str,mut i: u64) -> str {
+    let out = "["
+    if i < s.len() && s.byte(i) == '^' { out.push("^\\n"); i += 1 }
+    if i < s.len() && s.byte(i) == ']' { out.push("\\]"); i += 1 }
+    while i < s.len() {
+        let c = take_char(s,mut i)
+        if c == "]" { out.push("]"); return out }
+        if c == "[" && i < s.len() && s.byte(i) == ':' {
+            let j = s.find_from(":]",i) ?? return ""
+            out.push(s[i-1..j+2])
+            i = j+2
+        } else if c == "\\" && i < s.len() {
+            out.push(c)
+            out.push(take_char(s,mut i))
+        } else {
+            if c == "[" { out.push("\\") }
+            out.push(c)
+        }
+    }
+    ""
+}
+
+priv fn quantifier(s: str,mut i: u64) -> str {
+    let lazy = i < s.len() && s.byte(i) == '-'
+    if lazy { i += 1 }
+    let start = i
+    while i < s.len() && (s.byte(i) >= '0' && s.byte(i) <= '9' || s.byte(i) == ',') { i += 1 }
+    let n = s[start..i].clone()
+    if i < s.len() && s.byte(i) == 92 { i += 1 }
+    if i >= s.len() || s.byte(i) != '}' { return "" }
+    i += 1
+    let out = if n.is_empty() || n == "," { "*" } else if n.starts_with(",") { "{0$n}" } else { "{$n}" }
+    if lazy { out.push("?") }
+    out
+}
+
+pub fn vim_pattern(s: str,magic: bool,ignore: bool,previous: str) -> Option<VimPattern> {
+    let p = VimPattern {icase:ignore}
+    let level = if magic { 2u64 } else { 1u64 }
+    let i = 0u64
+    let atom = 0u64
+    let start = true
+    let repeated = false
+    let stack: Vec<u64> = []
+    while i < s.len() {
+        let escaped = s.byte(i) == 92
+        if escaped { i += 1; if i == s.len() { return .None } }
+        let c = take_char(s,mut i)
+        if escaped && "vVmM".contains(c) {
+            level = if c == "v" { 3u64 } else if c == "V" { 0u64 } else if c == "m" { 2u64 } else { 1u64 }
+            continue
+        }
+        if escaped && (c == "c" || c == "C") { p.icase = c == "c"; continue }
+        let special = if ".[*~".contains(c) { (level >= 2) != escaped }
+            else if "^$".contains(c) { (level > 0) != escaped }
+            else { (level == 3) != escaped }
+        let suffix = s[i..s.len()]
+        if special && c == "@" {
+            let look = if suffix.starts_with("<=") { "<=" } else if suffix.starts_with("<!") { "<!" }
+                else if suffix.starts_with("=") { "=" } else if suffix.starts_with("!") { "!" }
+                else if suffix.starts_with(">") { ">" } else { return .None }
+            if atom >= p.expr.len() { return .None }
+            let token = p.expr[atom..p.expr.len()].clone()
+            p.expr = p.expr[0..atom].clone()
+            p.expr.push("(?$look$token)")
+            p.rich = true
+            i += look.len()
+            continue
+        }
+        if special && ("+?={".contains(c) || c == "*" && !start) {
+            // Vim rejects stacked quantifiers (e.g. \vfoo+?); Blood
+            // would otherwise reinterpret this as a lazy repetition.
+            if repeated { return .None }
+            repeated = true
+            if c == "{" {
+                let q = quantifier(s,mut i)
+                if q.is_empty() { return .None }
+                p.expr.push(q)
+            } else { p.expr.push(if c == "=" { "?" } else { c.clone() }) }
+            continue
+        }
+        repeated = false
+        atom = p.expr.len()
+        let branch_start = start
+        start = false
+        if escaped && c == "z" && (suffix.starts_with("s") || suffix.starts_with("e")) {
+            p.slots += 1
+            if suffix.starts_with("s") { p.from = p.slots } else { p.to = p.slots }
+            p.expr.push("()")
+            i += 1
+        } else if special && c == "%" {
+            if suffix.starts_with("(") {
+                stack.push(atom)
+                p.expr.push("(?:")
+                start = true
+            } else if suffix.starts_with("[") {
+                i += 1
+                let n = 0u64
+                while i < s.len() && s.byte(i) != ']' {
+                    if n >= 28 { return .None }
+                    p.expr.push("(?:")
+                    literal_rx(mut p.expr,take_char(s,mut i))
+                    n += 1
+                }
+                if i == s.len() || n == 0 { return .None }
+                for _ in 0..n { p.expr.push(")?") }
+            } else if suffix.starts_with("V") {
+                p.slots += 1
+                p.visual.push(p.slots)
+                p.expr.push("()")
+            } else if suffix.starts_with("^") { p.expr.push("\\A") }
+            else if suffix.starts_with("$") { p.expr.push("\\z") }
+            else { return .None }
+            i += 1
+        } else if escaped && c == "_" {
+            if i == s.len() { return .None }
+            let a = take_char(s,mut i)
+            if a == "." { p.expr.push("(?s:.)") }
+            else if a == "^" || a == "$" { p.expr.push(a) }
+            else {
+                let cls = vim_class(a)
+                if cls.is_empty() { return .None }
+                p.expr.push("(?:$cls|\\n)")
+            }
+        } else if escaped && "123456789".contains(c) {
+            let n = c.byte(0).to_u64()-48
+            if n >= p.groups.len() { return .None }
+            p.expr.push("\\${p.groups[n]}")
+            p.rich = true
+        } else if escaped && "ntr".contains(c) { p.expr.push("\\$c"); start = c == "n" }
+        else if escaped && c == "b" { p.expr.push("\\x08") }
+        else if escaped && "sSkKiIdDxXoOwWhHaAlLuU".contains(c) { p.expr.push(vim_class(c)) }
+        else if !special { literal_rx(mut p.expr,c) }
+        else if c == "[" {
+            let cls = collection(s,mut i)
+            if cls.is_empty() { return .None }
+            p.expr.push(cls)
+        } else if c == "(" {
+            if p.groups.len() > 9 { return .None }
+            p.slots += 1
+            p.groups.push(p.slots)
+            stack.push(atom)
+            p.expr.push("(")
+            start = true
+        } else if c == ")" {
+            atom = stack.pop() ?? return .None
+            p.expr.push(")")
+        } else if c == "|" { p.expr.push("|"); start = true }
+        else if c == "<" { p.expr.push("\\b{start}") }
+        else if c == ">" { p.expr.push("\\b{end}") }
+        else if c == "~" {
+            if previous.is_empty() { return .None }
+            for ch in previous.chars() { literal_rx(mut p.expr,std.text.from_scalar(ch)) }
+        } else if c == "^" && branch_start || c == "$" && (i == s.len() || suffix.starts_with("\\)") ||
+            suffix.starts_with("\\|") || level == 3 && (suffix.starts_with(")") || suffix.starts_with("|"))) || c == "." {
+            p.expr.push(c)
+        } else if c == "&" || escaped && c == "z" { return .None }
+        else { literal_rx(mut p.expr,c) }
+    }
+    if !stack.is_empty() || p.slots > 64 { return .None }
+    .Some(move p)
+}

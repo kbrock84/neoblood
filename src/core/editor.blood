@@ -13,6 +13,8 @@ pub struct Editor {
     note: str = ""
     file: FileBuffer = FileBuffer { path: "", baseline: "" }
     command: str = ""
+    edit: CommandEdit = CommandEdit {}
+    sub: Substitution = Substitution {}
     dirty: bool = false
     identity: u64 = 0
     review: LineReview = LineReview {}
@@ -96,6 +98,7 @@ pub fn press(mut e: Editor, c: u32) -> bool {
     let lines = s.split("\n")
     let line = lines[e.row]
     if c == ESC {
+        if e.modal.visual { remember_selection(mut e) }
         e.modal.preferred = .None
         if e.insert && !e.modal.inserted.is_empty() { e.modal.last = "i" }
         e.modal.visual = false

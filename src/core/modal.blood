@@ -80,6 +80,15 @@ pub fn seek(mut e: Editor, s: str, at: u64) {
 pub fn search(mut e: Editor, term: str, back: bool, count: u64 = 1) {
     if term.is_empty() { return }
     e.modal.find = term.clone()
+    // Keep the directional fast path for literal and identifier searches.
+    if !e.modal.whole_word {
+        for c in term.chars() {
+            if c == 92 || c == '.' || c == '^' || c == '$' || c == '*' || c == '[' || c == '~' {
+                pattern_search(mut e,term,back,count)
+                return
+            }
+        }
+    }
     let text = e.doc.to_str()
     let bytes = std.bytes.of_str(text)
     let from = cursor_at(e)
@@ -251,6 +260,10 @@ pub fn normal(mut e: Editor, key: u32) {
     e.modal.factor = 1
     if op.is_empty() && (c == 'u' || c == 18) {
         for _ in 0..count { history(mut e,c==18) }
+        return
+    }
+    if (op.is_empty() || op == "g") && c == '&' {
+        let _ = substitute(mut e,if op == "g" { ":%~&" } else if count > 1 { ":&& $count" } else { ":&&" })
         return
     }
     if c == 'v' || c == 'V' {

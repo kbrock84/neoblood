@@ -1,0 +1,58 @@
+namespace neoblood
+
+// '< and '> are line and byte-column marks. A replacement on the first
+// line must not move the end of the selection onto a different line.
+pub struct VisualRange {
+    first: u64 = 0
+    last: u64 = 0
+    left: u64 = 0
+    right: u64 = 0
+    linewise: bool = false
+}
+
+pub fn remember_selection(mut e: Editor) {
+    let text = e.doc.to_str()
+    let rows = row_offsets(text)
+    let at = cursor_at(e)
+    let anchor = ui.doc.boundary(text,std.num.min(e.modal.anchor,text.len()),.Before)
+    let lo = std.num.min(anchor,at)
+    let hi = std.num.max(anchor,at)
+    let first = row_for(rows,lo)
+    let last = row_for(rows,hi)
+    e.sub.visual = .{first:first+1,last:last+1,left:lo-rows[first],right:hi-rows[last],linewise:e.modal.linewise}
+}
+
+pub fn visual_bounds(v: VisualRange,rows: Vec<u64>,s: str) -> ObjectRange {
+    if v.first == 0 || v.first > rows.len() { return .{lo:0,hi:0} }
+    let last = std.num.min(v.last,rows.len())
+    let a = rows[v.first-1]
+    let b = rows[last-1]
+    let end = if last == rows.len() { s.len() } else { rows[last] }
+    if v.linewise { return .{lo:a,hi:end} }
+    let left = if v.first == rows.len() { s.len() } else { rows[v.first]-1 }
+    let lo = ui.doc.boundary(s,std.num.min(a+v.left,left),.Before)
+    let hi = ui.doc.boundary(s,std.num.min(b+v.right,end),.Before)
+    if hi < end { hi = std.text.next_grapheme(s,hi) }
+    .{lo,hi}
+}
+
+// Only inserted or removed line breaks before a mark change its line.
+// Confirmation can accept several batches against the same original hits.
+pub fn shifted_visual(sub: Substitution,s: str,until: u64) -> VisualRange {
+    let v = sub.visual
+    let rows = row_offsets(s)
+    if v.last > rows.len() { return v }
+    let first = rows[v.first-1]
+    let last = rows[v.last-1]
+    for i in sub.index..until {
+        let hit = sub.hits[i]
+        let lo = hit.start+sub.shift-MAX_FILE_BYTES
+        if lo >= last { break }
+        let hi = hit.end+sub.shift-MAX_FILE_BYTES
+        let added = std.bytes.count_byte(hit.replacement,10)
+        if lo < first { v.first += added; v.first -= std.bytes.count_byte(s[lo..std.num.min(hi,first)],10) }
+        v.last += added
+        v.last -= std.bytes.count_byte(s[lo..std.num.min(hi,last)],10)
+    }
+    v
+}

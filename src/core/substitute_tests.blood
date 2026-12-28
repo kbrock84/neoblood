@@ -1,0 +1,74 @@
+namespace neoblood
+
+test "substitute counts, previews and invalid commands never commit text" {
+    let e = file_editor(.{path:"file",baseline:"abc a\nabc\n"})
+    let rev = e.doc.rev()
+    e.command = ":%s/a/XY/g"
+    let preview = substitute_preview(e)
+    assert preview.len() == 3 && preview[1].start == 4 && preview[1].replacement == "XY"
+    assert !e.dirty && e.sub.pattern.is_empty()
+    assert substitute(mut e,":%s/a/X/gnc") && e.note == "3 matches on 2 lines"
+    assert !e.sub.confirming
+    assert substitute(mut e,":2s/z/X/e") && e.note.is_empty()
+    for cmd in [":3s/a/z/",":s/\\(a/z/",":s/a/z/gg!",":s/\\va+?/z/",":s/a/\\n/",":%s/a/\\=1\\/(2-line('.'))/g"] {
+        assert substitute(mut e,cmd) && !e.note.is_empty()
+        assert e.doc.rev() == rev && !e.dirty && e.doc.undo_len() == 0
+    }
+    assert !substitute(mut e,":w")
+}
+
+test "substitute confirms resizable matches in source order and undoes as one splice group" {
+    let e = file_editor(.{path:"file",baseline:"a a\na a\n"})
+    assert substitute(mut e,":%s/a/猫猫/gc")
+    assert e.sub.confirming && e.sub.start == 0 && e.sub.end == 1
+    confirm_substitute(mut e,'y')
+    assert e.doc.to_str() == "猫猫 a\na a\n" && e.sub.start == 7 && e.sub.end == 8
+    confirm_substitute(mut e,'n')
+    confirm_substitute(mut e,'l')
+    assert !e.sub.confirming && e.doc.to_str() == "猫猫 a\n猫猫 a\n"
+    assert press(mut e,'u') && !e.dirty
+    assert press(mut e,18) && e.doc.to_str() == "猫猫 a\n猫猫 a\n"
+    assert substitute(mut e,":%s/a//gc")
+    confirm_substitute(mut e,ESC)
+    assert !e.sub.confirming && e.doc.to_str() == "猫猫 a\n猫猫 a\n"
+}
+
+test "visual range uses whole lines unless the expression checks visual bounds" {
+    let e = file_editor(.{path:"file",baseline:"foo foo\nfoo foo\nfoo foo\n"})
+    for c in "jVk".chars() { assert press(mut e,c) }
+    visual_command(mut e)
+    assert e.command == ":'<,'>" && !e.modal.visual
+    assert substitute(mut e,":'<,'>s/foo/bar/g") && e.doc.to_str() == "bar bar\nbar bar\nfoo foo\n"
+    assert press(mut e,'u')
+    for c in "ggvll".chars() { assert press(mut e,c) }
+    visual_command(mut e)
+    assert substitute(mut e,":'<,'>s/\\%Vfoo/Y/g") && e.doc.to_str() == "Y foo\nfoo foo\nfoo foo\n"
+}
+
+test "substitute captures, assertions, previous search, count and repeated flags" {
+    let e = file_editor(.{path:"file",baseline:"aa aa\nAB AB\nc2 c3\n"})
+    assert substitute(mut e,":s/\\(a\\)\\1/\\U\\1/g")
+    assert e.doc.to_str() == "A A\nAB AB\nc2 c3\n"
+    e.modal.find = "A\\(B\\)"
+    assert press(mut e,'j') && substitute(mut e,":~&")
+    assert e.doc.to_str() == "A A\nB B\nc2 c3\n"
+    assert substitute(mut e,":2s/\\vc\\zs(\\d)/\\=submatch(1)+1/g 2")
+    assert e.doc.to_str() == "A A\nB B\nc3 c4\n"
+}
+
+test "zero-width replacements and multiline matches preserve the final terminator" {
+    let e = file_editor(.{path:"file",baseline:"猫\none\n"})
+    assert substitute(mut e,":%s/$/!/g") && e.doc.to_str() == "猫!\none!\n"
+    assert substitute(mut e,":%s/\\n/-/g") && e.doc.to_str() == "猫!-one!-\n"
+    assert substitute(mut e,":s/-/\\r/g") && e.doc.to_str() == "猫!\none!\n\n"
+}
+
+test "substitute handles stale visual marks inside a multibyte character" {
+    let e = file_editor(.{path:"file",baseline:"猫 tail\n"})
+    e.sub.visual = .{first:1,last:1,right:1}
+    let text = e.doc.to_str()
+    let bounds = visual_bounds(e.sub.visual,row_offsets(text),text)
+    assert bounds.lo == 0 && bounds.hi == "猫".len()
+    assert substitute(mut e,":s/\\%V./x/g")
+    assert e.doc.to_str() == "x tail\n"
+}
