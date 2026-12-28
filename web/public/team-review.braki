@@ -1,0 +1,18 @@
+// Run from a trusted Neoblood checkout. Preview with braki run team-review.braki --plan.
+// Requires Braki with opencode() support, OpenCode v2, Codex, Claude Code and Grok.
+// Braki source with native OpenCode support
+// https://github.com/kbrock84/braki/tree/0d61796aa53ce2c3c9c0d08eb1af712eb032648c
+// Older Braki builds can use the previous example with a local command
+// https://raw.githubusercontent.com/kbrock84/neoblood/d50ce10f32d3f16b03a27083fbe5ac0161fe330b/web/public/team-review.braki
+// Review each request. Calls can be billable. To pin OpenCode's model, append
+// (model provider/model) to the performance step using an ID from opencode models.
+diagram[Neoblood   /   Team review](right dark)
+scope = run("Scope", "git status --short")
+perf = opencode("Performance", "Read src/terminal/host.blood. Flag one avoidable redraw, or say none.")
+risk = gpt("Adversarial", "Read src/agents/desk.blood. Report one concrete race risk, or say none.")
+fit = claude("Architecture", "Check how src/agents/desk.blood separates the editor from execution. Summarize in two lines.")
+ux = grok("UX", "Read src/terminal/run.blood. Identify one keyboard navigation issue, or say none.")
+check = run("Whitespace", "git diff --check")
+
+{scope} > {perf}, {risk}, {fit}, {ux}
+{perf}, {risk}, {fit}, {ux} > {check}

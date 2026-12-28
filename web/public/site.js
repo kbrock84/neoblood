@@ -16,97 +16,30 @@ toggle(matchMedia('(prefers-reduced-motion: reduce)').matches);
 motion.hidden = false;
 motion.onclick = () => toggle(!document.body.classList.contains('paused'));
 
-const previews = {
-  hunt: {
-    title: 'Blood Hunt', pr: 90, branch: "etched-stone", args: '',
-    alt: select('#next img').alt, caption: select('#next figcaption').innerHTML,
-    tip: select('#next .tip').innerHTML, needs: select('#next .needs').innerHTML
-  },
-  practice: {
-    title: 'Practice', pr: 90, branch: "etched-stone", args: ' --demo',
-    alt: 'The Vesper Bat guards a two-line practice buffer with letters A, B, C and D.',
-    caption: 'From the demo, type <kbd>:Practice</kbd> and press <kbd>Enter</kbd>, or press <kbd>Space p t</kbd>. Trace the cage with <kbd>j</kbd> <kbd>l</kbd> <kbd>k</kbd> <kbd>h</kbd> to defeat the bat.',
-    tip: 'Press <kbd>Enter</kbd> for the Fang Hound. Jump twice with <kbd>w</kbd>, then cut the splinter out with <kbd>x</kbd>. Press <kbd>R</kbd> to retry a drill.',
-    needs: 'The eight drills use scratch buffers. The same build includes Blood Hunt. Use <kbd>:Tutor</kbd> to start a run.'
-  },
-  chat: {
-    title: 'Agent chats', pr: 66, branch: 'agent-feed', args: ' examples/pulse.c',
-    alt: 'Open chats picker with New chat, a Codex draft and a Claude conversation.',
-    caption: 'Press <kbd>Space a j</kbd> to switch conversations or choose <b>New chat</b>. <kbd>Ctrl-L</kbd> moves into the draft and <kbd>Ctrl-H</kbd> returns to the editor. Press <kbd>Esc</kbd> then <kbd>Enter</kbd> to send.',
-    tip: 'In Normal mode, <kbd>Space a m</kbd> selects a model and <kbd>Space a e</kbd> sets effort when available. Type <kbd>/</kbd> for skills or <kbd>@</kbd> for files in a draft.',
-    needs: 'Use an <a href="https://github.com/kbrock84/neoblood/tree/feat/agent-feed#opencode-and-acp">installed ACP client</a>. The capture uses local test clients. Real providers may charge for requests.'
-  },
-  transcript: {
-    title: 'Tool calls', pr: 66, branch: 'agent-feed', args: ' examples/pulse.c',
-    alt: 'A chat with an expanded file read, a collapsed check, highlighted C and a line attachment.',
-    caption: 'In a conversation with tool activity, press <kbd>Space a o</kbd> in Normal mode. Filter by tool name and press <kbd>Enter</kbd> to expand or collapse its output. The heartbeat pauses when a decision is needed.',
-    tip: 'To ask about code, press <kbd>Space a s</kbd> on a line or Visual selection. <kbd>Space a b</kbd> attaches the buffer. Check attachments with <kbd>Space a x</kbd> before sending.',
-    needs: 'Connect an <a href="https://github.com/kbrock84/neoblood/tree/feat/agent-feed#opencode-and-acp">ACP client</a> that reports tool activity. On Ubuntu, install <kbd>python3-markdown-it</kbd> and <kbd>python3-pygments</kbd> for highlighted Markdown. This capture uses a local test agent.'
-  },
-  review: {
-    title: 'Review a change', pr: 58, branch: 'line-review', args: ' examples/pulse.c',
-    alt: 'Side-by-side Git diff with agent notes beside changed C code.',
-    caption: 'Edit a line, press <kbd>Esc</kbd>, then <kbd>Space g d</kbd>. The diff compares Git HEAD with your unsaved buffer. Press <kbd>Tab</kbd> to switch between unified and side-by-side views.',
-    tip: 'For line notes, close the diff and press <kbd>Space r v</kbd>. Choosing a provider sends the current buffer, including unsaved edits. <kbd>Space r n</kbd> jumps to the next note.',
-    needs: 'The diff runs locally. Notes require an ACP client and stay out of your file. The example uses a local test agent.'
-  },
-  parallel: {
-    title: 'Parallel Braki runs', pr: 44, branch: 'agent-workspace', args: ' --demo',
-    alt: 'Ten Braki steps in five stages with four checks running in parallel.',
-    caption: 'Press <kbd>Space a f</kbd>, then <kbd>r</kbd> to open the sample workflow. Review each request. Press <kbd>y</kbd> then <kbd>Enter</kbd> to approve once, or <kbd>d</kbd> to decline.',
-    tip: 'Three inspections run together, then four checks exercise the change at different terminal widths. Press <kbd>t</kbd> for the timeline, <kbd>g</kbd> for the graph and <kbd>e</kbd> to inspect the edit.',
-    needs: 'Use a <a href="https://github.com/kbrock84/braki/pull/76">Braki CLI with attached runs</a> on PATH. The demo works offline. Use at least 108 columns by 28 rows for the graph.'
-  }
+const captions = {
+  parallel: select('#shot').alt,
+  timeline: 'The same nine steps on a timeline. The two groups of overlapping bars show where the simulated agents worked in parallel.',
+  chat: 'Switch chats or start a new one without losing a draft. This conversation uses a local demo agent.',
+  transcript: 'Expand a tool call to inspect what the local demo agent read and returned.',
+  review: 'Compare the buffer with Git and read inline notes from the local demo agent.',
+  panes: 'Keep a C buffer open while tracing pane layout in Blood.',
+  project: 'Browse project files and preview code before opening it.',
+  find: 'Filter by filename and preview the selected match.',
+  code: 'Find an extension command and its key binding.',
+  hunt: 'Jump between words and engraved letters to hunt monsters in Blood Hunt.',
+  practice: 'Learn Vim motions by breaking the Vesper Bat out of its cage.'
 };
 
-const stable = {
-  panes:[select('#shot').alt,select('#inside figcaption').textContent],
-  tutor:['First Cut in a scratch buffer','Open this lesson in the browser editor. Move to Hello with 5G, press A to append your name, press Esc and undo with u. Your scratch buffer stays in this tab.'],
-  project:['File viewer and source preview','Press Space then e to browse. Filter with / and open a split with v.'],
-  find:['File picker with a preview of the highlighted match','Press Ctrl-P and type part of a filename. Preview matches with Ctrl-N and Ctrl-P, then press Ctrl-V to open a split.'],
-  code:['Searchable extension commands and their key bindings','Type :extensions and press Enter. Search for code to see language commands and their shortcuts. Press Esc to return to your file. With a language server installed, try Space c h for hover help.'],
-  agent:['ACP session in the editor','In Normal mode, Ctrl-G opens an OpenCode prompt. Type :chat codex to connect to Codex instead. A bare connection sends no prompt.'],
-  workbench:['Braki verifying a patch','With Braki installed, press d at startup, then W. Read each request and type :yes or :no. Inspect the tests and use :accept or :reject to decide on the patch.']
-};
-
-function show(button) {
-  const section = button.closest('section');
-  section.querySelector('[aria-pressed="true"]').setAttribute('aria-pressed', 'false');
-  button.setAttribute('aria-pressed', 'true');
+const screenshots = select('#inside .switch');
+screenshots.onclick = event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  screenshots.querySelector('[aria-pressed=true]').setAttribute('aria-pressed','false');
+  button.setAttribute('aria-pressed','true');
   const key = button.dataset.id;
-  const image = section.querySelector('figure img');
-  const caption = section.querySelector('figcaption');
-  const example = previews[key];
-  image.src = image.parentElement.href = '/'+key+'.png';
-  if (!example) {
-    [image.alt, caption.textContent] = stable[key];
-    return;
-  }
-  image.alt = example.alt;
-  // All markup comes from the fixed tour above.
-  caption.innerHTML = key === 'hunt' ? example.caption : '<strong>'+example.title+'</strong>'+example.caption;
-  section.querySelector('.tip').innerHTML = example.tip;
-  section.querySelector('.needs').innerHTML = example.needs;
-  section.querySelector('summary span').textContent = example.title;
-  const branch = example.branch;
-  section.querySelector('code').textContent = [
-    'git clone --depth 1 --branch feat/'+branch+' https://github.com/kbrock84/neoblood.git neoblood-'+branch,
-    'cd neoblood-'+branch, 'make', './neoblood'+example.args
-  ].join('\n');
-  section.querySelector('.copy').textContent = 'Copy';
-  const source = section.querySelector('.source');
-  source.href = 'https://github.com/kbrock84/neoblood/pull/'+example.pr;
-  source.textContent = 'View PR #'+example.pr+' on GitHub ↗';
-}
-
-for (const button of document.querySelectorAll('[data-id]')) {
-  button.onclick = () => show(button);
-}
-const openTutor = () => show(select('[data-id="hunt"]'));
-for (const link of document.querySelectorAll('a[href="#tutor"]')) link.onclick = openTutor;
-window.addEventListener('hashchange', () => {
-  if (location.hash === '#tutor') openTutor();
-});
+  select('#shot').src = select('#enlarge').href = '/'+key+'.png';
+  select('#shot').alt = select('#inside figcaption').textContent = captions[key];
+};
 
 for (const copy of document.querySelectorAll('.snippet button')) {
   copy.hidden = false;
@@ -124,3 +57,71 @@ for (const copy of document.querySelectorAll('.snippet button')) {
     setTimeout(() => copy.textContent = 'Copy', 2000);
   };
 }
+
+const graph = select('.flow-graph');
+const stages = [...graph.querySelectorAll('.flow-stage')];
+const nodes = [...graph.querySelectorAll('button')];
+const results = new Map(nodes.map(node => [node.dataset.step, node.dataset.result]));
+const replay = select('#replay');
+const output = select('.prompt div:last-child');
+let timer, current = 0;
+
+function inspect(node) {
+  for (const step of nodes) step.setAttribute('aria-pressed',String(step === node));
+  for (const stage of stages) stage.classList.toggle('active',stage.contains(node));
+  const provider = node.dataset.tool || node.querySelector('small').textContent;
+  const command = provider === 'Python' || provider === 'Git';
+  select('.prompt b').textContent = provider + (command ? ' command' : ' prompt');
+  select('.prompt code').textContent = node.dataset.prompt.replace(/\$\{(\w+)\}/g,(_,id)=>results.get(id));
+  const running = graph.classList.contains('playing');
+  output.querySelector('b').textContent = running ? 'Run log / all branches' : 'Sample result';
+  output.querySelector('code').textContent = running
+    ? [...stages[current].querySelectorAll('b')].map(title => '> '+title.textContent).join('\n')
+    : node.dataset.result;
+}
+
+// Replay one fork or join at a time. Durations are from the sample run,
+// independent of the slower playback pace used to make local steps readable.
+function showRun(state, selection = graph.querySelector('[aria-pressed=true]')) {
+  clearTimeout(timer);
+  const running = state === 'running';
+  graph.classList.toggle('playing',running);
+  replay.textContent = running ? '■ Stop example' : '▶ Play example';
+  let done = 0, live = 0, delay = 1200;
+  stages.forEach((stage,index) => {
+    const status = index < current ? 'done' : index === current ? state : 'queued';
+    stage.dataset.state = status;
+    for (const node of stage.querySelectorAll('button')) {
+      if (status === 'done') done++;
+      if (status === 'running') {
+        live++;
+        delay = Math.max(delay, Number(node.dataset.ms));
+      }
+      node.querySelector('samp').textContent = status === 'done' ? node.dataset.ms+' ms' : status;
+    }
+  });
+  select('#run-state').textContent = state;
+  select('#run-counts').textContent = `${done}/${nodes.length} done   ${live} running`;
+  if (running) {
+    const node = stages[current].querySelector('button');
+    inspect(node);
+    timer = setTimeout(() => {
+      current++;
+      showRun(current === stages.length ? 'done' : 'running');
+    }, delay);
+  } else {
+    inspect(selection);
+  }
+}
+
+for (const node of nodes) node.onclick = () => {
+  if (graph.classList.contains('playing')) showRun('stopped',node);
+  else inspect(node);
+};
+inspect(graph.querySelector('[aria-pressed=true]'));
+replay.hidden = false;
+replay.onclick = () => {
+  if (graph.classList.contains('playing')) return showRun('stopped');
+  current = 0;
+  showRun('running');
+};

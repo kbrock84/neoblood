@@ -1,6 +1,6 @@
 # neoblood.dev
 
-Static Worker assets for neoblood.dev. The full-window editor loads a single Blood WASM workspace on demand. The valley is generated locally from a deterministic seed. The lettering and drop use the editor's own outlines. Terminal previews are captured from the demo, including a real two-turn ACP session using only color prompts.
+Static Worker assets for neoblood.dev. The full-window editor loads a single Blood WASM workspace on demand. The valley is generated locally from a deterministic seed. The lettering and drop use the editor's own outlines. The gallery shows desktop captures. Agent chat and tool call screenshots use local ACP test clients.
 
 ## Build and preview
 
@@ -14,16 +14,26 @@ From `web/` run `wrangler deploy --dry-run` before publishing with `wrangler dep
 
 At each milestone landing, check the tour against the merged build. Refresh affected captures and shortcuts, compare the required Blood version with package.blood and run the published quick start from main. After deployment verify the tour and setup on both custom domains. No analytics, backend or third-party scripts.
 
-The first gallery opens the editor with desktop previews as fallback. The second covers main and links to the matching activity in that same session. Each gallery has its own selected scene. Verify keyboard selection, links, reduced motion and the copy fallback at phone and desktop sizes.
+Run `node web/play/share.mjs` on Linux with Playwright Chromium and Liberation fonts to rebuild the 1200 × 630 share card and the two PNG icons from the site artwork. When replacing the card, update both image URLs together to refresh cached previews.
 
 [![Neoblood projects and planned worker connection](public/stack.svg)](public/stack.braki)
 
-Rebuild the diagram from web/public with `braki stack.braki -o stack.svg`.
+[Open the architecture in Braki](https://braki.dev/#example=neoblood).
+The site also offers [the diagram source](public/stack.braki) as a download.
+After changes, regenerate `stack.svg` with `braki stack.braki -o stack.svg`
+from `web/public` and sync the same source to Braki's
+`web/diagrams/neoblood-stack.braki` example and its SVG.
 
-## Example gallery
+## Agent orchestration and the gallery
 
-The first gallery opens Blood Hunt at [#tutor](https://neoblood.dev/#tutor). The second shows the main build. Use Screenshot to switch to the matching desktop preview. Each desktop preview has a PR, checkout command, launch target and first actions. The chat picker and transcript captures use local ACP test clients. In the browser, Guard answers a small set of prompts using local rules. It can show the live file, display the native width-guard proposal and apply it after approval. The four sample widths illustrate the two known expressions. Neither an ACP provider nor the Braki CLI runs in the browser.
+[Explore agents](https://neoblood.dev/#agents) replays a [redraw investigation](public/redraw.braki). The browser replays sample results and timings without starting providers. Like the [desktop graph](https://github.com/kbrock84/neoblood/blob/main/src/terminal/run_art.blood), it shows queued steps, moving lights on the incoming paths of running steps, and elapsed times for completed steps. Local steps stay on screen longer than their sample durations so the progress is readable. Reduced motion keeps the status updates without the pulses. Selecting a step displays its prompt with the previous results filled in. Keep the step labels and prompts in sync with the download.
 
-Before shipping, run the commands shown in each preview from a clean directory and try the captioned keys. Check that opening a second scene updates the copy button and source link together, then return through the tutor link. When a feature lands, move its example to the main gallery and retire the corresponding branch instructions.
+[![Two parallel phases joined by OpenCode selecting a target](public/redraw.svg)](public/redraw.braki)
 
-[![Example builds and entry points](tour.braki.svg)](tour.braki)
+From a clean, trusted Neoblood checkout, preview with `braki run web/public/redraw.braki --plan`. Start it in the desktop runner with `:parallel web/public/redraw.braki`. Use Git, Python 3, Braki with native OpenCode support, OpenCode v2, Codex, Claude Code and Grok. Each agent needs its own sign-in and can send project data to paid providers. Review the expanded prompts. The editor rejects long or multiline handoffs. The final local step formats the run results as JSON. Regenerate the diagram with `braki web/public/redraw.braki -o web/public/redraw.svg`.
+
+The desktop captures use a 1920 × 960 Kitty session with render.blood graphics. The runner uses the downloaded workflow with simulated provider responses and real Git and Python commands. The chat and inline note examples use disposable ACP peers. Both the graph and timeline link to the smaller browser checks demo.
+
+[Open the editor](https://neoblood.dev/#editor), [try the local checks](https://neoblood.dev/#checks) or [play Blood Hunt](https://neoblood.dev/#tutor). The gallery switches screenshots without loading the editor. Its demo button opens the corresponding scene in the same tab. The browser simulation checks the two known expressions against four widths. Only the desktop runs external agents or Braki.
+
+[![Neoblood web demo](tour.braki.svg)](tour.braki)

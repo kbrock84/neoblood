@@ -4,6 +4,110 @@ const {chromium}=createRequire(import.meta.url)('playwright')
 const url=process.argv[2] ?? 'http://127.0.0.1:8765/'
 const browser=await chromium.launch()
 try {
+  const graph=await browser.newPage({reducedMotion:'reduce'})
+  await graph.clock.install()
+  await graph.goto(url)
+  const architecture=graph.getByRole('link',{name:/Open the architecture diagram in Braki/})
+  assert.equal(await architecture.getAttribute('href'),'https://braki.dev/#example=neoblood')
+  assert.equal(await graph.locator('#stack a[download]').getAttribute('href'),'/stack.braki')
+  const source=await graph.request.get(new URL('/redraw.braki',url).href)
+  assert.equal(source.status(),200)
+  const workflow=await source.text()
+  const nodes=graph.locator('.flow-stage button')
+  assert.deepEqual(await nodes.locator('small').allTextContents(),
+    ['local','OpenCode','Codex','Claude','OpenCode','Codex','Claude','Grok','local'])
+  const samples=await nodes.evaluateAll(items=>Object.fromEntries(items.map(b=>[b.dataset.step,b.dataset.result])))
+  for (const node of await nodes.all()) {
+    const [key,task,label]=await node.evaluate(b=>[b.dataset.step,b.dataset.prompt,b.querySelector('b').textContent])
+    const line=workflow.split('\n').find(l=>l.startsWith(key+' = '))
+    assert.ok(line?.includes('("'+label+'", "'+task+'")'),key)
+    await node.click()
+    assert.equal(await graph.locator('.prompt code').first().textContent(),task.replace(/\$\{(\w+)\}/g,(_,id)=>samples[id]))
+    assert.equal(await graph.locator('.prompt code').last().textContent(),samples[key])
+    assert.equal(await graph.locator('.flow-stage [aria-pressed=true]').count(),1)
+  }
+  // Step through the replay without depending on wall time or the browser frame rate.
+  await graph.clock.pauseAt(new Date(Date.now()+60000))
+  const advance=()=>graph.clock.fastForward(3000)
+  const play=()=>graph.locator('#replay').click()
+  const progress=async(state,done,live)=>{
+    assert.equal(await graph.locator('#run-state').textContent(),state)
+    assert.equal(await graph.locator('#run-counts').textContent(),`${done}/9 done   ${live} running`)
+    const marks=await nodes.locator('samp').allTextContents()
+    assert.equal(marks.filter(text=>/^\d+ ms$/.test(text)).length,done)
+    assert.equal(marks.filter(text=>text==='running').length,live)
+    if(state!=='stopped')assert.equal(marks.filter(text=>text==='queued').length,9-done-live)
+  }
+  const signal=graph.locator('.fork:has(+ [data-state=running]) .signal')
+  await progress('ready',0,0)
+  await play()
+  await progress('running',0,1)
+  await advance()
+  await progress('running',1,3)
+  assert.equal(await signal.isVisible(),false)
+  assert.equal(await graph.locator('.prompt code').last().textContent(),'> Event loop\n> Pane layout\n> Code painting')
+  await graph.locator('[data-step=target]').click()
+  await advance()
+  await progress('stopped',1,0)
+  assert.equal(await graph.locator('[data-state=stopped] button').count(),3)
+  await graph.emulateMedia({reducedMotion:'no-preference'})
+  await graph.locator('#motion').click()
+  await play()
+  await advance()
+  const pulse=async direction=>{
+    assert.equal(await signal.count(),1)
+    const [name,way]=await signal.evaluate(e=>[getComputedStyle(e).animationName,getComputedStyle(e).animationDirection])
+    assert.deepEqual([name,way],['transmit',direction])
+  }
+  await pulse('normal')
+  await advance()
+  await progress('running',4,1)
+  await pulse('reverse')
+  await advance()
+  await progress('running',5,3)
+  await pulse('normal')
+  assert.equal(await graph.locator('[data-step=host] samp').textContent(),'1931 ms')
+  await advance()
+  await progress('running',8,1)
+  await pulse('reverse')
+  await advance()
+  await progress('done',9,0)
+  assert.equal(await graph.locator('.prompt code').last().textContent(),samples.bundle)
+  await play()
+  await progress('running',0,1)
+  await play()
+  await advance()
+  await progress('stopped',0,0)
+  await play()
+  await advance()
+  await advance()
+  await advance()
+  await progress('running',5,3)
+  for (const width of [320,375,424,425,580,581,768,980,981,1100,1241,1440,2288,3440,5120]) {
+    await graph.setViewportSize({width,height:980})
+    const offsets=await graph.locator('.flow-graph').evaluate(el=>{
+      const boxes=stage=>[...stage.querySelectorAll('button')].map(b=>b.getBoundingClientRect())
+      const stages=[...el.querySelectorAll('.flow-stage')].map(boxes)
+      const paths=[...el.querySelectorAll('#branches path')]
+      if(el.scrollWidth>el.clientWidth+1 || [...el.querySelectorAll('button')].some(b=>b.scrollWidth>b.clientWidth+1||b.scrollHeight>b.clientHeight+1))return [Infinity]
+      return [...el.querySelectorAll('.fork')].flatMap((svg,index)=>{
+        if(!svg.clientWidth)return []
+        const matrix=svg.getScreenCTM()
+        const join=svg.classList.contains('join')
+        const hub=stages[join?index+1:index][0]
+        return stages[join?index:index+1].flatMap((card,i)=>{
+          const path=paths[i]
+          const tip=path.getPointAtLength(path.getTotalLength()).matrixTransform(matrix)
+          const start=path.getPointAtLength(0).matrixTransform(matrix)
+          return [tip.x-(join?card.right:card.left),tip.y-card.top-card.height/2,
+                  start.x-(join?hub.left:hub.right),start.y-hub.top-hub.height/2]
+        })
+      })
+    })
+    assert.equal(offsets.length,width>980?48:0,`Workflow geometry at ${width}px`)
+    assert.ok(offsets.every(px=>Math.abs(px)<1),`Workflow connectors at ${width}px: ${offsets}`)
+  }
+  await graph.close()
   for (const w of [375,768,1360]) {
     const page=await browser.newPage({viewport:{width:w,height:980}});
     page.setDefaultTimeout(10000)
@@ -14,7 +118,7 @@ try {
     assert.equal(await page.evaluate(()=>performance.getEntriesByType("resource").filter(r=>r.name.includes('terminal.js')).length),0);
     await page.locator('.primary').click()
     const wait=async key=>page.waitForFunction(k=>document.querySelector('#accessible').textContent.includes(k),key)
-    const go=async key=>page.locator('#next [data-id="'+key+'"],#next [data-scene="'+key+'"]').click()
+    const go=async key=>page.locator('#next [data-scene="'+key+'"]').click()
     const bar=async()=>page.locator('#status').innerText();
     const focus=async()=>page.locator('#terminal').focus();
     const keys=async text=>page.keyboard.type(text)
@@ -108,9 +212,22 @@ try {
     await keys('u')
     await wait('cols - gutter')
     await page.locator('#capture').click()
-    assert(await page.locator('#next figure').isVisible())
+    assert(await page.locator('#inside figure').isVisible())
+    assert.equal(await page.locator('a[href*="/pull/"]').count(),0)
+    await page.locator('[data-step=fix]').click()
+    assert.match(await page.locator('.prompt code').first().textContent(),/view\.blood:62/)
+    await page.locator('.try-agent').click()
+    await page.locator('#helper .start').waitFor()
+    await page.locator('#capture').click()
+    assert.equal(new URL(page.url()).hash,'#agents')
     for(const b of await page.locator('#inside .switch button').all()){
       await b.click()
+      const id=await b.getAttribute('data-id')
+      assert.equal(await page.locator('#enlarge').getAttribute('href'),'/'+id+'.png')
+      assert.deepEqual(await page.locator('#shot').evaluate(async img=>{
+        await img.decode()
+        return [img.naturalWidth,img.naturalHeight]
+      }),[1920,960])
       await page.locator('.jump').click()
       await page.waitForFunction(()=>document.querySelectorAll("#next [aria-pressed=true]").length===1)
       assert.equal(await page.locator('#next [aria-pressed=true]').count(),1)

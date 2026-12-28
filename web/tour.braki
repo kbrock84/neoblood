@@ -1,16 +1,19 @@
-diagram[Neoblood   /   Play and install](down dark)
-site = [neoblood.dev | Pick an example](round red 204x72)
-browser = [Blood WASM | One browser session](round red 204x72)
-desktop = [Desktop walkthroughs | Capture and setup](round teal 204x72)
-files = [Edit | Five in-memory files](round purple 204x72)
-tutor = [Learn | Blood Hunt and drills](round purple 204x72)
-agent = [Local guard | Inspect, review and undo](round purple 204x72)
-main = [Main | First Cut and editor](round teal 204x72)
-preview = [Preview branches | Tutor, ACP and Braki](round teal 204x72)
-{site} -Play> {browser}
-{site} -Install> {desktop}
-{browser} -> {tutor}
-{browser} -> {files}
-{browser} -> {agent}
-{desktop} -> {main}
-{desktop} -> {preview}
+diagram[Neoblood   /   Browser demo](down dark)
+site = [neoblood.dev | Modal editing and agents](round red 218x72)
+review = [Agent orchestration | Track nine steps and timings](round red 218x72)
+shots = [Desktop gallery | Select a screenshot](round teal 218x72)
+session = [Blood WASM | One in-memory workspace](round purple 218x72)
+guard = [Local checks | Review, apply and rerun](round purple 218x72)
+files = [Editor | Files, search and splits](round teal 218x72)
+hunt = [Blood Hunt | Engraved floors and drills](round red 218x72)
+grid(gap 124x76) {
+  {review}, {site}, {shots}
+  ., {session}, .
+  {guard}, {files}, {hunt}
+}
+{site} -Explore> {review}
+{site} -Browse> {shots}
+{site} -Open editor> {session}
+{review} -Try checks> {session}
+{shots} -Open demo> {session}
+{session} > {guard}, {files}, {hunt}

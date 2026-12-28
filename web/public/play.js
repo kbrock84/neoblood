@@ -55,7 +55,7 @@ function choose(name,active=true,navigate=true){
   scene=name;
 
   for(const b of tabs.querySelectorAll('button')){
-    const selected=(b.dataset.id||b.dataset.scene)===(name==='tutor'||name==='code'?'edit':name);
+    const selected=b.dataset.scene===(name==='tutor'||name==='code'?'edit':name);
     b.setAttribute('aria-pressed',String(selected));
     if(selected && visible)b.scrollIntoView({block:'nearest',inline:'nearest'});
   }
@@ -97,9 +97,6 @@ function setOpen(on){
   for(const node of document.querySelectorAll('main>section:not(#next),footer'))node.inert=on;
   if(!on){
     if(document.fullscreenElement)document.exitFullscreen();
-    // When the editor closes, restore the selection of the desktop capture.
-    const preview=area.querySelector('figure img').getAttribute('src').slice(1,-4);
-    for(const b of tabs.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.id===preview));
     previousFocus?.focus({preventScroll:true});
   }
   pause();
@@ -113,6 +110,7 @@ function open(name){
 function route(){
   if(location.hash==='#editor')open('edit');
   else if(location.hash==='#tutor')open('hunt');
+  else if(location.hash==='#checks')open('parallel');
   else setOpen(false);
 }
 function failure(reason){
@@ -158,7 +156,6 @@ function start(){
     // Keyboard commands can switch buffers without a click on the example bar.
     const actual=['','hunt','practice'][data.mode];
     if(actual && actual!==scene){
-      show(area.querySelector('[data-id="'+actual+'"]'));
       choose(actual,false,false);
     }else if(!actual && data.mode!==7 && (scene==='hunt'||scene==='practice')){
       choose('edit',false,false);
@@ -178,19 +175,17 @@ function start(){
 
 function init(){
   guard=assistant($('#helper'),send,open);
-  for(const b of tabs.querySelectorAll('[data-scene]'))b.hidden=false;
   tabs.addEventListener('click',e=>{
     const b=e.target.closest('button');
-    if(b)open(b.dataset.scene||b.dataset.id);
+    if(b)open(b.dataset.scene);
   });
   window.addEventListener('hashchange',route);
-  const jump=document.createElement('button');
-  jump.className='jump';jump.textContent='Open in editor ↗';
+  const jump=$('.jump');
+  jump.hidden=false;
   jump.onclick=()=>{
-    const key=$('#inside [aria-pressed="true"]').dataset.id;
-    open(({agent:'chat',workbench:'parallel'})[key]||key);
+    const id=$('#inside [aria-pressed="true"]').dataset.id;
+    open(id==='timeline'?'parallel':id);
   };
-  $('#inside figure').after(jump);
   canvas.onpointerdown=()=>canvas.focus({preventScroll:true});
   canvas.onkeydown=e=>{
     if(e.isComposing || e.altKey || e.metaKey || e.key==='Tab')return;
@@ -205,7 +200,11 @@ function init(){
     send([k]);
   };
   $('#capture').onclick=()=>{
-    if(location.hash==='#editor'||location.hash==='#tutor')history.replaceState(null,'',location.pathname+location.search);
+    if(location.hash==='#checks'){
+      history.replaceState(null,'','#agents');
+      $('#agents').scrollIntoView();
+    }
+    else if(location.hash==='#editor'||location.hash==='#tutor')history.replaceState(null,'',location.pathname+location.search);
     setOpen(false);
   };
   $('#keys').onclick=()=>{
@@ -254,8 +253,13 @@ function init(){
 
 if(crossOriginIsolated && context && window.OffscreenCanvas && window.Worker) init();
 else {
-  for(const link of document.querySelectorAll('[href="#editor"]'))link.href='#next';
-  if(location.hash==='#editor')area.scrollIntoView();
+  for(const link of document.querySelectorAll('[href="#editor"]'))link.href='#inside';
+  const fallback=$('.try-agent');
+  fallback.href='/parallel.png';
+  fallback.textContent='View desktop graph ↗';
+  if(location.hash==='#checks')$('#agents').scrollIntoView();
+  for(const link of document.querySelectorAll('[href="#tutor"]'))link.href='/hunt.png';
+  if(location.hash==='#editor'||location.hash==='#tutor')$('#inside').scrollIntoView();
   guide.hidden=false;
   hint.textContent='The editor needs a recent browser in a standalone tab. Desktop walkthroughs are available below.';
   panel.hidden=false;panel.classList.add('unsupported');

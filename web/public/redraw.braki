@@ -1,0 +1,20 @@
+// Preview from a trusted Neoblood checkout with braki run redraw.braki --plan.
+// Use Braki with OpenCode support, Git, Python 3 and configured agent CLIs.
+// https://github.com/kbrock84/braki/tree/0d61796aa53ce2c3c9c0d08eb1af712eb032648c
+// Start from a clean checkout. Review each prompt. Agent calls can be billable.
+// The final command formats Braki's result map from stdin. No source files are edited.
+diagram[Neoblood   /   Trace a slow redraw](right dark)
+rev = run("Pin revision", "git rev-parse --short HEAD")
+host = opencode("Event loop", "At ${rev}, read src/terminal/host.blood. Where is a repaint requested? Return one line number only.")
+layout = gpt("Pane layout", "At ${rev}, read src/terminal/layout.blood. Where is pane width recalculated? Return one line number only.")
+view = claude("Code painting", "At ${rev}, read src/terminal/view.blood. Where might drawing repeat work? Return one line number only.")
+target = opencode("Pick a target", "Inspect src/terminal/ at host.blood:${host}, layout.blood:${layout} and view.blood:${view}. Pick one redraw hotspot. Return only file.blood:line.")
+fix = gpt("Plan a fix", "Read src/terminal/${target}. Propose the smallest change to reduce redraws and explain the tradeoff.")
+test = claude("Regression test", "Read src/terminal/${target}. Design a regression test for stale cells after a resize. Give inputs and expected output.")
+bench = grok("Benchmark", "Read src/terminal/${target}. Specify a repeatable benchmark for the proposed redraw optimization, with one metric.")
+bundle = run("Export JSON", "python3 -m json.tool")
+
+{rev} > {host}, {layout}, {view}
+{host}, {layout}, {view} > {target}
+{target} > {fix}, {test}, {bench}
+{fix}, {test}, {bench} > {bundle}
