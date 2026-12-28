@@ -1,6 +1,6 @@
 diagram[Neoblood   /   Linux x86-64 and Apple Silicon](down dark)
 
-editor = group[make](row gap 54 red) {
+editor = group[make build   /   editor only](row gap 54 red) {
   source = [Pinned Blood | Reuse or verify download](round red 234x74)
   app = terminal[./neoblood | Native editor and file host](round red 234x74)
   {source} > {app}
@@ -10,7 +10,7 @@ workflows = group[make with-braki   /   adds](row gap 54 purple) {
   runner = terminal[.blood/bin/braki | Workflows and LSP](round purple 234x74)
   {graph} > {runner}
 }
-worker = group[make full   /   also adds](row gap 54 teal) {
+worker = group[make   /   default adds all three](row gap 54 teal) {
   journal = [Worker compiler | Pinned drip.blood source](round teal 234x74)
   drip = terminal[.blood/bin/drip | Start separately](round teal 234x74)
   {journal} > {drip}

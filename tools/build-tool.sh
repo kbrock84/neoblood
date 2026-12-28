@@ -30,7 +30,7 @@ if [[ -x "$root/bin/$tool" && $(readlink "$root/bin/$tool") == "../$key" ]]; the
 fi
 
 if [[ $tool == braki ]] && ! command -v "${NODE:-node}" >/dev/null; then
-    echo "Braki's build needs Node.js 22.12+ on PATH or NODE=/path/to/node" >&2
+    echo "Braki needs Node.js 22.12+ on PATH or NODE=/path/to/node. Use make build for the editor alone." >&2
     exit 1
 fi
 echo "Building $repo at $rev with Blood $version"

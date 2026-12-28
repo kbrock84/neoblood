@@ -25,6 +25,7 @@ jobs:
       - name: Build with the system Make
         run: |
           /usr/bin/make
+          test -x .blood/bin/braki && test -x .blood/bin/drip
           .blood/bin/blood --version
           ./neoblood --measure
           git diff --exit-code -- package.blood package.lock

@@ -1,5 +1,5 @@
 # Blood writes its local incremental store in .blood/. Keep it on local storage.
-.DEFAULT_GOAL := build
+.DEFAULT_GOAL := full
 .NOTPARALLEL:
 .PHONY: deps build with-braki full full-test dev run test check smoke ci measure diagrams delivery-plan delivery-test demo install-user demo-clients demo-languages workflow-test agent-test
 
@@ -25,7 +25,7 @@ with-braki: build
 
 full: with-braki
 	bash tools/build-tool.sh drip
-	@echo "Ready: ./neoblood, .blood/bin/braki and .blood/bin/drip"
+	@echo "Ready  ./neoblood  ./.blood/bin/braki  ./.blood/bin/drip"
 
 full-test: full workflow-test agent-test
 	printf '%s\n' 'opencode("Review", "Preview only")' | .blood/bin/braki check - --safe
@@ -35,7 +35,7 @@ full-test: full workflow-test agent-test
 dev: deps
 	$(BLOOD) build --dev -o neoblood
 
-demo: build
+demo: full
 	bash tools/neoblood --demo
 
 install-user: build

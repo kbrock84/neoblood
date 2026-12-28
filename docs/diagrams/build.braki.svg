@@ -3,9 +3,9 @@
 <rect width="100%" height="100%" fill="#11151c"/>
 <text x="301" y="41.25" font-size="18" font-weight="600" text-anchor="middle" fill="#e9edf3">Neoblood / Linux x86-64 and Apple Silicon</text>
 <g transform="translate(301 63)">
-<rect x="-277" y="0" width="554" height="127" rx="10" fill="#1b181f" stroke="#78363d" stroke-width="1.5"/><text x="-265" y="20.75" font-size="13" font-weight="600" text-anchor="start" fill="#e6c1c7">make</text>
+<rect x="-277" y="0" width="554" height="127" rx="10" fill="#1b181f" stroke="#78363d" stroke-width="1.5"/><text x="-265" y="20.75" font-size="13" font-weight="600" text-anchor="start" fill="#e6c1c7">make build / editor only</text>
 <rect x="-277" y="159" width="554" height="127" rx="10" fill="#171926" stroke="#51427d" stroke-width="1.5"/><text x="-265" y="179.75" font-size="13" font-weight="600" text-anchor="start" fill="#cfc8ed">make with-braki / adds</text>
-<rect x="-277" y="318" width="554" height="127" rx="10" fill="#121c23" stroke="#205b64" stroke-width="1.5"/><text x="-265" y="338.75" font-size="13" font-weight="600" text-anchor="start" fill="#b2d7de">make full / also adds</text>
+<rect x="-277" y="318" width="554" height="127" rx="10" fill="#121c23" stroke="#205b64" stroke-width="1.5"/><text x="-265" y="338.75" font-size="13" font-weight="600" text-anchor="start" fill="#b2d7de">make / default adds all three</text>
 <path d="M-27,74L20.7,74" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M27,74L18,78.05L18,69.95Z" fill="#78869b"/>
 <path d="M-27,233L20.7,233" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M27,233L18,237.05L18,228.95Z" fill="#78869b"/>
 <path d="M-27,392L20.7,392" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M27,392L18,396.05L18,387.95Z" fill="#78869b"/>
