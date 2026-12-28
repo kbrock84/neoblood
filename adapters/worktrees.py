@@ -158,6 +158,9 @@ def _listing(params):
             for path in sorted(found):
                 if path not in extras:
                     extras.update(related(path))
+            # A linked checkout can live in a normally skipped folder.
+            # Preserve exactly the membership we returned on the cold scan.
+            found.update(p for p in extras if p.is_relative_to(base))
             with db:
                 db.execute("INSERT OR REPLACE INTO scans VALUES (?,?,?,?)",
                            (str(base), int(time.time()), limited, json.dumps(list(map(str, found)))))
