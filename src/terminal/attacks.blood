@@ -124,7 +124,7 @@ priv fn rune(mut c: render.blood.Canvas,d: Dungeon,p: u64,at: render.blood.V2) {
 priv fn marked(mut c: render.blood.Canvas,d: Dungeon,p: u64,at: render.blood.V2) {
     let s = d.state
     let aimed = d.aim > 0 && p/WIDTH >= std.num.min(s.hero/WIDTH,d.aim) && p/WIDTH <= std.num.max(s.hero/WIDTH,d.aim)
-    let danger = s.hp > 0 && threatened(d,s,p)
+    let danger = threatened(d,s,p)
     if aimed || danger {
         let ink = if aimed { GOLD } else { CRIMSON }
         dotbox(mut c,at.x-10.0,at.y-10.0,20.0,20.0,ink,0.38)
@@ -181,8 +181,22 @@ pub fn room_frame(mut c: render.blood.Canvas,d: Dungeon,ms: u64,cam: Camera,smal
     for y in row..std.num.min(row+10,HEIGHT) {
         for x in col..std.num.min(col+16,WIDTH) {
             let p = y*WIDTH+x
+            if p >= LOCK && p <= CHEST { gallery_prop(mut c,s,p,center_of(cam,p)) }
             if ground(d,p) { marked(mut c,d,p,center_of(cam,p)) }
         }
+    }
+    for rat in [true,false] {
+        let prev = if rat { last.rat } else { last.wisp }
+        let next = if rat { s.rat } else { s.wisp }
+        if next == 0 {
+            if live && prev != 0 { burst(mut c,center_of(cam,prev),t,ROSE) }
+            continue
+        }
+        let at = center_of(cam,next)
+        let lunge = live && prowling(d,last) && close_to(prev,last.hero)
+        if lunge { at = along(at,old,(t*3.14).sin()*0.72) }
+        else if live { at = along(center_of(cam,prev),at,t*2.5) }
+        prowler(mut c,at,rat,lunge || prowling(d,s),s.hero%WIDTH < next%WIDTH)
     }
     if live && d.effect == "cut" {
         for j in d.low..d.high+1 {
@@ -237,6 +251,16 @@ pub fn room_frame(mut c: render.blood.Canvas,d: Dungeon,ms: u64,cam: Camera,smal
         streak(mut c,source.plus(point(-10.0,10.0)),source.plus(point(k-10.0,10.0-k)),TEXT)
     }
     if hit { burst(mut c,source,t,CRIMSON) }
+    if live && s.broken > last.broken { burst(mut c,center_of(cam,LOCK+last.broken),t,ROSE) }
+    if live && s.looted && !last.looted { burst(mut c,dest,t,GOLD) }
+    if live && d.target > 0 && d.effect != "substitute" {
+        let goal = center_of(cam,d.target)
+        let tip = along(player,goal,(t*3.14159).sin())
+        let beam = tip.minus(player).limit(22.0)
+        streak(mut c,tip.minus(beam),tip,0x147c77)
+        if t >= 0.45 { burst(mut c,goal,(t-0.45)*2.0,MINT) }
+        familiar(mut c,d.effect,tip,t)
+    }
     if live && !(far && cast) {
         for p in [last.a,last.b] {
             if p != 0 && !ward(s,p) { burst(mut c,center_of(cam,p),t,GOLD) }

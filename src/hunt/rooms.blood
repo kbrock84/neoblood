@@ -20,6 +20,12 @@ pub struct Turn {
     rest: u64 = 0
     split: bool = false
     searched: bool = false
+    broken: u64 = 0
+    looted: bool = false
+    mana: u64 = 1
+    cast: bool = false
+    rat: u64 = 0
+    wisp: u64 = 0
 }
 
 pub struct Dungeon {
@@ -30,6 +36,10 @@ pub struct Dungeon {
     stairs: u64 = 0
     tiles: Vec<u8> = []
     name: str = ""
+    verse: str = ""
+    difficulty: str = "normal"
+    nest: u64 = 0
+    target: u64 = 0
     state: Turn = Turn {}
     last: Turn = Turn {}
     rewind: bool = true
@@ -127,7 +137,7 @@ pub fn dungeon(depth: u64,seed: u64 = 1,life: u64 = 5) -> Dungeon {
         hubs.push(p)
     }
     // Always teach the first strike in an unobstructed lane.
-    let spawn = 4*WIDTH+3
+    let spawn = HOME
     hall(mut d,spawn,hubs[0],true)
     hall(mut d,spawn,spawn+7,true)
     d.state.hero = spawn
@@ -169,6 +179,10 @@ pub fn dungeon(depth: u64,seed: u64 = 1,life: u64 = 5) -> Dungeon {
         d.state.a = options[i]
         d.state.b = options[(i+1+roll(mut r,options.len()-1))%options.len()]
     }
+    add_gallery(mut d)
+    d.state.rat = RAT_NEST
+    d.nest = hubs[7]-1
+    d.state.wisp = d.nest
     d.last = d.state
     d
 }

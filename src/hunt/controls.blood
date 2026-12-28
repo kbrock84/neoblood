@@ -67,7 +67,9 @@ pub fn play(mut d: Dungeon,k: u32) {
         return
     }
     if k == ENTER && s.hp == 0 && s.hero == d.stairs && d.prefix.is_empty() {
+        let difficulty = d.difficulty.clone()
         d = dungeon(d.depth+1,d.seed,s.life)
+        d.difficulty = move difficulty
         return
     }
     if d.prefix.starts_with("/") {
@@ -106,6 +108,7 @@ pub fn play(mut d: Dungeon,k: u32) {
     let n = std.num.max(d.count,1u64)
     let prefix = std.mem.take(mut d.prefix)
     d.count = 0
+    if gallery_key(mut d,k,n,prefix) { return }
     if prefix == "Ctrl-W" { twin(mut d,k); return }
     if prefix == "f" || prefix == "F" { jump(mut d,prefix.byte(0).to_u32(),k,n); return }
     if prefix == "d" {
@@ -118,7 +121,7 @@ pub fn play(mut d: Dungeon,k: u32) {
     }
     if k == 'h' || k == 'j' || k == 'k' || k == 'l' { walk(mut d,k,n) }
     else if k == ENTER { take_turn(mut d,s.hero,"wait") }
-    else if s.hp > 0 && k == 'x' { take_turn(mut d,s.hero,"strike") }
+    else if k == 'x' { take_turn(mut d,s.hero,"strike") }
     else if skill >= 7 && k == 23 { d.prefix = "Ctrl-W" }
     else if skill >= 2 && (k == 'w' || k == 'b') { jump(mut d,k,0,n) }
     else if skill >= 3 && (k == 'f' || k == 'F') { d.prefix = std.text.from_scalar(k) }
