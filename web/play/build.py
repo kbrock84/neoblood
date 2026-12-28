@@ -29,7 +29,7 @@ def build(work):
         ['bash', 'tools/toolchain.sh', '0.0.22'], cwd=root, text=True).strip()
     env = os.environ.copy()
     env.pop('BLOOD_TOOLCHAIN', None)
-    run(compiler, '--frozen', 'pkg', 'fetch', env=env)
+    run(compiler, 'pkg', 'fetch', env=env)
     run(compiler, 'build', 'neoblood', '--target', 'wasm32-unknown-unknown',
         '--emit', 'cdylib', '-o', 'neoblood.wasm', env=env)
     run('node', here / 'test.mjs', work / 'neoblood.wasm')

@@ -53,7 +53,7 @@ else
     entry=(--release)
 fi
 cp package.lock "$stage/locked"
-"$compiler" --frozen pkg fetch
+"$compiler" pkg fetch
 cmp "$stage/locked" package.lock
 "$compiler" build "${entry[@]}" -o "$stage/$tool"
 cmp "$stage/locked" package.lock

@@ -15,7 +15,7 @@ BRAKI ?= $(if $(wildcard .blood/bin/braki),./.blood/bin/braki,braki)
 PYTHON ?= python3
 
 deps:
-	$(BLOOD) --frozen pkg fetch
+	$(BLOOD) pkg fetch
 
 build: deps
 	$(BLOOD) build --release -o neoblood
