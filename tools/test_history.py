@@ -138,8 +138,12 @@ def exercise(home, here, sample):
         # A path match must not outrank a conversation title.
         send("red", "Enter")
         expect("Use deep black", "Ctrl-R resume")
+        tm("resize-window", "-x", "44", "-y", "26")
         send("C-r")
-        expect("RESUME ORIGINAL", str(home / "other project"))
+        dialog = expect("RESUME ORIGINAL", "Allow folder reads and edits")
+        # The approval must display the complete path even when it wraps.
+        assert "".join(str(home / "other project").split()) in "".join(dialog.split()), dialog
+        tm("resize-window", "-x", "125", "-y", "32")
         send("n")
         expect("TRANSCRIPT")
         send("C-r", "y")
