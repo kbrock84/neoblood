@@ -1,0 +1,194 @@
+namespace neoblood
+
+priv fn shell_sgr(mut style: terminal.Style,args: Vec<u64>) {
+    let i = 0u64
+    while i < args.len() {
+        let v = args[i]
+        i += 1
+        if v == 0 { style = ink(TEXT,BASE); continue }
+        if v == 39 { style.fg = terminal.hex_color(TEXT); continue }
+        if v == 49 { style.bg = terminal.hex_color(BASE); continue }
+        if v == 38 || v == 48 {
+            if i == args.len() { break }
+            let color = terminal.Color.Default
+            if args[i] == 5 && i+1 < args.len() {
+                color = terminal.palette(std.num.min(args[i+1],255).to_u8())
+                i += 2
+            } else if args[i] == 2 && i+3 < args.len() {
+                color = terminal.rgb(std.num.min(args[i+1],255).to_u8(),std.num.min(args[i+2],255).to_u8(),
+                    std.num.min(args[i+3],255).to_u8())
+                i += 4
+            } else { break }
+            if v == 38 { style.fg = color } else { style.bg = color }
+        } else if v >= 30 && v <= 37 || v >= 90 && v <= 97 {
+            style.fg = terminal.ansi((if v < 90 { v-30 } else { v-82 }).to_u8())
+        } else if v >= 40 && v <= 47 || v >= 100 && v <= 107 {
+            style.bg = terminal.ansi((if v < 100 { v-40 } else { v-92 }).to_u8())
+        } else {
+            let flag = match v {
+                1 => terminal.ATTR_BOLD
+                2 => terminal.ATTR_DIM
+                22 => terminal.attr_with(terminal.ATTR_BOLD,terminal.ATTR_DIM)
+                3 | 23 => terminal.ATTR_ITALIC
+                4 | 24 => terminal.ATTR_UNDERLINE
+                7 | 27 => terminal.ATTR_REVERSE
+                8 | 28 => terminal.ATTR_HIDDEN
+                9 | 29 => terminal.ATTR_STRIKE
+                _ => terminal.ATTR_NONE
+            }
+            style.attr = if v >= 20 { terminal.attr_without(style.attr,flag) } else { terminal.attr_with(style.attr,flag) }
+        }
+    }
+}
+
+priv fn shell_mode(mut t: Shell,n: u64,on: bool) {
+    if n == 1 { t.cursor_keys = on }
+    if n == 7 { t.screen.wrap = on }
+    if n == 25 { t.visible = on }
+    if n == 2004 { t.bracketed = on }
+    if (n == 1049 || n == 1047 || n == 47) && on == t.saved.lines.is_empty() {
+        let w = t.screen.cols
+        let h = t.screen.lines.len()
+        std.mem.swap(mut t.screen,mut t.saved)
+        if !on { t.saved = ShellScreen {} }
+        shell_size(mut t,w,h)
+    }
+}
+
+priv fn shell_shift(mut row: ShellRow,x: u64,w: u64,n: u64,right: bool,style: terminal.Style) {
+    if row.cells.len() < w { row.cells.reserve(w-row.cells.len()) }
+    while row.cells.len() < w { row.cells.push(ShellCell {}) }
+    for i in 0..(w-x) {
+        let dst = if right { w-1-i } else { x+i }
+        if (right && dst >= x+n) || (!right && dst+n < w) {
+            let src = if right { dst-n } else { dst+n }
+            let cell = std.mem.take(mut row.cells[src].text)
+            let width = row.cells[src].width
+            let tone = row.cells[src].style
+            row.cells[dst] = ShellCell {text:move cell,style:tone,width}
+        } else { row.cells[dst] = ShellCell {style} }
+    }
+}
+
+priv fn shell_csi(mut t: Shell,c: u8) {
+    let args: Vec<u64> = [0]
+    let private = t.params.starts_with("?")
+    for b in t.params.chars() {
+        let j = args.len()-1
+        if b == ';' { args.push(0) }
+        else if b >= '0' && b <= '9' { args[j] = std.num.min(65535u64,args[j]*10+b.to_u64()-48) }
+        else if b != '?' { return }
+    }
+    if private {
+        if c == 'h' || c == 'l' { for v in args { shell_mode(mut t,v,c == 'h') } }
+        return
+    }
+    let w = t.screen.cols
+    let h = t.screen.lines.len()
+    let x = std.num.min(t.screen.x,w-1)
+    let y = t.screen.y
+    let a = args[0]
+    let b = if args.len() > 1 { args[1] } else { 0u64 }
+    let n = std.num.max(1u64,a)
+    let style = t.screen.style
+    if c == 'm' { shell_sgr(mut t.screen.style,args); return }
+    if c == 'n' && t.pending.len() < 65536 {
+        if a == 6 { t.pending.push_str("\x1b[${y+1};${x+1}R") }
+        if a == 5 { t.pending.push_str("\x1b[0n") }
+        return
+    }
+    t.screen.x = x
+    if c == 'A' || c == 'F' { t.screen.y -= std.num.min(y,n) }
+    if c == 'B' || c == 'E' || c == 'e' { t.screen.y = std.num.min(y+n,h-1) }
+    if c == 'F' || c == 'E' { t.screen.x = 0 }
+    if c == 'C' || c == 'a' { t.screen.x = std.num.min(x+n,w-1) }
+    if c == 'D' { t.screen.x -= std.num.min(x,n) }
+    if c == 'G' || c == 96 { t.screen.x = std.num.min(n,w)-1 }
+    if c == 'H' || c == 'f' || c == 'd' {
+        t.screen.y = std.num.min(n,h)-1
+        if c != 'd' { t.screen.x = std.num.clamp(b,1,w)-1 }
+    }
+    if c == 's' { t.screen.sx = x; t.screen.sy = y }
+    if c == 'u' { t.screen.x = std.num.min(t.screen.sx,w-1); t.screen.y = std.num.min(t.screen.sy,h-1) }
+    if c == 'J' && a == 3 { t.history.clear(); t.oldest = 0 }
+    if (c == 'J' || c == 'K') && a <= 2 {
+        let from = if c == 'K' || a == 0 { y } else { 0u64 }
+        let end = if c == 'K' || a == 1 { y+1 } else { h }
+        for i in from..end {
+            let lo = if i == y && a == 0 { x } else { 0u64 }
+            let hi = if i == y && a == 1 { x+1 } else { w }
+            shell_erase(mut t.screen.lines[i],lo,hi,style)
+        }
+    }
+    if c == 'X' { shell_erase(mut t.screen.lines[y],x,std.num.min(x+n,w),style) }
+    if c == '@' || c == 'P' { shell_shift(mut t.screen.lines[y],x,w,n,c == '@',style) }
+    if c == 'r' && n < h && (b == 0 || (b > n && b <= h)) {
+        t.screen.top = n-1
+        t.screen.bottom = if b == 0 { h-1 } else { b-1 }
+        t.screen.x = 0
+        t.screen.y = 0
+    }
+    if c == 'L' || c == 'M' || c == 'S' || c == 'T' {
+        let start = if c == 'L' || c == 'M' { y } else { t.screen.top }
+        if start >= t.screen.top && start <= t.screen.bottom {
+            for _ in 0..std.num.min(n,t.screen.bottom-start+1) { shell_scroll(mut t,start,c == 'L' || c == 'T') }
+        }
+    }
+}
+
+// Keep only bounded CSI parameters across reads. Consume OSC, DCS, APC
+// and other string payloads without retaining or forwarding their bytes.
+pub fn shell_output(mut t: Shell,bytes: [u8]) {
+    let i = 0u64
+    while i < bytes.len {
+        let c = bytes[i]
+        i += 1
+        if t.parser >= 3 {
+            if c == 7 || (t.parser == 4 && c == 92) { t.parser = 0 }
+            else { t.parser = if c == 27 { 4u8 } else { 3u8 } }
+            continue
+        }
+        if c == 27 { t.parser = 1; t.params.clear(); t.utf8.clear(); continue }
+        if t.parser == 1 {
+            if c == '[' { t.parser = 2; continue }
+            if c == ']' || c == 'P' || c == '_' || c == '^' || c == 'X' { t.parser = 3; continue }
+            if c >= 32 && c < 48 { continue }
+            t.parser = 0
+            if c == 'D' || c == 'E' { shell_lf(mut t); if c == 'E' { t.screen.x = 0 } }
+            if c == 'M' {
+                if t.screen.y == t.screen.top { shell_scroll(mut t,t.screen.top,true) }
+                else if t.screen.y > 0 { t.screen.y -= 1 }
+            }
+            if c == '7' || c == '8' { shell_csi(mut t,if c == '7' { 115u8 } else { 117u8 }) }
+            if c == 'c' {
+                let w = t.screen.cols
+                let h = t.screen.lines.len()
+                t.screen = ShellScreen {}
+                shell_size(mut t,w,h)
+            }
+            continue
+        }
+        if t.parser == 2 {
+            if c >= 64 && c <= 126 { t.parser = 0; if t.params.len() < 128 { shell_csi(mut t,c) } }
+            else if c >= 32 && c < 64 && t.params.len() < 128 { t.params.push(std.text.from_scalar(c.to_u32())) }
+            continue
+        }
+        if c < 128 {
+            t.utf8.clear()
+            if c == 13 { t.screen.x = 0 }
+            else if c >= 10 && c <= 12 { shell_lf(mut t) }
+            else if c == 8 && t.screen.x > 0 { t.screen.x -= 1 }
+            else if c == 9 { t.screen.x = std.num.min((t.screen.x/8+1)*8,t.screen.cols-1) }
+            else if c >= 32 && c < 127 { shell_put(mut t,std.text.from_scalar(c.to_u32()),1) }
+            continue
+        }
+        if c >= 192 { t.utf8.clear() }
+        t.utf8.push_byte(c)
+        let first = t.utf8.view_of()[0]
+        let want = if first >= 240 { 4u64 } else if first >= 224 { 3u64 } else { 2u64 }
+        if t.utf8.len() < want { continue }
+        let s = t.utf8.to_str() ?? "�"
+        t.utf8.clear()
+        if is_text(s) { shell_put(mut t,s,std.num.min(2u64,ui.tokens.str_width_range_with(s,0,s.len(),.Unicode,4))) }
+    }
+}

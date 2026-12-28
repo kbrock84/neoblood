@@ -66,6 +66,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
     defer { for i in 0..ws.tabs.len() { unlock(mut ws.tabs[i]) } }
     reserve(mut e)
     defer { unlock(mut e) }
+    defer { Linux.pty_shutdown() }
     if attached { start_parallel(mut ws.desk,mut e,ws.tabs,e.file.path.clone()) }
     let input = std.bytes.Bytes.new()
     let frame = 0u64
@@ -94,6 +95,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
         ws.cols = w.to_u64()
         ws.rows = h.to_u64()
         e.modal.height = std.num.max(1u64,window_page(ws,e))
+        if poll_shells(mut ws,mut e) { dirty = true }
         ws.win.dock_below = w < 94
         if !ws.desk.show { ws.win.dock = false }
         if ws.refresh { preview(mut ws.viewer); ws.refresh = false }
@@ -234,8 +236,10 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
             let now = std.perf.now_ns()
             ((std.num.max(now,layer.due) - now + 999999)/1000000).to_i32()
         } else if ws.desk.alive && (running(ws.desk) > 0 || ws.desk.diff.request != 0 || ws.picker.request != 0) { 25i32 } else { 100i32 }
-        let ready = std.os.term_poll(0i32, 1i16, wait)
-        if ready == -4i32 { continue }
+        // Never let background output flush or postpone an incomplete Escape.
+        let ready = if scr.esc_due != 0 || ws.terminals == 0 { std.os.term_poll(0i32, 1i16, wait) }
+            else { Linux.pty_wait(wait) }
+        if ready == -4i32 || ready == 2 { continue }
         if ready < 0 { break }
         // An empty read tells the decoder to flush a timed-out Escape. Once a
         // reply prefix is identifiable, let the outstanding probe bound the
@@ -263,6 +267,13 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                     querying = reply[2] != '6'
                     dirty = true
                 }
+                continue
+            }
+            if page == .Edit && live_shell(ws,e) {
+                if ev is .Key {code,kind,mods,..} && kind != terminal.KEY_RELEASE {
+                    shell_key(mut e,scr.rx.view_span(scr.keys.last_span),code,mods)
+                } else if ev is .Paste {span} { shell_paste(mut e,scr.rx.view_span(span)) }
+                dirty = true
                 continue
             }
             if ev is .Key { code, kind, mods, .. } && kind != terminal.KEY_RELEASE {

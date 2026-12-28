@@ -298,6 +298,28 @@ Use `8 Space w >` to add eight columns. Press `Space w` to see your active short
 
 The layout supports two editor views. A split without a filename shares the document and undo history and keeps separate cursor positions. A narrow terminal temporarily shows the active buffer only. While split, `:q` and `:q!` close a view and keep buffers in `Space fb`. When you focus the task dock, use j/k to scroll, n for the next task, and Esc to resume editing. Hiding the dock leaves tasks running.
 
+## Use a terminal buffer
+
+Press `Space bt` in Normal mode to open a [terminal](docs/diagrams/terminal.braki.svg) below the file. It starts your `$SHELL` (or `/bin/sh`) in the current Neoblood directory. Each terminal has its own process, working directory and history. No tmux session is required.
+
+| Action | Keys or command |
+| --- | --- |
+| Start a new shell below or on the right | `:term` or `:vert term` |
+| Run a command and keep its output and exit status | `:term make test` |
+| Interrupt the foreground job | `Ctrl-C` in Terminal mode |
+| Switch to Normal mode | `Ctrl-\` then `Ctrl-N` |
+| Browse the captured output | `gg`, `G`, `/pattern`, `n`, `v`, `y` |
+| Resume shell input | `i` or `:startinsert` |
+| Move to the file above or on the left | `Space wk` or `Space wh` in Normal mode |
+| Hide a running terminal and return later | `Space bt` in Normal mode, then `Space bt` from the file |
+| Choose among shells and files | `Space fb` |
+| Hide a running shell or close a finished one | `:q` in Normal mode |
+| Stop and remove the current terminal | `:bd!` |
+
+Terminal mode sends keys directly to the program, including Esc and Ctrl-W. Normal mode freezes a read-only snapshot of the screen and up to 1,024 earlier rows. Output continues while you browse, edit another buffer or hide the terminal. `:qa` warns about running terminals. `:qa!` stops them and discards unsaved changes.
+
+The native editor supports text, ANSI colors, cursor movement, alternate screens and bracketed paste. Nested terminal graphics and mouse reporting are unsupported. The browser playground cannot launch local shells.
+
 ## Explore a project
 
 ![Native browser with Blood syntax preview](docs/project.png)

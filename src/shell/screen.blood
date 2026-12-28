@@ -1,0 +1,167 @@
+namespace neoblood
+
+// PTY output is data for a cell grid, never output to the outer terminal.
+pub struct ShellCell {
+    text: str = " "
+    style: terminal.Style = ink(TEXT,BASE)
+    width: u64 = 1
+}
+pub struct ShellRow { cells: Vec<ShellCell> = [] }
+pub struct ShellScreen {
+    lines: Vec<ShellRow> = []
+    cols: u64 = 0
+    x: u64 = 0
+    y: u64 = 0
+    top: u64 = 0
+    bottom: u64 = 0
+    wrap: bool = true
+    sx: u64 = 0
+    sy: u64 = 0
+    style: terminal.Style = ink(TEXT,BASE)
+}
+
+pub struct Shell {
+    id: i32 = -1 // -1 ordinary document, 0 finished, positive PTY handle
+    title: str = ""
+    screen: ShellScreen = ShellScreen {}
+    saved: ShellScreen = ShellScreen {}
+    history: Vec<str> = []
+    oldest: u64 = 0
+    visible: bool = true
+    cursor_keys: bool = false
+    bracketed: bool = false
+    prefix: bool = false
+    input: bool = false
+    stale: bool = false
+    parser: u8 = 0
+    params: str = ""
+    utf8: std.bytes.Bytes = std.bytes.Bytes.new()
+    pending: std.bytes.Bytes = std.bytes.Bytes.new()
+    buf: Vec<u8> = []
+}
+
+pub fn shell_line(row: ShellRow) -> str {
+    let s = ""
+    for cell in row.cells { s.push(cell.text) }
+    let end = s.len()
+    while end > 0 && s.byte(end-1) == ' ' { end -= 1 }
+    s[0..end].clone()
+}
+
+priv fn remember_row(mut t: Shell,index: u64) {
+    if !t.saved.lines.is_empty() { return }
+    let line = shell_line(t.screen.lines[index])
+    if t.history.len() < 1024 { t.history.push(move line) }
+    else {
+        t.history[t.oldest] = move line
+        t.oldest = (t.oldest+1)%1024
+    }
+}
+
+pub fn shell_size(mut t: Shell,w: u64,h: u64) {
+    if w == 0 || h == 0 { return }
+    if t.screen.y >= h {
+        let drop = t.screen.y+1-h
+        for i in 0..drop { remember_row(mut t,i) }
+        for i in 0..h {
+            let cells = std.mem.take(mut t.screen.lines[i+drop].cells)
+            t.screen.lines[i].cells = move cells
+        }
+        t.screen.y = h-1
+    }
+    while t.screen.lines.len() > h { let _ = t.screen.lines.pop() ?? return }
+    if t.screen.lines.len() < h { t.screen.lines.reserve(h-t.screen.lines.len()) }
+    while t.screen.lines.len() < h { t.screen.lines.push(ShellRow {}) }
+    for row in mut t.screen.lines {
+        while row.cells.len() > w { let _ = row.cells.pop() ?? return }
+    }
+    t.screen.cols = w
+    t.screen.x = std.num.min(t.screen.x,w-1)
+    t.screen.top = 0
+    t.screen.bottom = h-1
+}
+
+pub fn shell_scroll(mut t: Shell,first: u64,down: bool) {
+    let last = t.screen.bottom
+    if first > last { return }
+    if down {
+        let i = last
+        while i > first {
+            let cells = std.mem.take(mut t.screen.lines[i-1].cells)
+            t.screen.lines[i].cells = move cells
+            i -= 1
+        }
+        t.screen.lines[first].cells.clear()
+    } else {
+        if first == 0 && last+1 == t.screen.lines.len() { remember_row(mut t,0) }
+        for i in first..last {
+            let cells = std.mem.take(mut t.screen.lines[i+1].cells)
+            t.screen.lines[i].cells = move cells
+        }
+        t.screen.lines[last].cells.clear()
+    }
+}
+
+pub fn shell_lf(mut t: Shell) {
+    if t.screen.y == t.screen.bottom { shell_scroll(mut t,t.screen.top,false) }
+    else if t.screen.y+1 < t.screen.lines.len() { t.screen.y += 1 }
+    t.screen.x = std.num.min(t.screen.x,t.screen.cols-1)
+}
+
+pub fn shell_erase(mut row: ShellRow,x: u64,end: u64,style: terminal.Style) {
+    if x >= end { return }
+    if x > 0 && x < row.cells.len() && row.cells[x].width == 0 { row.cells[x-1] = ShellCell {} }
+    if end < row.cells.len() && row.cells[end].width == 0 { row.cells[end] = ShellCell {} }
+    if row.cells.len() < end { row.cells.reserve(end-row.cells.len()) }
+    while row.cells.len() < end { row.cells.push(ShellCell {}) }
+    for i in x..end { row.cells[i] = ShellCell {style} }
+}
+
+pub fn shell_put(mut t: Shell,s: str,width: u64) {
+    let w = t.screen.cols
+    if width == 0 {
+        if t.screen.x == 0 { return }
+        let at = t.screen.x-1
+        let y = t.screen.y
+        if at >= t.screen.lines[y].cells.len() { return }
+        if at > 0 && t.screen.lines[y].cells[at].width == 0 { at -= 1 }
+        if t.screen.lines[y].cells[at].text.len() < 48 { t.screen.lines[y].cells[at].text.push(s) }
+        return
+    }
+    if t.screen.x+width > w {
+        if !t.screen.wrap { t.screen.x = w-1 }
+        else { t.screen.x = 0; shell_lf(mut t) }
+    }
+    let x = t.screen.x
+    let y = t.screen.y
+    if x+width > w { return }
+    let style = t.screen.style
+    shell_erase(mut t.screen.lines[y],x,x+width,style)
+    t.screen.lines[y].cells[x] = ShellCell {text:s.clone(),style,width}
+    if width == 2 { t.screen.lines[y].cells[x+1] = ShellCell {text:"",width:0} }
+    t.screen.x += width
+}
+
+// Freeze a searchable, read-only view for Normal mode. The child continues
+// writing into the live screen while the cursor is in scrollback.
+pub fn shell_normal(mut e: Editor) {
+    e.insert = false
+    e.shell.stale = false
+    e.shell.input = false
+    e.shell.prefix = false
+    let text = ""
+    let count = e.shell.history.len()
+    for i in 0..count {
+        let line = e.shell.history[(i+e.shell.oldest)%count]
+        text.push(line)
+        text.push("\n")
+    }
+    for i in 0..e.shell.screen.lines.len() {
+        if i > 0 { text.push("\n") }
+        text.push(shell_line(e.shell.screen.lines[i]))
+    }
+    e.row = count+e.shell.screen.y
+    e.byte = 0
+    e.modal = Modal {}
+    e.doc = ui.doc.Document.new(move text,.{edits:0,bytes:0})
+}

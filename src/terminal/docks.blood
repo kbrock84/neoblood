@@ -84,6 +84,7 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,layer: Pictu
         let n = ws.tabs.len()+1
         label(mut g,w-13,0,13,"  $n TABS   ",GOLD,PANEL)
     }
+    if is_terminal(e) { shell_bar(mut g,e) }
     draw_desk(mut g,e,ws.desk,pixels)
     if !ws.tree.label.is_empty() && !e.tutorial && !divided && !ws.desk.show && w >= 58 {
         let size = std.num.min(34u64,w/3)

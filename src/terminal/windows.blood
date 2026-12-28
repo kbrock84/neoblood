@@ -11,12 +11,18 @@ pub fn window_page(ws: Workspace,e: Editor) -> u64 {
 }
 
 priv fn caption(mut g: terminal.Grid,x: u64,y: u64,width: u64,e: Editor,active: bool) {
-    let path = if is_demo(e) { "viewport.blood" } else if is_scratch(e) { "[Scratch]" } else { e.file.path.clone() }
+    let path = if is_terminal(e) { e.shell.title.clone() } else if is_demo(e) { "viewport.blood" } else if is_scratch(e) { "[Scratch]" } else { e.file.path.clone() }
     let role = if active { "EDIT" } else { "VIEW" }
     let flag = if e.dirty { "+" } else { "" }
     let bg = if active { LINE } else { PANEL }
     fill(mut g,x,y,width,1,bg)
     label(mut g,x+1,y,width-2,"$role   /   $flag$path",if active { ROSE } else { SOFT },bg)
+}
+
+pub fn pane_area(win: Windows,w: u64,h: u64,second: bool) -> Layout {
+    let cut = window_cut(win,if win.horizontal { h-2 } else { w })
+    if win.horizontal { return .{code:w,body:if second { h-3-cut } else { cut-1 }} }
+    .{code:if second { w-cut } else { cut-1 },body:h-3}
 }
 
 pub fn draw_windows(mut g: terminal.Grid,ws: Workspace,e: Editor) {
@@ -30,10 +36,8 @@ pub fn draw_windows(mut g: terminal.Grid,ws: Workspace,e: Editor) {
     let y = if ws.win.lower { top } else { 0u64 }
     let px = left-x
     let py = top-y
-    let first = Layout { code:if horizontal { w } else { cut-1 },body:if horizontal { cut-1 } else { h-3 } }
-    let second = Layout { code:w-left,body:h-3-top }
-    let area = if ws.win.lower { second } else { first }
-    let peer = if ws.win.lower { first } else { second }
+    let area = pane_area(ws.win,w,h,ws.win.lower)
+    let peer = pane_area(ws.win,w,h,!ws.win.lower)
     terminal.hide_cursor(mut g)
     fill(mut g,0,0,w,h,BASE)
     if !horizontal { fill(mut g,cut-1,0,1,h-2,LINE) }

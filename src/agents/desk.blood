@@ -279,6 +279,7 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str) needs { Adapter } {
 }
 
 priv fn decide(mut t: Task,mut e: Editor,accept: bool) {
+    if accept && is_terminal(e) { e.note = "Read-only terminal"; return }
     if t.edits.is_empty() { e.note = "No patch"; return }
     if accept {
         let p = t.edits[0]

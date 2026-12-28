@@ -42,6 +42,12 @@ Neoblood owns editing, window focus and drawing. External tools propose changes 
 
 [Full-size SVG](workspace.braki.svg)
 
+## Terminal buffers
+
+[![A local shell writes into a Blood cell grid. Visible panes follow live output, hidden buffers continue running and Normal mode provides searchable scrollback.](terminal.braki.svg)](terminal.braki)
+
+[Full-size SVG](terminal.braki.svg)
+
 ## Code navigation and review
 
 [![Counts and operators follow a motion through a buffer, a search or a file jump.](motions.braki.svg)](motions.braki)
