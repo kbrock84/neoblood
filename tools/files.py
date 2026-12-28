@@ -184,7 +184,7 @@ with TemporaryDirectory(prefix="nb-files-", dir="/tmp") as tmp:
         reference = run(["nvim", "--clean", "-i", "NONE", "-n", "--headless",
                          str(file),
                          f'+silent execute "normal! {trace.replace("<Esc>", chr(92)+"<Esc>")}"',
-                         "+lua print(vim.api.nvim_get_current_line())", "+qa!"],
+                         "+lua io.stdout:write(vim.api.nvim_get_current_line())", "+qa!"],
                         text=True, capture_output=True, check=True, timeout=5)
         with editing(file):
             if "<Esc>" in trace:
@@ -194,6 +194,6 @@ with TemporaryDirectory(prefix="nb-files-", dir="/tmp") as tmp:
             else:
                 send(trace)
             send(":wq", "Enter")
-        assert file.read_text() == reference.stderr.strip("\n"), (trace, file.read_text(), reference.stderr)
+        assert file.read_text() == reference.stdout.strip("\n"), (trace, file.read_text(), reference.stdout)
 
 print("File creation, UTF-8 editing, permissions, write failures and conflict checks passed.")
