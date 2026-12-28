@@ -1,0 +1,10 @@
+// Run from a Git checkout with a commit. Braki makes one worktree for this run.
+// Set an explicit model with (can edit, model provider/model) on the first step.
+// Approving a prompt can send project files to OpenCode's provider and incur charges.
+diagram[OpenCode   /   Implement and review](right dark)
+
+patch = opencode("Patch", "Improve the first paragraph of README.md for a new contributor. Edit only README.md.")(can edit)
+review = opencode("Check", "Read README.md. Report any new claim unsupported by the project.")
+diff = run("Diff", "git diff -- README.md")
+
+{patch} > {review}, {diff}

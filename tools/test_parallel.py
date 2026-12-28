@@ -1,4 +1,4 @@
-"""Real Braki process and terminal. The three agent executables are local fixtures."""
+"""Real Braki process and terminal. The agent executables are local fixtures."""
 from pathlib import Path
 from shlex import quote
 from subprocess import check_output
@@ -75,6 +75,55 @@ def saved_workflow():
     expect("Start project workflow", "R-1 / job.braki")
     send("d")
     expect("Declined")
+
+
+def editable_workflow():
+    project = tmp / "project"
+    project.mkdir()
+    workflow = project / "edit.braki"
+    source = (repo / "examples/opencode-edit.braki").read_text()
+    workflow.write_text(source.replace(")(can edit)", ")(can edit, model localdev/tiny)"))
+    (project / "README.md").write_text("initial")
+    for args in (["init", "-q"], ["add", "."], ["commit", "-qm", "start"]):
+        check_output(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", *args], cwd=project)
+    (project / "README.md").write_text("uncommitted")
+    opencode = tmp / "opencode"
+    opencode.write_text("""#!/usr/bin/env python3
+import sys, os, json
+from pathlib import Path
+if sys.argv[1] == '--version':
+    print('opencode v2.6.7')
+    sys.exit()
+mode = sys.argv[sys.argv.index('--agent')+1]
+rules = json.loads(os.environ['OPENCODE_CONFIG_CONTENT'])['agents'][mode]['permissions']
+assert any(r['action']=='edit' and r['effect']=='allow' for r in rules) == (mode=='build')
+note = Path('README.md')
+if mode == 'build':
+    assert note.read_text() == 'initial'
+    assert sys.argv[sys.argv.index('--model')+1] == 'localdev/tiny'
+    note.write_text('edited')
+else:
+    assert mode == 'plan' and note.read_text() == 'edited'
+print(json.dumps({'type':'step_start'}))
+print(json.dumps({'type':'text','part':{'type':'text','text':'OK'}}))
+print(json.dumps({'type':'step_finish','part':{'reason':'stop'}}))
+""")
+    opencode.chmod(0o755)
+    tm("new-session", "-d", "-x", "136", "-y", "34",
+       f'export HOME="$PWD" BRAKI_HOME="$PWD/notes" PATH="$PWD:$PATH"; '
+       f'cd project && {quote(str(repo / "neoblood"))} --workflow edit.braki')
+    expect("Start project workflow", "separate Git worktree")
+    send("y", "Enter")
+    expect("opencode@localdev/tiny", "can edit the Git worktree", "Allow once")
+    send("y", "Enter")
+    expect("opencode@default", "read only", "Allow once")
+    send("y", "Enter")
+    expect("Run once in Git worktree?", "git diff -- README.md")
+    send("y", "Enter")
+    expect("3/3 done", "changes are on the branch braki/")
+    assert (project / "README.md").read_text() == "uncommitted"
+    [candidate] = (tmp / "notes/runs").glob("*/copy/README.md")
+    assert candidate.read_text() == "edited"
 
 
 def run():
@@ -199,6 +248,10 @@ with TemporaryDirectory(prefix="nb-agents-") as folder:
         tm("kill-server")
     try:
         saved_workflow()
+    finally:
+        tm("kill-server")
+    try:
+        editable_workflow()
     finally:
         tm("kill-server")
     try:

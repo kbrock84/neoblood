@@ -24,18 +24,20 @@ def contract():
         raise AssertionError(change)
 
 
-async def exchange():
-    plan = dict(type="plan", steps=[dict(step=0, label="Review", what="gpt", edits=False)],
+async def exchange(provider, model, edits=False):
+    plan = dict(type="plan", steps=[dict(step=0, label="Review", what=provider, edits=edits)],
                 edges=[], conditional=False)
+    if provider == "opencode":
+        assert board(plan)[0]["tool"] == "OpenCode"
     start = dict(type="question", kind="permission", id=1, step=None)
-    ask = dict(type="question", kind="permission", id=2, step=0, agent="gpt",
-               prompt="Review the code", edits=False, model="")
+    ask = dict(type="question", kind="permission", id=2, step=0, agent=provider,
+               prompt="Review the code", edits=edits, model=model)
     run = dict(type="started", step=0)
     done = dict(type="finished", step=0, seconds=0.1, result="x" * 9000, code=None)
     end = dict(type="ended", worked=True)
     good = [start, ask, run, done, end]
     for events in [good, [start, run], [start, ask, run, end], [start, ask, run, done],
-                   [start, dict(ask, id=1)], [start, dict(ask, edits=True)],
+                   [start, dict(ask, id=1)], [start, dict(ask, edits=not edits)], [start, dict(ask, agent="other")],
                    [start, dict(ask, prompt="x" * 300)], [start, dict(ask, prompt="bad\ntext")],
                    [start, ask, run, run], [start, ask, run, dict(done, code=1), end]]:
         stdout = asyncio.StreamReader()
@@ -51,11 +53,15 @@ async def exchange():
         else:
             assert events is good
             assert job.ask.await_count == 2
-            assert "Review / gpt@" in job.ask.call_args.args[0]
+            assert f"Review / {provider}@{model or 'default'}" in job.ask.call_args.args[0]
+            assert ("Git worktree" in job.ask.call_args_list[0].args[0]) == edits
+            assert ("can edit the Git worktree" if edits else "read only") in job.ask.call_args.args[0]
             assert "more in :log" in job.emit.call_args_list[3].args[0]
             assert "Braki run notes" in job.emit.call_args.args[0]
 
 
 contract()
-asyncio.run(exchange())
+for provider in ("gpt", "claude", "grok", "opencode"):
+    for edits in (False, True):
+        asyncio.run(exchange(provider, "localdev/tiny" if provider == "opencode" else "", edits))
 print("Parallel plan, scope, approval, duplicate and missing event checks passed")
