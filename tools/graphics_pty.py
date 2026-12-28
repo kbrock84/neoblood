@@ -23,7 +23,24 @@ def read(fd, seconds):
     buf = bytearray()
     until = time.monotonic() + seconds
     while select([fd], [], [], max(0, until - time.monotonic()))[0]:
-        buf.extend(os.read(fd, 65536))
+        chunk = os.read(fd, 65536)
+        if not chunk:
+            break
+        buf.extend(chunk)
+    # A time slice can end inside the first base64 chunk. Finish the editor's
+    # save-cursor / restore-cursor envelope before handing it to frames().
+    deadline = time.monotonic() + 5
+    start = buf.rfind(b"\x1b7")
+    while start >= 0 and buf.find(b"\x1b8", start) < 0:
+        left = deadline - time.monotonic()
+        if left <= 0 or not select([fd], [], [], left)[0]:
+            raise AssertionError("incomplete graphics packet")
+        chunk = os.read(fd, 65536)
+        if not chunk:
+            raise AssertionError("EOF inside graphics packet")
+        last = len(buf) - 1
+        buf.extend(chunk)
+        start = max(last, buf.rfind(b"\x1b7", last))
     return bytes(buf)
 
 
@@ -33,6 +50,7 @@ def frames(data):
     for header, chunk in re.findall(rb"\x1b_G([^;\\\x1b]+);([a-zA-Z0-9+/=]*)\x1b\\", data):
         attrs = dict(field.split("=") for field in header.decode().split(","))
         if not parts:
+            assert attrs.get("a") == "T", ("orphan graphics continuation", header)
             first = attrs
         parts.append(chunk)
         if attrs["m"] == "0":

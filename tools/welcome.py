@@ -73,7 +73,9 @@ with session(132, 27, args=("--demo",)) as fd:
     os.write(fd, b"\x1b[6;999;999t")
     assert not read(fd, 0.08), "unbounded cell size"
     os.write(fd, b"\x1b[6;29")
-    time.sleep(0.055)  # A WSL read can split the reply past the Escape timeout.
+    # Stall across a complete 150 ms host poll. The packet must stay buffered
+    # and the trailing j must still arrive as a normal motion.
+    assert not read(fd, 0.22), "partial size reply leaked into the editor"
     os.write(fd, b";13tj")
     data = wait_for(fd, b"\x1b8")
     assert b"6:" in data and b"a=d,d=I" in data
