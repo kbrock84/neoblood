@@ -1,8 +1,8 @@
-diagram[Neoblood   /   Choose a build](down dark)
+diagram[Neoblood   /   Linux x86-64 and Apple Silicon](down dark)
 
 editor = group[make](row gap 54 red) {
   source = [Blood 0.0.22 | Editor and render.blood](round red 234x74)
-  app = terminal[./neoblood | Standalone editor](round red 234x74)
+  app = terminal[./neoblood | Native editor and file host](round red 234x74)
   {source} > {app}
 }
 workflows = group[make with-braki   /   adds](row gap 54 purple) {

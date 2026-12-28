@@ -51,7 +51,9 @@ from importlib.util import find_spec
 # The worker launches the system interpreter in isolated mode, which can
 # have a different package set to a developer's active virtual environment.
 from subprocess import run
-rich = run(["/usr/bin/python3", "-I", "-c",
+import os
+interpreter = os.environ.get("NEOBLOOD_PYTHON", "/usr/bin/python3") if sys.platform == "darwin" else "/usr/bin/python3"
+rich = run([interpreter, "-I", "-c",
             "from importlib.util import find_spec;raise SystemExit(not all(find_spec(m) for m in ('markdown_it','pygments')))"]).returncode == 0
 with patch("transcript.markdown", side_effect=ImportError):
     assert json.loads(render("## untouched"))[0]["parts"][0]["text"] == "## untouched"

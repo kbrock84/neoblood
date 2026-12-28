@@ -11,11 +11,11 @@ reference = run(
      "+lua vim.api.nvim_set_current_line('    cols - gutter')",
      "+lua vim.api.nvim_win_set_cursor(0, {1, 4})",
      f"+execute \"normal! {trace}\\<Esc>\"",
-     "+lua print(vim.api.nvim_get_current_line():sub(5) .. '|' .. vim.fn.col('.'))",
+     "+lua io.stdout:write(vim.api.nvim_get_current_line():sub(5) .. '|' .. vim.fn.col('.'))",
      "+qa!"],
     text=True, capture_output=True, check=True, timeout=5
 )
-expected, col = reference.stderr.strip().split("|")
+expected, col = reference.stdout.strip().split("|")
 assert (expected, col) == ("coQs - gutter", "7")
 
 with TemporaryDirectory(prefix="nb-term-", dir="/tmp") as tmp:

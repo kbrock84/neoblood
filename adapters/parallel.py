@@ -14,7 +14,7 @@ GROUPS = [
     [("Signature", "grep -n available src/viewport.blood"),
      ("Coverage", "grep -n assert src/viewport.blood"),
      ("Underflow", "grep -n 'cols - gutter' src/viewport.blood")],
-    [("Guard", "sed -i 's/cols - gutter/cols - std.num.min(cols, gutter)/' src/viewport.blood")],
+    [("Guard", "sed -i.bak 's/cols - gutter/cols - std.num.min(cols, gutter)/' src/viewport.blood")],
     [(name, f"python3 -I check.py {cols} {gutter}") for name, cols, gutter in
      [("Standard", 80, 6), ("Narrow", 4, 6), ("Equal", 6, 6), ("Empty", 0, 0)]],
     [("Verify", "blood test")],
