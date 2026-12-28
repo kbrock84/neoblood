@@ -506,11 +506,23 @@ or run `braki run examples/team-review.braki --plan` before sending anything.
 OpenCode uses its configured model. Append `(model provider/model)` to the
 `opencode(...)` step to choose a specific ID from `opencode models`.
 
+Set the model and edit permission independently on each `opencode()`, `gpt()`,
+`claude()` or `grok()` step. A step without `can edit` reads files. Add
+`(can edit)` to request writes, or `(can edit, model provider/model)` to
+choose both. Neoblood shows you the provider, model, access and prompt
+before dispatch.
+
+Try `:parallel examples/opencode-edit.braki` to [edit and review a
+README](examples/opencode-edit.svg) using OpenCode. When any step requests
+edits, Braki runs the entire workflow in a separate Git worktree at HEAD.
+Uncommitted changes stay in the original checkout. Review the diff and use
+`:log` to find the retained branch and worktree. Nothing merges automatically.
+
 The [three-provider example](examples/parallel-review.braki) needs installed,
 signed-in Codex, Claude and Grok CLIs. Braki checks executable versions before
-asking to start. Commands have your local permissions. Read-only agents can
+asking to start. Commands have your local permissions. Agents can
 send project contents to their provider and incur charges. Check each prompt.
-The adapter accepts unconditional command and read-only agent graphs with
+The adapter accepts unconditional command and agent graphs with
 up to five stages, four sibling steps per fork and a single join. Use short
 printable ASCII labels and prompts. Long or unsupported requests fail closed.
 This is an attached session with a 90-second decision limit and a 15-minute

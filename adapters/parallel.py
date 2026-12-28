@@ -66,8 +66,10 @@ def board(plan):
     if not 1 <= len(steps) <= 20 or plan.get("conditional") is not False:
         raise ValueError("Use 1-20 unconditional steps")
     for step in steps.values():
-        if step["edits"] or step["what"] not in TOOLS:
-            raise ValueError("Use local commands or read-only agents")
+        if step["what"] not in TOOLS or type(step.get("edits")) is not bool:
+            raise ValueError("Expected a supported step and an explicit edit scope")
+        if step["what"] == "runs a command" and step["edits"]:
+            raise ValueError("Only agent steps can request edits")
     parents = {i: set() for i in steps}
     for a, b in plan["edges"]:
         if a not in steps or b not in steps:
@@ -91,8 +93,17 @@ def board(plan):
     raise ValueError("Use up to five stages with up to four branches per fork and a single join")
 
 
+async def worktree_log(job, stream):
+    # Braki v1 reports retained edits on stderr. Only structured stdout can ask
+    # for permission or change run status.
+    async for line in stream:
+        if line.startswith((b"working in a copy: ", b"changes are on the branch braki/")):
+            job.emit(line.decode(errors="replace").strip())
+
+
 async def follow(job, graph, root, allow):
-    proc = await job.start(["braki", "run", str(graph), "--stdio", *allow], cwd=root)
+    proc = await job.start(["braki", "run", str(graph), "--stdio", *allow], cwd=root, stderr=asyncio.subprocess.PIPE)
+    notes = asyncio.create_task(worktree_log(job, proc.stderr))
     try:
         await relay(job, proc, bool(allow))
     finally:
@@ -104,7 +115,8 @@ async def follow(job, graph, root, allow):
                 proc.stdin.close()
                 await asyncio.wait_for(proc.wait(), .3)
             except (ProcessLookupError, asyncio.TimeoutError):
-                pass
+                notes.cancel()
+        await asyncio.gather(notes, return_exceptions=True)
 
 
 async def relay(job, proc, demo):
@@ -117,7 +129,8 @@ async def relay(job, proc, demo):
     rows = board(plan)
     job.emit(json.dumps(rows, separators=(",", ":")), "graph")
     names = {row["index"]: row["name"] for row in rows}
-    agents = {s["step"]: s["what"] for s in plan["steps"] if s["what"] != "runs a command"}
+    agents = {s["step"]: s for s in plan["steps"] if s["what"] != "runs a command"}
+    editing = any(s["edits"] for s in agents.values())
     starts, finished = {}, set()
     origin = None
     question = 0
@@ -132,16 +145,24 @@ async def relay(job, proc, demo):
                 raise ValueError("Unexpected Braki decision")
             question += 1
             if i is None and question == 1:
-                prompt = ("Run grep, wc, sed and Python/Blood checks on a temporary demo copy?"
-                          if demo else "Start project workflow? Each command and agent needs approval.")
+                if demo:
+                    prompt = "Run grep, wc, sed and Python/Blood checks on a temporary demo copy?"
+                elif editing:
+                    prompt = ("Start project workflow in a separate Git worktree at HEAD? "
+                              "Agents can request edits. Each step needs approval.")
+                else:
+                    prompt = "Start project workflow? Each command and agent needs approval."
             elif i in names and question > 1:
                 if i in agents:
-                    if event.get("agent") != agents[i] or event.get("edits") is not False:
+                    agent = agents[i]
+                    if event.get("agent") != agent["what"] or event.get("edits") is not agent["edits"]:
                         raise ValueError("Agent scope changed")
                     model = event["model"] or "default"
-                    prompt = f"{agents[i]}@{model} may read and send project files (billable). Send once? " + event["prompt"]
+                    scope = "can edit the Git worktree" if agent["edits"] else "read only"
+                    prompt = f'{agent["what"]}@{model} / {scope}. May send files (billable). Send once? ' + event["prompt"]
                 else:
-                    prompt = "Run once in " + ("temp" if demo else "project") + "? " + event["command"]
+                    folder = "temp" if demo else "Git worktree" if editing else "project"
+                    prompt = f"Run once in {folder}? " + event["command"]
                 prompt = f"{names[i]} / {prompt}"
                 if not prompt.isascii() or not prompt.isprintable() or len(prompt) > 280:
                     raise ValueError("Request too long or not printable ASCII / refused")
@@ -187,6 +208,8 @@ async def relay(job, proc, demo):
             raise ValueError("Declined" if denied else "Braki stopped / " + names.get(i, "decision"))
     if await proc.wait() or not success or finished != set(names) or denied:
         if not question:
+            if editing:
+                raise ValueError("Preflight failed / check Git HEAD, Braki and provider CLIs")
             raise ValueError("Preflight failed / check Braki and provider CLIs")
         raise ValueError("Declined" if denied else "Run incomplete")
 
