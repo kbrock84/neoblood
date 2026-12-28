@@ -78,7 +78,7 @@ else:
         else:
             expect("REVIEW STUB")
             assert [json.loads(s) for s in calls.read_text().splitlines()] == [
-                ["run", str(graph), "--plan", "--agent", "gpt"],
+                ["run", str(graph.resolve()), "--plan", "--agent", "gpt"],
                 ["run", "./" + name, "--tui", "--agent", "gpt"]]
         tm("resize-window", "-x", "98", "-y", "24")
         send("q")

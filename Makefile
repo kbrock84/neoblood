@@ -25,6 +25,7 @@ with-braki: build
 
 full: with-braki
 	bash tools/build-tool.sh drip
+	@test -x .blood/bin/braki && test -x .blood/bin/drip || { echo "Incomplete build in $$PWD/.blood/bin" >&2; exit 1; }
 	@echo "Ready  ./neoblood  ./.blood/bin/braki  ./.blood/bin/drip"
 
 full-test: full workflow-test agent-test
