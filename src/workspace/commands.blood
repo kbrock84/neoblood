@@ -6,9 +6,12 @@ pub fn execute(mut e: Editor, command: str) -> bool needs { std.sys.Fs, std.os.L
         let term = if command.len() == 1 { e.modal.find.clone() } else { command[1..command.len()].clone() }
         if command.len() > 1 { e.modal.whole_word = false }
         e.modal.reverse_search = command.starts_with("?")
-        search(mut e,term,e.modal.reverse_search)
+        let count = std.num.max(e.modal.count,1u64)
+        e.modal.count = 0
+        search(mut e,term,e.modal.reverse_search,count)
         return true
     }
+    if substitute(mut e,command) { return true }
     if command == ":recover" { recover(mut e); return true }
     if command == ":forget!" { forget(mut e); return true }
     if command == ":undo" || command == ":redo" { return press(mut e, if command == ":undo" { 'u' } else { 18u32 }) }
@@ -118,6 +121,7 @@ pub fn mapped(e: Editor,key: u32) -> bool {
 }
 
 pub fn dispatch(mut e: Editor, key: u32) -> bool needs { std.sys.Fs, std.os.Libc, Linux } {
+    if e.sub.confirming { confirm_substitute(mut e,key); return true }
     if !e.command.is_empty() {
         if key == ENTER {
             let command = std.mem.take(mut e.command)
@@ -132,6 +136,13 @@ pub fn dispatch(mut e: Editor, key: u32) -> bool needs { std.sys.Fs, std.os.Libc
         return true
     }
     if !e.insert && e.modal.prefix.is_empty() && (key == ':' || key == '/' || key == '?') {
+        e.edit = CommandEdit {}
+        if key == ':' && e.modal.visual { visual_command(mut e); return true }
+        if key == ':' && e.modal.count > 0 {
+            e.command = if e.modal.count == 1 { ":." } else { ":.,.+${e.modal.count-1}" }
+            e.modal.count = 0
+            return true
+        }
         e.command = std.text.from_scalar(key)
         return true
     }

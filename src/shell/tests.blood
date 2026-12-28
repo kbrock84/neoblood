@@ -38,6 +38,11 @@ test "terminal history is bounded, ordered and read-only" {
     shell_normal(mut e)
     assert e.doc.to_str().starts_with("5\n6\n") && e.doc.to_str().ends_with("1029\n")
     assert press(mut e,'x') && press(mut e,'o') && !e.insert
+    e.command = ":%s/1029/longer/gc"
+    assert substitute_preview(e).is_empty()
+    assert substitute(mut e,e.command) && e.note == "Terminal is read-only"
+    assert !e.sub.confirming && e.doc.to_str().ends_with("1029\n")
+    e.command.clear()
     shell_output(mut e.shell,"later")
     assert !e.doc.to_str().contains("later") && !e.dirty
     shell_normal(mut e)

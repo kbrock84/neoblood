@@ -297,6 +297,27 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                     dirty = true
                     continue
                 }
+                // Confirmation owns all input, including Ctrl-C and chat Enter.
+                // Key repeats cannot answer more than one match.
+                let chat = ws.desk.composing && ws.desk.tasks[ws.desk.selected].draft.sub.confirming
+                if e.sub.confirming || chat {
+                    let key = if mods == terminal.MOD_CTRL && code == 'c' { ESC }
+                        else if mods == terminal.MOD_CTRL && code == 'e' { 5u32 }
+                        else if mods == terminal.MOD_CTRL && code == 'y' { 25u32 }
+                        else if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) != 0 { continue }
+                        else { code }
+                    if kind == terminal.KEY_REPEAT || (key != ESC && (w < 36 || h < 10)) { continue }
+                    if chat {
+                        let i = ws.desk.selected
+                        confirm_substitute(mut ws.desk.tasks[i].draft,key)
+                        ws.desk.feedback = ws.desk.tasks[i].draft.note.clone()
+                    } else { confirm_substitute(mut e,key) }
+                    dirty = true
+                    continue
+                }
+                if ws.desk.composing {
+                    if edit_prompt_key(mut ws.desk.tasks[ws.desk.selected].draft,code,mods) { dirty = true; continue }
+                } else if ws.picker.mode.is_empty() && edit_prompt_key(mut e,code,mods) { dirty = true; continue }
                 // The legacy decoder normalizes both ^H (08) and Backspace (7f).
                 // Distinguish them only for leftward navigation in the chat UI.
                 let left = (mods == terminal.MOD_CTRL && code == 'h') ||
@@ -416,9 +437,10 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                 let pasted = std.text.from_utf8_slice(scr.rx.view_span(span)) ?? ""
                 chat_paste(mut ws.desk,pasted)
                 dirty = true
-            } else if ev is .Paste { span } && !ws.desk.full && !ws.viewer.open && ws.picker.mode.is_empty() && e.insert {
+            } else if ev is .Paste { span } && !ws.desk.full && !ws.viewer.open && ws.picker.mode.is_empty() {
                 let pasted = std.text.from_utf8_slice(scr.rx.view_span(span)) ?? ""
-                insert_text(mut e, pasted.replace("\r\n", "\n").replace("\r", "\n"))
+                if e.insert { insert_text(mut e, pasted.replace("\r\n", "\n").replace("\r", "\n")) }
+                else { command_paste(mut e,pasted) }
             }
             dirty = true
         }

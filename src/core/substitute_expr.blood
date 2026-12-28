@@ -1,0 +1,200 @@
+namespace neoblood
+
+// Deliberately data-only. No shell, file, environment or script access.
+struct ExprCursor { at: u64 = 0, line: u64, column: u64, work: u64 }
+
+// Charge intermediate strings across the entire command, including /n.
+// An expression like strlen(repeat('x', 100000)) can have a tiny result.
+pub fn expand_expr(expr: str,groups: Vec<str>,line: u64,column: u64,mut work: u64) -> Option<str> {
+    let p = ExprCursor { line,column,work:work+expr.len() }
+    let value = expression(mut p,expr,groups,0,0) ?? return .None
+    spaces(mut p,expr)
+    if p.at != expr.len() || value.len() > MAX_FILE_BYTES || !is_text(value) { return .None }
+    work = p.work
+    .Some(move value)
+}
+
+priv fn spaces(mut p: ExprCursor,s: str) {
+    while p.at < s.len() && (s.byte(p.at) == ' ' || s.byte(p.at) == 9) { p.at += 1 }
+}
+
+priv fn eat(mut p: ExprCursor,s: str,c: u8) -> bool {
+    spaces(mut p,s)
+    if p.at >= s.len() || s.byte(p.at) != c { return false }
+    p.at += 1
+    true
+}
+
+priv fn quoted(mut p: ExprCursor,s: str) -> str fails { std.Malformed } {
+    let quote = s.byte(p.at)
+    p.at += 1
+    let out = ""
+    while p.at < s.len() {
+        let b = s.byte(p.at)
+        if b == quote {
+            p.at += 1
+            if quote != 39 || p.at == s.len() || s.byte(p.at) != quote { return out }
+        } else if b == 92 && quote == 34 {
+            p.at += 1
+            if p.at >= s.len() { break }
+            let esc = s.byte(p.at)
+            if esc == 'r' || esc == 'n' || esc == 't' {
+                out.push(if esc == 't' { "\t" } else { "\n" })
+                p.at += 1
+                continue
+            }
+            if esc != quote && esc != 92 { fail std.Malformed {at:p.at} }
+        }
+        let next = p.at+std.text.decode_char(s,p.at).len
+        out.push(s[p.at..next])
+        p.at = next
+    }
+    fail std.Malformed {at:p.at}
+}
+
+priv fn decimal(s: str) -> i64 fails { std.Malformed } {
+    std.num.parse_i64(s) ?? fail std.Malformed {at:0}
+}
+
+// A small printf subset for renumbering and formatting captures.
+priv fn formatted(args: Vec<str>) -> str fails { std.Malformed } {
+    if args.is_empty() { fail std.Malformed {at:0} }
+    let fmt = args[0]
+    let at = 0u64
+    let index = 1u64
+    let out = ""
+    while at < fmt.len() {
+        let next = fmt.find_from("%",at) ?? fmt.len()
+        out.push(fmt[at..next])
+        if next == fmt.len() { break }
+        at = next+1
+        if at < fmt.len() && fmt.byte(at) == '%' { out.push("%"); at += 1; continue }
+        let start = at
+        while at < fmt.len() && std.text.is_ascii_digit(fmt.byte(at)) { at += 1 }
+        if at == fmt.len() || index == args.len() { fail std.Malformed {at} }
+        let pad = if fmt.byte(start) == '0' { "0" } else { " " }
+        let width = if start == at { 0u64 } else { std.num.parse_u64(fmt[start..at]) ?? fail std.Malformed {at} }
+        let kind = fmt.byte(at)
+        if width > 4096 || (kind != 's' && kind != 'd') { fail std.Malformed {at} }
+        let value = args[index].clone()
+        if kind == 'd' { let n = decimal(value)?; value = "$n" }
+        let sign = if value.starts_with("-") && pad == "0" && kind == 'd' { 1u64 } else { 0u64 }
+        if sign > 0 { out.push("-") }
+        for _ in value.len()..std.num.max(width,value.len()) { out.push(pad) }
+        out.push(value[sign..value.len()])
+        if out.len() > MAX_FILE_BYTES { fail std.Malformed {at} }
+        index += 1
+        at += 1
+    }
+    if index != args.len() { fail std.Malformed {at} }
+    out
+}
+
+priv fn invoke(p: ExprCursor,name: str,args: Vec<str>,groups: Vec<str>) -> str fails { std.Malformed } {
+    if name == "printf" { return formatted(args)? }
+    if args.len() == 1 {
+        let a = args[0]
+        if name == "submatch" {
+            let n = std.num.parse_u64(a) ?? fail std.Malformed {at:p.at}
+            if n > 9 { fail std.Malformed {at:p.at} }
+            return if n < groups.len() { groups[n].clone() } else { "" }
+        }
+        if name == "line" && a == "." { return "${p.line}" }
+        if name == "col" && a == "." { return "${p.column}" }
+        if name == "toupper" { return std.text.upper(a) }
+        if name == "tolower" { return std.text.lower(a) }
+        if name == "trim" { return a.trim() }
+        if name == "strlen" { return "${a.len()}" }
+        if name == "strchars" {
+            let n = 0u64
+            for _ in a.chars() { n += 1 }
+            return "$n"
+        }
+        if name == "str2nr" { let n = decimal(a)?; return "$n" }
+    }
+    if name == "repeat" && args.len() == 2 {
+        let n = std.num.parse_u64(args[1]) ?? fail std.Malformed {at:p.at}
+        if args[0].is_empty() { return "" }
+        if n > MAX_FILE_BYTES/args[0].len() { fail std.Malformed {at:p.at} }
+        let out = ""
+        for _ in 0..n { out.push(args[0]) }
+        return out
+    }
+    fail std.Malformed {at:p.at}
+}
+
+priv fn primary(mut p: ExprCursor,s: str,groups: Vec<str>,depth: u64) -> str fails { std.Malformed } {
+    if eat(mut p,s,'(') {
+        let inner = expression(mut p,s,groups,depth+1,0)?
+        if !eat(mut p,s,')') { fail std.Malformed {at:p.at} }
+        return inner
+    }
+    if p.at == s.len() { fail std.Malformed {at:p.at} }
+    let start = p.at
+    let c = s.byte(start)
+    if c == 39 || c == 34 { return quoted(mut p,s)? }
+    if c == '-' || c == '+' || std.text.is_ascii_digit(c) {
+        p.at += 1
+        while p.at < s.len() && std.text.is_ascii_digit(s.byte(p.at)) { p.at += 1 }
+        let n = decimal(s[start..p.at])?
+        return "$n"
+    }
+    while p.at < s.len() && std.text.is_ascii_alnum(s.byte(p.at)) { p.at += 1 }
+    let name = s[start..p.at].clone()
+    if name.is_empty() || !eat(mut p,s,'(') { fail std.Malformed {at:p.at} }
+    let args: Vec<str> = []
+    let bytes = 0u64
+    loop {
+        let arg = expression(mut p,s,groups,depth+1,0)?
+        bytes += arg.len()
+        if bytes > MAX_FILE_BYTES || args.len() >= 16 { fail std.Malformed {at:p.at} }
+        args.push(move arg)
+        if !eat(mut p,s,',') { break }
+    }
+    if !eat(mut p,s,')') { fail std.Malformed {at:p.at} }
+    invoke(p,name,args,groups)?
+}
+
+priv fn expression(mut p: ExprCursor,s: str,groups: Vec<str>,depth: u64,level: u64) -> str fails { std.Malformed } {
+    if depth > 24 || p.work > 32*MAX_FILE_BYTES { fail std.Malformed {at:p.at} }
+    let value = primary(mut p,s,groups,depth)?
+    p.work += value.len()
+    if p.work > 32*MAX_FILE_BYTES { fail std.Malformed {at:p.at} }
+    loop {
+        spaces(mut p,s)
+        if p.at == s.len() { break }
+        let op = s.byte(p.at)
+        let weight = if op == '*' || op == '/' || op == '%' { 2u64 }
+            else if op == '+' || op == '-' || op == '.' { 1u64 } else { 0u64 }
+        if weight <= level { break }
+        p.at += 1
+        if op == '.' && p.at < s.len() && s.byte(p.at) == '.' { p.at += 1 }
+        let right = expression(mut p,s,groups,depth+1,weight)?
+        if op == '.' {
+            if value.len()+right.len() > MAX_FILE_BYTES { fail std.Malformed {at:p.at} }
+            value.push(right)
+            continue
+        }
+        let a = decimal(value)?
+        let b = decimal(right)?
+        let result = (if op == '+' { std.i64.checked_add(a,b) ?? fail std.Malformed {at:p.at} }
+            else if op == '-' { std.i64.checked_sub(a,b) ?? fail std.Malformed {at:p.at} }
+            else if op == '*' { std.i64.checked_mul(a,b) ?? fail std.Malformed {at:p.at} }
+            else if op == '/' { std.i64.checked_div(a,b) ?? fail std.Malformed {at:p.at} }
+            else { std.i64.checked_rem(a,b) ?? fail std.Malformed {at:p.at} })
+        value = "$result"
+    }
+    value
+}
+
+test "substitute expressions format captures and reject unsupported or excessive work" {
+    let work = 0u64
+    let groups: Vec<str> = ["abc","10"]
+    assert expand_expr("printf('%03d',submatch(1)+2*3) . toupper(submatch(0))",groups,1,1,mut work) == .Some("016ABC")
+    assert expand_expr("line('.') .. ':' .. col('.')",groups,2,3,mut work) == .Some("2:3")
+    assert expand_expr("repeat('x',999999999)",groups,1,1,mut work).is_none()
+    assert expand_expr("1/0",groups,1,1,mut work).is_none()
+    assert expand_expr("system('unavailable')",groups,1,1,mut work).is_none()
+    work = 32*MAX_FILE_BYTES-100
+    assert expand_expr("strlen(repeat('x',200))",groups,1,1,mut work).is_none()
+}

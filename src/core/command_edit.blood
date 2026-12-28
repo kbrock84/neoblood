@@ -1,0 +1,116 @@
+namespace neoblood
+
+// Keep a byte count to the right of the caret. A fresh prompt or a
+// prefilled Visual range then starts at the end regardless of its length.
+pub struct CommandEdit { tail: u64 = 0, register: bool = false }
+
+pub fn command_at(e: Editor) -> u64 {
+    e.command.len()-std.num.min(e.edit.tail,e.command.len())
+}
+
+pub fn command_paste(mut e: Editor,text: str) {
+    if e.command.is_empty() || text.is_empty() { return }
+    if text.len()+e.command.len() > 4096 || text.contains("\n") || text.contains("\t") || !is_text(text) {
+        e.note = "Expected one command / 4096 bytes"
+        return
+    }
+    let at = command_at(e)
+    let out = e.command[0..at].clone()
+    out.push(text)
+    out.push(e.command[at..e.command.len()])
+    e.command = move out
+}
+
+priv fn word_under_cursor(e: Editor) -> str {
+    let text = e.doc.to_str()
+    let at = cursor_at(e)
+    if !word(text,at) { return "" }
+    let start = at
+    while start > 0 {
+        let prev = std.text.prev_grapheme(text,start)
+        if !word(text,prev) { break }
+        start = prev
+    }
+    while word(text,at) { at = std.text.next_grapheme(text,at) }
+    text[start..at].clone()
+}
+
+priv fn previous_token(s: str,at: u64) -> u64 {
+    let p = at
+    while p > 1 && s.byte(p-1) == ' ' { p -= 1 }
+    if p <= 1 { return 1 }
+    p = std.text.prev_grapheme(s,p)
+    let ident = word(s,p)
+    while p > 1 && s.byte(p-1) != ' ' {
+        let q = std.text.prev_grapheme(s,p)
+        if word(s,q) != ident { break }
+        p = q
+    }
+    p
+}
+
+pub fn edit_prompt_key(mut e: Editor,code: u32,mods: u8) -> bool {
+    if e.command.is_empty() { return false }
+    let ctrl = mods == terminal.MOD_CTRL
+    if code == ESC || ctrl && code == 'c' {
+        e.edit = CommandEdit {}
+        e.command.clear()
+        e.modal.count = 0
+        e.modal.counted = false
+        return true
+    }
+    if e.edit.register {
+        e.edit.register = false
+        let insert = if ctrl && code == 'w' { word_under_cursor(e) }
+            else if code == '/' { e.modal.find.clone() }
+            else if code == 34 { e.modal.register.clone() }
+            else if code == e.modal.slot { e.modal.saved.clone() } else { "" }
+        command_paste(mut e,insert)
+        return true
+    }
+    if code == ENTER { e.edit = CommandEdit {}; return false }
+    let at = command_at(e)
+    let n = e.command.len()
+    if ctrl && code == 'r' { e.edit.register = true }
+    else if code == terminal.KEY_HOME || ctrl && code == 'b' { e.edit.tail = n-1 }
+    else if code == terminal.KEY_END || ctrl && code == 'e' { e.edit.tail = 0 }
+    else if code == terminal.KEY_LEFT {
+        if at > 1 { e.edit.tail = n-std.text.prev_grapheme(e.command,at) }
+    } else if code == terminal.KEY_RIGHT {
+        if at < n { e.edit.tail = n-std.text.next_grapheme(e.command,at) }
+    } else if code == terminal.KEY_DELETE && at < n {
+        let next = std.text.next_grapheme(e.command,at)
+        let out = e.command[0..at].clone()
+        out.push(e.command[next..n])
+        e.command = move out
+        e.edit.tail = n-next
+    } else if code == BACKSPACE || code == terminal.KEY_DELETE || ctrl && (code == 'w' || code == 'u') {
+        if n == 1 && !ctrl { e.command.clear(); return true }
+        if at <= 1 { return true }
+        let from = if ctrl && code == 'u' { 1u64 } else if ctrl && code == 'w' { previous_token(e.command,at) }
+            else { std.text.prev_grapheme(e.command,at) }
+        let out = e.command[0..from].clone()
+        out.push(e.command[at..n])
+        e.command = move out
+    } else if code == terminal.KEY_UP || code == terminal.KEY_DOWN { return true }
+    else if e.edit.tail != 0 && code >= 32 && code <= 0x10ffff && !(code >= 0xe000 && code <= 0xf8ff) &&
+        mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) == 0 {
+        command_paste(mut e,std.text.from_scalar(code))
+    } else { return false }
+    true
+}
+
+test "substitution command line edits keep the delimiter and UTF-8 intact" {
+    let e = file_editor(.{path:"test",baseline:"word next\n"})
+    e.command = ":%s//猫/"
+    for _ in 0..3u64 { assert edit_prompt_key(mut e,terminal.KEY_LEFT,0) }
+    assert edit_prompt_key(mut e,'r',terminal.MOD_CTRL)
+    assert edit_prompt_key(mut e,'w',terminal.MOD_CTRL)
+    assert e.command == ":%s/word/猫/"
+    assert edit_prompt_key(mut e,terminal.KEY_RIGHT,0)
+    assert edit_prompt_key(mut e,terminal.KEY_DELETE,0)
+    command_paste(mut e,"界")
+    assert e.command == ":%s/word/界/"
+    assert !edit_prompt_key(mut e,ENTER,0)
+    assert command_at(e) == e.command.len()
+}

@@ -1,0 +1,31 @@
+namespace neoblood
+
+// Vim's last newline is a file ending, not an extra searchable line.
+pub fn search_matches(e: Editor,pattern: str) -> Vec<u64> fails { SubError } {
+    let text = e.doc.to_str()
+    let length = text.len()-if text.ends_with("\n") { 1u64 } else { 0u64 }
+    let subject = text[0..length]
+    let rows = row_offsets(text)
+    let span = visual_bounds(e.sub.visual,rows,text)
+    let scan = SubScan {spec:SubSpec {pattern:pattern.clone(),first:1,last:rows.len()},
+        rows:move rows,search:true,lo:span.lo,hi:span.hi}
+    scan_matches(mut scan,subject,e.sub.rhs)?
+    std.mem.take(mut scan.positions)
+}
+
+pub fn pattern_search(mut e: Editor,pattern: str,back: bool,count: u64) {
+    let hits = search_matches(e,pattern) catch {
+        SubError {message} => { e.note = message.clone(); return }
+    }
+    if hits.is_empty() { e.note = "No match"; return }
+    let text = e.doc.to_str()
+    let from = cursor_at(e)
+    let start = 0u64
+    while start < hits.len() && (hits[start] < from || (!back && hits[start] == from)) { start += 1 }
+    let n = hits.len()
+    let step = (std.num.max(1u64,count)-1)%n
+    let index = if back { (start+n-1-step)%n } else { (start+step)%n }
+    remember_jump(mut e.modal,from)
+    seek(mut e,text,hits[index])
+    e.note = if back { "?$pattern" } else { "/$pattern" }
+}

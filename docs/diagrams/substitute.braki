@@ -1,0 +1,19 @@
+diagram[Neoblood   /   Find and replace](down dark)
+prompt = terminal[Search or substitute | Pattern and replacement](round red 220x74)
+range = [Line range | Selection, marks or addresses](round red 242x74)
+scan = [Match in Blood | Validate and expand captures](round purple 240x74)
+view = monitor[Preview or count | Leave the buffer untouched](round teal 230x74)
+ask = [Confirm each match | Skip, accept or stop](round purple 226x74)
+batch = [Apply all | One splice across the range](round purple 236x74)
+edit = file[Update the buffer | One undo group](round teal 230x74)
+grid(gap 54x54) {
+  {prompt}, ., {range}
+  ., {scan}, .
+  {view}, {ask}, {batch}
+  ., {edit}, .
+}
+{prompt} > {scan}
+{range} > {scan}
+{scan} > {view}
+{scan} > {ask} > {edit}
+{scan} > {batch} > {edit}

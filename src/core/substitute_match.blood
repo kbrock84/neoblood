@@ -1,0 +1,162 @@
+namespace neoblood
+
+// One ordered scan for /, ?, substitutions and preview. Keep all edits
+// provisional until the entire command, including expressions, validates.
+pub struct SubScan {
+    spec: SubSpec
+    rows: Vec<u64>
+    view: bool = false
+    terminal_lf: bool = false
+    overlap: u64 = 0
+    work: u64 = 0
+    search: bool = false
+    lo: u64 = 0
+    hi: u64 = 0
+    at: u64 = 0
+    stop: u64 = 0
+    seen: u64 = 0
+    lines: u64 = 0
+    last_row: u64 = 1048577
+    last_end: u64 = 1048577
+    bytes: u64 = 0
+    hits: Vec<PreviewHit> = []
+    positions: Vec<u64> = []
+}
+
+priv fn group_text(p: VimPattern,slots: Vec<Option<regex.Span>>,n: u64,s: str) -> str {
+    if n >= p.groups.len() { return "" }
+    let .Some(span) = slots[p.groups[n]] else { return "" }
+    s[span.lo..span.hi].clone()
+}
+
+priv fn expand_hit(rhs: str,p: VimPattern,slots: Vec<Option<regex.Span>>,s: str,row: u64,col: u64,mut work: u64) -> str fails { SubError } {
+    if rhs.starts_with("\\=") {
+        let groups: Vec<str> = []
+        for n in 0..10u64 { groups.push(group_text(p,slots,n,s)) }
+        return expand_expr(rhs[2..rhs.len()],groups,row+1,col+1,mut work)
+            ?? fail SubError {message:"Unsupported or invalid replacement expression"}
+    }
+    if !rhs.contains("\\") && !rhs.contains("&") { return rhs.clone() }
+    let out = ""
+    let i = 0u64
+    let mode = ""
+    let next = ""
+    while i < rhs.len() {
+        let slash = rhs.byte(i) == 92 && i+1 < rhs.len()
+        if slash { i += 1 }
+        let c = take_char(rhs,mut i)
+        if slash && (c == "U" || c == "L") { mode = c.clone(); continue }
+        if slash && (c == "u" || c == "l") { next = c.clone(); continue }
+        if slash && (c == "E" || c == "e") { mode.clear(); next.clear(); continue }
+        if slash && c == "n" { fail SubError {message:"NUL unsupported / use \\r to split lines"} }
+        let text = if !slash && c == "&" { group_text(p,slots,0,s) }
+            else if slash && "0123456789".contains(c) { group_text(p,slots,c.byte(0).to_u64()-48,s) }
+            else if slash && c == "r" { "\n" } else if slash && c == "t" { "\t" } else { c.clone() }
+        let j = 0u64
+        if !next.is_empty() && !text.is_empty() {
+            let ch = take_char(text,mut j)
+            out.push(if next == "u" { ch.upper() } else { ch.lower() })
+            next.clear()
+        }
+        if mode == "U" { out.push(text[j..text.len()].upper()) }
+        else if mode == "L" { out.push(text[j..text.len()].lower()) }
+        else { out.push(text[j..text.len()]) }
+        if out.len() > MAX_FILE_BYTES { fail SubError {message:"1 MiB limit"} }
+    }
+    out
+}
+
+priv fn next_start(s: str,i: u64) -> u64 {
+    if i == s.len() { i+1 } else { std.text.next_grapheme(s,i) }
+}
+
+priv fn collect_hit(mut b: SubScan,p: VimPattern,mut slots: Vec<Option<regex.Span>>,s: str) fails { SubError } {
+    let .Some(full) = slots[0] else { fail SubError {message:"Invalid match"} }
+    if full.lo > b.stop { b.at = b.stop+1; return }
+    for slot in slots {
+        if slot is .Some(span) && (!s.is_char_boundary(span.lo) || !s.is_char_boundary(span.hi)) {
+            fail SubError {message:"Pattern split a Unicode character"}
+        }
+    }
+    let lo = full.lo
+    let hi = full.hi
+    if p.from > 0 && slots[p.from] is .Some(mark) { lo = mark.lo }
+    if p.to > 0 && slots[p.to] is .Some(mark) { hi = mark.lo }
+    if hi < lo { fail SubError {message:"Invalid match boundaries"} }
+    let position = b.at
+    b.at = if hi > full.lo && !b.search { hi } else { next_start(s,full.lo) }
+    if full.hi > b.at || !p.visual.is_empty() {
+        b.overlap += full.hi-full.lo
+        if b.overlap > 8*MAX_FILE_BYTES { fail SubError {message:"Overlapping pattern limit exceeded"} }
+    }
+    for n in p.visual {
+        if slots[n] is .Some(mark) && (mark.lo < b.lo || mark.lo >= b.hi) {
+            b.at = next_start(s,full.lo)
+            return
+        }
+    }
+    if b.search {
+        b.positions.push(lo)
+        return
+    }
+    let row = row_for(b.rows,lo)
+    if hi == lo && (lo == b.last_end || lo == position && row == b.last_row && (lo == s.len() || s.byte(lo) == 10)) { return }
+    if !b.spec.global {
+        b.at = if row+1 >= b.rows.len() { s.len()+1 } else { std.num.max(b.at,b.rows[row+1]) }
+    }
+    if row != b.last_row { b.lines += 1 }
+    b.last_row = row
+    b.last_end = hi
+    b.seen += 1
+    if b.spec.count && !b.spec.rhs.starts_with("\\=") { return }
+    slots[0] = .Some(regex.Span {lo,hi})
+    let text = expand_hit(b.spec.rhs,p,slots,s,row,lo-b.rows[row],mut b.work)?
+    if b.spec.count { return }
+    if b.terminal_lf && hi == s.len() && lo < hi { hi -= 1 }
+    b.bytes = b.bytes-(hi-lo)+text.len()
+    if b.bytes > MAX_FILE_BYTES { fail SubError {message:"1 MiB limit"} }
+    b.hits.push(.{start:lo,end:hi,replacement:move text})
+    if b.view && b.hits.len() >= 256 { b.at = s.len()+1 }
+}
+
+pub fn scan_matches(mut b: SubScan,s: str,previous: str) fails { SubError } {
+    let p = vim_pattern(b.spec.pattern,b.spec.magic,b.spec.ignore,previous)
+        ?? fail SubError {message:"Invalid Vim pattern"}
+    // Saved marks can fall inside a different character after edits.
+    if !p.visual.is_empty() && (b.lo >= b.hi || b.hi > s.len()+1 ||
+        b.lo > s.len() || !s.is_char_boundary(b.lo) ||
+        b.hi <= s.len() && !s.is_char_boundary(b.hi)) { return }
+    // A trailing Visual assertion caps greedy matching at the final
+    // selected character. Captured positions still refer to the full text.
+    let end = if !p.visual.is_empty() && p.visual[p.visual.len()-1] == p.slots &&
+        p.expr.ends_with("()") && b.hi > 0 && b.hi <= s.len() {
+        let bound = ui.doc.boundary(s,b.hi,.Before)
+        if bound > 0 { std.text.prev_grapheme(s,bound) } else { 0u64 }
+    } else { s.len() }
+    let slots: Vec<Option<regex.Span>> = []
+    b.at = b.rows[b.spec.first-1]
+    b.stop = if b.spec.last >= b.rows.len() { s.len() } else { b.rows[b.spec.last]-1 }
+    if b.terminal_lf { b.stop = std.num.min(b.stop,s.len()-1) }
+    b.stop = std.num.min(b.stop,end)
+    if p.rich {
+        // The PCRE engine is needed only for backreferences and lookaround.
+        let re = regex.compile_pcre_with(p.expr,.{case_insensitive:p.icase,multi_line:true})
+            ?? fail SubError {message:"Invalid pattern or unsupported assertion"}
+        let work = re.scratch()
+        while b.at <= b.stop {
+            let found = re.try_captures_at_scratch(s[0..end],b.at,mut work) ?? fail SubError {message:"Pattern limit exceeded"}
+            let .Some(values) = move found else { break }
+            collect_hit(mut b,p,mut values,s)?
+        }
+    } else {
+        let flags = if p.icase { "(?mi)" } else { "(?m)" }
+        let re = regex.pike_unicode("$flags${p.expr}") ?? fail SubError {message:"Invalid pattern or too complex"}
+        let work = re.work()
+        while b.at <= b.stop {
+            let .Some(values) = regex.captures_bytes(re,mut work,s[0..end],b.at) else { break }
+            slots.clear()
+            for i in 0..values.len() { slots.push(values.get(i)) }
+            collect_hit(mut b,p,mut slots,s)?
+        }
+    }
+}

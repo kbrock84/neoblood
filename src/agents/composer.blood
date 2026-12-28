@@ -84,6 +84,7 @@ pub fn pending_context(t: Task) -> bool {
 pub fn chat_paste(mut d: Desk,text: str) {
     let i = d.selected
     if pending_context(d.tasks[i]) { d.feedback = "Connecting / context pending"; return }
+    if !d.tasks[i].draft.command.is_empty() { command_paste(mut d.tasks[i].draft,text); return }
     if d.tasks[i].draft.insert {
         insert_text(mut d.tasks[i].draft,text.replace("\r\n","\n").replace("\r","\n"))
     }
@@ -98,6 +99,7 @@ pub fn chat_key(mut d: Desk,code: u32,mods: u8) needs { Adapter, std.sys.Fs, std
             if d.tasks[i].draft.insert { return }
         }
         d.tasks[i].draft.command.clear()
+        d.tasks[i].draft.edit = CommandEdit {}
         let _ = press(mut d.tasks[i].draft,ESC)
         return
     }
@@ -126,6 +128,10 @@ pub fn chat_key(mut d: Desk,code: u32,mods: u8) needs { Adapter, std.sys.Fs, std
     // the final Enter of :w or :q into an unintended send.
     if key == ENTER && d.tasks[i].draft.command.starts_with(":") {
         let cmd = std.mem.take(mut d.tasks[i].draft.command)
+        if substitute(mut d.tasks[i].draft,cmd) {
+            d.feedback = d.tasks[i].draft.note.clone()
+            return
+        }
         let _ = press(mut d.tasks[i].draft,ESC)
         if cmd == ":q" { d.composing = false }
         else { d.feedback = "Use Ctrl-H to run commands in the editor" }

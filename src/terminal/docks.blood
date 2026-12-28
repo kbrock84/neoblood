@@ -110,6 +110,7 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,layer: Pictu
         fill(mut g,0,h-1,w,1,LINE)
         label(mut g,1,h-1,w-2,"Ctrl-W  h j k l move  w cycle  v/s split  <> +- resize  = equal  o only  c close",ROSE,LINE)
     }
+    if e.sub.confirming { confirm_bar(mut g,e); return }
     if !e.command.is_empty() { command_line(mut g,e) }
     if !ws.picker.mode.is_empty() { draw_picker(mut g,ws.picker) }
 }

@@ -1,0 +1,184 @@
+namespace neoblood
+
+pub struct PreviewHit { start: u64, end: u64, replacement: str }
+
+pub struct Substitution {
+    visual: VisualRange = VisualRange {}
+    pattern: str = ""
+    rhs: str = ""
+    flags: str = ""
+    confirming: bool = false
+    start: u64 = 0
+    end: u64 = 0
+    replacement: str = ""
+    hits: Vec<PreviewHit> = []
+    index: u64 = 0
+    shift: u64 = MAX_FILE_BYTES
+    done: u64 = 0
+}
+
+pub fn visual_command(mut e: Editor) {
+    remember_selection(mut e)
+    e.modal.visual = false
+    e.command = ":'<,'>"
+}
+
+priv fn report(n: u64,rows: u64,count: bool) -> str {
+    let kind = if count { if n == 1 { "match" } else { "matches" } }
+        else if n == 1 { "substitution" } else { "substitutions" }
+    let unit = if rows == 1 { "line" } else { "lines" }
+    "$n $kind on $rows $unit"
+}
+
+// Each accepted batch is one splice. Confirmed batches share a serial so
+// one undo reverts the command. Shift maps the original offsets after 'y'.
+priv fn apply_hits(mut e: Editor,until: u64) -> bool {
+    let s = e.doc.to_str()
+    let shift = e.sub.shift
+    let from = e.sub.index
+    let lo = e.sub.hits[from].start + shift - MAX_FILE_BYTES
+    let hi = e.sub.hits[until-1].end + shift - MAX_FILE_BYTES
+    let left = ui.doc.boundary(s,lo,.Before)
+    let right = ui.doc.boundary(s,hi,.After)
+    let value = ""
+    let at = left
+    for i in from..until {
+        let hit = e.sub.hits[i]
+        value.push(s[at..hit.start+shift-MAX_FILE_BYTES])
+        value.push(hit.replacement)
+        at = hit.end+shift-MAX_FILE_BYTES
+    }
+    let last = left+value.len()
+    value.push(s[hi..right])
+    if s.len()-(right-left)+value.len() > MAX_FILE_BYTES {
+        e.note = "1 MiB limit"
+        return false
+    }
+    if e.sub.visual.first > 0 && (value.contains("\n") || s[left..right].contains("\n")) {
+        e.sub.visual = shifted_visual(e.sub,s,until)
+    }
+    let delta = shift+value.len()-(right-left)
+    update(mut e,.Replace {selection:.{anchor:left,caret:right},text:move value},false)
+    e.sub.shift = delta
+    e.sub.done += until-from
+    let result = e.doc.to_str()
+    let line = motion(result,ui.doc.boundary(result,last,.Before),'0')
+    seek(mut e,result,nonblank(result,line))
+    true
+}
+
+priv fn print_result(mut e: Editor,style: str) {
+    let rows = e.doc.to_str().split("\n")
+    let text = rows[e.row].clone()
+    if style == "#" { e.note = "${e.row+1} $text" }
+    else if style == "l" { e.note = text.replace("\t","^I"); e.note.push("$") }
+    else { e.note = move text }
+}
+
+priv fn ask_substitute(mut e: Editor) {
+    let hit = e.sub.hits[e.sub.index]
+    e.sub.start = hit.start+e.sub.shift-MAX_FILE_BYTES
+    e.sub.end = hit.end+e.sub.shift-MAX_FILE_BYTES
+    e.sub.replacement = hit.replacement.clone()
+    e.sub.confirming = true
+    let start = e.sub.start
+    let text = e.doc.to_str()
+    seek(mut e,text,start)
+}
+
+priv fn finish_substitute(mut e: Editor) {
+    e.sub.confirming = false
+    e.sub.hits.clear()
+    e.sub.replacement.clear()
+    e.sub.index = 0
+}
+
+pub fn confirm_substitute(mut e: Editor,key: u32) {
+    if !e.sub.confirming { return }
+    if key == 5 || key == 25 {
+        if key == 5 && e.modal.top < e.row { e.modal.top += 1 }
+        if key == 25 && e.modal.top > 0 { e.modal.top -= 1 }
+        return
+    }
+    let quit = key == ESC || key == 'q' || key == 3
+    if !quit && key != 'n' && key != 'y' && key != 'l' && key != 'a' { return }
+    let until = if key == 'a' { e.sub.hits.len() } else { e.sub.index+1 }
+    if !quit && key != 'n' && !apply_hits(mut e,until) { finish_substitute(mut e); return }
+    e.sub.index = until
+    if quit || key == 'l' || until == e.sub.hits.len() {
+        e.note = "${e.sub.done} replaced"
+        finish_substitute(mut e)
+    } else { ask_substitute(mut e) }
+}
+
+priv fn candidate(cmd: str) -> bool {
+    if !cmd.starts_with(":") || cmd.len() < 2 { return false }
+    let c = cmd.byte(1)
+    c == 's' || c == '&' || c == '~' || c == 39 || c == 92 || c == '%' || c == '.' || c == '$' ||
+        c == ' ' || c == '+' || c == '-' || c == '/' || c == '?' || c == ',' || c == ';' ||
+        (c >= '0' && c <= '9' && (cmd.contains("s") || cmd.contains("&") || cmd.contains("~")))
+}
+
+priv fn prepare_sub(e: Editor,cmd: str,view: bool) -> SubScan fails { SubError } {
+    let text = e.doc.to_str()
+    let rows = row_offsets(text)
+    let spec = parse_sub(e,cmd,rows)?
+    if view && spec.count { fail SubError {message:""} }
+    // A trailing LF is addressable by explicit multiline patterns, but
+    // does not create a phantom final row for ^ and $.
+    let terminal_lf = text.ends_with("\n") && (spec.pattern.contains("\\n") || spec.pattern.contains("\\_")) &&
+        !spec.pattern.contains("\\%$")
+    let span = visual_bounds(e.sub.visual,rows,text)
+    let b = SubScan {spec:move spec,rows:move rows,lo:span.lo,hi:span.hi,bytes:text.len(),view,terminal_lf}
+    let end = if text.ends_with("\n") && !terminal_lf { text.len()-1 } else { text.len() }
+    scan_matches(mut b,text[0..end],e.sub.rhs)?
+    b
+}
+
+pub fn substitute_preview(e: Editor) -> Vec<PreviewHit> {
+    if is_terminal(e) || !candidate(e.command) || e.doc.len() > 65536 { return [] }
+    let b = prepare_sub(e,e.command,true) ?? return []
+    std.mem.take(mut b.hits)
+}
+
+pub fn substitute(mut e: Editor,cmd: str) -> bool {
+    if !candidate(cmd) { return false }
+    let b = prepare_sub(e,cmd,false) catch {
+        SubError {message} => {
+            if message.is_empty() { return false }
+            e.note = message.clone()
+            return true
+        }
+    }
+    if is_terminal(e) && !b.spec.count {
+        e.note = "Terminal is read-only"
+        return true
+    }
+    if !b.spec.repeat {
+        e.modal.find = b.spec.pattern.clone()
+        e.modal.whole_word = false
+        e.modal.reverse_search = false
+    }
+    e.sub.pattern = b.spec.pattern.clone()
+    e.sub.rhs = b.spec.rhs.clone()
+    e.sub.flags = b.spec.flags.clone()
+    if b.spec.count { e.note = report(b.seen,b.lines,true); return true }
+    if b.hits.is_empty() {
+        e.note = if b.spec.quiet { "" } else { "Pattern not found" }
+        return true
+    }
+    e.sub.index = 0
+    e.sub.done = 0
+    e.sub.shift = MAX_FILE_BYTES
+    e.modal.serial += 1
+    e.modal.visual = false
+    std.mem.swap(mut e.sub.hits,mut b.hits)
+    if b.spec.confirm { ask_substitute(mut e); return true }
+    let total = e.sub.hits.len()
+    if apply_hits(mut e,total) {
+        if b.spec.print.is_empty() { e.note = report(b.seen,b.lines,false) }
+        else { print_result(mut e,b.spec.print) }
+    }
+    finish_substitute(mut e)
+    true
+}

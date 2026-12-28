@@ -85,6 +85,7 @@ smoke: build
 	$(PYTHON) tools/windows.py
 	$(PYTHON) tools/test_terminal.py
 	$(PYTHON) tools/vim.py
+	$(PYTHON) tools/test_substitute.py
 	$(PYTHON) tools/integrations.py
 	$(PYTHON) tools/chat_options.py
 	$(PYTHON) tools/chat_context.py
