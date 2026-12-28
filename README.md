@@ -159,7 +159,10 @@ Press `i`, type a line, press `Esc`, then type `:wq` and press Enter. A missing 
 | `Space e` | Browse files |
 | `Space cc` / `Space ct` | Toggle comments or trim whitespace on a selection |
 | `Space s` | Save the active file |
-| `:w` or `Ctrl-S` | Save |
+| `:w` or `Ctrl-S` | Save the current file |
+| `:w NEW` | Name an unsaved scratch buffer or write a new copy of a named buffer |
+| `:wa`, `:wqa`, `:xa` | Save all modified buffers. The last two also quit |
+| `:qa`, `:qa!` | Quit all, or discard edits and unsent chat drafts and quit |
 | `:q`, normal-mode `q` or `Ctrl-C` | Quit if there are no unsaved file changes |
 | `:wq`, `:q!` | Save and quit, or discard changes and quit |
 
@@ -196,7 +199,9 @@ Use regular UTF-8 files up to 1 MiB. The editor preserves a UTF-8 BOM, LF or CRL
 
 Saving an existing file checks its contents against the last load or save before replacing it atomically. A failed `:wq` leaves the editor open. A new file uses a private staging file and a hard link so a concurrent creator keeps the name. Use a filesystem with hard-link support.
 
-File edits checkpoint into private `~/.neoblood-recovery` snapshots. After interruption use `:recover` or explicitly discard with `:forget!`. For a disk conflict, write a new copy with `:w NEW` and reload with `:e!`. Saves refuse hard links, extended attributes and ownership changes. A concurrent writer can still race the final rename. Recovery is unavailable if another session holds the slot or the state directory is inaccessible.
+File edits checkpoint into private `~/.neoblood-recovery` snapshots. After interruption use `:recover` or explicitly discard with `:forget!`. For a disk conflict, write a new copy with `:w NEW` and reload with `:e!`. For files with extended attributes, Neoblood uses a native clone on macOS and copies `user.*` attributes on Linux. If the filesystem cannot preserve the metadata, the original stays in place. Hard links, ownership changes, special permissions and ACLs still block replacement. A concurrent writer can still race the final rename. Recovery is unavailable if another session holds the slot or the state directory is inaccessible.
+
+[Save and quit](docs/diagrams/save.braki.svg) works across splits and hidden buffers. `:wa` (`:wall`) and `:wqa` (`:wqall`, `:xa`, `:xall`) save modified files one at a time. The first error stops the command and keeps all buffers open. Earlier successful writes stay on disk. Use `Space fb` to reach the failing buffer. `:qa` (`:qall`) and `:wqa` protect unsent chat drafts.
 
 ### Code navigation
 
@@ -425,6 +430,8 @@ The provider returns up to 32 notes with one-based line numbers, optional inclus
 ## Try the review layout
 
 Run `./neoblood --demo` to skip the welcome screen. The demo edits an in-memory scratch buffer. The guided Braki run uses a temporary project. Start with a wide terminal, then resize it to see the outline collapse and the activity pane move below the code.
+
+On large Kitty and Ghostty displays, the workflow graph drops unused margins before lowering raster resolution. The cards keep their spacing and the canvas stays within four megapixels. Run `python3 tools/graph_probe.py` to check the display scale. At `1.000x` each graph pixel maps to one display pixel.
 
 Neoblood rechecks cell dimensions when the terminal resizes. For Kitty or Noctty bridges that omit the size, `RENDER_CELL=13x29 ./neoblood --demo` supplies a 13 by 29 cell.
 

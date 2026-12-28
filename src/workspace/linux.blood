@@ -7,5 +7,5 @@ pub extern service Linux {
     fn peek(path: [u8], mut buf: [u8]) -> i32 = "nb_peek";
     fn reserve(path: [u8], mut out: [u8]) -> i32 = "nb_reserve";
     fn release(fd: i32) = "nb_release";
-    fn replaceable(path: [u8]) -> i32 = "nb_replaceable";
+    fn stage_save(path: [u8], tmp: [u8]) -> i32 = "nb_stage_save";
 }

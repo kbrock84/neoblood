@@ -124,13 +124,18 @@ priv fn step_card(mut c: render.blood.Canvas,font: render.blood.OutlineFont,b: B
 }
 
 
+// The stage and lane limits also determine the largest useful graph canvas.
+priv const STAGE_STRIDE: u64 = 365
+priv const LANE_STRIDE: u64 = 113
+priv const GRAPH_PIXELS: u64 = 4000000
+
 // A validated Braki stage is a single step or up to four parallel steps.
 // Derive the connectors from the same rectangles used to paint the cards.
 priv fn paint_graph(mut c: render.blood.Canvas,mut art: RunArt,steps: Vec<Branch>,selected: u64) {
     let width = c.width.to_f64()/c.scale
     let height = c.height.to_f64()/c.scale
     let stages = steps[steps.len()-1].stage+1
-    let stride = ((width-32.0)/stages.to_f64()).min(365.0)
+    let stride = ((width-32.0)/stages.to_f64()).min(STAGE_STRIDE.to_f64())
     let native = c.cells.rows > 0
     let card = (stride*0.74).min(254.0)
     if native { card = (card/10.0+0.5).floor()*10.0 }
@@ -145,7 +150,7 @@ priv fn paint_graph(mut c: render.blood.Canvas,mut art: RunArt,steps: Vec<Branch
     // the flat panel, with the icon centered on the title's text row.
     let row = if native { height/c.cells.rows.to_f64() } else { 0.0 }
     let space = if native { ((c.cells.rows-1)/(most*2)).to_f64().min(3.0)*2.0*row }
-        else { ((height-54.0)/most.to_f64()).min(113.0) }
+        else { ((height-54.0)/most.to_f64()).min(LANE_STRIDE.to_f64()) }
     let size = if native { row*3.4 } else { (space*0.79).min(82.0) }
     c.background(PANEL)
     for i in 1..(width/16.0).to_u64() {
@@ -197,13 +202,29 @@ priv fn graph_stamp(d: Desk) -> str {
     key
 }
 
+// Once the five stages and four lanes reach maximum spacing, extra
+// terminal cells add only background. Crop that margin BEFORE reducing the
+// raster density. Keep the same ten layout units per column, including on
+// non-square fonts. The surrounding grid already paints the panel color.
+pub fn fit_graph(mut p: Placement) {
+    let cell = p.cell
+    if p.w*p.h*cell.w*cell.h <= GRAPH_PIXELS { return }
+    let width = std.num.min(p.w,(32+5*STAGE_STRIDE+9)/10)
+    let row = 10*cell.h
+    let height = std.num.min(p.h,((54+4*LANE_STRIDE)*cell.w+row-1)/row)
+    p.x += (p.w-width)/2
+    p.y += (p.h-height)/2
+    p.w = width
+    p.h = height
+}
+
 // Keep a whole number of pixels per cell for PixelStream patches. Bound
 // even a 500x200 grid with an unusually large reported font to four MP.
 priv fn graph_cell(p: Placement) -> CellPixels {
     let cell = if p.cell.w == 0 { CellPixels {w:12,h:24} } else { p.cell }
     let area = p.w*p.h*cell.w*cell.h
-    if area <= 4000000 { return cell }
-    let k = (4000000.0/area.to_f64()).sqrt()
+    if area <= GRAPH_PIXELS { return cell }
+    let k = (GRAPH_PIXELS.to_f64()/area.to_f64()).sqrt()
     .{w:(cell.w.to_f64()*k).to_u64(),h:(cell.h.to_f64()*k).to_u64()}
 }
 
@@ -255,6 +276,20 @@ pub fn Pictures.run_frame(mut layer: Pictures,p: Placement,d: Desk,now: u64,dirt
         layer.canvas.damage(render.blood.rect(spot.x-15.0,spot.y-15.0,30.0,30.0))
     }
     true
+}
+
+test "large Ghostty preview and live graph keep native pixels at the measured cell size" {
+    for start in [8u64,4u64] {
+        let p = Placement {art:.Run,w:393,h:95,y:start,cell:CellPixels {w:17,h:34}}
+        fit_graph(mut p)
+        assert p.w == 186 && p.h == 26 && p.x == 103 && p.y == start+34
+        assert graph_cell(p) == p.cell
+        assert p.w*p.h*p.cell.w*p.cell.h <= GRAPH_PIXELS
+    }
+    let small = Placement {art:.Run,w:108,h:17,y:8,cell:CellPixels {w:11,h:23}}
+    let original = small
+    fit_graph(mut small)
+    assert small == original
 }
 
 test "graph cells stay bounded for large or unreported terminal sizes" {

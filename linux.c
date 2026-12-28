@@ -4,6 +4,7 @@
 #include <limits.h>
 #ifdef __APPLE__
 #include <sys/acl.h>
+#include <sys/clonefile.h>
 #else
 #include <linux/openat2.h>
 #include <sys/syscall.h>
@@ -68,33 +69,92 @@ void nb_unpin(int fd) {
     close(fd);
 }
 
-// Renaming an atomic replacement would sever hard links and lose xattrs.
-// Refuse kinds of metadata that save_atomic cannot reproduce.
-int nb_replaceable(const char *p, size_t n) {
-    char path[PATH_MAX];
-    struct stat st, dir;
-    if (!path_of(path,p,n) || lstat(path,&st) || !S_ISREG(st.st_mode) ||
-        st.st_nlink != 1 || st.st_uid != geteuid() || (st.st_mode & 07000) ||
+// The normal atomic writer preserves mode, but cannot transfer extended
+// attributes. Only publish a staged sibling that can keep the metadata.
+enum { NB_PLAIN = -1, NB_UNSAFE = -2, NB_ATTRS = -3, NB_ACL = -4, NB_FLAGS = -5 };
+
 #ifdef __APPLE__
-        st.st_flags || listxattr(path,NULL,0,XATTR_NOFOLLOW) != 0) return 0;
-    acl_t acl = acl_get_file(path,ACL_TYPE_EXTENDED);
-    if (acl) {
-        acl_entry_t entry;
-        int has_acl = acl_get_entry(acl,ACL_FIRST_ENTRY,&entry) == 0;
-        acl_free(acl);
-        if (has_acl) return 0;
-    } else if (errno != ENOENT) return 0;
+static int plain_acl(int fd) {
+    acl_t acl = acl_get_fd_np(fd, ACL_TYPE_EXTENDED);
+    if (!acl) return errno == ENOENT;
+    acl_entry_t entry;
+    int empty = acl_get_entry(acl, ACL_FIRST_ENTRY, &entry) != 0;
+    acl_free(acl);
+    return empty;
+}
+
+// A native clone carries macOS-managed provenance and Finder metadata.
+// Never remove, synthesize or set a provenance attribute ourselves.
+static int stage_attrs(int src, const char *tmp) {
+    ssize_t size = flistxattr(src, NULL, 0, 0);
+    if (size == 0) return NB_PLAIN;
+    if (size < 0 || fclonefileat(src, AT_FDCWD, tmp, 0)) return NB_ATTRS;
+    int fd = open(tmp, O_WRONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
+    if (fd < 0) unlink(tmp);
+    return fd < 0 ? NB_ATTRS : fd;
+}
 #else
-        llistxattr(path,NULL,0) != 0) return 0;
+// Linux has no clonefile equivalent for metadata. Copy only ordinary user
+// attributes. Never transfer capabilities, security labels or ACLs as data.
+static int stage_attrs(int src, const char *tmp) {
+    ssize_t size = flistxattr(src, NULL, 0);
+    if (size == 0) return NB_PLAIN;
+    if (size < 0 || size > XATTR_LIST_MAX) return NB_ATTRS;
+    char *names = malloc(size);
+    if (!names || flistxattr(src, names, size) != size) { free(names); return NB_ATTRS; }
+    int fd = open(tmp, O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC, 0600);
+    if (fd < 0) { free(names); return NB_ATTRS; }
+    for (char *key = names; key < names + size; key += strlen(key) + 1) {
+        unsigned char value[XATTR_SIZE_MAX];
+        ssize_t n = fgetxattr(src, key, value, sizeof value);
+        if (strncmp(key, "user.", 5) || n < 0 || fsetxattr(fd, key, value, n, 0)) {
+            close(fd);
+            unlink(tmp);
+            fd = NB_ATTRS;
+            break;
+        }
+    }
+    free(names);
+    return fd;
+}
 #endif
+
+// Return a descriptor owned by Blood, NB_PLAIN for the normal fast path,
+// or a refusal. Both names are in the already pinned directory.
+int nb_stage_save(const char *p, size_t n, const char *q, size_t m) {
+    char path[PATH_MAX], tmp[PATH_MAX];
+    struct stat st, dir, staged;
+    if (!path_of(path,p,n) || !path_of(tmp,q,m)) return NB_UNSAFE;
+    int src = open(path,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
+    if (src < 0) return NB_UNSAFE;
+    int rc = NB_UNSAFE;
+    if (fstat(src,&st) || !S_ISREG(st.st_mode) || st.st_nlink != 1 ||
+        st.st_uid != geteuid() || (st.st_mode & 07000)) goto done;
     char *slash = strrchr(path,'/');
     if (slash) slash[slash == path] = 0;
-    if (stat(slash ? path : ".", &dir)) return 0;
+    if (stat(slash ? path : ".", &dir)) goto done;
 #ifdef __APPLE__
-    return st.st_gid == dir.st_gid;
+    if (st.st_flags) { rc = NB_FLAGS; goto done; }
+    if (!plain_acl(src)) { rc = NB_ACL; goto done; }
+    if (st.st_gid != dir.st_gid) goto done;
 #else
-    return st.st_gid == ((dir.st_mode & S_ISGID) ? dir.st_gid : getegid());
+    if (st.st_gid != ((dir.st_mode & S_ISGID) ? dir.st_gid : getegid())) goto done;
 #endif
+    rc = stage_attrs(src, tmp);
+    if (rc >= 0 && (fstat(rc,&staged) || !S_ISREG(staged.st_mode) ||
+        staged.st_nlink != 1 || staged.st_ino == st.st_ino ||
+        staged.st_uid != st.st_uid || staged.st_gid != st.st_gid ||
+#ifdef __APPLE__
+        !plain_acl(rc) ||
+#endif
+        fchmod(rc, 0600) || ftruncate(rc, 0))) {
+        close(rc);
+        unlink(tmp);
+        rc = NB_ATTRS;
+    }
+done:
+    close(src);
+    return rc;
 }
 
 // Reserve a private recovery slot per absolute path. The lock survives
