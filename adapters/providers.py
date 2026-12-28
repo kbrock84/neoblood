@@ -21,6 +21,7 @@ PRESETS = {
     "codex": ["codex-acp"],
     "claude": ["claude-agent-acp"],
     "cursor": ["cursor-agent", "acp"],
+    "grok": ["grok", "agent", "stdio"],
 }
 
 
@@ -389,7 +390,14 @@ async def agent(job):
         env = client_env()
         assigned = r["op"] == ":chat" and r.get("project") is True
         if assigned:
-            if not (Path.cwd() / ".git").exists():
+            # Native history can belong to an ordinary directory. Check its
+            # confirmed identity again at send time, even after a rename.
+            origin = r.get("origin")
+            if origin:
+                from worktrees import identity
+                if not r.get("resume") or origin != identity(Path.cwd()):
+                    raise ValueError("Conversation folder changed / reopen history")
+            elif not (Path.cwd() / ".git").exists():
                 raise ValueError("Assigned worktree is no longer available")
             directory = str(Path.cwd())
             env["PWD"] = directory
