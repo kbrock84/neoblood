@@ -142,6 +142,8 @@ def sessions():
         step("echo hi", "back", "Enter")
         step("Enter send", "next", "Escape")
         step("echo next", "Enter")
+        # A visible message chunk can precede the end of the ACP turn.
+        expect("/  ready")
         step("CLOSED", "C-h", ":qa", "Enter")
     finally:
         tm("kill-server")
@@ -171,6 +173,8 @@ def sessions():
         step("Enter send", "isolated", "Escape")
         step("echo isolated", "Enter")
         assert events.read_text().splitlines()[-1].startswith("session/new ") and "nb-acp-" in events.read_text().splitlines()[-1]
+        # A visible message chunk can precede the end of the ACP turn.
+        expect("/  ready")
         step("CLOSED", "C-h", ":qa", "Enter")
     finally:
         tm("kill-server")
