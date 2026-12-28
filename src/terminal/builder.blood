@@ -26,7 +26,7 @@ pub fn draw_builder_prompt(mut g: terminal.Grid,d: Desk,e: Editor) {
     }
     let mode = if draft.insert { "  INSERT  " } else { "  NORMAL  " }
     label(mut g,0,h-2,10,mode,BASE,if draft.insert { CRIMSON } else { MINT })
-    let hint = if draft.insert { "Enter build   Esc normal   Tab example" } else { "Enter build   i edit   Esc back" }
+    let hint = if !draft.command.is_empty() { draft.command.clone() } else if draft.insert { "Enter build   Esc normal   Tab example" } else { "Enter build   i edit   Esc back" }
     label(mut g,12,h-2,w-12,hint,TEXT,LINE)
     let context = if revise { "Sends your request and this draft. The previous version stays in the workspace." }
         else { "Only your request goes to the agent. Review the plan before running it." }

@@ -49,8 +49,16 @@ pub fn built(t: Task) -> bool {
     t.title == ":builder" && t.done && t.state == "done" && !t.graph.is_empty()
 }
 
-priv fn builder_input(mut d: Desk,mut e: Editor,k: u32) needs { Adapter } {
+priv fn builder_input(mut d: Desk,mut e: Editor,k: u32) needs { Adapter, std.sys.Fs, std.os.Libc, Linux } {
     e.note.clear()
+    // Enter terminates a command before it can submit a provider request.
+    if !d.builder.prompt.command.is_empty() {
+        if k != ENTER { let _ = dispatch(mut d.builder.prompt,k); return }
+        let cmd = std.mem.take(mut d.builder.prompt.command)
+        if cmd == ":q" || cmd == ":q!" { d.builder = Builder {} }
+        else { e.note = "Run commands in the editor / :q closes the prompt" }
+        return
+    }
     if k == ESC && !d.builder.prompt.insert && !d.builder.prompt.modal.visual && d.builder.prompt.modal.prefix.is_empty() {
         d.builder = Builder {}
         return
@@ -63,7 +71,7 @@ priv fn builder_input(mut d: Desk,mut e: Editor,k: u32) needs { Adapter } {
         let key = if k == terminal.KEY_LEFT { 'h' } else if k == terminal.KEY_RIGHT { 'l' }
             else if k == terminal.KEY_UP { 'k' } else if k == terminal.KEY_DOWN { 'j' } else { k }
         if key != k && d.builder.prompt.insert { return }
-        let _ = press(mut d.builder.prompt,key)
+        let _ = dispatch(mut d.builder.prompt,key)
         return
     }
     let text = d.builder.prompt.doc.to_str().trim().clone()
