@@ -35,6 +35,10 @@ def exercise(root):
     local("remote", "add", "origin", "https://github.com/example/repo.git")
     (base / "note").write_text("private edits")
     (base / "private").write_text("local only")
+    config = root / ".config/neoblood"
+    config.mkdir(parents=True)
+    (config / "tools.json").write_text(json.dumps({
+        "agents": {"codex": [sys.executable, "-c", "raise SystemExit(1)"]}}))
     record = root / "call"
     remote = root / "remote"
     local("clone", "--quiet", "--local", str(base), str(remote))
@@ -151,6 +155,16 @@ else:
         command(":cloud claude")
         expect("without embedded credentials", absent="embedded-token")
         close()
+        send("C-l")
+        expect("ACP PROVIDERS", "Codex")
+        send("codex", "Enter")
+        expect("INSERT")
+        send("local draft only", "Escape")
+        expect("local draft only", "NORMAL")
+        send("Space", "ad")
+        expect("CLOUD AGENTS")
+        send("Escape")
+        expect("local draft only", "NORMAL", absent="CLOUD AGENTS")
         assert len(calls()) == 5
         assert (base / "note").read_text() == "private edits"
     finally:
