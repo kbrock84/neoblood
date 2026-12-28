@@ -1,3 +1,4 @@
+import {renderer} from './paint.js';
 import {assistant} from './guard.js';
 
 const $=selector=>document.querySelector(selector);
@@ -25,13 +26,13 @@ let lastNavigation=0;
 let worker,queue,guard,scene='edit',ready=false,visible=false,watchdog;
 const guide=$('#guide'), tabs=area.querySelector('.switch');
 let previousFocus, lastSize;
-const context=canvas.getContext('bitmaprenderer');
+const paint=renderer(canvas);
 const motion=()=>!document.body.classList.contains('paused');
 function send(keys){
   if(!queue)return;
-  const write=Atomics.load(queue,0), room=queue.length-3;
+  const write=Atomics.load(queue,0), room=queue.length-4;
   if(keys.length+write-Atomics.load(queue,1)>room){status.textContent='Input full · slow down';return}
-  keys.forEach((key,i)=>queue[3+(write+i)%room]=key);
+  keys.forEach((key,i)=>queue[4+(write+i)%room]=key);
   Atomics.store(queue,0,write+keys.length);
   Atomics.notify(queue,0);
   return write+keys.length;
@@ -117,12 +118,10 @@ function failure(reason){
   clearTimeout(watchdog);
   worker?.terminate();
   queue=null;worker=null;ready=false;
-  setOpen(false);
-  panel.hidden=false;
   panel.classList.add('still');
-  status.textContent='Editor unavailable · see desktop examples below';
+  status.textContent='Session interrupted. Retry to start fresh.';
   $('#reset').textContent='Retry';
-
+  if(visible)$('#reset').focus();
   console.warn('Neoblood playground',reason);
 }
 function start(){
@@ -130,25 +129,26 @@ function start(){
   const cols=100;
   const width=cols*16,height=24*32;
   canvas.width=width;canvas.height=height;
-  queue=new Int32Array(new SharedArrayBuffer(4096*4));
+  queue=new Int32Array(new SharedArrayBuffer((4096+4)*4));
   worker=new Worker('/terminal.js');
   watchdog=setTimeout(()=>failure('Timed out'),20000);
-  worker.onerror=event=>failure(event.message);
-  worker.onmessage=({data})=>{
-    if(data.error){failure(data.error);return}
-    if(data.bitmap){
-      if(canvas.width!==data.bitmap.width || canvas.height!==data.bitmap.height){
-        canvas.width=data.bitmap.width;canvas.height=data.bitmap.height;
-      }
-      context.transferFromImageBitmap(data.bitmap);
-      if(!ready){
-        clearTimeout(watchdog);ready=true;
-        $('#reset').textContent='Reset';
-        fit();
-      }
-      return;
+  worker.onerror=event=>{if(event.target===worker)failure(event.message)};
+  worker.onmessage=({target,data:{frame,info,read,error}})=>{
+    if(target!==worker)return;
+    if(error){failure(error);return}
+    let report;
+    try { report=paint(frame,info) }
+    catch(error){failure(error);return}
+    Atomics.store(queue,3,0);
+    Atomics.notify(queue,3);
+    if(!ready){
+      clearTimeout(watchdog);ready=true;
+      $('#reset').textContent='Reset';
+      fit();
     }
-    $('#accessible').textContent=data.report;
+    if(!info)return;
+    $('#accessible').textContent=report;
+    const data={...info,read};
     const mode=['Normal','Blood Hunt','Practice','Insert','Command','Files','Find','Menu'][data.mode];
     status.textContent=(data.file || mode)+(data.file?'  /  '+mode:'')+(data.dirty?'  [+]':'');
     guard.update(data);
@@ -168,8 +168,7 @@ function start(){
       if(scene!==view)choose(view,false,false);
     }
   };
-  const display=new OffscreenCanvas(width,height);
-  worker.postMessage({canvas:display,buffer:queue.buffer,cols,seed:crypto.getRandomValues(new Uint32Array(1))[0],motion:true},[display]);
+  worker.postMessage({buffer:queue.buffer,cols,seed:crypto.getRandomValues(new Uint32Array(1))[0],motion:true});
   pause();
 }
 
@@ -251,7 +250,7 @@ function init(){
   route();
 }
 
-if(crossOriginIsolated && context && window.OffscreenCanvas && window.Worker) init();
+if(crossOriginIsolated && window.Worker) init();
 else {
   for(const link of document.querySelectorAll('[href="#editor"]'))link.href='#inside';
   const fallback=$('.try-agent');

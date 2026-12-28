@@ -1,6 +1,6 @@
 /* One live surface shared by all entry points. */
 #playground{margin-top:18px;background:#080607;border:1px solid #42202a;overflow:auto;line-height:1.5;font-size:14px}
-#playground [hidden],#playground[hidden],#playground.still :is(.stage,#guide,#capture,#keys,#expand),#playground.unsupported :is(.playbar,.stage,#pad,.privacy){display:none}
+#playground [hidden],#playground[hidden],#playground.still :is(.stage,#guide,#keys,#expand),#playground.unsupported :is(.playbar,.stage,#pad,.privacy){display:none}
 .playbar,#helper header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#180a0e;padding:10px 14px;color:var(--dim)}
 #status{color:var(--paper);margin-right:auto}
 #status:before{content:'◆';color:var(--red);margin-right:10px}

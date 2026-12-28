@@ -22,8 +22,10 @@ One worker calls `nb_play` once. The entry point holds the workspace, buffers, r
 
 The worker waits on its input queue between frames. Normal inputs are Unicode scalars. Values above the Unicode range select scenes or translate arrows in their current mode. A high bit on the revision requests the width guard. The editor recomputes the proposal and checks its revision, filename and original text before applying a single undoable edit. The browser never runs a shell command, accepts executable code from a prompt or reads a visitor's disk.
 
-A ResizeObserver sends bounded dimensions through the same queue as keystrokes. Blood changes the grid and page size without rebuilding the workspace. The worker uses the columns returned by Blood for each frame, so a stale bitmap cannot change a later frame's geometry. The supported range is 60–210 columns and 23–80 rows.
+A ResizeObserver sends bounded dimensions through the same queue as keystrokes. Blood changes the grid and page size without rebuilding the workspace. Each frame carries its own dimensions. The worker transfers compact cell lanes and optional RGB artwork to two reusable canvases. It waits for the page to acknowledge a frame before publishing another. The synchronous WASM loop cannot return to the worker event loop to retire full-size image bitmaps. The supported range is 60–210 columns and 23–80 rows.
 
 The module exposes a terminal grid and the RGB artwork drawn by render.blood. Frames use separate cell and color lanes plus an optional sprite layer. Speech and keyboard navigation can use a text copy of the terminal. Screenshots remain available for browsers without the necessary worker features.
+
+With the local preview running, use `node web/play/soak.test.mjs` to exercise a long tutor session. It verifies that a single worker stays on the second floor and, on Linux, bounds Chromium renderer memory growth.
 
 Regenerate this diagram with `braki session.braki -o session.braki.svg`.
