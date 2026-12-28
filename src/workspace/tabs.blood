@@ -207,6 +207,7 @@ priv fn viewer_key(mut ws: Workspace,mut e: Editor,k: u32) needs { std.sys.Fs, L
 }
 
 pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sys.Fs, std.os.Libc, Linux, Adapter } {
+    if e.sub.confirming { confirm_substitute(mut e,k); return true }
     if !e.tutorial || ws.viewer.open || !ws.picker.mode.is_empty() || ws.win.dock {
         return route_key(mut ws,mut e,k)
     }

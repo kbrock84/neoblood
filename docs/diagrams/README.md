@@ -38,6 +38,8 @@ Neoblood owns editing, window focus and drawing. External tools propose changes 
 
 ## Code navigation and review
 
+[![Search, preview and apply a substitution as one undoable edit.](substitute.braki.svg)](substitute.braki)
+
 [![Counts and operators follow a motion through a buffer, a search or a file jump.](motions.braki.svg)](motions.braki)
 
 [![Line notes and the unified or split diff use a buffer snapshot without writing annotations to the file.](line-review.braki.svg)](line-review.braki)

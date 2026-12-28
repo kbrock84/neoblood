@@ -158,7 +158,9 @@ Open `./neoblood notes.txt` from the checkout. Press `i`, type a line, press `Es
 | `gt`, `gT` | Next and previous buffer |
 | `w b e`, `gg G`, `3j`, `2dw`, `diw`, `ciw` | Word and line motions, counts and objects |
 | `v`, `d c y`, `p P`, `"ayy`, `"ap` | Select, delete, change, copy and paste with an optional named register |
-| `/text`, `?text`, `n N`, `ma`, `'a`, `Ctrl-O` | Literal search, mark and return |
+| `/text`, `?text`, `n N`, `ma`, `'a`, `Ctrl-O` | Search by pattern, mark and return |
+| `:s/old/new/g`, `:%s/old/new/gc` | Replace on one line or confirm changes across the file |
+| `V`, select lines, then `:s/old/new/g` | Replace within the selection's lines |
 | `.`, `:42`, `:map H 0` | Repeat a simple edit, jump to a line or remap a key |
 | `Space` | Show the shortcut menu, then type a listed sequence |
 | `Space ?` / `:help` | Search keys and commands |
@@ -228,7 +230,7 @@ File edits checkpoint into private `~/.neoblood-recovery` snapshots. After inter
 
 [![Code motions, selections and edits](docs/diagrams/motions.braki.svg)](docs/diagrams/motions.braki)
 
-Named marks and the last 100 jumps are local to the buffer. The demo keeps one named register and one session mapping. Repeat covers simple edits. Search is literal. Vim regexes, macros and persistent histories are outside this slice.
+Named marks and the last 100 jumps are local to the buffer. The demo keeps one named register and one session mapping. Repeat covers simple edits. Macros and persistent histories are outside this slice.
 
 ### Surround
 
@@ -257,6 +259,12 @@ Press **Space x i** or type `:library`. Filter by name, press Enter to manage a 
 Try `:install stats` and then `:extension stats` on a buffer. [Install, update and write extensions](docs/extensions.md).
 
 Press `Space` once to see the next keys in a menu floating over your panes. Press `Space ?` to search the key guide or `\` for commands. Type to filter, move with the arrows or Ctrl-N / Ctrl-P, then press Enter. Esc backs out. `:extensions` shows contributions and `:reload` loads your [personal keymap](docs/extensions.md). Try `vj` then `Space cc` to comment two lines. Undo the whole change with `u`.
+
+## Find and replace
+
+Select lines with `V` and `j` or `k`, then press `:`. Neoblood fills in `:'<,'>`. Type `s/old/new/g` and press Enter. Press `u` once to undo the whole change.
+
+For a file-wide rename, try `:%s/\<old\>/new/gc`. Answer `y` to replace, `n` to skip, `a` for all remaining matches, `l` to replace and stop, or `q` to stop. Use `gn` in place of `gc` to count matches first. See [find and replace](docs/substitute.md) for patterns, captures, ranges and the supported expression subset.
 
 ## Find anything
 

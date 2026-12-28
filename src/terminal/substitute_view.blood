@@ -1,0 +1,48 @@
+namespace neoblood
+
+// Preview on the grid only. A carriage return is shown as a line break
+// marker so the window never scrolls because of a provisional edit.
+pub fn preview_row(mut g: terminal.Grid,raw: str,base: u64,hits: Vec<PreviewHit>,first: u64,
+    x: u64,y: u64,width: u64,bg: u32) -> bool {
+    let limit = base+raw.len()
+    if first >= hits.len() || hits[first].start > limit { return false }
+    let col = x
+    let start = 0u64
+    for i in first..hits.len() {
+        let hit = hits[i]
+        if hit.start > limit || col >= x+width { break }
+        let at = hit.start-base
+        if at < start { continue }
+        let before = raw[start..at].clone().replace("\t","    ")
+        let left = if i == first { scroll_start(before,before.len(),width/2,g.width_method) } else { 0u64 }
+        col = terminal.put_str_range(mut g,col,y,x+width-col,before,left,before.len(),ink(TEXT,bg))
+        if col >= x+width { break }
+        let removed = hit.replacement.is_empty()
+        start = std.num.min(hit.end,limit)-base
+        let text = if removed { raw[at..start].clone().replace("\t","    ") }
+            else { hit.replacement.replace("\t","    ").replace("\n","↵") }
+        let style = if removed { ink(ROSE,0x4e1020) } else { ink(MINT,0x10332a) }
+        col = terminal.put_str_range(mut g,col,y,x+width-col,text,0,text.len(),style)
+    }
+    if col < x+width { label(mut g,col,y,x+width-col,raw[start..raw.len()].clone().replace("\t","    "),TEXT,bg) }
+    true
+}
+
+pub fn confirm_bar(mut g: terminal.Grid,e: Editor) {
+    let w = g.cols
+    let y = g.rows-2
+    terminal.hide_cursor(mut g)
+    fill(mut g,0,y,w,1,LINE)
+    fill(mut g,0,y+1,w,1,PANEL)
+    let current = e.sub.index+1
+    let total = e.sub.hits.len()
+    let count = " $current/$total "
+    label(mut g,0,y,count.len(),count,BASE,ROSE)
+    let replacement = if e.sub.replacement.is_empty() { "(delete)" }
+        else { e.sub.replacement.replace("\t","⇥").replace("\n","↵") }
+    let prefix = if w >= 58 { "Replace with " } else { "→ " }
+    label(mut g,count.len()+1,y,w-count.len()-2,"$prefix$replacement",TEXT,LINE)
+    let hint = if w >= 65 { " y yes    n skip    a all    l last    q stop    Esc stop" }
+        else { " y yes  n no  a all  l last  q stop" }
+    label(mut g,0,y+1,w,hint,SOFT,PANEL)
+}
