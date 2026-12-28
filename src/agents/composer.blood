@@ -14,58 +14,54 @@ pub fn unsent_chat(d: Desk) -> bool {
     false
 }
 
-// A live conversation (including a local draft) wins over a new provider.
+// A conversation outlives its ACP process. Keep the visible chat selected,
+// even if another provider still has a live connection.
 pub fn focus_chat(mut d: Desk,mut p: Picker) needs { Adapter } {
-    if d.tasks.is_empty() || !d.tasks[d.selected].chat || d.tasks[d.selected].done {
-        // An explicitly selected closed draft needs its own recovery path.
-        let recovery = !d.tasks.is_empty() && d.tasks[d.selected].done && has_draft(d.tasks[d.selected])
-        let i = d.tasks.len()
-        while !recovery && i > 0 {
-            i -= 1
-            if d.tasks[i].chat && !d.tasks[i].done {
-                d.selected = i
-                enter_chat(mut d)
-                return
-            }
-        }
-        p = Picker { mode:"ACP PROVIDERS" }
-        refresh_search(mut d,mut p)
+    if !d.tasks.is_empty() && d.tasks[d.selected].chat {
+        enter_chat(mut d)
         return
     }
-    enter_chat(mut d)
+    let i = d.tasks.len()
+    while i > 0 {
+        i -= 1
+        if d.tasks[i].chat && !d.tasks[i].done {
+            d.selected = i
+            enter_chat(mut d)
+            return
+        }
+    }
+    p = Picker { mode:"ACP PROVIDERS" }
+    refresh_search(mut d,mut p)
 }
 
-pub fn choose_chat(mut d: Desk,mut e: Editor,provider: str,fresh: bool = false) needs { Adapter } {
-    // Never carry a closed session's draft to a different provider.
+pub fn choose_chat(mut d: Desk,mut e: Editor,provider: str) needs { Adapter } {
     let next = d.next
-    let resume = 0u64
-    let target = provider.clone()
-    if !fresh && !d.tasks.is_empty() {
-        let t = d.tasks[d.selected]
-        if t.done && has_draft(t) && t.provider.split("@")[0] == provider {
-            resume = t.id
-            target = t.provider.clone()
-        }
-    }
-    launch(mut d,mut e,":compose",target)
-    if d.next == next { return }
-    if resume != 0 {
-        let draft = chat_draft()
-        let refs: Vec<Attachment> = []
-        for i in 0..d.tasks.len() {
-            if d.tasks[i].id == resume {
-                std.mem.swap(mut draft,mut d.tasks[i].draft)
-                std.mem.swap(mut refs,mut d.tasks[i].attachments)
-                break
-            }
-        }
-        d.tasks[d.selected].draft = move draft
-        d.tasks[d.selected].attachments = move refs
-    }
-    enter_chat(mut d)
+    launch(mut d,mut e,":compose",provider)
+    if d.next != next { enter_chat(mut d) }
+}
+
+// Only a later explicit send or provider control connects. A different
+// request ID isolates the new connection from late replies to the old one.
+pub fn reopen_chat(mut d: Desk) {
+    if d.tasks.is_empty() { return }
+    let i = d.selected
+    if !d.tasks[i].done || !d.tasks[i].chat { return }
+    d.tasks[i].id = d.next
+    d.next += 1
+    d.tasks[i].done = false
+    d.tasks[i].state = "draft"
+    d.tasks[i].controls.clear()
+    d.tasks[i].ask.clear()
+    d.armed = 0
+    d.reveal.clear()
+    d.scroll = 0
+    let action = if d.tasks[i].resume.is_empty() { "New session on send / history is local" }
+        else { "Reconnect on send / try saved session" }
+    feed_log(mut d.tasks[i].feed,"/ $action")
 }
 
 priv fn enter_chat(mut d: Desk) {
+    reopen_chat(mut d)
     d.show = true
     d.composing = true
     d.feedback.clear()
@@ -140,10 +136,11 @@ pub fn chat_list(mut p: Picker,d: Desk,from_chat: bool) {
     p.rows.push(.{key:"+",title:"New chat",detail:"Choose provider"})
     for i in 0..d.tasks.len() {
         let t = d.tasks[i]
-        if !t.chat || t.done { continue }
+        if !t.chat { continue }
         let mark = if i == d.selected { "*" } else { " " }
         let draft = if has_draft(t) { "  +draft" } else { "" }
-        p.rows.push(.{key:"$mark #${t.id}",title:t.provider.clone(),detail:"${t.state}$draft",index:t.id})
+        let state = if t.done { "${t.state} / reopen" } else { t.state.clone() }
+        p.rows.push(.{key:"$mark #${t.id}",title:t.provider.clone(),detail:"$state$draft",index:t.id})
     }
     filter_picker(mut p)
     if p.matches.len() > 1 { p.index = 1 }
@@ -152,13 +149,13 @@ pub fn chat_list(mut p: Picker,d: Desk,from_chat: bool) {
 pub fn switch_chat(mut ws: Workspace,id: u64) needs { Adapter } {
     if id == 0 {
         let back = ws.picker.from_chat
-        ws.picker = Picker {mode:"ACP PROVIDERS",from_chat:back,after:":new-chat"}
+        ws.picker = Picker {mode:"ACP PROVIDERS",from_chat:back}
         refresh_search(mut ws.desk,mut ws.picker)
         return
     }
     for i in 0..ws.desk.tasks.len() {
         let t = ws.desk.tasks[i]
-        if t.id == id && t.chat && !t.done {
+        if t.id == id && t.chat {
             ws.desk.selected = i
             ws.desk.scroll = 0
             ws.win.dock = false

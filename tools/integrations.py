@@ -216,10 +216,8 @@ with TemporaryDirectory(prefix="nb-bridge-") as tmp:
         send("C-h")
         command(":cancel")
         tm("resize-window", "-x", "132", "-y", "28")
-        expect("cancelled", "LocalL", "Ctrl-L pick ACP")
+        expect("cancelled", "LocalL", "Ctrl-L reopen chat")
         send("C-l")
-        expect("ACP PROVIDERS", "Codex", "Enter chat")
-        send("codex", "Enter")
         expect("ACP codex  /  draft", "keep me", "INSERT")
         send("Escape")
         expect("Enter send")
@@ -233,8 +231,8 @@ with TemporaryDirectory(prefix="nb-bridge-") as tmp:
     finally:
         tm("kill-server")
 
-    # A client may disappear after selection. Recheck the list and recover only
-    # when the original provider is selected again.
+    # A client may disappear after selection. Keep the draft with its
+    # original provider, even when no executables are currently available.
     enabled = json.dumps({"agents": {"opencode": peer, "codex": False, "claude": [], "cursor": False}})
     config.write_text(enabled)
     start("--demo")
@@ -247,16 +245,10 @@ with TemporaryDirectory(prefix="nb-bridge-") as tmp:
         send("Enter")
         expect("Not installed", "error", "recover me")
         send("C-h")
-        expect("Ctrl-L pick ACP")
+        expect("Ctrl-L reopen chat")
         send("C-l")
-        expect("ACP PROVIDERS", "No ACP clients")
-        send("Escape")
-        expect("Ctrl-L pick ACP", "NORMAL", absent="ACP PROVIDERS")
+        expect("draft", "INSERT", "recover me", absent="ACP PROVIDERS")
         config.write_text(enabled)
-        send("C-l")
-        expect("ACP PROVIDERS", "OpenCode", "Enter chat")
-        send("Enter")
-        expect("draft", "INSERT", "recover me")
         send("C-h")
         expect("Ctrl-L resume draft")
         command(":q")

@@ -293,10 +293,30 @@ class Session:
             raise ValueError("Unsupported ACP version")
         self.embedded = info.get("agentCapabilities", {}).get("promptCapabilities", {}).get("embeddedContext") is True
         self.job.emit(f"+ {name}   /   ACP v1")
-        session = await self.call("session/new", cwd=str(self.directory), mcpServers=[])
-        self.sid = session["sessionId"]
+        chat = self.job.req["op"] == ":chat" and not self.context
+        loadable = chat and info.get("agentCapabilities", {}).get("loadSession") is True
+        saved = self.job.req.get("resume") if chat else None
+        opts = dict(cwd=str(self.directory), mcpServers=[])
+        if saved:
+            # Keep sid unset during replay. The local transcript already has
+            # these turns and no replayed tool request may gain approval.
+            try:
+                if not loadable:
+                    raise ValueError("Session loading unavailable")
+                session = await self.call("session/load", sessionId=saved, **opts)
+            except ValueError as error:
+                self.job.emit("", "session")
+                raise ValueError(f"{error} / draft kept / retry for a new session") from error
+            self.sid = saved
+            self.job.emit("+ Session restored")
+        else:
+            session = await self.call("session/new", **opts)
+            self.sid = session["sessionId"]
         if not self.sid:
             raise ValueError("No session")
+        if chat:
+            handle = self.sid if loadable and isinstance(self.sid, str) and len(self.sid) <= 1024 else ""
+            self.job.emit("", "session", before=handle)
         self.job.emit("+ Session ready")
         self.controls.configure(session.get("configOptions"), session.get("models"))
         for params in self.early.values():
@@ -391,13 +411,11 @@ async def agent(job):
             if r["op"] != ":chat" or session.context:
                 return
             job.followup = asyncio.get_running_loop().create_future()
-            job.emit("Ctrl-L  /  reply in this session", "ready")
+            job.emit("", "ready")
+            # Editing a file between turns is normal. Keep the same process
+            # and session until cancellation, shutdown, or the peer exits.
             try:
-                async with asyncio.timeout(300):
-                    follow = await session.wait_for_prompt(job.followup)
-            except TimeoutError:
-                job.emit("/ Session closed after 5 minutes idle")
-                return
+                follow = await session.wait_for_prompt(job.followup)
             finally:
                 job.followup = None
             if follow["op"] == ":say":

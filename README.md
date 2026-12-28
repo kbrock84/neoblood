@@ -351,7 +351,7 @@ Press the keys in sequence from normal mode. Each shortcut opens a separate conv
 | Claude Code | `Space a l` (lowercase L) | `:chat claude` | `:acp claude` |
 | [Cursor Agent](#cursor-agent) | `Space a u` | `:chat cursor` | `:acp cursor` |
 
-Press **`Ctrl+L`** to move from the editor to the active chat and start typing. With no open conversation or draft, choose an ACP provider. Type to filter, use the arrow keys or `Ctrl+N` / `Ctrl+P` to move and press `Enter` to start a draft. The provider starts when you send.
+Press **`Ctrl+L`** to focus the visible chat and start typing. `Shift+L` keeps the Vim motion to the bottom of the window. If there is no selected conversation or live chat, choose an ACP provider. Type to filter, use the arrow keys or `Ctrl+N` / `Ctrl+P` to move and press `Enter` to start a draft. The provider starts when you send.
 
 The picker lists installed clients and runnable `agents` entries from `~/.config/neoblood/tools.json`. Set an entry to `false` to disable it. The picker checks for an executable without starting it or checking sign-in.
 
@@ -371,7 +371,9 @@ The transcript formats streamed Markdown with headings, emphasis, lists, tables,
 
 ### Send code to a chat
 
-`Space aj` lists open conversations and **New chat**. Type `new` and press `Enter` to choose a provider without replacing a draft.
+`Space aj` lists live chats, drafts, and stopped conversations marked **reopen**. Select a stopped chat to edit its draft beside the original transcript. Just opening it does not start a provider. Type `new` and press `Enter` to choose a provider for a separate draft.
+
+On the next send or request for provider controls, Neoblood tries to [load the previous session](https://agentclientprotocol.com/protocol/session-setup) if the client advertised `loadSession`. If loading fails, the draft stays local and you can retry in a new session. A client without session loading starts fresh. Earlier messages stay visible locally and are never resent as a prompt.
 
 | Keys | Command | Stage in the active draft |
 |---|---|---|
@@ -401,7 +403,7 @@ Opening a provider picker from a local draft connects the selected client to rea
 
 [![Session options and skills](docs/diagrams/options.braki.svg)](docs/diagrams/options.braki)
 
-`Ctrl-G` still opens the one-line prompt for a ready chat or a new OpenCode conversation. Scroll the focused task dock with `j` and `k`. End the selected conversation with `:cancel`. Sessions close after five idle minutes.
+`Ctrl-G` still opens the one-line prompt for a ready chat or a new OpenCode conversation. Scroll the focused task dock with `j` and `k`. Chats stay connected between turns while you edit. Each connection occupies one of the eight task slots. Use `:cancel` to stop the selected provider and release its slot. On a local draft, `:cancel` discards the draft. Single-turn commands and `@buffer` snapshot grants never reopen as chats.
 
 To send your first question directly, try `:chat claude What is a Vim motion?`. Use `:chat NAME@MODEL` to choose an advertised model.
 
