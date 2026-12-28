@@ -74,6 +74,7 @@ smoke: build
 	$(PYTHON) tools/hunt.py
 	$(PYTHON) tools/extensions.py
 	$(PYTHON) tools/test_library.py
+	$(PYTHON) tools/test_update.py
 	$(PYTHON) tools/braki.py
 	$(PYTHON) tools/highlight.py
 	$(PYTHON) tools/finder.py

@@ -10,6 +10,8 @@ Select a diagram to open its editable Braki source. Each full-size SVG is also a
 
 [![Browse, approve and activate a library extension.](library.braki.svg)](library.braki)
 
+[![Choose and activate editor and extension updates.](updates.braki.svg)](updates.braki)
+
 ## From a keypress to the next frame
 
 Neoblood owns editing, window focus and drawing. External tools propose changes against a specific buffer revision. The [original Neovim comparison](../feasibility.md#architecture-comparison) includes deferred compatibility work.

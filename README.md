@@ -20,6 +20,8 @@ make
 
 To launch `neoblood` from any project, press `q` on the welcome screen to quit, then run `make install-user` with Python 3 installed. This links `~/.local/bin/neoblood` to the checkout. It leaves any other launcher at that path untouched. Add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile if needed. Rerun `make` after switching branches.
 
+**Updates**  Press `Space x u` or run `:update`. Choose All and approve with `:yes` to build the latest GitHub `main` and update your installed library extensions. Reopen with `~/.local/bin/neoblood`. The original checkout stays untouched. [How updates work](docs/extensions.md#update-neoblood).
+
 [Product roadmap](docs/roadmap.md) · [Deliver a GitHub ticket with Braki](docs/delivery.md) · [Runnable graph](workflows/deliver.braki)
 
 ![Neoblood welcome screen with the split drop and hand-cut lettering](docs/welcome.png)

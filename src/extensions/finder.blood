@@ -13,6 +13,14 @@ priv fn buffer_row(mut p: Picker,e: Editor,idx: u64) {
 }
 
 pub fn finder(mut ws: Workspace,e: Editor,cmd: str) -> bool needs { Adapter } {
+    if cmd == ":update" {
+        ws.picker = Picker { mode:"UPDATES",hint:"Choose scope   Enter review   Esc cancel" }
+        ws.picker.rows.push(.{key:"All",title:"Editor and extensions",detail:"GitHub main + catalog",command:":update all"})
+        ws.picker.rows.push(.{key:"Editor",title:"Neoblood, Braki and Drip",detail:"GitHub main",command:":update editor"})
+        ws.picker.rows.push(.{key:"Extensions",title:"Installed packages",detail:"Bundled catalog",command:":update extensions"})
+        filter_picker(mut ws.picker)
+        return true
+    }
     if cmd == ":library" || cmd == ":install" {
         ws.picker = Picker { mode:"LIBRARY" }
         refresh_search(mut ws.desk,mut ws.picker)

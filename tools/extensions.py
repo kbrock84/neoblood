@@ -66,6 +66,14 @@ def demo():
         send("Enter", "Space", "s")
         expect("Saved")
         assert file.read_text() == "first\nsecond\n"
+        send("Space", "xu")
+        expect("UPDATES", "Editor and extensions", "Installed packages")
+        send("Enter")
+        expect("Build and switch", ":yes")
+        send(":no", "Enter")
+        expect("No changes")
+        assert not (root / ".local/bin/neoblood").exists()
+        send(":tasks", "Enter")
         # The gallery and the personal config coexist. Prove approval,
         # live registry changes, cancellation and buffer independence.
         send("A!", "Escape")

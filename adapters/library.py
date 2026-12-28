@@ -1,5 +1,7 @@
 """Curated packages. Browsing is local. Only approved jobs install code."""
-from contextlib import contextmanager
+import asyncio
+from contextlib import asynccontextmanager, contextmanager, suppress
+import signal
 import fcntl
 import json
 import os
@@ -78,7 +80,8 @@ def healthy(path, item):
     if item["source"] == "gopls":
         return os.access(path / "gopls", os.X_OK)
     return os.access(path / "bin/node", os.X_OK) and all(
-        (path / "node_modules/.bin" / NODE_SERVERS[lang]).is_file() for lang in item["languages"])
+        lang in NODE_SERVERS and (path / "node_modules/.bin" / NODE_SERVERS[lang]).is_file()
+        for lang in item["languages"])
 
 
 def needs_update(path, item):
@@ -120,18 +123,34 @@ def exclusive():
 
 def activate(link, target):
     # Rename in the same directory only after the replacement works.
-    with tempfile.TemporaryDirectory(dir=link.parent) as folder:
+    with tempfile.TemporaryDirectory(dir=link.parent, ignore_cleanup_errors=True) as folder:
         pending = Path(folder) / "new"
         pending.symlink_to(target)
         pending.replace(link)
 
 
-async def run(job, args, cwd, **env):
-    proc = await job.start(args, cwd=cwd, env=dict(os.environ, **env), stdin=-3, stderr=-2)
-    last = b""
-    while chunk := await proc.stdout.read(4096):
-        last = (last + chunk)[-1024:]
-    if await proc.wait():
+@asynccontextmanager
+async def process(job, args, **kwargs):
+    proc = await job.start(args, **kwargs)
+    try:
+        yield proc
+    except BaseException:
+        # Stop the entire build before the staging directory is cleaned up.
+        with suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGKILL)
+        await proc.communicate()
+        job.proc = None
+        raise
+
+
+async def run(job, args, cwd, *, env=None):
+    async with process(job, args, cwd=cwd, env=env, stdin=asyncio.subprocess.DEVNULL,
+                       stderr=asyncio.subprocess.STDOUT) as proc:
+        last = b""
+        while chunk := await proc.stdout.read(4096):
+            last = (last + chunk)[-1024:]
+        await proc.wait()
+    if proc.returncode:
         tail = last.decode(errors="replace").strip().splitlines()
         raise ValueError(f"{Path(args[0]).name} failed / " + (tail[-1][:140] if tail else "check dependencies"))
     return last.decode(errors="replace").strip()
@@ -147,13 +166,14 @@ async def install(job, root, name, item):
         if source == "blood":
             shutil.copyfile(root / f"extensions/{name}.blood", stage / "main.blood")
             probe = dict(command=name, revision=1, cursor=0, text="", capabilities=["message", "propose"])
-            proc = await job.start([str(root / ".blood/bin/blood"), "run", str(stage / "main.blood")], cwd=stage)
-            out, _ = await proc.communicate(json.dumps(probe).encode()+b"\n")
+            args = [str(root / ".blood/bin/blood"), "run", str(stage / "main.blood")]
+            async with process(job, args, cwd=stage) as proc:
+                out, _ = await proc.communicate(json.dumps(probe).encode()+b"\n")
             if proc.returncode or json.loads(out).get("revision") != 1:
                 raise ValueError(f"Could not start {name} with Blood")
         elif source == "gopls":
             await run(job, ["go", "install", "golang.org/x/tools/gopls@v"+release], stage,
-                      GOBIN=str(stage), GOWORK="off")
+                      env=dict(os.environ, GOBIN=str(stage), GOWORK="off"))
             await run(job, [str(stage / "gopls"), "version"], stage)
         else:
             node = shutil.which("node")
@@ -167,7 +187,7 @@ async def install(job, root, name, item):
             raise ValueError(f"Incomplete installation of {name}")
         activate(folder / "current", stage.name)
     except BaseException:
-        shutil.rmtree(stage, ignore_errors=True)
+        await asyncio.to_thread(shutil.rmtree, stage, ignore_errors=True)
         raise
     job.emit("", "library_changed")
     job.emit(f"Installed {name} {release} / " + (f":extension {name}" if source == "blood" else ":symbols or :lsp"))
