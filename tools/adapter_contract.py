@@ -72,6 +72,13 @@ sys.stdin.read()
         result = handshake()
         assert result.returncode == 0 and "cursor Session ready" in result.stdout, result
         assert calls.read_text().splitlines() == ["help acp", "acp --trust"]
+        # A command in tools.json is explicit even when it spells the default.
+        config = root / ".config/neoblood/tools.json"
+        config.parent.mkdir(parents=True)
+        config.write_text(json.dumps({"agents": {"cursor": ["cursor-agent", "acp"]}}))
+        result = handshake()
+        assert result.returncode == 0 and calls.read_text().splitlines()[-2:] == ["help acp", "acp"], result
+        config.unlink()
         (root / "signed-out").touch()
         result = handshake()
         assert result.returncode and "cursor-agent login" in result.stdout, result
@@ -89,7 +96,7 @@ exit {status}
             cursor.chmod(0o755)
             assert "Cursor ACP unavailable" in handshake().stdout
         before = calls.read_text().splitlines()
-        assert before == ["help acp", "acp --trust"] * 2 + ["help acp"] * 2
+        assert before == ["help acp", "acp --trust", "help acp", "acp", "help acp", "acp --trust"] + ["help acp"] * 2
         # A unified Grok alias must neither appear in the picker nor run as Cursor.
         (root / "grok").symlink_to(cursor)
         assert "cursor" not in available_providers({})
@@ -98,8 +105,6 @@ exit {status}
         # A pinned Cursor can coexist with the alias and runs exactly as configured.
         (root / "signed-out").unlink()
         agents = {"cursor": [str(pinned), "acp"]}
-        config = root / ".config/neoblood/tools.json"
-        config.parent.mkdir(parents=True)
         config.write_text(json.dumps({"agents": agents}))
         assert "cursor" in available_providers(agents)
         result = handshake()

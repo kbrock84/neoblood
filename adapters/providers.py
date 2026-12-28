@@ -385,7 +385,8 @@ async def agent(job):
                 await check_cursor(job, args[0], directory, env)
                 # A new, private cwd has no previous Cursor trust decision.
                 # Never add this flag to a project or a user-supplied command.
-                if session.directory == scratch:
+                # argv returns the preset itself only when no entry overrides it.
+                if session.directory == scratch and args is PRESETS["cursor"]:
                     args = [*args, "--trust"]
         if session.reviewing:
             text = review_prompt(r["source"], text)
