@@ -162,7 +162,11 @@ def graphics(root):
         partial = list(frames(wait_for(fd, b"f=24,")))
         assert partial and partial[-1][0]["c"] == "120"
         (root / "release").touch()
-        final = list(frames(wait_for(fd, b"Plan ready")))
+        # The status row is flushed before the renderer sends the image.
+        ready = wait_for(fd, b"Plan ready")
+        if b"f=24," not in ready:
+            ready += wait_for(fd, b"f=24,")
+        final = list(frames(ready))
         assert final and final[-1][1] != partial[-1][1]
         os.write(fd, b"\x1b")
         wait_for(fd, b"a=d,d=I")
