@@ -86,7 +86,7 @@ priv fn sample_chat(mut d:Desk,r:Request) {
 
 priv fn memory_reply(mut ws:Workspace,r:Request) needs {std.sys.Fs} {
     if r.op == ":providers" {
-        for name in ["opencode","codex","claude","grok"] {
+        for name in ["opencode","codex","claude","cursor","grok"] {
             search_reply(mut ws.picker,reply(r.id,"provider",name))
         }
         search_reply(mut ws.picker,reply(r.id,"done"))

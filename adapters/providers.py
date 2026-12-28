@@ -2,6 +2,7 @@
 import asyncio
 import json
 import os
+import re
 import shutil
 import stat
 import sys
@@ -17,6 +18,7 @@ PRESETS = {
     "opencode": ["opencode", "acp"],
     "codex": ["codex-acp"],
     "claude": ["claude-agent-acp"],
+    "cursor": ["cursor-agent", "acp"],
 }
 
 
@@ -28,6 +30,12 @@ def client_env():
     paths = [os.environ.get("PATH", os.defpath), str(root / "bin"),
              str(modules / f"@opencode/cli-{target}/bin"), str(modules / ".bin")]
     return dict(os.environ, PATH=os.pathsep.join(paths))
+
+
+def grok_alias(executable, path):
+    # Grok Build can install cursor-agent as another name for its own executable.
+    grok = shutil.which("grok", path=path)
+    return executable and grok and os.path.samefile(executable, grok)
 
 
 def available_providers(entries):
@@ -43,8 +51,30 @@ def available_providers(entries):
         # Clients start in a private directory. A project-relative path cannot resolve there.
         if "/" in args[0] and not os.path.isabs(args[0]):
             continue
-        if shutil.which(args[0], path=path):
+        executable = shutil.which(args[0], path=path)
+        if name == "cursor" and args == PRESETS["cursor"] and grok_alias(executable, path):
+            continue
+        if executable:
             yield name
+
+
+async def check_cursor(job, executable, directory, env):
+    # Some unified launchers treat "acp" as a prompt. Check the subcommand
+    # before staging any text. Only probe on an explicit connection.
+    path = env["PATH"]
+    if not grok_alias(shutil.which(executable, path=path), path):
+        probe = await job.start([executable, "help", "acp"], cwd=directory, env=env,
+                                stdin=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.STDOUT)
+        supported = False
+        async with asyncio.timeout(10):
+            async for line in probe.stdout:
+                if re.match(rb"Usage: (?:cursor-)?agent acp(?:\s|$)", line):
+                    supported = True
+            status = await probe.wait()
+        job.proc = None
+        if status == 0 and supported:
+            return
+    raise ValueError("Cursor ACP unavailable / set agents.cursor to the legacy Cursor CLI in tools.json")
 
 
 def permission(params):
@@ -94,6 +124,7 @@ def prompt_blocks(text, attachments, embedded):
 class Session:
     def __init__(self, job, directory):
         self.job = job
+        self.login_hint = "Authenticate in the provider CLI, then reconnect"
         self.sid = None
         self.procid = 0
         self.directory = Path(directory).resolve()
@@ -160,7 +191,7 @@ class Session:
             elif msg.get("id") == self.procid:
                 if "error" in msg:
                     if msg["error"].get("code") == -32000:
-                        raise ValueError("Authenticate in the provider CLI, then reconnect")
+                        raise ValueError(self.login_hint)
                     raise ValueError(f"{method} failed / RPC {msg['error'].get('code')}")
                 return msg["result"]
 
@@ -309,14 +340,19 @@ async def agent(job):
     name, _, model = (target or "opencode").partition("@")
     args = job.argv("agents", name, PRESETS.get(name))
     with tempfile.TemporaryDirectory(prefix="nb-acp-") as directory:
+        env = client_env()
         session = Session(job, directory)
+        if name == "cursor" and args == PRESETS["cursor"]:
+            await check_cursor(job, args[0], directory, env)
+            # Calling authenticate(cursor_login) can open a browser, even for :acp.
+            session.login_hint = "Run cursor-agent login in a terminal, then reconnect"
         if session.reviewing:
             text = review_prompt(r["source"], text)
         session.context = not session.reviewing and text.startswith("@buffer ")
         if session.context:
             text = text[len("@buffer "):]
             session.stage(r["source"])
-        await job.start(args, cwd=directory, env=client_env())
+        await job.start(args, cwd=directory, env=env)
         await asyncio.wait_for(session.connect(name, model), 60)
         if session.reviewing:
             await asyncio.wait_for(session.prompt(text), 120)

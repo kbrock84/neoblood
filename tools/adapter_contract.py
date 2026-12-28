@@ -1,6 +1,10 @@
 """Local adapter contract checks. No provider accounts or installed tools needed."""
 import asyncio
+import json
+import os
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
@@ -9,7 +13,87 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "adapters"))
 import language
 from discover import discover
 from main import Job
-from providers import permission, Session
+from providers import available_providers, permission, Session
+
+
+def check_cursor():
+    # Exercise discovery, CLI selection and the real worker without any installed agent.
+    with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, HOME=tmp, PATH=tmp):
+        root = Path(tmp)
+        cursor = root / "cursor-agent"
+        generic = root / "agent"
+        generic.write_text("#!/bin/sh\nexit 1\n")
+        generic.chmod(0o755)
+        assert "cursor" not in available_providers({})
+        cursor.write_text(f"#!{sys.executable}\n" + """
+import json
+from pathlib import Path
+import sys
+with (Path.home() / "calls").open("a") as f:
+    print(*sys.argv[1:], file=f)
+if sys.argv[1:] == ["help", "acp"]:
+    print("Usage: agent acp [options]")
+    sys.exit(0)
+assert sys.argv[1:] == ["acp"]
+for method, result in [
+    ("initialize", dict(protocolVersion=1, authMethods=[dict(id="cursor_login")])),
+    ("session/new", dict(sessionId="local")),
+]:
+    msg = json.loads(input())
+    assert msg["method"] == method
+    if method == "session/new" and (Path.home() / "signed-out").exists():
+        error = dict(code=-32000, message="https://example.invalid/private")
+        print(json.dumps(dict(jsonrpc="2.0", id=msg["id"], error=error)), flush=True)
+        break
+    print(json.dumps(dict(jsonrpc="2.0", id=msg["id"], result=result)), flush=True)
+sys.stdin.read()
+""")
+        cursor.chmod(0o755)
+        calls = root / "calls"
+        assert "cursor" in available_providers({})
+        assert "cursor" not in available_providers({"cursor": False})
+        assert not calls.exists()
+        cmd = [sys.executable, str(Path(__file__).with_name("live_acp.py").resolve()), "cursor"]
+
+        def handshake():
+            return subprocess.run(cmd, timeout=15, capture_output=True, text=True)
+
+        result = handshake()
+        assert result.returncode == 0 and "cursor Session ready" in result.stdout, result
+        assert calls.read_text().splitlines() == ["help acp", "acp"]
+        (root / "signed-out").touch()
+        result = handshake()
+        assert result.returncode and "cursor-agent login" in result.stdout, result
+        assert "example.invalid" not in result.stdout + result.stderr
+        pinned = root / "approved build" / "cursor-agent"
+        pinned.parent.mkdir()
+        cursor.rename(pinned)
+        # Neither a generic help page nor a failed probe can authorize a launch.
+        for output, status in [("Usage: grok [OPTIONS] [PROMPT]...", 0), ("Usage: agent acp [options]", 1)]:
+            cursor.write_text(f"""#!/bin/sh
+echo "$@" >> "$HOME/calls"
+echo "{output}"
+exit {status}
+""")
+            cursor.chmod(0o755)
+            assert "Cursor ACP unavailable" in handshake().stdout
+        before = calls.read_text().splitlines()
+        assert before == ["help acp", "acp"] * 2 + ["help acp"] * 2
+        # A unified Grok alias must neither appear in the picker nor run as Cursor.
+        (root / "grok").symlink_to(cursor)
+        assert "cursor" not in available_providers({})
+        assert "Cursor ACP unavailable" in handshake().stdout
+        assert calls.read_text().splitlines() == before
+        # A pinned Cursor can coexist with the alias and runs exactly as configured.
+        (root / "signed-out").unlink()
+        agents = {"cursor": [str(pinned), "acp"]}
+        config = root / ".config/neoblood/tools.json"
+        config.parent.mkdir(parents=True)
+        config.write_text(json.dumps({"agents": agents}))
+        assert "cursor" in available_providers(agents)
+        result = handshake()
+        assert result.returncode == 0 and "cursor Session ready" in result.stdout, result
+        assert calls.read_text().splitlines() == before + ["acp"]
 
 
 async def check():
@@ -122,5 +206,6 @@ async def check():
 
 
 if __name__ == "__main__":
+    check_cursor()
     asyncio.run(check())
-    print("Extension offsets, blocked writes and language server shutdown passed.")
+    print("Cursor ACP, extension offsets, blocked writes and language server shutdown passed.")

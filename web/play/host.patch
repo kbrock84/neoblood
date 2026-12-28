@@ -203,7 +203,15 @@
 +    memory_search(mut ws.picker)
      true
  }
-@@ -108,5 +108,5 @@
+@@ -45,5 +45,6 @@
+             let id = reply.text.clone()
+             let title = if id == "opencode" { "OpenCode" } else if id == "codex" { "Codex" }
+-                else if id == "claude" { "Claude Code" } else { id.clone() }
++                else if id == "claude" { "Claude Code" } else if id == "cursor" { "Cursor Agent" }
++                else { id.clone() }
+             p.rows.push(.{key:id,title})
+         } else if reply.tag == "done" || reply.tag == "error" {
+@@ -108,5 +109,5 @@
      } else {
          if !project_path(path) { ws.picker.hint = "Parent moved or linked"; return }
 -        let st = std.sys.Fs.lstat(path) ?? { ws.picker.hint = "File disappeared"; return }
@@ -240,13 +248,17 @@
 -    register(mut r,"Code","cf","Folding ranges",":folds")
      register(mut r,"Git","gd","Toggle Git diff",":diff")
      register(mut r,"Git","gu","Unified Git diff",":diff unified")
-@@ -29,5 +24,4 @@
+@@ -29,8 +24,8 @@
      register(mut r,"Review","rn","Next line note",":note-next")
      register(mut r,"Review","rp","Previous line note",":note-prev")
 -    register(mut r,"Git","gs","Working tree status",":git")
      register(mut r,"Review","aa","OpenCode chat",":chat opencode")
      register(mut r,"Review","al","Claude Code chat",":chat claude")
-@@ -46,12 +40,8 @@
+     register(mut r,"Review","ac","Codex chat",":chat codex")
++    register(mut r,"Review","au","Cursor Agent chat",":chat cursor")
+     register(mut r,"Review","af","Full agent workspace",":agents")
+     register(mut r,"Chat","as","Attach selection or line",":attach")
+@@ -46,12 +41,8 @@
      register(mut r,"Review","an","Next task",":next")
      register(mut r,"Braki","ww","Quick run workflow",":braki")
 -    register(mut r,"Braki","wr","Run demo repair",":flow")

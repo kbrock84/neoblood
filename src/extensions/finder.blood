@@ -44,7 +44,8 @@ pub fn search_reply(mut p: Picker,reply: Reply) {
         if reply.tag == "provider" {
             let id = reply.text.clone()
             let title = if id == "opencode" { "OpenCode" } else if id == "codex" { "Codex" }
-                else if id == "claude" { "Claude Code" } else { id.clone() }
+                else if id == "claude" { "Claude Code" } else if id == "cursor" { "Cursor Agent" }
+                else { id.clone() }
             p.rows.push(.{key:id,title})
         } else if reply.tag == "done" || reply.tag == "error" {
             p.request = 0

@@ -74,6 +74,8 @@ await play([edit,'iXX\x1b:q\r',exits(1),resume,isMode(0),/XXnamespace/,({dirty})
 await play([hunt,'q',exits(0),/namespace/,hunt,':q\r',exits(1)])
 await play([edit,'\x0c',/ACP PROVIDERS/,'\r',isMode(8),0x120003,88,89,90,/XYZ/,
   '\x1b\r',/Sample reply/,'\x08',isMode(0),' aj',/OPEN CHATS/])
+await play([edit,'\x0ccursor',/Cursor Agent/,'\r',isMode(8),/ACP cursor/])
+await play([edit,' au',isMode(8),/ACP cursor/,'hello\x1b\r',/Sample reply/])
 await play([chat,isMode(8),'hello\x1b\r',/Sample reply/,'\x08',':chat codex\r',isMode(8),
   '\x08',':tasks\r',/namespace/,transcript,/Inspect viewport/,isMode(8)])
 await play([notes,isMode(11),/notes/, ' rn ro',isMode(11),/underflow/,'\x1b xg',/:accept/,

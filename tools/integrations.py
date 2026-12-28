@@ -129,12 +129,12 @@ with TemporaryDirectory(prefix="nb-bridge-") as tmp:
     peer = [sys.executable, str(repo / "tools/peer.py")]
     missing = [str(root / "missing-agent")]
     config.write_text(json.dumps({"agents": {"opencode": peer, "codex": peer,
-        "my-agent": peer, "claude": [], "broken-agent": missing, "disabled-agent": False}}))
+        "my-agent": peer, "cursor": peer, "claude": [], "broken-agent": missing, "disabled-agent": False}}))
     start("--demo")
     try:
         # A cold focus only discovers clients. Neither startup nor choice sends a prompt.
         send("L", "i", "LocalL", "C-l")
-        grid = expect("ACP PROVIDERS", "OpenCode", "Codex", "my-agent", "Enter chat")
+        grid = expect("ACP PROVIDERS", "OpenCode", "Codex", "Cursor Agent", "my-agent", "Enter chat")
         assert "broken-agent" not in grid and "disabled-agent" not in grid
         send("C-h")
         expect("INSERT", "LocalL", "Esc normal")
@@ -235,7 +235,7 @@ with TemporaryDirectory(prefix="nb-bridge-") as tmp:
 
     # A client may disappear after selection. Recheck the list and recover only
     # when the original provider is selected again.
-    enabled = json.dumps({"agents": {"opencode": peer, "codex": False, "claude": []}})
+    enabled = json.dumps({"agents": {"opencode": peer, "codex": False, "claude": [], "cursor": False}})
     config.write_text(enabled)
     start("--demo")
     try:
@@ -243,7 +243,7 @@ with TemporaryDirectory(prefix="nb-bridge-") as tmp:
         expect("ACP PROVIDERS", "OpenCode", "Enter chat")
         send("Enter", "recover me", "Escape")
         expect("Enter send", "draft")
-        config.write_text(json.dumps({"agents": {"opencode": missing, "codex": False, "claude": []}}))
+        config.write_text(json.dumps({"agents": {"opencode": missing, "codex": False, "claude": [], "cursor": False}}))
         send("Enter")
         expect("Not installed", "error", "recover me")
         send("C-h")
@@ -278,14 +278,14 @@ with TemporaryDirectory(prefix="nb-bridge-") as tmp:
     finally:
         tm("kill-server")
 
-    config.write_text(json.dumps({"agents": dict.fromkeys(("peer", "codex", "claude"), peer)}))
+    config.write_text(json.dumps({"agents": dict.fromkeys(("peer", "codex", "claude", "cursor"), peer)}))
     start("--demo")
     try:
         send("C-g")
         expect(":chat opencode")
         send("Escape")
         expect("q quit")
-        # Both shortcuts must respect explicit provider overrides. No real model calls.
+        # Shortcuts must respect explicit provider overrides. No real model calls.
         send("Space", "a", "c")
         expect("ACP codex", "reply in this session")
         send("Space", "a", "l")
@@ -304,6 +304,10 @@ with TemporaryDirectory(prefix="nb-bridge-") as tmp:
         expect("ACP claude", "reply in this session")
         command(":cancel")
         expect("ACP claude", "cancelled")
+        send("Space", "a", "u")
+        expect("ACP cursor", "reply in this session")
+        command(":cancel")
+        expect("ACP cursor", "cancelled")
         command(":acp peer@small check")
         assert "foreign text" not in expect("review ready", "Allow once?")
         command(":no")
