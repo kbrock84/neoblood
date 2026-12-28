@@ -1,0 +1,193 @@
+namespace neoblood
+
+// Source highlighting only. Every delimiter remains in the editable text.
+// A fence carries the embedded language's lexer across lines and scrolls.
+@derive(Copy)
+pub struct Markdown {
+    fence: u8 = 0
+    width: u64 = 0
+}
+
+priv fn md_span(mut h: Highlighter,end: u64,tone: syntax.Tone) {
+    let n = h.spans.len()
+    let start = if n == 0 { 0u64 } else { h.spans[n-1].end }
+    if end <= start { return }
+    if n > 0 && h.spans[n-1].tone == tone { h.spans[n-1].end = end }
+    else { h.spans.push(.{start,end,tone}) }
+}
+
+priv fn marker_end(s: str,i: u64) -> u64 {
+    let end = i+1
+    while end < s.len() && s.byte(end) == s.byte(i) { end += 1 }
+    end
+}
+
+priv fn md_fence(mut h: Highlighter,s: str,start: u64) -> bool {
+    if start <= 3 && start < s.len() && (s.byte(start) == 96 || s.byte(start) == '~') {
+        let end = marker_end(s,start)
+        if h.md.fence == 0 && end-start >= 3 {
+            let body = nonblank(s,end)
+            let stop = body
+            while stop < s.len() && !blank_at(s,stop) { stop += 1 }
+            let name = s[body..stop].clone().lower()
+            h.md = Markdown {fence:s.byte(start),width:end-start}
+            h.lexer = syntax.start(name)
+            h.braki = name == "braki"
+            h.state = BrakiLexer {}
+            md_span(mut h,end,.Comment)
+            md_span(mut h,s.len(),.Type)
+            return true
+        }
+        if h.md.fence == s.byte(start) && end-start >= h.md.width && nonblank(s,end) == s.len() {
+            h.md = Markdown {}
+            h.braki = false
+            md_span(mut h,s.len(),.Comment)
+            return true
+        }
+    }
+    if h.md.fence == 0 { return false }
+    if h.braki { braki_line(mut h.state,s,mut h.spans) }
+    else if h.lexer.language == .Plain { md_span(mut h,s.len(),.StringLit) }
+    else { syntax.lex_line(mut h.lexer,s,mut h.spans) }
+    true
+}
+
+// Return the byte after a matching delimiter. An incomplete span stays
+// editable without leaking a style onto subsequent lines.
+priv fn md_close(s: str,from: u64,mark: u8,width: u64) -> u64 {
+    let i = from
+    while i < s.len() {
+        if mark != 96 && s.byte(i) == 92 { i += 2; continue }
+        if s.byte(i) != mark { i += 1; continue }
+        if mark == ']' || mark == ')' { return i+1 }
+        let end = marker_end(s,i)
+        if end-i == width { return end }
+        i = end
+    }
+    0
+}
+
+pub fn markdown_line(mut h: Highlighter,s: str) {
+    h.spans.clear()
+    let i = nonblank(s,0)
+    if md_fence(mut h,s,i) || s.is_empty() { return }
+    let tone: syntax.Tone = .Plain
+    let block = 0u64
+    while i < s.len() && s.byte(i) == '>' {
+        block = i+1
+        i = nonblank(s,block)
+        md_span(mut h,i,.Operator)
+        tone = .Comment
+    }
+    if i < s.len() {
+        let c = s.byte(i)
+        if c == '#' && i-block <= 3 {
+            let end = marker_end(s,i)
+            if end-i <= 6 && blank_at(s,end) { tone = .Keyword }
+        }
+        let end = i
+        if c == '-' || c == '*' || c == '+' { end += 1 }
+        else if c >= '0' && c <= '9' {
+            while end < s.len() && s.byte(end) >= '0' && s.byte(end) <= '9' { end += 1 }
+            if end < s.len() && (s.byte(end) == '.' || s.byte(end) == ')') { end += 1 }
+            else { end = i }
+        }
+        if end > i && blank_at(s,end) {
+            md_span(mut h,end,.Keyword)
+            i = nonblank(s,end)
+            if i+3 <= s.len() && s.byte(i) == '[' && s.byte(i+2) == ']' &&
+                (s.byte(i+1) == 'x' || s.byte(i+1) == 'X' || s.byte(i+1) == ' ') {
+                md_span(mut h,i+3,if s.byte(i+1) == ' ' { .Number } else { .Type })
+                i += 3
+            }
+        }
+    }
+    let budget = s.len()*3
+    while i < s.len() {
+        let c = s.byte(i)
+        if c == 92 { i += 2; continue }
+        if c == '|' { md_span(mut h,i,tone); md_span(mut h,i+1,.Operator) }
+        if c == '[' {
+            let mid = md_close(s,i+1,93,1)
+            if mid == 0 { break }
+            if mid < s.len() && s.byte(mid) == '(' {
+                let end = md_close(s,mid+1,41,1)
+                if end == 0 { break }
+                md_span(mut h,i,tone)
+                md_span(mut h,mid,.Type)
+                md_span(mut h,end,.Property)
+                i = end
+                continue
+            }
+            i = mid
+            continue
+        }
+        if c == 96 || c == '*' || c == '_' || c == '~' {
+            let start = i
+            i = marker_end(s,i)
+            let n = i-start
+            if (c == '_' && start > 0 && word(s,start-1)) || (c == '~' && n != 2) ||
+                (c != 96 && (n > 3 || blank_at(s,i))) { continue }
+            let end = md_close(s,i,c,n)
+            if end == 0 {
+                // Bound unsuccessful lookahead on long, malformed lines.
+                if budget < s.len()-i { break }
+                budget -= s.len()-i
+                continue
+            }
+            md_span(mut h,start,tone)
+            md_span(mut h,end,if c == 96 { .StringLit } else if c == '~' { .Comment }
+                else if n == 1 { .Function } else { .Keyword })
+            i = end
+            continue
+        }
+        i += 1
+    }
+    md_span(mut h,s.len(),tone)
+}
+
+test "Markdown keeps source offsets and syntax state across fenced code" {
+    let h = highlighter(source_language("demo/Guide.MD"))
+    highlight(mut h,"# Pulse")
+    assert h.spans[0].tone == .Keyword
+    highlight(mut h,"    # Indented")
+    assert h.spans[0].tone == .Plain
+    highlight(mut h,"> # Quoted")
+    assert h.spans[1].tone == .Keyword
+    highlight(mut h,"````c")
+    highlight(mut h,"/* note")
+    highlight(mut h,"```")
+    assert h.spans[0].tone == .Comment && h.md.width == 4
+    highlight(mut h,"still */ int width;")
+    assert h.spans[0].tone == .Comment && h.spans[2].tone == .Type
+    highlight(mut h,"````")
+    highlight(mut h,"after")
+    assert h.spans[0].tone == .Plain
+    highlight(mut h,"~~~braki")
+    highlight(mut h,"pulse = [Pulse]")
+    assert h.spans[0].tone == .Type
+    highlight(mut h,"~~~")
+    assert h.md.fence == 0
+    for s in ["","> α **bright** `abc`","- [x] 終","1. [文](path)","a_b_c","*dangling","`open",
+        "```text","one","```","| x | ~~no~~ |","\\*open"] {
+        highlight(mut h,s)
+        let i = 0u64
+        for span in h.spans {
+            assert span.start == i && span.end > i && s.is_char_boundary(span.end)
+            i = span.end
+        }
+        assert i == s.len()
+    }
+}
+
+test "Markdown delimiters retain their source text and inline tones" {
+    let h = highlighter(source_language("notes.mdx"))
+    highlight(mut h,"- [x] **Done** and `code`")
+    assert h.spans[0].tone == .Keyword && h.spans[1].tone == .Type
+    assert h.spans[3].tone == .Keyword && h.spans[5].tone == .StringLit
+    highlight(mut h,"[文](file.md) | ~~gone~~")
+    assert h.spans[0].tone == .Type && h.spans[1].tone == .Property
+    assert h.spans[3].tone == .Operator && h.spans[5].tone == .Comment
+    highlight(mut h,"a_b_c")
+    assert h.spans.len() == 1 && h.spans[0].tone == .Plain
+}

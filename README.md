@@ -308,6 +308,8 @@ For diagnostics (`Space c d`) and document symbols (`Space c s`), run `make with
 
 C sources (`.c`) and headers (`.h`) use the built-in syntax highlighter in the editor, file viewer and picker. Highlighting works offline without clangd.
 
+Markdown (`.md`, `.markdown`, `.mdown` and `.mdx`) uses the same [native highlighting](docs/diagrams/workspace.braki.svg) in buffers and previews. Headings, lists, tasks, emphasis, links, inline code and fenced code stay editable as source. A fence tagged `c` or `braki` uses that language's highlighter. Marksman is optional.
+
 Run `make demo`, press `Space e` and open `examples/pulse.c` or `examples/pulse.md`. Try `:symbols`, `:lsp` and `:hover` where supported. In C, change a variable name without saving and try `:lsp` again. You can also open either file directly with `./neoblood examples/pulse.c`. File type selects the tool. Settings under `servers` in your tools.json override the presets. Use language servers on trusted projects, as servers can load project settings and dependencies.
 
 ## Work with snapshots
