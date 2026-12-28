@@ -1,5 +1,5 @@
 diagram[Neoblood   /   Browser editor](down dark)
-page = [Full-window editor | Keys and view changes](round red 216x72)
+page = [Full-window editor | F1 menu and resume](round red 216x72)
 worker = [Browser worker | Input and resize queue](round purple 216x72)
 blood = [Blood WASM | One editor workspace](round red 216x72)
 files = [Memory files | Buffers and undo](round teal 216x72)

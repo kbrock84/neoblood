@@ -4,7 +4,7 @@ import {assistant} from './guard.js';
 const $=selector=>document.querySelector(selector);
 const area=$('#next'), panel=$('#playground'), canvas=$('#terminal');
 const pad=$('#pad'), status=$('#status'), hint=$('#hint');
-const agentTabs=['chat','transcript','review','parallel'];
+const agentViews=['chat','transcript','review','parallel'];
 const scenes={hunt:1,practice:2,edit:3,project:4,find:5,code:6,panes:7,tutor:8};
 const descriptions={
   hunt:'Read the stone. Jump along your row with w, b and e. Press f or F to light letters on the right or left. Try w e fx x, then f+ to take a flask. Drink with p. Descend with 4j f> Enter. On floor 2, try fW then w e w f) F(.',
@@ -24,7 +24,8 @@ const descriptions={
 const actions={'Ctrl-W':23,'Ctrl-R':18,'Ctrl-N':14,'Ctrl-P':16,Enter:13,Esc:27,Space:32,Backspace:127};
 let lastNavigation=0;
 let worker,queue,guard,scene='edit',ready=false,visible=false,watchdog;
-const guide=$('#guide'), tabs=area.querySelector('.switch');
+const guide=$('#guide'), launcher=$('#launcher'), menu=$('#menu');
+const choices=[...launcher.querySelectorAll('[data-scene]')];
 let previousFocus, lastSize;
 const paint=renderer(canvas);
 const motion=()=>!document.body.classList.contains('paused');
@@ -43,7 +44,7 @@ function focus(){
 }
 function pause(){
   if(!queue)return;
-  const wasPaused=Atomics.exchange(queue,2,document.hidden || !visible || !motion() ? 1 : 0);
+  const wasPaused=Atomics.exchange(queue,2,document.hidden || !visible || !launcher.hidden || !motion() ? 1 : 0);
   // A resume during a redraw must also wake the next blocking wait.
   if(wasPaused && !Atomics.load(queue,2))send([0]);
   else Atomics.notify(queue,0);
@@ -54,13 +55,8 @@ function setGuide(open){
 }
 function choose(name,active=true,navigate=true){
   scene=name;
-
-  for(const b of tabs.querySelectorAll('button')){
-    const selected=b.dataset.scene===(name==='tutor'||name==='code'?'edit':name);
-    b.setAttribute('aria-pressed',String(selected));
-    if(selected && visible)b.scrollIntoView({block:'nearest',inline:'nearest'});
-  }
-  const agent=agentTabs.includes(name);
+  panel.dataset.scene=name;
+  const agent=agentViews.includes(name);
   if(agent && innerHeight<540)setGuide(false);
   guard.show(agent?name:null);
   hint.textContent=descriptions[name];
@@ -102,14 +98,39 @@ function setOpen(on){
   }
   pause();
 }
+function setMenu(show){
+  launcher.hidden=!show;
+  panel.classList.toggle('choosing',show);
+  menu.setAttribute('aria-expanded',String(show));
+  menu.hidden=show && !worker;
+  menu.textContent=show?'Resume':'F1 Menu';
+  pause();
+  if(show){
+    const selected=choices.find(b=>b.dataset.scene===scene) || choices[0];
+    selected.focus();
+  }
+}
+function splash(){
+  panel.classList.remove('still');
+  setOpen(true);
+  if(!worker)status.textContent='Blood WASM';
+  setMenu(true);
+}
+function resume(){
+  if(!worker)return;
+  setMenu(false);
+  fit();
+  focus();
+}
 function open(name){
   panel.classList.remove('still');
   setOpen(true);
+  setMenu(false);
   choose(name);
   fit();
 }
 function route(){
-  if(location.hash==='#editor')open('edit');
+  if(location.hash==='#editor')splash();
   else if(location.hash==='#tutor')open('hunt');
   else if(location.hash==='#checks')open('parallel');
   else setOpen(false);
@@ -118,6 +139,7 @@ function failure(reason){
   clearTimeout(watchdog);
   worker?.terminate();
   queue=null;worker=null;ready=false;
+  setMenu(false);
   panel.classList.add('still');
   status.textContent='Session interrupted. Retry to start fresh.';
   $('#reset').textContent='Retry';
@@ -126,6 +148,7 @@ function failure(reason){
 }
 function start(){
   lastSize=0;
+  status.textContent='Loading Blood WASM…';
   const cols=100;
   const width=cols*16,height=24*32;
   canvas.width=width;canvas.height=height;
@@ -153,7 +176,7 @@ function start(){
     status.textContent=(data.file || mode)+(data.file?'  /  '+mode:'')+(data.dirty?'  [+]':'');
     guard.update(data);
     if(data.read<lastNavigation)return;
-    // Keyboard commands can switch buffers without a click on the example bar.
+    // Keyboard commands can switch buffers without opening the launcher.
     const actual=['','hunt','practice'][data.mode];
     if(actual && actual!==scene){
       choose(actual,false,false);
@@ -174,9 +197,29 @@ function start(){
 
 function init(){
   guard=assistant($('#helper'),send,open);
-  tabs.addEventListener('click',e=>{
-    const b=e.target.closest('button');
-    if(b)open(b.dataset.scene);
+  menu.onclick=()=>launcher.hidden?splash():resume();
+  for(const b of choices){
+    b.onclick=()=>open(b.dataset.scene);
+    b.setAttribute('aria-keyshortcuts',b.querySelector('kbd').textContent);
+  }
+  area.addEventListener('keydown',e=>{
+    if(e.isComposing || e.altKey || e.ctrlKey || e.metaKey)return;
+    if(e.key==='F1' && !menu.hidden){
+      e.preventDefault();
+      if(!e.repeat)menu.click();
+      return;
+    }
+    if(launcher.hidden)return;
+    const key=e.key.toLowerCase();
+    const b=choices.find(item=>item.getAttribute('aria-keyshortcuts')===key);
+    if(b){e.preventDefault();b.click();return}
+    if(key==='escape'){e.preventDefault();resume();return}
+    const direction={j:1,k:-1,arrowup:-1,arrowdown:1}[key];
+    if(direction){
+      e.preventDefault();
+      const count=choices.length;
+      choices[(choices.indexOf(document.activeElement)+direction+count)%count].focus();
+    }
   });
   window.addEventListener('hashchange',route);
   const jump=$('.jump');
@@ -213,7 +256,7 @@ function init(){
   $('#expand').hidden=!document.fullscreenEnabled;
   $('#expand').onclick=async()=>{
     if(document.fullscreenElement)await document.exitFullscreen();
-    else{await area.requestFullscreen();focus()}
+    else{await area.requestFullscreen();if(launcher.hidden)focus()}
   };
   document.addEventListener('fullscreenchange',()=>{$('#expand').textContent=document.fullscreenElement?'Exit full screen':'Full screen'});
   $('#reset').onclick=()=>{

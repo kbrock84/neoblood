@@ -16,7 +16,9 @@ The only generated public files are `neoblood.wasm` and `notices.txt`. The build
 
 ## Runtime
 
-Open [the editor](http://127.0.0.1:8765/#editor) for a normal buffer, or [the tutor](http://127.0.0.1:8765/#tutor) for Blood Hunt. The toolbar chooses views within the same workspace. **Keys** shows the active shortcuts. **Back to site** parks the session until the tab reloads or the user resets it.
+Open the [splash menu](http://127.0.0.1:8765/#editor) and choose a command by letter or click. Use `j` and `k` with Enter to navigate. Press `F1` during play to pause and open the menu. Escape or **Resume** returns to the current view. The [tutor](http://127.0.0.1:8765/#tutor) and [parallel checks](http://127.0.0.1:8765/#checks) links still open those views directly. **Keys** shows the active shortcuts. **Back to site** parks the session until the tab reloads or the user resets it.
+
+The worker runs the actual editor in a WebAssembly instance. It needs no guest OS image. Its five starter files are `viewport.blood`, `pulse.c`, `README.md`, `first-cut.txt` and `review.braki`. Use `p` in the splash menu to browse them. Switching views shares the same buffers, undo history, in-memory saves and tutor progress.
 
 One worker calls `nb_play` once. The entry point holds the workspace, buffers, renderer and Blood memory filesystem for the entire session. Linux process startup and recovery locks are unavailable. Use plain filenames only. Saved files remain in memory for the life of the worker. The browser has no native ACP transport, local language server or Braki executable. The agent example runs a local width check. The in-memory file explorer and finder see saved content, and revisiting an open buffer keeps unsaved edits.
 
