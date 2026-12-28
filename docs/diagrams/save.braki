@@ -1,0 +1,22 @@
+diagram[Neoblood   /   Saving files](down dark)
+single = terminal[:w or :wq | Active file](round red 220x74)
+all = terminal[:wa or :wqa | Each modified buffer](round red 220x74)
+guard = [Check file | Directory and disk version](round purple 236x74)
+plain = file[Ordinary file | Stage complete text](round purple 222x74)
+attrs = file[Extended attributes | Mac clone or Linux user data](round purple 236x74)
+publish = [Atomic save | Sync and publish](round teal 222x74)
+stop = [Failure | Keep edits and stay open](round red 220x74)
+finish = monitor[Finish | Check drafts before exit](round teal 226x74)
+grid(gap 58x56) {
+  {single}, ., {all}
+  {stop}, {guard}, .
+  {plain}, ., {attrs}
+  ., {publish}, .
+  ., {finish}, .
+}
+{single} > {guard}
+{all} > {guard}
+{guard} > {plain} > {publish}
+{guard} > {attrs} > {publish}
+{guard} > {stop}
+{publish} > {finish}

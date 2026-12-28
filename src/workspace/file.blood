@@ -102,6 +102,47 @@ priv fn publish_new(path: str, raw: str) needs { std.sys.Fs, std.os.Libc, Linux 
     std.os.sync_dir(std.path.parent(path) ?? ".") ?? fail FileError { message: "Created, sync failed. Check disk" }
 }
 
+// Keep ordinary saves on Blood's atomic writer. When a file has extended
+// attributes the platform stages a sibling with that metadata first.
+priv fn replace_existing(path: str,raw: str,st: std.sys.Stat) needs { std.sys.Fs, std.os.Libc, Linux } fails { FileError } {
+    let dir = std.path.parent(path) ?? "."
+    let tmp = "$dir/.neoblood-save-${std.perf.now_ns()}"
+    let stage = Linux.stage_save(path,tmp)
+    if stage == -1 {
+        std.os.save_atomic(path, raw) ?? fail FileError { message: "Save failed. Check disk contents" }
+        return
+    }
+    if stage < 0 {
+        let reason = if stage == -3 { "Cannot preserve xattrs" } else if stage == -4 { "ACL at risk" }
+            else if stage == -5 { "File flags at risk" } else { "Metadata at risk" }
+        fail FileError { message: "$reason / :w NEW" }
+    }
+    let published = false
+    defer { if !published { let _ = try std.sys.Fs.remove(tmp) } }
+    let fd = std.os.from_raw(stage)
+    let staged = try {
+        std.sys.Fs.write_all(fd,raw)?
+        std.os.fchmod(stage,(st.mode & 0o777).to_u32())?
+        std.sys.Fs.sync(fd,.Stable)?
+        std.sys.Fs.stat_fd(fd)?
+    } catch {
+        _ => {
+            std.sys.close_quiet(move fd)
+            fail FileError { message: "Save failed. Original unchanged" }
+        }
+    }
+    std.sys.Fs.close(move fd) ?? fail FileError { message: "Close failed" }
+    let check = std.sys.Fs.lstat(tmp) ?? fail FileError { message: "Staging file missing" }
+    if check.dev != staged.dev || check.inode != staged.inode || check.nlink != 1 || check.mode != staged.mode || check.len != raw.len() {
+        fail FileError { message: "Staging file changed" }
+    }
+    let now = std.sys.Fs.lstat(path) ?? fail FileError { message: "File missing or inaccessible" }
+    if now != st { fail FileError { message: "File changed on disk" } }
+    std.sys.Fs.rename(tmp,path) ?? fail FileError { message: "Save failed. Original unchanged" }
+    published = true
+    std.os.sync_dir(dir) ?? fail FileError { message: "Saved, sync failed. Check disk" }
+}
+
 pub fn save_file(mut f: FileBuffer, text: str) needs { std.sys.Fs, std.os.Libc, Linux } fails { FileError } {
     if f.conflict { fail FileError { message: "Disk changed / :w NEW or :e!" } }
     let raw = encode_file(f, text)
@@ -126,11 +167,12 @@ pub fn save_file(mut f: FileBuffer, text: str) needs { std.sys.Fs, std.os.Libc, 
             fail FileError { message: "File changed on disk" }
         }
         if text == f.baseline { return }
-        if Linux.replaceable(path) == 0 { fail FileError { message: "Metadata at risk / :w NEW" } }
-        std.os.save_atomic(path, raw) ?? fail FileError { message: "Save failed. Check disk contents" }
+        if st.nlink != 1 { fail FileError { message: "Metadata at risk / hard links / :w NEW" } }
+        replace_existing(path,raw,st)?
     } else {
         publish_new(path, raw)?
         f.exists = true
+        f.directory = identity.clone()
     }
     f.baseline = text.clone()
 }

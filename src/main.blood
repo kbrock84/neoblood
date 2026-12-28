@@ -9,7 +9,7 @@ priv const USAGE: str = """
     FILE opens or creates a small UTF-8 file. Use -- before a leading dash.
     With no arguments, open the welcome screen. No agent is started.
     NEOBLOOD_GRAPHICS=auto|1|sixel|0 selects graphics. NEOBLOOD_MOTION=0 skips animation.
-    i insert   Esc normal   :w save   :q quit   :q! discard   :wq save and quit
+    i insert   Esc normal   :w save   :q quit   :q! discard   :wq save and quit   :wqa save and quit all
     """
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Tty, std.sys.Fs, std.os.Libc } {

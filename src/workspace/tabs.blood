@@ -415,6 +415,10 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
         }
         let mirror = e.hunt.level == 7
         let step = if mirror { mirror_step(ws,cmd) } else { "" }
+        if cmd == ":wa" || cmd == ":wall" || cmd == ":wqa" || cmd == ":wqall" || cmd == ":xa" || cmd == ":xall" ||
+            cmd == ":qa" || cmd == ":qall" || cmd == ":qa!" || cmd == ":qall!" {
+            return all_buffers(mut ws,mut e,cmd)
+        }
         if window_command(mut ws,mut e,cmd) {
             if mirror && e.hunt.level == 7 { strike(ws,mut e,step) }
             return true

@@ -1,4 +1,6 @@
 """Exercise file editing in a real terminal, entirely inside a temporary directory."""
+import os
+import sys
 from contextlib import contextmanager
 from pathlib import Path
 from shlex import quote
@@ -83,6 +85,117 @@ with TemporaryDirectory(prefix="nb-files-", dir="/tmp") as tmp:
         expect("Unchanged")
         send(":q", "Enter")
     assert file.read_bytes() == b"hello\nthere"
+
+    # On APFS this uses the same clone path as com.apple.provenance.
+    # Use a writable test attribute. Only macOS can set provenance itself.
+    tagged = root / "tagged.txt"
+    tagged.write_bytes(b"long original\r\n")
+    tagged.chmod(0o751)
+    marker = b"tag\x00\xff"
+    if sys.platform == "darwin":
+        key = "dev.neoblood.fixture"
+        run(["xattr", "-wx", key, marker.hex(), tagged], check=True)
+
+        def attribute():
+            return bytes.fromhex(check_output(["xattr", "-px", key, tagged], text=True))
+    else:
+        key = "user.neoblood.fixture"
+        os.setxattr(tagged, key, marker)
+
+        def attribute():
+            return os.getxattr(tagged, key)
+
+    with editing(tagged):
+        send("ccshort", "Escape")
+        expect("NORMAL", "Modified")
+        send(":w", "Enter")
+        expect("Saved")
+        assert tagged.read_bytes() == b"short\r\n" and attribute() == marker
+        assert tagged.stat().st_mode & 0o777 == 0o751
+        send(":q", "Enter")
+    with editing(tagged):
+        send("A!", "Escape")
+        expect("NORMAL", "Modified")
+        send(":wqa", "Enter")
+    assert tagged.read_bytes() == b"short!\r\n" and attribute() == marker
+
+    tagged.write_bytes(b"long line\n" * 600)
+    before = tagged.read_bytes()
+    with editing(tagged, limit_writes=True):
+        send("x:wqa", "Enter")
+        expect("Save failed")
+        assert tagged.read_bytes() == before and attribute() == marker
+        assert not list(root.glob(".neoblood-save-*"))
+        send(":qa!", "Enter")
+
+    # An unnamed edit needs a filename. The first write binds it for future saves.
+    tmux("new-session", "-d", "-x", "120", "-y", "26",
+         f"export HOME={quote(str(root))}; {quote(str(binary))} && echo FINISHED; sleep 10")
+    try:
+        expect("New scratch")
+        send("niwords", "Escape")
+        expect("NORMAL", "words")
+        send(":wqa", "Enter")
+        expect("No filename")
+        send(":w draft.md", "Enter")
+        expect("draft.md", "Saved")
+        send("A!", "Escape")
+        expect("NORMAL", "Modified")
+        send(":xa", "Enter")
+        expect("FINISHED")
+        assert (root / "draft.md").read_text() == "words!"
+    finally:
+        tmux("kill-server")
+
+    # The same command covers hidden buffers, a second view and the active file.
+    one, two = root / "one.md", root / "two.md"
+    one.write_text("one")
+    two.write_text("two")
+    with editing(one):
+        send("A1", "Escape")
+        expect("NORMAL", "Modified")
+        send(":e two.md", "Enter")
+        expect("two.md", "two")
+        send(":qa", "Enter")
+        expect("Unsaved", "one.md")
+        send("A2", "Escape")
+        expect("NORMAL", "Modified")
+        send(":vs", "Enter", ":wa", "Enter")
+        expect("Saved all", "VIEW   /")
+        assert (one.read_text(), two.read_text()) == ("one1", "two2")
+        send("A!", "Escape")
+        expect("NORMAL", "Modified")
+        send(":wqa", "Enter")
+    assert two.read_text() == "two2!"
+
+    # A failed hidden write cannot drop a buffer or clear its recovery.
+    with editing(one):
+        send("A!", "Escape")
+        expect("NORMAL", "Modified")
+        send(":vs two.md", "Enter")
+        expect("two.md", "one1!")
+        one.write_text("external")
+        send("A3", "Escape")
+        expect("NORMAL", "Modified")
+        send(":wqa", "Enter")
+        expect("File changed on disk", "one.md", "one1!", "two2!3")
+        assert one.read_text() == "external" and two.read_text() == "two2!3"
+        assert list((root / ".neoblood-recovery").glob("*.buf"))
+        one.write_text("one1")
+        send(":wqall", "Enter")
+    assert one.read_text() == "one1!"
+    assert not list((root / ".neoblood-recovery").glob("*.buf"))
+
+    with editing(one):
+        send("A?", "Escape")
+        expect("NORMAL", "Modified")
+        send(":e two.md", "Enter")
+        expect("two.md")
+        send("A?", "Escape")
+        expect("NORMAL", "Modified")
+        send(":qa!", "Enter")
+    assert one.read_text() == "one1!" and two.read_text() == "two2!3"
+    assert not list((root / ".neoblood-recovery").glob("*.buf"))
 
     original = "\ufeff界e\u0301\tend\r\nnext\r\n".encode()
     file.write_bytes(original)
@@ -196,4 +309,4 @@ with TemporaryDirectory(prefix="nb-files-", dir="/tmp") as tmp:
             send(":wq", "Enter")
         assert file.read_text() == reference.stdout.strip("\n"), (trace, file.read_text(), reference.stdout)
 
-print("File creation, UTF-8 editing, permissions, write failures and conflict checks passed.")
+print("Files, extended attributes, recovery, write failures and multi-buffer commands passed.")
