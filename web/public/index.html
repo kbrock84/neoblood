@@ -137,61 +137,28 @@
 
   <div class="try-flow">
     <a class="try-agent" href="#checks">Try parallel checks <b>↗</b></a>
-    <p>Try a smaller workflow in the browser. Run four checks, review a patch and rerun the checks without a provider account.</p>
+    <p>Open the workflow runner in the editor. Follow a simulated run through the graph and timeline without a provider account.</p>
   </div>
 </section>
 <section id="next" aria-label="Browser editor">
   <div id="playground" hidden>
-    <div id="launcher" aria-label="Neoblood start menu" role="group" hidden>
-      <div class="launch-inner">
-        <div class="launch-logo">
-          <img src="/name.svg" width="612" height="160" alt="Neoblood">
-          <div class="cut" aria-hidden="true"><b></b><b></b><b></b><b></b></div>
-        </div>
-        <div class="launch-groups">
-          <div>
-            <h3>Editor</h3>
-            <button data-scene="edit"><kbd>e</kbd>Open editor</button>
-            <button data-scene="project"><kbd>p</kbd>Browse files</button>
-            <button data-scene="find"><kbd>f</kbd>Find a file</button>
-            <button data-scene="panes"><kbd>s</kbd>Split panes</button>
-          </div>
-          <div>
-            <h3>Tutor</h3>
-            <button data-scene="hunt"><kbd>t</kbd>Blood Hunt</button>
-            <button data-scene="practice"><kbd>d</kbd>Combat drills</button>
-            <button data-scene="tutor"><kbd>i</kbd>First edit</button>
-            <button data-scene="code"><kbd>x</kbd>Extensions</button>
-          </div>
-          <div>
-            <h3>Local agents</h3>
-            <button data-scene="chat"><kbd>c</kbd>Chat</button>
-            <button data-scene="transcript"><kbd>o</kbd>Tool calls</button>
-            <button data-scene="review"><kbd>r</kbd>Review a patch</button>
-            <button data-scene="parallel"><kbd>w</kbd>Parallel checks</button>
-          </div>
-        </div>
-        <p>Press a letter or choose a command. <kbd>F1</kbd> returns here.</p>
-        <p>One Blood WASM session. Files stay in this tab. Agents are simulated.</p>
-      </div>
-    </div>
     <div class="playbar">
       <span id="status" aria-live="polite">Loading Blood WASM…</span>
-      <button id="menu" aria-controls="launcher" aria-expanded="false">F1 Menu</button>
+      <button id="hunt-motion" hidden>Play motion</button>
+      <span id="shortcuts" hidden><kbd>Space</kbd> commands &nbsp; <kbd>Space t</kbd> Hunt &nbsp; <kbd>Space af</kbd> agents</span>
       <button id="keys" aria-controls="guide" aria-expanded="false">Keys</button>
       <button id="expand">Full screen</button>
       <button id="reset">Reset</button>
-      <button id="capture">Back to site</button>
+      <button id="capture"><kbd>:q</kbd> Back to site</button>
     </div>
     <div class="stage">
       <canvas id="terminal" tabindex="0" role="application" aria-label="Neoblood terminal. Click or focus to play. Tab leaves the terminal." aria-describedby="hint"></canvas>
       <pre id="accessible" class="sr-only" aria-live="polite"></pre>
-      <aside id="helper" hidden aria-label="Local agent simulation"></aside>
     </div>
     <div id="guide" hidden>
       <div id="pad" aria-label="Terminal keys"></div>
       <p id="hint"></p>
-      <p class="privacy">Blood WASM · Files live in this tab until reset or reload. The agent demo uses local rules. No accounts, uploads or live providers. <a href="/notices.txt">Licenses</a></p>
+      <p class="privacy">Blood WASM · Files live in this tab until reset or reload. Agent replies and runs are simulated. No accounts, uploads or live providers. <a href="/notices.txt">Licenses</a></p>
     </div>
     <input id="touch" aria-label="Type terminal keys" placeholder="Type terminal keys…" autocomplete="off" autocapitalize="off" spellcheck="false">
   </div>
@@ -200,7 +167,7 @@
   <div class="eyebrow">03 <em></em> Desktop captures</div>
   <div class="gallery-head">
     <h2 id="gallery-title">Inside Neoblood<span>.</span></h2>
-    <button hidden class="jump">Open editor demo ↗</button>
+    <button hidden class="jump">Open in editor ↗</button>
   </div>
   <div class="switch" role="group" aria-label="Desktop screenshots">
     <button data-id="parallel" aria-pressed="true">Workflow runner</button>

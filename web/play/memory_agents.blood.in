@@ -1,0 +1,160 @@
+namespace neoblood
+
+// Keep Desk, Composer, Feed, approval checks and graph rendering in native
+// Blood. Only the adapter is local. Nothing here launches a command or ACP.
+priv fn reply(id:u64,tag:str,text:str = "",body:str = "") -> Reply {
+    .{id,tag:tag.clone(),text:text.clone(),before:body.clone(),after:"",at:0}
+}
+
+pub fn select_run(mut d:Desk) {
+    d.chart = false
+    for i in 0..d.tasks.len() {
+        if d.tasks[i].title == ":parallel" { d.selected = i }
+    }
+}
+
+// A deterministic recording of a small run. Native run_event owns the
+// graph state and the very same projection feeds the timeline and artwork.
+priv fn sample_run(mut t:Task,now:u64) -> bool {
+    let changed = false
+    if t.playback == 0 {
+        t.playback = now
+        t.graph = "review.braki  /  sample"
+        let names = ["Snapshot","Signature","Coverage","Underflow","Guard","Standard","Narrow","Equal","Empty","Verify"]
+        let stages = [0u64,1,1,1,2,3,3,3,3,4]
+        let tools = ["local","OpenCode","Codex","Claude","OpenCode","Codex","Claude","Grok","local","local"]
+        for i in 0..names.len() {
+            t.branches.push(.{index:i,stage:stages[i],name:names[i].clone(),tool:tools[i].clone()})
+        }
+    }
+    let outputs = ["Read viewport.blood","available(cols, gutter)","Found narrow-width test","4 - 6 underflows",
+        "Clamp the gutter","80 columns -> 74","4 columns -> 0","6 columns -> 0","0 columns -> 0","Try Space xg in the editor"]
+    let elapsed = (now-t.playback)/1000000
+    let at = [0u64,950,3950,5550,8550,9800]
+    for i in 0..t.branches.len() {
+        let stage = t.branches[i].stage
+        if elapsed < at[stage] || t.branches[i].state == "done" { continue }
+        if t.branches[i].state == "queued" {
+            let r = reply(t.id,"started","","${at[stage]}")
+            r.at = i
+            run_event(mut t,r)
+            changed = true
+            t.log.push("> ${t.branches[i].name}")
+        }
+        if elapsed >= at[stage+1] {
+            let r = reply(t.id,"finished",outputs[i],"${at[stage+1]-at[stage]}")
+            r.at = i
+            run_event(mut t,r)
+            changed = true
+        }
+    }
+    if elapsed >= at[5] { t.done = true; t.state = "done" }
+    changed
+}
+
+priv fn sample_chat(mut d:Desk,r:Request) {
+    let i = d.selected
+    if r.op == ":model" || r.op == ":effort" {
+        for option in mut d.tasks[i].controls {
+            if r.op == ":${option.kind}" { option.active = option.value == r.arg }
+        }
+        event(mut d,reply(r.id,"ready","Sample / ${r.arg}"))
+        return
+    }
+    if r.op == ":chat" {
+        d.tasks[i].controls = [
+            .{kind:"model",value:"quick",title:"Quick",detail:"Sample",active:true},
+            .{kind:"model",value:"deep",title:"Deep",detail:"Sample",active:false},
+            .{kind:"effort",value:"low",title:"Low",detail:"Sample",active:true},
+            .{kind:"effort",value:"high",title:"High",detail:"Sample",active:false},
+            .{kind:"skill",value:"review",title:"Review width",detail:"Sample",active:false}]
+    }
+    let prompt = r.arg.clone()
+    if r.op == ":chat" || r.op == ":acp" {
+        let provider = r.arg.split(" ")[0].clone()
+        prompt = if r.arg.len() > provider.len() { r.arg[provider.len()+1..r.arg.len()].clone() } else { "" }
+    }
+    if !prompt.is_empty() {
+        event(mut d,reply(r.id,"prompt","> $prompt"))
+        let call = ToolCall {id:"width",title:"Inspect viewport.blood",state:"completed",
+            detail:"available(4, 6) should return 0. Bound gutter before subtraction."}
+        event(mut d,reply(r.id,"tool","",std.json.encode(call)))
+        event(mut d,reply(r.id,"log","Sample reply / A narrow view can underflow. Try Space xg in the editor."))
+    } else { event(mut d,reply(r.id,"log","Local sample / type a question, Esc then Enter.")) }
+    event(mut d,reply(r.id,if d.tasks[i].chat { "ready" } else { "done" }))
+}
+
+priv fn memory_reply(mut ws:Workspace,r:Request) needs {std.sys.Fs} {
+    if r.op == ":providers" {
+        for name in ["opencode","codex","claude","grok"] {
+            search_reply(mut ws.picker,reply(r.id,"provider",name))
+        }
+        search_reply(mut ws.picker,reply(r.id,"done"))
+        ws.picker.hint = "Simulated in this tab"
+        return
+    }
+    if r.op == ":find" {
+        ws.picker.request = 0
+        memory_search(mut ws.picker)
+        return
+    }
+    if r.op == ":diff" {
+        let lines:Vec<DiffLine> = []
+        let a = r.arg.split("\n")
+        let b = r.source.split("\n")
+        for j in 0..std.num.max(a.len(),b.len()) {
+            let left = if j < a.len() { a[j].clone() } else { "" }
+            let right = if j < b.len() { b[j].clone() } else { "" }
+            lines.push(.{kind:if left == right { "context" } else { "change" },
+                a:if j < a.len() { j+1 } else { 0u64 },b:if j < b.len() { j+1 } else { 0u64 },left,right})
+        }
+        ws.desk.diff.lines = move lines
+        ws.desk.diff.request = 0
+        ws.desk.diff.status.clear()
+        let split = ws.desk.diff.split
+        layout_diff(mut ws.desk.diff,split)
+        return
+    }
+    if r.op == ":parallel" { return }
+    if r.op == ":cancel" { event(mut ws.desk,reply(r.id,"cancelled")); return }
+    if r.op == ":chat" || r.op == ":say" || r.op == ":model" || r.op == ":effort" || r.op == ":acp" || r.op == ":opencode" {
+        sample_chat(mut ws.desk,r)
+        return
+    }
+    if r.op == ":review" || r.op == ":extension" {
+        let notes:Vec<LineNote> = []
+        if suggest(r.source,r.rev) is .Some(p) {
+            if r.op == ":extension" {
+                event(mut ws.desk,.{id:r.id,tag:"patch",text:"Width guard / :accept or :reject",before:p.before.clone(),after:p.after.clone(),at:p.start})
+            } else {
+                let line = r.source[0..p.start].clone().split("\n").len()
+                notes.push(.{line,end:line,text:"Narrow panes can underflow. Space xg to preview a guard."})
+            }
+        } else { event(mut ws.desk,reply(r.id,"log","No width guard needed")) }
+        if r.op == ":review" { event(mut ws.desk,reply(r.id,"notes","",std.json.encode(notes))) }
+        event(mut ws.desk,reply(r.id,"done"))
+        return
+    }
+    if r.op == ":hover" { search_reply(mut ws.picker,reply(r.id,"error","Language servers need desktop Neoblood")); return }
+    event(mut ws.desk,reply(r.id,"error","Requires desktop Neoblood"))
+}
+
+pub fn memory_poll(mut ws:Workspace,mut e:Editor,now:u64) -> bool needs {std.sys.Fs,Adapter} {
+    if !ws.workflow.is_empty() {
+        let path = std.mem.take(mut ws.workflow)
+        start_parallel(mut ws.desk,mut e,ws.tabs,path)
+    }
+    let pending = std.mem.take(mut ws.desk.requests)
+    for request in pending {
+        memory_reply(mut ws,request)
+        if ws.picker.session == request.id && !ws.desk.tasks.is_empty() {
+            option_rows(mut ws.picker,ws.desk.tasks[ws.desk.selected])
+        }
+    }
+    collect_notes(mut e,ws.desk)
+    let changed = false
+    for t in mut ws.desk.tasks {
+        if t.title == ":parallel" && !t.done && sample_run(mut t,now) { changed = true }
+    }
+    changed && ws.desk.show
+}

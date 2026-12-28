@@ -1,6 +1,6 @@
 # neoblood.dev
 
-Static Worker assets for neoblood.dev. The editor opens a splash menu. Press `e` for the editor, `t` for Blood Hunt or `w` for parallel checks. Press `F1` to switch views or resume the same Blood WASM workspace. The valley is generated locally from a deterministic seed. The lettering and drop use the editor's own outlines. The gallery shows desktop captures. Agent chat and tool call screenshots use local ACP test clients.
+Static Worker assets for neoblood.dev. [Open editor](https://neoblood.dev/#editor) loads one Blood WASM workspace directly into a file. Press Space for the editor's commands, `Space t` for Blood Hunt or `Space af` for agents. `:q` returns to the homepage without dropping the session. The valley is generated locally from a deterministic seed. The lettering and drop use the editor's own outlines. The gallery shows desktop captures. Agent chat and tool call screenshots use local ACP test clients.
 
 ## Build and preview
 
@@ -8,7 +8,7 @@ Follow [the browser build](play/README.md) from the repository root. Run `python
 
 The local host uses the same cross-origin isolation and script policy as Cloudflare. The worker sleeps between inputs when off screen or motion is paused. With no worker support the desktop captures and commands are still available.
 
-Use Node with Playwright and Chromium for the browser checks. With the preview server running, run `node web/play/browser.test.mjs`. Pass the deployed URL as its first argument to check production. This exercises keyboard editing, the finder, persistent game progress, chat focus, the review guard, local width checks, undo, reset, the main gallery and full screen at three widths.
+Use Node with Playwright and Chromium for the browser checks. With the preview server running, run `node web/play/browser.test.mjs`. Pass the deployed URL as its first argument to check production. This exercises keyboard editing, the finder, persistent game progress, the local chat, the review guard, the graph and timeline, undo, reset, the main gallery and full screen at three widths.
 
 From `web/` run `wrangler deploy --dry-run` before publishing with `wrangler deploy`. Only `public/` is served. Check that `neoblood.wasm` is served as `application/wasm` and that the landing page reports `crossOriginIsolated`.
 
@@ -26,14 +26,14 @@ from `web/public` and sync the same source to Braki's
 
 ## Agent orchestration and the gallery
 
-[Explore agents](https://neoblood.dev/#agents) replays a [redraw investigation](public/redraw.braki). The browser replays sample results and timings without starting providers. Like the [desktop graph](https://github.com/kbrock84/neoblood/blob/main/src/terminal/run_art.blood), it shows queued steps, moving lights on the incoming paths of running steps, and elapsed times for completed steps. Local steps stay on screen longer than their sample durations so the progress is readable. Reduced motion keeps the status updates without the pulses. Selecting a step displays its prompt with the previous results filled in. Keep the step labels and prompts in sync with the download.
+[Explore agents](https://neoblood.dev/#agents) replays a [redraw investigation](public/redraw.braki). The browser replays sample results and timings without starting providers. Like the [desktop graph](https://github.com/kbrock84/neoblood/blob/main/src/terminal/run_art.blood), it shows queued steps, moving lights on the incoming paths of running steps, and elapsed times for completed steps. Local steps stay on screen longer than their sample durations so the progress is readable. Motion starts on by default. **Pause motion** stops decorative animations and workflow pulses while status updates continue. Blood Hunt has its own pause button. Selecting a step displays its prompt with the previous results filled in. Keep the step labels and prompts in sync with the download.
 
 [![Two parallel phases joined by OpenCode selecting a target](public/redraw.svg)](public/redraw.braki)
 
 From a clean, trusted Neoblood checkout, preview with `braki run web/public/redraw.braki --plan`. Start it in the desktop runner with `:parallel web/public/redraw.braki`. Use Git, Python 3, Braki with native OpenCode support, OpenCode v2, Codex, Claude Code and Grok. Each agent needs its own sign-in and can send project data to paid providers. Review the expanded prompts. The editor rejects long or multiline handoffs. The final local step formats the run results as JSON. Regenerate the diagram with `braki web/public/redraw.braki -o web/public/redraw.svg`.
 
-The desktop captures use a 1920 × 960 Kitty session with render.blood graphics. The runner uses the downloaded workflow with simulated provider responses and real Git and Python commands. The chat and inline note examples use disposable ACP peers. Both the graph and timeline link to the smaller browser checks demo.
+The desktop captures use a 1920 × 960 Kitty session with render.blood graphics. The runner uses the downloaded workflow with simulated provider responses and real Git and Python commands. The chat and inline note examples use disposable ACP peers. The graph and timeline link directly to those views in the browser runner.
 
-[Open the editor](https://neoblood.dev/#editor), [try the local checks](https://neoblood.dev/#checks) or [play Blood Hunt](https://neoblood.dev/#tutor). The gallery switches screenshots without loading the editor. Its demo button opens the corresponding scene in the same tab. The browser simulation checks the two known expressions against four widths. Only the desktop runs external agents or Braki.
+[Open the editor](https://neoblood.dev/#editor), [try the local checks](https://neoblood.dev/#checks) or [play Blood Hunt](https://neoblood.dev/#tutor). The gallery switches screenshots without loading the editor. Open in editor goes to the selected feature in the same tab. A local adapter supplies sample replies and workflow events. Only the desktop runs external agents or Braki.
 
 [![Neoblood web demo](tour.braki.svg)](tour.braki)
