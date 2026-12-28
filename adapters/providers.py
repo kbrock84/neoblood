@@ -96,7 +96,7 @@ class Session:
         self.job = job
         self.sid = None
         self.procid = 0
-        self.directory = Path(directory)
+        self.directory = Path(directory).resolve()
         self.file = self.directory / "buffer.txt"
         self.context = False
         self.embedded = False
