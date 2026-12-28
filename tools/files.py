@@ -9,10 +9,11 @@ from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 
 binary = Path(__file__).resolve().parents[1] / "neoblood"
+server_id = 0
 
 
 def tmux(*args):
-    return check_output(["tmux", "-S", str(root / "socket"), "-f", "/dev/null", *args],
+    return check_output(["tmux", "-S", str(root / f"socket-{server_id}"), "-f", "/dev/null", *args],
                         cwd=root, text=True, timeout=5)
 
 
@@ -31,17 +32,26 @@ def send(*keys):
 
 
 @contextmanager
+def terminal(cmd):
+    # kill-server can return before the previous socket is released.
+    global server_id
+    server_id += 1
+    tmux("new-session", "-d", "-x", "120", "-y", "26", cmd)
+    try:
+        yield
+    finally:
+        tmux("kill-server")
+
+
+@contextmanager
 def editing(path, *, limit_writes=False):
     # Fail the write to the sibling temp file without modifying the original.
     limit = "trap '' XFSZ; ulimit -f 1; " if limit_writes else ""
     cmd = f"export HOME={quote(str(root))}; {limit}{quote(str(binary))} {quote(str(path.relative_to(root)))} && echo FINISHED; sleep 10"
-    tmux("new-session", "-d", "-x", "120", "-y", "26", cmd)
-    try:
+    with terminal(cmd):
         expect("NORMAL", path.name, absent=("ACP", "BRAKI"))
         yield
         expect("FINISHED")
-    finally:
-        tmux("kill-server")
 
 
 with TemporaryDirectory(prefix="nb-files-", dir="/tmp") as tmp:
@@ -129,9 +139,7 @@ with TemporaryDirectory(prefix="nb-files-", dir="/tmp") as tmp:
         send(":qa!", "Enter")
 
     # An unnamed edit needs a filename. The first write binds it for future saves.
-    tmux("new-session", "-d", "-x", "120", "-y", "26",
-         f"export HOME={quote(str(root))}; {quote(str(binary))} && echo FINISHED; sleep 10")
-    try:
+    with terminal(f"export HOME={quote(str(root))}; {quote(str(binary))} && echo FINISHED; sleep 10"):
         expect("New scratch")
         send("niwords", "Escape")
         expect("NORMAL", "words")
@@ -144,8 +152,6 @@ with TemporaryDirectory(prefix="nb-files-", dir="/tmp") as tmp:
         send(":xa", "Enter")
         expect("FINISHED")
         assert (root / "draft.md").read_text() == "words!"
-    finally:
-        tmux("kill-server")
 
     # The same command covers hidden buffers, a second view and the active file.
     one, two = root / "one.md", root / "two.md"
@@ -259,14 +265,10 @@ with TemporaryDirectory(prefix="nb-files-", dir="/tmp") as tmp:
     # An unclean exit preserves only a private snapshot. A changed base
     # cannot be overwritten by recovering a stale edit.
     file.write_text("before")
-    tmux("new-session", "-d", "-x", "120", "-y", "26",
-         f"export HOME={quote(str(root))}; exec {quote(str(binary))} {quote(file.name)}")
-    try:
+    with terminal(f"export HOME={quote(str(root))}; exec {quote(str(binary))} {quote(file.name)}"):
         expect("Ready")
         send("iours", "Escape")
         expect("oursbefore")
-    finally:
-        tmux("kill-server")
     file.write_text("theirs")
     with editing(file):
         expect("Interrupted edit")
