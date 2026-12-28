@@ -107,7 +107,7 @@ async def workflow(job):
         (root / "package.blood").write_text('Package { name: "viewport", toolchain: "0.0.22" }\n')
         graph = root / "repair.braki"
         raw = (ROOT / "examples/repair.braki").read_bytes()
-        if hashlib.sha256(raw).hexdigest() != "8a756891016c1f46b67602f5d7ddefa17d97f7f5c70381d6850cb19c7bd97371":
+        if hashlib.sha256(raw).hexdigest() != "5fa00c4768b7f9da1d6ad3756c85482e1552acff45e14e889dd68e743f2b925c":
             raise ValueError("Unexpected graph / reinstall repair.braki")
         graph.write_bytes(raw)
         master, slave = os.openpty()

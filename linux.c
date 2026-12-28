@@ -34,7 +34,17 @@ int nb_directory(const char *p, size_t n) {
     // The single-threaded file operations below run to completion before
     // dispatching another key or spawning an adapter. The returned descriptor
     // restores the caller's directory even if a parent is renamed.
-    int parent = open(path,O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW_ANY);
+    // Darwin exposes these system directories as links to /private.
+    // Spell out just those roots, then still reject every user symlink.
+    char physical[PATH_MAX];
+    const char *name = path;
+    if (!strcmp(path,"/tmp") || !strncmp(path,"/tmp/",5) ||
+        !strcmp(path,"/var") || !strncmp(path,"/var/",5) ||
+        !strcmp(path,"/etc") || !strncmp(path,"/etc/",5)) {
+        if ((size_t)snprintf(physical,sizeof physical,"/private%s",path) >= sizeof physical) return -1;
+        name = physical;
+    }
+    int parent = open(name,O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW_ANY);
     if (parent < 0) return -1;
     int prior = open(".",O_RDONLY|O_DIRECTORY|O_CLOEXEC);
     if (prior >= 0 && fchdir(parent)) { close(prior); prior = -1; }

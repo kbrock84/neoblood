@@ -23,7 +23,7 @@ full: with-braki
 full-test: full workflow-test agent-test
 	printf '%s\n' 'opencode("Review", "Preview only")' | .blood/bin/braki check - --safe
 	$(PYTHON) tools/quick_runner.py --live
-	.blood/bin/drip --help
+	$(PYTHON) tools/test_bundled.py
 
 dev: deps
 	$(BLOOD) build --dev -o neoblood

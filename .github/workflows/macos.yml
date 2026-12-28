@@ -5,6 +5,7 @@ permissions:
 
 jobs:
   apple-silicon:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: macos-latest
     timeout-minutes: 25
     steps:
@@ -34,13 +35,9 @@ jobs:
           /usr/bin/make
           ./neoblood --measure
           git diff --exit-code -- package.blood package.lock
-      - name: Check editor and integrations
-        run: /usr/bin/make ci
-      - name: Run Braki, Drip and the live quick runner
-        if: success() || failure()
+      - name: Check editor, Braki, Drip and user launcher
         run: |
-          /usr/bin/make full-test
-          /usr/bin/make install-user
+          /usr/bin/make -k ci full-test install-user
           ~/.local/bin/neoblood --measure
       - name: Verify language servers and ACP entry points
         if: success() || failure()
@@ -48,4 +45,5 @@ jobs:
           /usr/bin/make demo-languages demo-clients
           export PATH="$HOME/.local/share/neoblood/clients-v1/node_modules/.bin:$HOME/.local/share/neoblood/clients-v1/node_modules/@opencode/cli-darwin-arm64/bin:$PATH"
           opencode --version
-          command -v codex-acp claude-agent-acp
+          command -v codex-acp
+          command -v claude-agent-acp
