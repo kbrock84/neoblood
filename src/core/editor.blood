@@ -99,6 +99,7 @@ pub fn press(mut e: Editor, c: u32) -> bool {
         e.modal.preferred = .None
         if e.insert && !e.modal.inserted.is_empty() { e.modal.last = "i" }
         e.modal.visual = false
+        if in_surround(e.modal.prefix) { e.note = "Surround cancelled" }
         e.modal.prefix.clear()
         e.modal.count = 0
         e.modal.counted = false

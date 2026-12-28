@@ -110,7 +110,7 @@ pub fn word(s: str, i: u64) -> bool {
     b >= 128 || b == '_' || (b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
 }
 
-priv fn motion(s: str, at: u64, key: u32) -> u64 {
+pub fn motion(s: str, at: u64, key: u32) -> u64 {
     let i = at
     if key == 'W' || key == 'E' || key == 'B' { return big_word(s,at,key) }
     if key == '^' { return nonblank(s,motion(s,at,'0')) }
@@ -155,6 +155,7 @@ pub fn normal(mut e: Editor, key: u32) {
     let s = e.doc.to_str()
     let at = cursor_at(e)
     let op = std.mem.take(mut e.modal.prefix)
+    if surround_key(mut e,s,at,op,c) { return }
     if op == "r" {
         if at < s.len() && s.byte(at) != 10 && c >= 32 && is_text(k) && !(c >= 0xe000 && c <= 0xf8ff) {
             splice(mut e,at,std.text.next_grapheme(s,at),k)
@@ -374,7 +375,7 @@ pub fn normal(mut e: Editor, key: u32) {
             else { hi -= 1 }
         }
         if hi <= lo { return }
-    } else if (op.ends_with("a") || op.ends_with("i")) && c != 'w' {
+    } else if op.ends_with("a") || op.ends_with("i") {
         let obj = object_range(s,at,c,op.ends_with("a"),count) ?? return
         lo = obj.lo
         hi = obj.hi
@@ -386,10 +387,6 @@ pub fn normal(mut e: Editor, key: u32) {
             seek(mut e,s,if hi > lo { std.text.prev_grapheme(s,hi) } else { lo })
             return
         }
-    } else if (op.len() == 2 || e.modal.visual && (op == "i" || op == "a")) && c == 'w' {
-        while lo > 0 && word(s,std.text.prev_grapheme(s,lo)) { lo = std.text.prev_grapheme(s,lo) }
-        while word(s,hi) { hi = std.text.next_grapheme(s,hi) }
-        if op.ends_with("a") { while hi < s.len() && s.byte(hi) == 32 { hi += 1 } }
     } else if op == k && action {
         whole = true
         lo = motion(s,at,'0')
