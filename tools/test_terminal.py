@@ -48,7 +48,7 @@ def check(root):
         send("Space", "wk")
         expect("EDIT   /   note.txt", "background-alive")
         send("A", " edited", "Escape")
-        expect("original file edited")
+        expect("NORMAL", "original file edited")
         send("Space", "wj")
         expect("NORMAL", "scrollback", "background-alive")
         send("i")
