@@ -76,10 +76,9 @@ pub fn placement(page: Page, e: Editor, w: u64, h: u64) -> Placement {
 @derive(Copy, Eq)
 pub enum Display { Plain, Cells, Pixels }
 
-pub fn display_mode(caps: terminal.Caps) -> Display needs { std.sys.Env } {
+pub fn display_mode(caps: terminal.Caps, mode: str) -> Display needs { std.sys.Env } {
     if caps.color == .Mono || caps.glyphs == .Ascii { return .Plain }
     if caps.mux != .None || caps.in_screen { return .Cells }
-    let mode = std.sys.Env.var("NEOBLOOD_GRAPHICS") ?? "auto"
     let direct = !caps.remote && (caps.kind == .Kitty || caps.kind == .Ghostty ||
         (std.sys.Env.var("TERM") ?? "") == "xterm-kitty")
     if mode == "1" || (mode == "auto" && direct) { .Pixels } else { .Cells }

@@ -41,7 +41,7 @@ The [camera](docs/blood-hunt.md) follows you across a generated 33 × 17 floor. 
 - A complete command takes one turn. Watch for red tiles. Dodge or interrupt an attack with a hit. Move next to a monster to strike with `x`. Diagonals count.
 - `?` lists your skills. `Esc` cancels a combo. `Enter` waits or descends from unlocked stairs. In plain text, `@` marks you, `M` the monster, uppercase `W A H` and `*` the seals, and `+` a healing flask.
 - Wounds persist. Death ends your run. Press `Enter` for a fresh map and starting skills. Switch buffers to keep a live run in memory. `Space t` resumes it and `q` discards it.
-- Try 100 × 24 or larger for the side map. At 60 × 23 and up, render.blood draws the terrain, monsters and attacks. Direct Kitty and Ghostty sessions show full pixel art. Color terminals without image support use miniature sprites. Use `NEOBLOOD_MOTION=0` for still frames.
+- Try 100 × 24 or larger for the side map. At 60 × 23 and up, render.blood draws the terrain, monsters and attacks. Direct Kitty, Ghostty and SIXEL-capable Windows Terminal sessions show full pixel art. Color terminals without image support use miniature sprites. Use `NEOBLOOD_MOTION=0` for still frames.
 
 The dungeon gives Vim commands game effects. For hands-on editing with the real commands, open `:Practice` or `Space pt` for eight scratch-buffer drills.
 
@@ -152,7 +152,8 @@ Run `./neoblood` for the welcome screen. Press `n` for a memory-only scratch buf
 
 [render.blood](https://github.com/kbrock84/render.blood) draws the mark and the sample workflow diagram. Neoblood keeps the keyboard, caret, menus and messages in the terminal grid. [Watch the startup animation](docs/neoblood-drip.png). A scratch cuts across the underside of the wordmark. Blood drips from the cut and settles after 4.4 seconds. You can press a key at any time.
 
-- Use a direct Kitty or Ghostty terminal for automatic graphics. Detection uses the terminal environment. For another compatible terminal, try `NEOBLOOD_GRAPHICS=1 ./neoblood`.
+- Open Neoblood directly in Windows Terminal over WSL. It checks for SIXEL and measures the raster cell size. If a bridge drops the replies, try `NEOBLOOD_GRAPHICS=sixel RENDER_CELL=10x20 ./neoblood` with Windows Terminal. The size refers to virtual SIXEL pixels.
+- Direct Kitty and Ghostty sessions use Kitty graphics. In Noctty, try `NEOBLOOD_GRAPHICS=1 ./neoblood` to select that protocol explicitly.
 - `NEOBLOOD_GRAPHICS=0 ./neoblood` uses the [half-block version](docs/cells.png). Multiplexers also use the cell layout. Small screens and `NO_COLOR=1` get plain text.
 - `NEOBLOOD_MOTION=0 ./neoblood` displays the final mark immediately.
 
