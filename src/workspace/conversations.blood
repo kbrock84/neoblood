@@ -1,0 +1,126 @@
+namespace neoblood
+
+@derive(std.Json)
+pub struct HistoryEntry {
+    source: str
+    provider: str
+    title: str
+    folder: str
+    date: str
+    session: str
+    identity: str
+    assigned: bool
+}
+
+pub fn history_picker(p: Picker) -> bool {
+    p.mode == "HISTORY" || p.mode == "TRANSCRIPT" || p.mode == "RESUME CHAT"
+}
+
+pub fn list_history(mut ws: Workspace,here: bool,back: bool) needs { Adapter } {
+    cancel_search(mut ws.desk,ws.picker.request)
+    ws.picker = Picker {mode:"HISTORY",from_chat:back,after:if here { "here" } else { "all" }}
+    request_history(mut ws.desk,mut ws.picker,false)
+}
+
+pub fn history_reply(mut p: Picker,r: Reply) {
+    if r.tag == "history" && p.mode == "HISTORY" && p.rows.len() < 512 {
+        let hit = std.json.decode<HistoryEntry>(r.before) ?? return
+        if !is_text(hit.title) || !is_text(hit.folder) || !is_text(hit.source) { return }
+        p.rows.push(.{key:hit.source.clone(),path:hit.folder.clone(),title:hit.title.clone(),
+            detail:hit.provider.clone(),when:hit.date.clone(),command:r.text.clone()})
+        p.history.push(move hit)
+    } else if r.tag == "transcript" && !r.before.is_empty() && r.before.len() <= 65536 && is_text(r.before) {
+        p.shown = r.before.clone()
+        p.mode = "TRANSCRIPT"
+        p.scroll = 0
+    } else if r.tag == "done" || r.tag == "error" {
+        p.request = 0
+        p.hint.clear()
+        if r.tag == "error" { p.hint = r.text.clone() }
+        else if p.rows.is_empty() { p.hint = "No saved conversations" }
+        if p.mode == "HISTORY" { filter_picker(mut p) }
+    }
+}
+
+priv fn resume_history(mut hub: Hub,mut ws: Workspace,mut e: Editor)
+    needs { Adapter, Linux, std.sys.Fs, std.os.Libc } {
+    let record = ws.picker.history[ws.picker.matches[ws.picker.index]]
+    let folder = record.folder.clone()
+    let id = record.identity.clone()
+    let provider = record.provider.clone()
+    let saved = record.session.clone()
+    let assigned = record.assigned
+    if saved.is_empty() || id.is_empty() || provider.is_empty() { return }
+    let transcript = std.mem.take(mut ws.picker.shown)
+    let back = ws.picker.from_chat
+    ws.picker = Picker {}
+    ws.desk.composing = back
+    if !select_space(mut hub,mut ws,mut e,folder,id,"",false) { return }
+    ws.win.dock = false
+    // Reuse an open conversation, including any unsent draft.
+    for at in 0..ws.desk.tasks.len() {
+        let task = ws.desk.tasks[at]
+        if task.chat && task.provider == provider && task.resume == saved {
+            let key = task.id
+            if task.reassign && assigned {
+                ws.desk.tasks[at].reassign = false
+                ws.desk.tasks[at].project = true
+                ws.desk.tasks[at].origin = id.clone()
+            }
+            switch_chat(mut ws,key)
+            return
+        }
+    }
+    let next = ws.desk.next
+    choose_chat(mut ws.desk,mut e,provider)
+    if ws.desk.next == next { return }
+    let at = ws.desk.selected
+    ws.desk.tasks[at].resume = saved
+    ws.desk.tasks[at].project = assigned
+    if assigned { ws.desk.tasks[at].origin = id }
+    feed_log(mut ws.desk.tasks[at].feed,transcript)
+    ws.desk.feedback = "Resume on send / no transcript attached"
+}
+
+pub fn history_key(mut hub: Hub,mut ws: Workspace,mut e: Editor,k: u32)
+    needs { Adapter, Linux, std.sys.Fs, std.os.Libc } {
+    let back = ws.picker.from_chat
+    if ws.picker.mode == "RESUME CHAT" {
+        if k == ESC || k == 'n' { ws.picker.mode = "TRANSCRIPT"; ws.picker.hint.clear() }
+        else if k == 'y' { resume_history(mut hub,mut ws,mut e) }
+        return
+    }
+    if ws.picker.mode == "HISTORY" {
+        if k == ESC {
+            cancel_search(mut ws.desk,ws.picker.request)
+            ws.picker = Picker {}
+            ws.desk.composing = back
+        } else if k == 7 || k == 18 {
+            let here = ws.picker.after == "here"
+            list_history(mut ws,if k == 7 { !here } else { here },back)
+        } else if ws.picker.request == 0 || ws.picker.rows.is_empty() {
+            if picker_key(mut ws.picker,k) && ws.picker.request == 0 {
+                request_history(mut ws.desk,mut ws.picker,true)
+            }
+        }
+        return
+    }
+    if k == ESC {
+        ws.picker.mode = "HISTORY"
+        ws.picker.shown.clear()
+        ws.picker.literal.clear()
+        ws.picker.hint.clear()
+        return
+    }
+    let record = ws.picker.history[ws.picker.matches[ws.picker.index]]
+    if k == 18 && !record.session.is_empty() {
+        ws.picker.mode = "RESUME CHAT"
+        ws.picker.literal = record.folder.clone()
+        ws.picker.hint = record.provider.clone()
+    } else if k == ENTER && ws.picker.request == 0 {
+        let name = "history-${record.source}.txt"
+        let text = std.mem.take(mut ws.picker.shown)
+        ws.picker = Picker {mode:"ACP PROVIDERS",after:":history",from_chat:back,snapshot:.Some(.{name,text})}
+        refresh_search(mut ws.desk,mut ws.picker)
+    }
+}

@@ -32,7 +32,7 @@ pub fn snapshot(e: Editor,cmd: str) -> Attachment {
     .{name,text:s[lo..hi].clone()}
 }
 
-priv fn stage_reference(mut d: Desk,move item: Attachment) {
+pub fn stage_reference(mut d: Desk,move item: Attachment) {
     let i = d.selected
     if !d.tasks[i].queued.is_empty() { d.feedback = "Wait for send"; return }
     let total = item.text.len()

@@ -1,0 +1,107 @@
+namespace neoblood
+
+priv fn history_width(g: terminal.Grid) -> u64 { std.num.min(116u64,g.cols-4) }
+priv fn history_rows(g: terminal.Grid) -> u64 { std.num.min(22u64,g.rows-8) }
+
+priv fn transcript_rows(p: Picker,g: terminal.Grid) -> Vec<str> {
+    let rows: Vec<str> = []
+    for paragraph in p.shown.split("\n") {
+        for line in wrap(paragraph,history_width(g),g.width_method) { rows.push(line.clone()) }
+    }
+    rows
+}
+
+pub fn scroll_history(mut p: Picker,g: terminal.Grid,key: u32) {
+    if key == 'g' { p.scroll = 0; return }
+    let down = key == 'j' || key == 14 || key == terminal.KEY_DOWN
+    let up = key == 'k' || key == 16 || key == terminal.KEY_UP
+    if !up && !down && key != 'G' { return }
+    let n = transcript_rows(p,g).len()
+    let end = n-std.num.min(n,history_rows(g))
+    p.scroll = std.num.min(end,p.scroll)
+    if key == 'G' { p.scroll = end }
+    else if down && p.scroll < end { p.scroll += 1 }
+    else if up && p.scroll > 0 { p.scroll -= 1 }
+}
+
+priv fn confirm_resume(mut g: terminal.Grid,p: Picker) {
+    if !assignment_fits(g,p) {
+        label(mut g,1,g.rows/2,g.cols-2,"Widen to confirm / Esc cancel",GOLD,LINE)
+        return
+    }
+    let w = std.num.min(g.cols-2,100u64)
+    let x = (g.cols-w)/2
+    let lines = wrap("${p.hint}  /  ${p.literal}",w,g.width_method)
+    let y = (g.rows-lines.len()-9)/2
+    let record = p.history[p.matches[p.index]]
+    fill(mut g,x,y,w,lines.len()+8,PANEL)
+    fill(mut g,x,y,w,1,LINE)
+    fill(mut g,x,y,1,lines.len()+8,CRIMSON)
+    label(mut g,x+2,y,w-3,"RESUME ORIGINAL SESSION",ROSE,LINE)
+    for i in 0..lines.len() { label(mut g,x+2,y+2+i,w-3,lines[i],TEXT,PANEL) }
+    let row = y+lines.len()+3
+    label(mut g,x+2,row,w-3,if record.assigned { "Allow folder reads and edits" } else { "Use an isolated folder" },GOLD,PANEL)
+    label(mut g,x+2,row+1,w-3,"No transcript sent as context",SOFT,PANEL)
+    label(mut g,x+2,row+3,w-3,"y resume    Esc cancel",MINT,PANEL)
+}
+
+pub fn draw_history(mut g: terminal.Grid,p: Picker) {
+    terminal.hide_cursor(mut g)
+    if p.mode == "RESUME CHAT" { confirm_resume(mut g,p); return }
+    let w = history_width(g)
+    let rows = history_rows(g)
+    let x = (g.cols-w)/2
+    let y = (g.rows-rows-7)/2
+    let wide = w >= 68
+    let footer = y+rows+3
+    let total = p.matches.len()
+    fill(mut g,x,y,w,rows+7,PANEL)
+    fill(mut g,x,y,w,1,LINE)
+    fill(mut g,x,y,1,rows+7,CRIMSON)
+    if p.mode == "TRANSCRIPT" {
+        let item = p.history[p.matches[p.index]]
+        let lines = transcript_rows(p,g)
+        let start = std.num.min(p.scroll,lines.len()-std.num.min(lines.len(),rows))
+        label(mut g,x+2,y,w-3,"TRANSCRIPT   /   ${item.source}   /   ${item.date}",ROSE,LINE)
+        label(mut g,x+2,y+1,w-3,item.title,TEXT,PANEL)
+        for i in 0..std.num.min(lines.len(),rows) {
+            let line = lines[start+i]
+            let tone = if line.starts_with("User:") { GOLD } else if line.starts_with("Assistant:") { MINT } else { TEXT }
+            label(mut g,x+2,y+3+i,w-3,line,tone,PANEL)
+        }
+        label(mut g,x+2,footer,w-3,"${p.shown.len()} bytes / local only",SOFT,PANEL)
+        let resume = if item.session.is_empty() { "Context only" } else { "Ctrl-R resume original" }
+        label(mut g,x+2,footer+1,w-3,resume,GOLD,PANEL)
+        label(mut g,x+2,footer+2,w-3,if wide { "Enter new chat with this text    j/k scroll    g/G start/end    Esc back" }
+            else { "Enter new chat  j/k  Esc back" },ROSE,PANEL)
+        return
+    }
+    let scope = if p.after == "here" { "HERE" } else { "ALL FOLDERS" }
+    label(mut g,x+2,y,w-3,"HISTORY  /  $scope    $total",ROSE,LINE)
+    label(mut g,x+2,y+1,w-3,"> ${p.query}",TEXT,PANEL)
+    let start = if p.index >= rows { p.index-rows+1 } else { 0u64 }
+    let date = if wide { 12u64 } else { 0u64 }
+    for i in 0..std.num.min(total,rows) {
+        let item = p.history[p.matches[start+i]]
+        let row = y+3+i
+        let selected = p.index == start+i
+        let bg = if selected { 0x480918u32 } else { PANEL }
+        if selected { fill(mut g,x+1,row,w-1,1,bg) }
+        label(mut g,x+2,row,12,item.source,if item.session.is_empty() { SOFT } else { MINT },bg)
+        label(mut g,x+15,row,w-16-date,item.title,TEXT,bg)
+        if wide { label(mut g,x+w-11,row,10,item.date,SOFT,bg) }
+    }
+    if p.index < total {
+        let item = p.history[p.matches[p.index]]
+        let path = if item.folder.is_empty() { "Unknown folder" } else { item.folder.clone() }
+        let offset = scroll_start(path,path.len(),w-4,g.width_method)
+        label(mut g,x+2,footer,w-3,path[offset..path.len()],SOFT,PANEL)
+        let info = if item.session.is_empty() { "New chat with context" } else { "Resume or start a new chat" }
+        label(mut g,x+2,footer+1,w-3,info,MINT,PANEL)
+    }
+    if total == 0 || !p.hint.is_empty() {
+        label(mut g,x+2,footer+1,w-3,if p.hint.is_empty() { "No matches / Ctrl-U clear" } else { p.hint },GOLD,PANEL)
+    }
+    label(mut g,x+2,footer+2,w-3,if wide { "Enter preview    Ctrl-G here/all    Ctrl-R refresh    Esc back" }
+        else { "Enter preview  ^G scope  Esc" },ROSE,PANEL)
+}

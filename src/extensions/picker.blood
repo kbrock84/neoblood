@@ -12,6 +12,8 @@ pub struct Choice {
 }
 
 pub struct Picker {
+    history: Vec<HistoryEntry> = []
+    scroll: u64 = 0
     mode: str = ""
     request: u64 = 0
     review: bool = false
@@ -45,7 +47,7 @@ pub fn filter_picker(mut p: Picker) {
     p.index = 0
     // A fuzzy hit in an absolute parent path can match every checkout.
     // Preserve stable order within exact, visible and path-only matches.
-    let rank = !p.query.is_empty() && (tree_picker(p) || p.mode == "ACP PROVIDERS")
+    let rank = !p.query.is_empty() && (tree_picker(p) || p.mode == "ACP PROVIDERS" || p.mode == "HISTORY")
     let visible: Vec<u64> = []
     let paths: Vec<u64> = []
     for i in 0..p.rows.len() {
@@ -74,6 +76,7 @@ pub fn command_picker(mut p: Picker,r: Registry,mode: str,summons: bool = false)
         explain(mut p,"Space","Show shortcuts, then type the keys")
         explain(mut p,"Space pw pg","Local and global worktrees")
         explain(mut p,"Space po pp","Open and previous workspace")
+        explain(mut p,"Space ah","Conversation history across providers")
         explain(mut p,"Space ag aw","All open chats and agent worktree")
         explain(mut p,"i a A","Insert / append / append at end")
         explain(mut p,"Esc","Return to normal or cancel")
