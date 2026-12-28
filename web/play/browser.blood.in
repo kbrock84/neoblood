@@ -56,6 +56,32 @@ priv fn send_art(c:render.blood.Canvas,p:Placement) needs { Browser } {
     Browser.art(c.rgb.view_of(),c.width.to_u32(),p.x.to_u32(),p.y.to_u32(),p.w.to_u32(),p.h.to_u32())
 }
 
+// Add firelight to the visible braziers from paint_room after cropping the
+// cached floor. The clock changes only these pixels, never the dungeon state.
+priv fn firelight(mut room:RoomLayer,d:Dungeon,tick:u64) {
+    let col = room.camera.eye.x.to_u64()/20
+    let row = room.camera.eye.y.to_u64()/20
+    let cold = d.biome == 2 && d.level != HUNTS
+    let flame = if cold { 0x309dffu32 } else { 0xff5422u32 }
+    let spark = if cold { 0xacfaffu32 } else { 0xffd373u32 }
+    for y in row..std.num.min(row+10,HEIGHT) {
+        for x in col..std.num.min(col+16,WIDTH) {
+            let at = y*WIDTH+x
+            if (at%11 != 4 && at%19 != 0) || tile(d,at) != '#' { continue }
+            let p = floor_center(at).minus(room.camera.eye)
+            let phase = (tick+at*5)%12
+            let height = ((phase*7+at)%4).to_f64()
+            let lean = ((phase*5+at)%3).to_f64()-1.0
+            room.canvas.disc(p,9.0+height,flame,0.045+0.018*height)
+            dotbox(mut room.canvas,p.x+lean-1.0,p.y-5.0-height,2.0,3.0+height,flame,0.92)
+            dotbox(mut room.canvas,p.x+lean,p.y-4.0-height,1.0,3.0+height,spark)
+            let rise = phase.to_f64()
+            let drift = (rise*0.7).sin()*2.0
+            dotbox(mut room.canvas,p.x+drift,p.y-5.0-rise,1.0,1.0,spark,1.0-rise/12.0)
+        }
+    }
+}
+
 priv fn frame(mut g:terminal.Grid,mut layer:Pictures,mut ws:Workspace,e:Editor,now:u64,motion:bool) -> i32 needs { Browser, std.sys.Fs, Linux } {
     if ws.refresh { preview(mut ws.viewer); ws.refresh = false }
     finder_preview(mut ws.picker)
@@ -64,7 +90,9 @@ priv fn frame(mut g:terminal.Grid,mut layer:Pictures,mut ws:Workspace,e:Editor,n
     let box = if overlay { Placement {} } else { placement(.Edit,e,g.cols,g.rows) }
     let _ = layer.advance(box,.Pixels,now)
     layer.action_ms = if motion && d.started > 0 && now >= d.started { (now-d.started)/1000000 } else { 500u64 }
-    layer.room.pose = if motion { (now/240000000)%4+1 } else { 0u64 }
+    let idle = motion && d.state.life > 0
+    let tick = now/90000000
+    layer.room.pose = if idle { (tick/2)%4+1 } else { 0u64 }
     let _ = layer.room.redraw(d,g.cols,g.rows,.Pixels,layer.action_ms,!overlay)
     workspace_paint(mut g,e,ws,layer,.Pixels)
     let count = g.cols*g.rows
@@ -74,11 +102,14 @@ priv fn frame(mut g:terminal.Grid,mut layer:Pictures,mut ws:Workspace,e:Editor,n
     Browser.grid(g.next_a.slice(0,count),g.next_b.slice(0,count),
         if g.cursor_visible { (g.cursor_row*g.cols+g.cursor_col).to_i32() } else { -1i32 },g.cols.to_u32())
     let game = layer.room.bounds.w > 0
-    if game { send_art(layer.room.canvas,layer.room.bounds) }
+    if game {
+        if idle { firelight(mut layer.room,d,tick) }
+        send_art(layer.room.canvas,layer.room.bounds)
+    }
     else if box.art != .None { send_art(layer.canvas,box) }
     if !motion { return -1 }
-    if game && layer.action_ms < ATTACK_MS { return 40 }
-    if game && d.state.life > 0 && d.state.hp > 0 { return 240 }
+    if game && layer.action_ms < ATTACK_MS { return 30 }
+    if game && idle { return 90 }
     if box.art == .Hunt && layer.canvas.animate { return 80 }
     -1
 }
@@ -171,6 +202,12 @@ pub fn browser(cols:u32,seed:u32,motion:bool) {
             }
             if k != 0 { browser_snapshot(ws,e) }
             let animate = motion && Browser.paused() == 0
+            // Retire finished actions like the terminal host. Otherwise a
+            // fresh motion inherits camera travel from the previous turn.
+            let started = e.hunt.game.started
+            if !animate || (started > 0 && now >= started && (now-started)/1000000 >= ATTACK_MS) {
+                e.hunt.game.started = 0
+            }
             layer.motion = if animate { .Animate } else { .Still }
             let delay = frame(mut g,mut layer,mut ws,e,now,animate)
             k = Browser.next(delay)

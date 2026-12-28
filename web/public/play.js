@@ -28,7 +28,9 @@ const guide=$('#guide'), launcher=$('#launcher'), menu=$('#menu');
 const choices=[...launcher.querySelectorAll('[data-scene]')];
 let previousFocus, lastSize;
 const paint=renderer(canvas);
-const motion=()=>!document.body.classList.contains('paused');
+const huntMotion=$('#hunt-motion');
+let animateHunt=true;
+const motion=()=>scene==='hunt' ? animateHunt : !document.body.classList.contains('paused');
 function send(keys){
   if(!queue)return;
   const write=Atomics.load(queue,0), room=queue.length-4;
@@ -43,6 +45,8 @@ function focus(){
   target.focus({preventScroll:true});
 }
 function pause(){
+  huntMotion.hidden=scene!=='hunt' || !launcher.hidden || !queue;
+  huntMotion.textContent=animateHunt?'Pause motion':'Play motion';
   if(!queue)return;
   const wasPaused=Atomics.exchange(queue,2,document.hidden || !visible || !launcher.hidden || !motion() ? 1 : 0);
   // A resume during a redraw must also wake the next blocking wait.
@@ -75,6 +79,7 @@ function choose(name,active=true,navigate=true){
     if(!worker)start();
     lastNavigation=send([0x110000+(agent?9:scenes[name])]);
   }
+  pause();
   if(active)focus();
 }
 function fit(){
@@ -198,6 +203,8 @@ function start(){
 function init(){
   guard=assistant($('#helper'),send,open);
   menu.onclick=()=>launcher.hidden?splash():resume();
+  // The game's clock is independent of decorative motion on the site.
+  huntMotion.onclick=()=>{animateHunt=!animateHunt;pause();focus()};
   for(const b of choices){
     b.onclick=()=>open(b.dataset.scene);
     b.setAttribute('aria-keyshortcuts',b.querySelector('kbd').textContent);

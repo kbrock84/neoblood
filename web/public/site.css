@@ -232,11 +232,7 @@ kbd{font:inherit;color:var(--paper);white-space:nowrap}
   #run-counts{white-space:normal}
 }
 .paused .flow-graph .signal{display:none}
-@media(prefers-reduced-motion:reduce){
-  .flow-stage button{transition:none}
-  .flow-graph .fork .signal{display:none}
-  [data-state=running] b:before{animation:none}
-}
+.paused .flow-stage button{transition:none}
 .try-flow{gap:26px;margin-top:23px}
 .try-flow p{max-width:68ch;margin:0;color:var(--dim);font-size:14px}
 .try-agent,.jump{display:inline-block;padding:12px 18px;font-weight:bold;color:#0b0305;background:var(--red);white-space:nowrap}

@@ -62,6 +62,7 @@ body:has(#next.playing){overflow:hidden}
 #next.playing #status{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #next.playing #status:after{content:'   /   in memory';color:#bc8b90}
 #next.playing #capture{color:#ff7185}
+#next.playing #hunt-motion{color:var(--paper)}
 #guide{max-height:34vh;overflow:auto}
 #next.playing #touch{flex:none;margin:6px 12px;max-width:none}
 @media(max-width:959px){
@@ -69,6 +70,7 @@ body:has(#next.playing){overflow:hidden}
 }
 @media(max-width:700px){
   #next.playing .playbar{font-size:12px;gap:5px 12px}
+  #playground[data-scene=hunt]:not(.choosing) #status{width:calc(100% - 110px)}
 }
 
 #launcher{

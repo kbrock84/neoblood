@@ -5,7 +5,7 @@ const decoder=new TextDecoder()
 const play = async steps => {
   const read=(p,n)=>decoder.decode(new Uint8Array(memory.buffer,p,n))
   const queue=steps.flatMap(step=>typeof step==='string'?[...step].map(x=>x.codePointAt(0)):step)
-  let screen='', rev=0, source='', images=0, count=0
+  let screen='', rev=0, source='', images=0, count=0, art
   const {instance:{exports:api}}=await WebAssembly.instantiate(bin,{env:{
     nb_directory:()=>1,nb_release(){},nb_reserve:()=>-1,nb_start:()=>-1,nb_stop(){},
     nb_paused:()=>0,nb_now:()=>BigInt(++count)*100000000n,
@@ -13,7 +13,7 @@ const play = async steps => {
       let cmd=queue.shift()
       while(cmd instanceof RegExp || typeof cmd==='function'){
         if(cmd instanceof RegExp) assert.match(screen,cmd)
-        else cmd({screen,source,rev,images})
+        else cmd({screen,source,rev,images,art})
         cmd=queue.shift()
       }
       return cmd??-1
@@ -26,7 +26,7 @@ const play = async steps => {
         if(i%cols===cols-1) screen+='\n'
       }
     },
-    nb_art(p,n){images++; assert(n>10000)},
+    nb_art(p,n,width){images++; assert(n>10000); art={rgb:new Uint8Array(memory.buffer,p,n),width}},
     nb_glyph(){},
     nb_info(p,n,m,d,r){rev=r},
     nb_inspect(p,n){source=read(p,n)}
@@ -38,6 +38,22 @@ const play = async steps => {
 }
 const hunt=0x110001, drill=0x110002, edit=0x110003, files=0x110004, find=0x110005;
 const commands=0x110006, splits=0x110007, lesson=0x110008, review=0x110009;
+// Sample the hunter's teal cloak on the real WASM board. Both steps must
+// start where the previous pose settled, even after idle animation ticks.
+const positions=[]
+const hunter=({art:{rgb,width}})=>{
+  let sum=0, count=0
+  for(let i=0;i<rgb.length;i+=3){
+    if(rgb[i]===0x37 && rgb[i+1]===0xdb && rgb[i+2]===0xaa){sum+=i/3%width;count++}
+  }
+  assert(count>0)
+  positions.push(sum/count)
+}
+await play([hunt,hunter,'w',hunter,0,hunter,0,0,0,0,hunter,'e',hunter,0,hunter,0,0,0,0,hunter])
+for(const i of [0,3]){
+  const [rest,start,middle,end]=positions.slice(i,i+4)
+  assert(Math.abs(start-rest)<4 && start<middle && middle<end,positions.join(','))
+}
 await play([edit,':braki\r',/Workflow runs require desktop Neoblood/,'\x1b',/namespace/])
 await play([edit,'iXX\x13',/Saved/,'YY\x1b',/XXYYnamespace/,':e!\r',/XXnamespace/,
   ':chat\r',/F1 then c for chat or desktop ACP/,':chat codex\r',/F1 then c for chat or desktop ACP/])
