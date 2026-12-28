@@ -19,8 +19,8 @@ def send(*keys):
     tm("send-keys", *keys)
 
 
-def expect(*parts, absent=""):
-    end = monotonic() + 6
+def expect(*parts, absent="", timeout=6):
+    end = monotonic() + timeout
     while monotonic() < end:
         grid = tm("capture-pane", "-p")
         if all(s in grid for s in parts) and (not absent or absent not in grid):
@@ -83,12 +83,14 @@ def demo():
         send(":install stats", "Enter")
         expect("Install stats", ":yes")
         send(":yes", "Enter")
-        expect("Installed stats", absent="STALE")
+        # Cold Blood startup can exceed the normal UI wait. Invocations get
+        # 12 seconds in the adapter, while installation has its own deadline.
+        expect("Installed stats", absent="STALE", timeout=45)
         assert (link / "main.blood").is_file()
         send(":bind xs :extension stats", "Enter")
         expect("Space xs")
         send("Space", "xs")
-        expect("2 words /")
+        expect("2 words /", timeout=15)
         send(":library", "Enter")
         expect("LIBRARY", "Installed 1.0.0")
         send("stats", "Enter", "remove", "Enter")
@@ -121,13 +123,13 @@ def demo():
         send(":bind rr :extension local", "Enter")
         expect("Space rr  /  :extension local")
         send("Space", "rr")
-        expect("No unchecked gutter")
+        expect("No unchecked gutter", timeout=15)
         send(":tasks", "Enter", ":reload", "Enter")
         expect("Loaded")
         send("Space", "x")
         expect("My guard", "xl")
         send("l")
-        expect("No unchecked gutter")
+        expect("No unchecked gutter", timeout=15)
         send(":tasks", "Enter")
         settings.write_text('{"bindings":[{"command":":files","keys":"c"}],"extensions":[]}')
         send(":reload", "Enter")
