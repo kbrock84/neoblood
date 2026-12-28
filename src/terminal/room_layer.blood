@@ -97,10 +97,11 @@ pub fn room_cells(mut g: terminal.Grid,room: RoomLayer,d: Dungeon,f: Field) {
         let t = tile(d,p)
         let s = d.state
         let seal = ward(s,p)
-        let tag = if p == d.stairs { ">" } else if t == 'w' && rank(d) == 1 { "" } else if t == 'A' || t == 'B' { std.text.from_scalar(t) }
+        let tag = if in_gallery(p) && (floor_letter(d,p) != 0 || locked(s,p) || p == CHEST) { glyph(d,p) }
+            else if p == d.stairs { ">" } else if t == 'w' && rank(d) == 1 { "" } else if t == 'A' || t == 'B' { std.text.from_scalar(t) }
             else if t == 'H' || t == 'h' { "hex" } else if t == 'W' || t == 'w' { "w" }
             else if p == s.vial { "+" } else if seal { "*" }
-            else if s.hp > 0 && ground(d,p) && threatened(d,s,p) { "!" } else { "" }
+            else if ground(d,p) && threatened(d,s,p) { "!" } else { "" }
         if tag.is_empty() || p == s.hero || (p == s.foe && s.hp > 0) || (s.split && p == s.twin) { continue }
         let x = fx(f,i)+(f.w-tag.len())/2
         label(mut g,x,fy(f,i)+f.h/2,tag.len(),tag,if seal { GOLD } else if tag == "!" { ROSE } else { MINT },PANEL)
