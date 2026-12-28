@@ -9,10 +9,10 @@ pub const HOME: u64 = WIDTH*4+3
 
 pub fn add_gallery(mut d: Dungeon) {
     let verse = match d.depth%4 {
-        1 => "THE DEAD STILL DREAM",
-        2 => "IF (DEAD) RISE()",
-        3 => "THEY KNOW YOUR NAME",
-        _ => "LET FEAR = TRUE"
+        1 => "THE DEAD STILL DREAM ON",
+        2 => "IF (DEAD) RISE(); RUN()",
+        3 => "THEY KNOW YOUR NAME TOO",
+        _ => "LET FEAR = TRUE; RUN();"
     }
     for p in VERSE..CHEST+1 { d.tiles[p] = 46 }
     write_floor(mut d,VERSE,verse)

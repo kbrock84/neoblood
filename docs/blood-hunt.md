@@ -18,6 +18,14 @@ Mint brackets show where `w` (next word), `b` (previous word) and `e` (word end)
 
 These jumps stay on the visible row. Even a 36 × 10 terminal shows all 15 columns. A failed find leaves the hunter in place and costs no turn. Walk vertically with `j` and `k` to change rows, and use the explicit `/hex` portal search once you earn it.
 
+## Inscriptions across the dungeon
+
+[![How an engraved line becomes a movement target](hunt-inscriptions.braki.svg)](hunt-inscriptions.braki)
+
+The entrance, hallways and side chambers carry warnings, scraps of a ghost story and lines of code. A five-tile room might read `GHOST`, `RUN()`, `CLOSE`, `EYES!`. In passages one tile wide, read down the corridor with `j` and `k`. The seed and floor determine the writing. Stones, patrol lanes, pickups and stairs keep their own tiles.
+
+After breaking the second floor's seal with `fW`, use `w` to reach the I in `IF()`, `e` to land on F, then `w` to jump to the opening parenthesis. Try `f)` and `F(` to move between the two marks. Runs of punctuation count as words. A wall or rift ends a jump, and a creature hides the character beneath it until it moves away.
+
 ## Camera and movement
 
 [![Camera movement and rendering](hunt-camera.braki.svg)](hunt-camera.braki)
