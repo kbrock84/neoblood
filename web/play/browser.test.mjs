@@ -281,6 +281,17 @@ try {
     assert.deepEqual(errors,[])
     await page.close()
   }
+  // Site motion controls cannot stop the editor's clock or its run status.
+  const runner=await browser.newPage()
+  await runner.goto(url)
+  await runner.locator('#motion').click()
+  await runner.locator('.try-agent').click()
+  await runner.waitForFunction(()=>/1\/10 done|4\/10 done/.test(document.querySelector('#accessible').textContent),null,{timeout:7500})
+  await runner.keyboard.type(':q')
+  await runner.keyboard.press('Enter')
+  await runner.locator('#playground').waitFor({state:'hidden',timeout:3000})
+  assert.equal(new URL(runner.url()).hash,'')
+  await runner.close()
   // Inspect the displayed canvas, not just the presence of a worker timer.
   const hunt=await browser.newPage({viewport:{width:1120,height:760}})
   const idleFrames=()=>hunt.locator('#terminal').evaluate(async canvas=>{

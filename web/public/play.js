@@ -20,7 +20,7 @@ const hints={
   find:'Type a filename. Ctrl-N and Ctrl-P move the selection. Enter opens it. Try Space fg to search saved text.',
   panes:'Space wh and wl move left and right. Space wj and wk move down and up. Space wo keeps one pane. Use the Ctrl-W button if the browser reserves that shortcut.',
   chat:'Type a message in Insert. Esc returns to Normal. Enter sends in Normal. Use Ctrl-H to return to the file. Replies are simulated locally.',
-  parallel:'Use g for graph, t for timeline and Esc to return to editing. This run uses local samples.',
+  parallel:'Press r to run the sample. Use g for graph, t for timeline and Esc to return to editing. This run uses local samples.',
   review:'Inspect the proposed change before applying it. Use u in the editor to undo.'
 };
 const actions={'Ctrl-W':23,'Ctrl-R':18,'Ctrl-N':14,'Ctrl-P':16,'Ctrl-H':8,'Ctrl-L':12,Enter:13,Esc:27,Space:32,Backspace:127};
@@ -41,7 +41,8 @@ function pause(){
   huntMotion.hidden=view!=='hunt' || !queue;
   huntMotion.textContent=animateHunt?'Pause motion':'Play motion';
   if(!queue)return;
-  const animate=view==='hunt' ? animateHunt : !document.body.classList.contains('paused');
+  // Pausing the landing page must never block workflow updates in the editor.
+  const animate=view!=='hunt' || animateHunt;
   const wasPaused=Atomics.exchange(queue,2,document.hidden || !visible || !animate ? 1 : 0);
   // A resume during a redraw must also wake the next blocking wait.
   if(wasPaused && !Atomics.load(queue,2))send([0]);
@@ -218,7 +219,6 @@ function init(){
     }
   };
   document.addEventListener('visibilitychange',pause);
-  $('#motion').addEventListener('click',pause);
   new ResizeObserver(fit).observe(canvas);
   route();
 }
