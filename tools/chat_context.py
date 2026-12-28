@@ -92,11 +92,14 @@ with TemporaryDirectory(prefix="nb-context-") as tmp:
         expect("ACP PROVIDERS", "Codex", "Enter chat")
         send("Enter")
         expect("ACP codex  /  draft", "INSERT")
-        send("draft two", "C-h", "Space", "aj")
+        assert (root / "file.c").read_text() == "one\ncafé\n"
+        send("draft two", "C-h", ":wqa", "Enter")
+        expect("Unsent chat")
+        send("Space", "aj")
         expect("OPEN CHATS", "+draft", "ready", "New chat")
         send("Enter")
         expect("context ok 1", "INSERT", absent="draft two")
     finally:
         tm("kill-server")
-    assert (root / "file.c").read_text() == "one\ncafé\n"
+    assert (root / "file.c").read_text() == "one\ncafé changed\n"
 print("Selection, line, unsaved file, project file, context removal, single-turn scope and new chat passed.")

@@ -17,7 +17,7 @@ pub fn execute(mut e: Editor, command: str) -> bool needs { std.sys.Fs, std.os.L
         e.note = "Normal mapping set"
         return true
     }
-    if e.recovery.pending && (command == ":e!" || command == ":w" || command == ":wq" || command == ":x") {
+    if e.recovery.pending && command == ":e!" {
         e.note = "Use :recover or :forget!"
         return true
     }
@@ -33,7 +33,12 @@ pub fn execute(mut e: Editor, command: str) -> bool needs { std.sys.Fs, std.os.L
     if command.starts_with(":w ") && command.len() > 3 {
         let copy = FileBuffer { path: command[3..command.len()].clone(), baseline: "", exists:false }
         save_file(mut copy,e.doc.to_str()) ?? { e.note = "Cannot create copy"; return true }
-        e.note = "Wrote copy / buffer unchanged"
+        if is_scratch(e) && !is_demo(e) && !e.tutorial {
+            e.file = move copy
+            e.dirty = false
+            e.note = "Saved"
+            reserve(mut e)
+        } else { e.note = "Wrote copy / buffer unchanged" }
         return true
     }
     if command == ":q!" { if !e.recovery.pending { forget(mut e) }; return false }
@@ -49,21 +54,57 @@ pub fn execute(mut e: Editor, command: str) -> bool needs { std.sys.Fs, std.os.L
         e.note = "Unknown command / :w :q :e!"
         return true
     }
+    !write_buffer(mut e) || command == ":w"
+}
+
+// A true result means that the buffer is safely on disk.
+priv fn write_buffer(mut e: Editor) -> bool needs { std.sys.Fs, std.os.Libc, Linux } {
+    if e.recovery.pending { e.note = "Use :recover or :forget!"; return false }
     if is_scratch(e) {
-        e.note = "Scratch only"
-        return true
+        e.note = "No filename / :w NEW"
+        return false
     }
     let text = e.doc.to_str()
     save_file(mut e.file, text) catch {
         FileError { message } => {
             e.note = message.clone()
-            return true
+            return false
         }
     }
     e.dirty = false
     e.note = "Saved"
     forget(mut e)
-    command == ":w"
+    true
+}
+
+// Windows may mirror a document. Its only owner is either e or one tab.
+// An all-buffer command never pops tabs or closes a split on partial failure.
+pub fn all_buffers(mut ws: Workspace,mut e: Editor,cmd: str) -> bool needs { std.sys.Fs, std.os.Libc, Linux } {
+    let discard = cmd == ":qa!" || cmd == ":qall!"
+    let write = cmd != ":qa" && cmd != ":qall" && !discard
+    let quit = cmd != ":wa" && cmd != ":wall"
+    if discard {
+        if !e.recovery.pending { forget(mut e) }
+        for i in 0..ws.tabs.len() {
+            if !ws.tabs[i].recovery.pending { forget(mut ws.tabs[i]) }
+        }
+        return false
+    }
+    if e.dirty && (!write || !write_buffer(mut e)) {
+        if !write { e.note = "Unsaved! :wqa or :qa!" }
+        return true
+    }
+    for i in 0..ws.tabs.len() {
+        if !ws.tabs[i].dirty { continue }
+        if write && write_buffer(mut ws.tabs[i]) { continue }
+        let reason = if write { ws.tabs[i].note.clone() } else { "Unsaved! :wqa or :qa!" }
+        let name = if is_scratch(ws.tabs[i]) { "[Scratch]" } else { std.path.OsPath.from_str(ws.tabs[i].file.path).display_safe() }
+        e.note = "$reason / $name"
+        return true
+    }
+    if !quit { e.note = "Saved all"; return true }
+    if unsent_chat(ws.desk) { e.note = "Unsent chat / Ctrl-L resume or :qa! discard"; return true }
+    false
 }
 
 pub fn mapped(e: Editor,key: u32) -> bool {
