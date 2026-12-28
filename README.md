@@ -99,9 +99,13 @@ Discovery needs Python 3.11+. Use `make with-braki` or put a Braki build with `r
 
 ## Build Neoblood
 
+Run `make` without installing Blood first. It reads the editor version from [package.blood](package.blood), reuses a matching toolchain or downloads the [official release](https://github.com/anomalyco/blood/releases) into `.blood/toolchains` and checks its SHA-256 before extraction. Subsequent builds reuse the cached compiler. Your global Blood installation stays unchanged.
+
+Use `./.blood/bin/blood` for direct commands in this checkout, for example `./.blood/bin/blood test`. If a newer global launcher rejects the project's pin, pull the latest `main` and run `make` again. An explicit `make BLOOD=/absolute/path/to/blood` skips compiler setup.
+
 ### Apple Silicon macOS
 
-Use macOS 15 or later in a native arm64 terminal. Install the Xcode command line tools (`xcode-select --install`) and [Blood 0.0.22 for macOS arm64](https://github.com/anomalyco/blood/releases/tag/v0.0.22). Make sure `blood --version` reports `0.0.22` and `clang --version` reports Clang 16 or newer. The system `/usr/bin/make` works. For search, language servers and agent workflows, install Python 3.11+ and Node.js 22.12+.
+Use macOS 15 or later in a native arm64 terminal. Install the Xcode command line tools (`xcode-select --install`) and check that `clang --version` reports Clang 16 or newer. Apple's built-in Make works. For search, language servers and agent workflows, install Python 3.11+ and Node.js 22.12+.
 
 ```sh
 git clone https://github.com/kbrock84/neoblood.git
@@ -114,7 +118,7 @@ For the full stack, run `make full` and `./neoblood --demo`. Press `Space af` th
 
 ### Start on Linux or Ubuntu in WSL
 
-Use a recent Linux distribution with procfs, such as Ubuntu 24.04, on Intel Haswell, AMD Zen or newer hardware. Keep the checkout on the Linux filesystem, for example in `~/repos/neoblood`. Install [Blood 0.0.22 for Linux x86-64](https://github.com/anomalyco/blood/releases/tag/v0.0.22), Clang 16 or newer, Git and Make. The first build may need GitHub access to fetch the dependencies in [package.lock](package.lock).
+Use a recent Linux distribution with procfs, such as Ubuntu 24.04, on Intel Haswell, AMD Zen or newer hardware. Keep the checkout on the Linux filesystem, for example in `~/repos/neoblood`. Install Clang 16 or newer, Git, Make, curl, tar and shasum. The first build may need GitHub access to fetch the dependencies in [package.lock](package.lock).
 
 ```sh
 cd ~/repos/neoblood
@@ -169,8 +173,7 @@ make full            # also build the standalone Drip worker
 [Build diagram](docs/diagrams/build.braki.svg) · [Pinned sources and compilers](tools/build-tool.sh)
 
 Both targets fetch exact Git commits and reuse matching binaries in `.blood/bin`.
-Braki uses Blood 0.0.25 and Drip uses 0.0.23. Missing compilers download into a
-temporary directory and are verified by SHA-256. Your default compiler stays unchanged.
+Braki shares the editor compiler. Drip uses a separate cached version. Both use the same [verified toolchain setup](tools/toolchain.sh).
 Node generates Braki's embedded assets during the build. The bundled Braki
 recognizes `opencode()` steps. Running them requires a separate OpenCode v2 installation.
 

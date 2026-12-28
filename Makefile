@@ -1,14 +1,21 @@
-# Blood writes its local incremental store in .blood/. Keep it on Linux storage.
+# Blood writes its local incremental store in .blood/. Keep it on local storage.
 .DEFAULT_GOAL := build
 .NOTPARALLEL:
 .PHONY: deps build with-braki full full-test dev run test check smoke ci measure diagrams delivery-plan delivery-test demo install-user demo-clients demo-languages workflow-test agent-test
 
-BLOOD ?= blood
+ifeq ($(origin BLOOD),undefined)
+BLOOD := ./.blood/bin/blood
+unexport BLOOD_TOOLCHAIN
+.PHONY: toolchain
+toolchain:
+	bash tools/toolchain.sh
+deps: toolchain
+endif
 BRAKI ?= $(if $(wildcard .blood/bin/braki),./.blood/bin/braki,braki)
 PYTHON ?= python3
 
 deps:
-	$(BLOOD) pkg fetch
+	$(BLOOD) --frozen pkg fetch
 
 build: deps
 	$(BLOOD) build --release -o neoblood

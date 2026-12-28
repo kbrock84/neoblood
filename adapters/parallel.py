@@ -39,7 +39,7 @@ print(f'{a} columns, {b} gutter -> {max(0,a-b)}')
 def fixture(root, source):
     (root / "src").mkdir()
     (root / "src/viewport.blood").write_text(source)
-    (root / "package.blood").write_text('Package { name: "viewport", toolchain: "0.0.22" }\n')
+    (root / "package.blood").write_text('Package { name: "viewport" }\n')
     (root / "check.py").write_text(CHECK)
     lines = ["diagram[Guard viewport widths](down)"]
     prior, args = [], []
