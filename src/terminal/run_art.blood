@@ -16,15 +16,16 @@ pub struct RunArt {
 // The example below the launch shortcuts has no live task or approval.
 priv fn preview_steps() -> Vec<Branch> {
     let names = ["Snapshot","Signature","Coverage","Underflow","Guard","Standard","Narrow","Equal","Empty","Verify"]
+    let details = ["wc -l","grep","grep","grep","sed -i","80 columns","4 columns","6 columns","0 columns","blood test"]
     let stages = [0u64,1,1,1,2,3,3,3,3,4]
     let steps: Vec<Branch> = []
     for i in 0..names.len() {
-        steps.push(.{index:i,stage:stages[i],name:names[i].clone(),tool:"local"})
+        steps.push(.{index:i,stage:stages[i],name:names[i].clone(),tool:details[i].clone(),state:"preview"})
     }
     steps
 }
 
-priv fn wire(mut c: render.blood.Canvas,mut art: RunArt,a: render.blood.V2,b: render.blood.V2,state: str) {
+priv fn wire(mut c: render.blood.Canvas,mut art: RunArt,a: render.blood.V2,b: render.blood.V2,state: str,arrow: bool) {
     let path = render.blood.Path2D {}
     let mid = (a.x+b.x)*0.5
     let seam = point(mid,(a.y+b.y)*0.5)
@@ -32,9 +33,9 @@ priv fn wire(mut c: render.blood.Canvas,mut art: RunArt,a: render.blood.V2,b: re
     path.bend(a,point(mid,a.y),seam,r)
     path.bend(seam,point(mid,b.y),b,r)
     let hot = state == "running" || state == "done"
-    let ink = if hot { CRIMSON } else if state == "waiting" { GOLD } else { 0x70404bu32 }
+    let ink = if hot { CRIMSON } else if state == "waiting" { GOLD } else if state == "preview" { 0xbb394du32 } else { 0x875461u32 }
     c.trace(path,1.7,ink)
-    c.arrowhead(point(b.x-1.0,b.y),point(1.0,0.0),7.5,7.0,ink)
+    if arrow { c.arrowhead(point(b.x-1.0,b.y),point(1.0,0.0),7.5,7.0,ink) }
     if state == "running" { art.active.push(move path) }
 }
 
@@ -57,7 +58,7 @@ priv fn step_icon(mut c: render.blood.Canvas,p: render.blood.V2,state: str,color
             c.stroke(point(x-5.5,y+sign*5.5),point(x+5.5,y-sign*5.5),2.5,color,1.0)
         }
     } else if state == "running" {
-        c.light(p,24.0,CRIMSON,0.45)
+        if c.cells.rows == 0 { c.light(p,24.0,CRIMSON,0.45) }
         c.ring(p,9.0,1.4,color,1.0)
         c.disc(p,4.6,CRIMSON,1.0)
     } else { c.ring(p,7.0,1.6,color,0.8) }
@@ -76,15 +77,17 @@ priv fn step_name(font: render.blood.OutlineFont,name: str,width: f64,size: f64)
     "..."
 }
 
-priv fn step_card(mut c: render.blood.Canvas,font: render.blood.OutlineFont,b: Branch,box: render.blood.Rect,focus: bool) {
+priv fn step_card(mut c: render.blood.Canvas,font: render.blood.OutlineFont,b: Branch,box: render.blood.Rect,focus: bool,row: f64) {
     let x = box.x
     let y = box.y
     let w = box.w
     let h = box.h
+    let native = row > 0.0
     let waiting = b.state == "waiting"
     let running = b.state == "running"
-    let tone = branch_ink(b)
-    let edge = if focus { CRIMSON } else if waiting || running { tone } else { 0x50303au32 }
+    let preview = b.state == "preview"
+    let tone = if preview { ROSE } else { branch_ink(b) }
+    let edge = if focus { CRIMSON } else if waiting || running { tone } else if preview { 0x79323eu32 } else { 0x65404bu32 }
     let fill = if focus { 0x320e19u32 } else if waiting { 0x241611u32 } else if running { 0x230e17u32 } else { 0x160f14u32 }
     if focus {
         c.panel(render.blood.rect(x-4.0,y-4.0,w+8.0,h+8.0),12.0,CRIMSON,0.16)
@@ -93,19 +96,30 @@ priv fn step_card(mut c: render.blood.Canvas,font: render.blood.OutlineFont,b: B
     c.panel(box,8.0,edge)
     c.panel(render.blood.rect(x+trim,y+trim,w-2.0*trim,h-2.0*trim),8.0-trim,fill)
     if focus || running {
-        c.light(point(x+24.0,y+4.0),56.0,CRIMSON,0.13)
+        // A diffuse glow crosses the neighboring card on compact grids.
+        if !native { c.light(point(x+24.0,y+4.0),56.0,CRIMSON,0.13) }
         c.stroke(point(x+10.0,y+1.0),point(x+w*0.34,y+1.0),2.0,ROSE,1.0)
     }
     let title = (h*0.4).min(24.0)
     let small = (h*0.31).min(17.5)
-    let center = y+h*0.33
+    let center = if native { y+(h-row)*0.5 } else { y+h*0.33 }
     step_icon(mut c,point(x+22.0,center),b.state,tone)
+    let name = if native { b.name.clone() } else { step_name(font,b.name,w-50.0,title) }
     c.text_box(font,render.blood.rect(x+40.0,center-title*0.5,w-50.0,title),
-        step_name(font,b.name,w-50.0,title),.{height:title,color:TEXT})
-    let sub = y+h*0.73-small*0.5
+        name,.{height:title,color:TEXT})
+    let sub = (if native { center+row } else { y+h*0.73 })-small*0.5
+    if preview {
+        c.text_box(font,render.blood.rect(x+40.0,sub,w-50.0,small),b.tool,.{height:small,color:SOFT})
+        return
+    }
     let status = if b.elapsed > 0 { "${b.elapsed} ms" } else { b.state.clone() }
-    c.text_box(font,render.blood.rect(x+14.0,sub,w*0.4,small),b.tool,.{height:small,color:0xc1aeb5})
-    c.text_box(font,render.blood.rect(x+w*0.42,sub,w*0.58-14.0,small),status,
+    // Reserve the status first. At minimum width even "approved" fits
+    // alongside "local" with a blank cell separating the two.
+    let pad = if native { 10.0 } else { 14.0 }
+    let right = if native { (w-pad-status.len().to_f64()*10.0).max(70.0) } else { w*0.42 }
+    let tool = right-pad-(if native { 10.0 } else { 4.0 })
+    c.text_box(font,render.blood.rect(x+pad,sub,tool,small),b.tool,.{height:small,color:0xc1aeb5})
+    c.text_box(font,render.blood.rect(x+right,sub,w-pad-right,small),status,
         .{height:small,color:tone,align:.Right})
 }
 
@@ -117,7 +131,9 @@ priv fn paint_graph(mut c: render.blood.Canvas,mut art: RunArt,steps: Vec<Branch
     let height = c.height.to_f64()/c.scale
     let stages = steps[steps.len()-1].stage+1
     let stride = ((width-32.0)/stages.to_f64()).min(365.0)
+    let native = c.cells.rows > 0
     let card = (stride*0.74).min(254.0)
+    if native { card = (card/10.0+0.5).floor()*10.0 }
     let left = (width-stride*stages.to_f64()+stride-card)*0.5
     let count = [0u64,0,0,0,0]
     let most = 1u64
@@ -125,8 +141,12 @@ priv fn paint_graph(mut c: render.blood.Canvas,mut art: RunArt,steps: Vec<Branch
         count[b.stage] += 1
         most = std.num.max(most,count[b.stage])
     }
-    let space = ((height-54.0)/most.to_f64()).min(113.0)
-    let size = (space*0.79).min(82.0)
+    // A SIXEL label replaces whole terminal cells. Put both lines inside
+    // the flat panel, with the icon centered on the title's text row.
+    let row = if native { height/c.cells.rows.to_f64() } else { 0.0 }
+    let space = if native { ((c.cells.rows-1)/(most*2)).to_f64().min(3.0)*2.0*row }
+        else { ((height-54.0)/most.to_f64()).min(113.0) }
+    let size = if native { row*3.4 } else { (space*0.79).min(82.0) }
     c.background(PANEL)
     for i in 1..(width/16.0).to_u64() {
         for j in 3..(height/16.0).to_u64() {
@@ -136,16 +156,19 @@ priv fn paint_graph(mut c: render.blood.Canvas,mut art: RunArt,steps: Vec<Branch
     let boxes: Vec<render.blood.Rect> = []
     for stage in 0..stages {
         let x = left+stage.to_f64()*stride
+        if native { x = (x/10.0+0.5).floor()*10.0 }
         let n = count[stage]
         let active = selected < steps.len() && steps[selected].stage == stage
-        let ink = if active { ROSE } else { SOFT }
+        let ink = if active || steps[0].state == "preview" { ROSE } else { SOFT }
         let number = stage+1
-        c.label(art.font,point(x,7.0),"0$number",19.0,ink)
-        c.stroke(point(x+30.0,17.0),point(x+card-36.0,17.0),1.0,ink,0.32)
-        if n > 1 { c.label(art.font,point(x+card-26.0,8.0),"x$n",17.0,ink) }
-        else { c.disc(point(x+card-19.0,17.0),2.5,ink,1.0) }
+        let line = if native { row*0.5 } else { 17.0 }
+        c.label(art.font,point(x,line-10.0),"0$number",19.0,ink)
+        c.stroke(point(x+30.0,line),point(x+card-36.0,line),1.0,ink,0.32)
+        if n > 1 { c.label(art.font,point(x+card-26.0,line-8.5),"x$n",17.0,ink) }
+        else { c.disc(point(x+card-19.0,line),2.5,ink,1.0) }
         for lane in 0..n {
-            let center = height*0.5+18.0+(lane.to_f64()-(n-1).to_f64()*0.5)*space
+            let center = height*0.5+(if native { row*0.5 } else { 18.0 })+(lane.to_f64()-(n-1).to_f64()*0.5)*space
+            if native { center = (center/row+0.5).floor()*row }
             boxes.push(render.blood.rect(x,center-size*0.5,card,size))
         }
     }
@@ -154,11 +177,13 @@ priv fn paint_graph(mut c: render.blood.Canvas,mut art: RunArt,steps: Vec<Branch
             if steps[j].stage+1 != steps[i].stage { continue }
             let a = boxes[j]
             let b = boxes[i]
-            wire(mut c,mut art,point(a.x+card,a.y+size*0.5),point(b.x,b.y+size*0.5),steps[i].state)
+            // Several incoming paths share one arrowhead at the join.
+            let last = steps[j+1].stage != steps[j].stage
+            wire(mut c,mut art,point(a.x+card,a.y+size*0.5),point(b.x,b.y+size*0.5),steps[i].state,last)
         }
     }
     for i in 0..steps.len() {
-        step_card(mut c,art.font,steps[i],boxes[i],i == selected)
+        step_card(mut c,art.font,steps[i],boxes[i],i == selected,row)
     }
 }
 
@@ -182,7 +207,7 @@ priv fn graph_cell(p: Placement) -> CellPixels {
     .{w:(cell.w.to_f64()*k).to_u64(),h:(cell.h.to_f64()*k).to_u64()}
 }
 
-pub fn Pictures.run_frame(mut layer: Pictures,p: Placement,d: Desk,now: u64,dirty: bool) -> bool {
+pub fn Pictures.run_frame(mut layer: Pictures,p: Placement,d: Desk,now: u64,dirty: bool,sixel: bool) -> bool {
     let fresh = layer.place != p
     let paint = fresh
     if dirty || fresh {
@@ -196,6 +221,7 @@ pub fn Pictures.run_frame(mut layer: Pictures,p: Placement,d: Desk,now: u64,dirt
         layer.start = now
         let cell = graph_cell(p)
         layer.canvas = render.blood.Canvas.create(p.w*cell.w,p.h*cell.h,(p.w*10).to_f64())
+        if sixel { let _ = layer.canvas.native_labels(p.w,p.h) }
         if layer.run.font.glyphs.is_empty() { layer.run.font = render.blood.default_font() }
     }
     layer.due = now+66000000
@@ -255,4 +281,23 @@ test "a four-way fork animates its live inputs and leaves the join idle" {
         assert src.x < dst.x && dst.y > y && dst.y < 340.0
         y = dst.y
     }
+}
+
+test "the smallest native graph keeps approval status separate from its tool" {
+    let art = RunArt {font:render.blood.default_font()}
+    let canvas = render.blood.Canvas.create(1080,340,1080.0)
+    let v = render.blood.Viewport {left:0,top:4,cols:108,rows:17}
+    assert canvas.native_labels(v.cols,v.rows)
+    let steps = preview_steps()
+    steps[1].state = "approved"
+    steps[1].tool = "local"
+    steps[2].state = "waiting"
+    steps[2].tool = "claude"
+    paint_graph(mut canvas,mut art,steps,2)
+    let stream = render.blood.SixelStream.create()
+    assert stream.encode(canvas,v,10,20,28)
+    assert std.text.contains(stream.packet,"local")
+    assert std.text.contains(stream.packet,"approved")
+    assert std.text.contains(stream.packet,"claude")
+    assert std.text.contains(stream.packet,"waiting")
 }

@@ -155,7 +155,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
             dirty = true
         }
         if !idle { layer.room.pose = 0 }
-        let changed = if art.art == .Run { layer.run_frame(art,ws.desk,now,dirty) }
+        let changed = if art.art == .Run { layer.run_frame(art,ws.desk,now,dirty,sixel) }
             else { layer.advance(art,display,now) }
         let board = false
         let beat = page == .Edit && layer.motion == .Animate && w >= 40 && h >= 12 &&
