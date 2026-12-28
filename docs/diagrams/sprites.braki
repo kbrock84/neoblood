@@ -1,0 +1,14 @@
+diagram[Blood Hunt   /   Noctty sprite updates](down dark)
+board = [Room canvas | Terrain and current actors](round red 254x72)
+base = [Retained image | Last complete board](round purple 254x72)
+diff = [Changed rectangle | Cover old and new poses](round red 254x72)
+small = [Small patch | Pad 1 px, then align to cells](round teal 254x72)
+large = [New base | Full board on large changes](round teal 254x72)
+grid(gap 56x58) {
+  {board}, {base}
+  {diff}, .
+  {small}, {large}
+}
+{board} > {diff}
+{base} > {diff}
+{diff} > {small}, {large}

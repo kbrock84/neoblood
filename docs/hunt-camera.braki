@@ -1,0 +1,16 @@
+diagram[Blood Hunt   /   Follow camera](down dark)
+turn = [Command | New logical tile](round purple 204x70)
+timing = [Frame clock | Elapsed milliseconds](round teal 204x70)
+camera = [Follow camera | Hunter leads the view](round red 204x70)
+world = [Terrain | Cached floor raster](round purple 204x70)
+viewport = [Viewport | Crop 15 by 9 tiles](round red 204x70)
+sprites = [Sprite pass | Hunter, foes and runes](round teal 204x70)
+grid(gap 96x80) {
+  {turn}, {camera}, {timing}
+  {world}, {viewport}, {sprites}
+}
+{turn} -Target> {camera}
+{timing} -Ease> {camera}
+{camera} -Offset> {viewport}
+{world} -Rows> {viewport}
+{viewport} -Draw> {sprites}

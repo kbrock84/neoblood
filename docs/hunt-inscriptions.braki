@@ -1,0 +1,16 @@
+diagram[Blood Hunt   /   Floor inscriptions](down dark)
+layout = [Dungeon | Seed, depth and room map](round purple 216x70)
+reserve = [Special tiles | Lessons, loot and patrols](round red 216x70)
+runs = [Floor spans | Across, then vertical gaps](round teal 216x70)
+words = [Engravings | Complete lines and code](round purple 216x70)
+marks = [Visible marks | Stop at walls, skip actors](round red 216x70)
+moves = [Navigation | Words and counted finds](round teal 216x70)
+grid(gap 100x84) {
+  {layout}, {reserve}, {runs}
+  {moves}, {marks}, {words}
+}
+{layout} -Carve> {reserve}
+{reserve} -Free slabs> {runs}
+{runs} -Fit text> {words}
+{words} -Reveal> {marks}
+{marks} -Aim> {moves}

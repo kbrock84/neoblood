@@ -32,16 +32,16 @@ Press Esc to return to normal mode. **Space shows the shortcut menu**. Use `Spac
 
 ## Blood Hunt
 
-Press `t` on the welcome screen, `Space t` from a buffer or run `:Tutor`. Blood Hunt is a turn-based roguelike. Your mint-hooded hunter starts five steps from striking distance. Type `5l` (lowercase L), then `x` to kill the bat. You just learned word jumps. Try `4w`, then `l` and `Enter` to descend.
+Press `t` on the welcome screen, `Space t` from a buffer or run `:Tutor`. Blood Hunt is a turn-based roguelike. Follow the mint glow with `w` and `e` across INK. Type `fx` to jump to the little x, then `x` to kill the bat. Pack a flask with `f+`, move down with `4j`, then use `f>` and Enter to descend. Press `p` to drink when wounded.
 
 ![The first floor of a Blood Hunt run with a full map](docs/dungeon.png)
 
-The camera follows you across a generated 33 × 17 floor. Press `m` for the whole map. Find the gold seals, defeat the guardian and take the stairs (`>`). Each kill raises your level. New skills include `w` and `b` to jump between stones, `fA` and `FB` to blink to gates, `dd` to cut across a row, `/hex` and `n` to travel by portal, `Vjd` to sweep two rows, `Ctrl-W v` to summon a twin and `Ctrl-W w` to trade places. At level eight, `u` rewinds one living turn per floor. Later kills heal one life. The Red King returns every eighth floor.
+The [camera](docs/blood-hunt.md) follows you across a generated 33 × 17 floor. Press `m` for the whole map. Find the gold seals, defeat the guardian and take the stairs (`>`). Each kill raises your level. Word and character jumps stay on your visible row. Press `f` to light targets to the right or `F` for the left. Later skills include `dd` to cut across a row, `/hex` and `n` to travel by portal, `Vjd` to sweep two rows, `Ctrl-W v` to summon a twin and `Ctrl-W w` to trade places. At level eight, `u` rewinds one living turn per floor. Later kills heal one life. The Red King returns every eighth floor.
 
 - A complete command takes one turn. Watch for red tiles. Dodge or interrupt an attack with a hit. Move next to a monster to strike with `x`. Diagonals count.
 - `?` lists your skills. `Esc` cancels a combo. `Enter` waits or descends from unlocked stairs. In plain text, `@` marks you, `M` the monster, uppercase `W A H` and `*` the seals, and `+` a healing flask.
 - Wounds persist. Death ends your run. Press `Enter` for a fresh map and starting skills. Switch buffers to keep a live run in memory. `Space t` resumes it and `q` discards it.
-- Try 100 × 24 or larger for the side map. At 60 × 23 and up, render.blood draws the terrain, monsters and attacks. Direct Kitty and Ghostty sessions show full pixel art. Color terminals without image support use miniature sprites. Use `NEOBLOOD_MOTION=0` for still frames.
+- Try 100 × 24 or larger for the side map. At 60 × 23 and up, render.blood draws the terrain, monsters and attacks. Direct Kitty, Ghostty and SIXEL-capable Windows Terminal sessions show full pixel art. Color terminals without image support use miniature sprites. Use `NEOBLOOD_MOTION=0` for still frames.
 
 The dungeon gives Vim commands game effects. For hands-on editing with the real commands, open `:Practice` or `Space pt` for eight scratch-buffer drills.
 
@@ -49,7 +49,7 @@ The dungeon gives Vim commands game effects. For hands-on editing with the real 
 
 Run `make demo` in Ubuntu. A 120 × 28 terminal gives the editing and review panes room to sit together. In a small window, the dock moves below the code. Use `./neoblood` for the animated startup and press `d` to enter the same demo.
 
-1. Press `W` to run [repair.braki](examples/repair.braki) in a temporary Blood project. This needs the Braki CLI on PATH. The initial sample runs entirely offline.
+1. Press `W` to run [repair.braki](examples/repair.braki) in a temporary Blood project. Build the CLI with `make with-braki` or put `braki` on PATH. The initial sample runs entirely offline.
 2. Read each request and type `:yes` or `:no`. Braki runs the approved steps, inspects the sample, asks about the change and tests the fix. Try `:log`, `:tasks` and `:cancel`. Typing still edits the buffer while work proceeds.
 3. Review the red and green lines. Use `:accept` to apply, `u` to undo or `:reject` to discard. Any intervening edit invalidates the proposal.
 4. Press `Space e` to explore the project, `v` to open a split and `\` for commands. Try `:extension`, `:lsp` on a Blood package and `:git` inside a repository.
@@ -58,6 +58,27 @@ Run `make demo` in Ubuntu. A 120 × 28 terminal gives the editing and review pan
 ![Braki run after two passing tests with inline review](docs/workbench.png)
 
 Use `:plan` to inspect [the milestone delivery graph](workflows/deliver.braki) without dispatching agents. `:plan path/to/file.braki` previews another trusted graph. `:flow` (or `W`) only runs the bundled repair graph on the original demo. The adapter recognizes its exact prompts and verifies the expected two-test result. Braki may retain logs in its own state directory. The [stack guide](docs/demo-stack.md) covers scope, limitations, review order, updating dependent PRs and a proposed upstream permission API.
+
+## Run from Bloodgraph Studio
+
+[Studio](https://bloodgraph.dev/studio/) edits and validates Braki workflows in
+the browser. From a trusted project, run `bloodgraph edit --neoblood` with
+this Neoblood build, Bloodgraph and its `braki` alias on PATH. The private
+link connects Studio to your local .braki files. Keep it private. Save a
+project copy and select a terminal review mode.
+
+| Review | Equivalent local command | Approval |
+| --- | --- | --- |
+| Agent workspace | `neoblood --workflow check.braki` | Review each request with `y` then Enter or decline with `d` |
+| Full Braki review | `neoblood --workflow-tui check.braki` | Approve the entire plan or decline with `n` |
+
+Both modes require a saved, regular, project-relative workflow. Use full review
+for questions, conditions, loops or editing agents. The terminal shows the
+actual run outcome. Return to editing with `e` in the agent workspace or `q`
+after the full review. Quit Neoblood with `:q` before sending another review.
+Press Ctrl+C in the waiting bridge terminal to end the connection.
+
+[Studio diagram](docs/diagrams/studio.braki.svg) · [Editable source](docs/diagrams/studio.braki)
 
 ## Quick-run a Braki workflow
 
@@ -74,7 +95,7 @@ Try it from this checkout. Type `quick` in the picker and press Enter. [Quick ch
 
 Use trusted projects only. Braki's TUI approval covers the entire run, including branches, retries and substituted arguments. Save the selected workflow and finish active tasks first. Other unsaved edits stay in memory. The editor pauses while Braki owns the terminal. It runs `braki run ./PATH --tui --agent gpt` from the project root. Workflows can change files on disk. Neoblood checks for external changes on save.
 
-Discovery needs Python 3.11+. Review needs a Braki build with `run --tui` on PATH. Check with `braki --help`. To test the real terminal handoff, run `python3 tools/quick_runner.py --live`.
+Discovery needs Python 3.11+. Use `make with-braki` or put a Braki build with `run --tui` on PATH. To test the real terminal handoff, run `python3 tools/quick_runner.py --live`.
 
 ## Start on Linux or Ubuntu in WSL
 
@@ -85,6 +106,8 @@ cd ~/repos/neoblood
 make
 ./neoblood notes.txt
 ```
+
+For workflow support, [build Braki or the full stack](#optional-workflow-tools).
 
 Press `i`, type a line, press `Esc`, then type `:wq` and press Enter. A missing file is created only on save. Use `./neoblood -- -notes` for a filename starting with a dash.
 
@@ -117,6 +140,31 @@ Press `i`, type a line, press `Esc`, then type `:wq` and press Enter. A missing 
 | `:wq`, `:q!` | Save and quit, or discard changes and quit |
 
 Insert mode accepts UTF-8 text, Enter, Backspace, Tab and bracketed paste. A paste is one undo step. Tabs display as four cells. This is native modal editing with selected Vim bindings. It does not provide full Vim compatibility. In documents `f` finds a character. Use `Space e` for the explorer. The demo reserves `W` for Braki and `p` for its patch.
+
+### Optional workflow tools
+
+Install Node.js 22.12+, LLD and curl. Choose one build target from the same checkout.
+
+```sh
+make with-braki      # editor + workflow runner and Braki language server
+make full            # also build the standalone Drip worker
+./neoblood --demo    # Space a f, then r for the offline workflow
+```
+
+[Build diagram](docs/diagrams/build.braki.svg) · [Pinned sources and compilers](tools/build-tool.sh)
+
+Both targets fetch exact Git commits and reuse matching binaries in `.blood/bin`.
+Braki uses Blood 0.0.25 and Drip uses 0.0.23. Missing compilers download into a
+temporary directory and are verified by SHA-256. Your default compiler stays unchanged.
+Node generates Braki's embedded assets during the build. The bundled Braki
+recognizes `opencode()` steps. Running them requires a separate OpenCode v2 installation.
+
+The editor finds these tools beside its executable, even from another project.
+Set `NEOBLOOD_SYSTEM_TOOLS=1` to use your normal PATH instead. Plain `make` leaves
+any previously built tools in place. To run the CLIs directly, use
+`.blood/bin/braki --version` and `.blood/bin/drip --help`.
+[Drip](https://github.com/kbrock84/drip.blood#run-directly) is a separate local
+worker prototype. Building it starts no service. Editor workflows still run through Braki.
 
 ### File handling
 
@@ -152,7 +200,8 @@ Run `./neoblood` for the welcome screen. Press `n` for a memory-only scratch buf
 
 [render.blood](https://github.com/kbrock84/render.blood) draws the mark and the sample workflow diagram. Neoblood keeps the keyboard, caret, menus and messages in the terminal grid. [Watch the startup animation](docs/neoblood-drip.png). A scratch cuts across the underside of the wordmark. Blood drips from the cut and settles after 4.4 seconds. You can press a key at any time.
 
-- Use a direct Kitty or Ghostty terminal for automatic graphics. Detection uses the terminal environment. For another compatible terminal, try `NEOBLOOD_GRAPHICS=1 ./neoblood`.
+- Open Neoblood directly in Windows Terminal over WSL. It checks for SIXEL and measures the raster cell size. If a bridge drops the replies, try `NEOBLOOD_GRAPHICS=sixel RENDER_CELL=10x20 ./neoblood` with Windows Terminal. The size refers to virtual SIXEL pixels.
+- Direct Kitty and Ghostty sessions use Kitty graphics. In Noctty, try `NEOBLOOD_GRAPHICS=1 ./neoblood` to select that protocol explicitly.
 - `NEOBLOOD_GRAPHICS=0 ./neoblood` uses the [half-block version](docs/cells.png). Multiplexers also use the cell layout. Small screens and `NO_COLOR=1` get plain text.
 - `NEOBLOOD_MOTION=0 ./neoblood` displays the final mark immediately.
 
@@ -217,7 +266,7 @@ On Linux x86-64 with Node.js 22+, npm, curl and unzip, run `make demo-languages`
 
 Open `./neoblood examples/repair.braki`. Braki files have built-in highlighting in buffers, the file viewer and picker previews. Use `gcc` to toggle a line comment. These work offline with no Braki installation.
 
-For diagnostics (`Space c d`) and document symbols (`Space c s`), install a [Braki](https://github.com/kbrock84/braki) build with `braki lsp` support separately. Neoblood checks the unsaved text on request. The server uses standalone validation, so external templates are unavailable and no workflow runs. Neoblood looks for `~/.local/share/neoblood/languages-v1/bin/braki` first, then the CLI on PATH. To keep a different workflow CLI, put the server build in that private location or set `"servers": {"braki": ["/path/to/braki", "lsp"]}` in tools.json.
+For diagnostics (`Space c d`) and document symbols (`Space c s`), run `make with-braki` or install a [Braki](https://github.com/kbrock84/braki) build with `braki lsp` support. Neoblood checks the unsaved text on request. The server uses standalone validation, so external templates are unavailable and no workflow runs. Neoblood looks for `~/.local/share/neoblood/languages-v1/bin/braki` first, then the bundled CLI or the one on PATH. To keep a different workflow CLI, put the server build in that private location or set `"servers": {"braki": ["/path/to/braki", "lsp"]}` in tools.json.
 
 C sources (`.c`) and headers (`.h`) use the built-in syntax highlighter in the editor, file viewer and picker. Highlighting works offline without clangd.
 
@@ -344,7 +393,9 @@ The provider returns up to 32 notes with one-based line numbers, optional inclus
 
 Run `./neoblood --demo` to skip the welcome screen. The demo edits an in-memory scratch buffer. The guided Braki run uses a temporary project. Start with a wide terminal, then resize it to see the outline collapse and the activity pane move below the code.
 
-The Braki diagram uses the cell size reported by your terminal. If the diagram looks stretched and your terminal bridge omits pixel sizes, you can set the width and height explicitly. For example, use `RENDER_CELL=13x29 ./neoblood --demo` for 13 by 29 pixel cells.
+Neoblood rechecks cell dimensions when the terminal resizes. For Kitty or Noctty bridges that omit the size, `RENDER_CELL=13x29 ./neoblood --demo` supplies a 13 by 29 cell.
+
+[Windows Terminal reports virtual SIXEL pixels](https://github.com/microsoft/terminal/blob/main/src/terminal/adapter/adaptDispatch.cpp#L3291-L3300). Neoblood draws the sidebar, live pulse and workflow graph using the physical cell aspect when the PTY supplies it. The packet keeps its original dimensions. If WSL supplies no physical measurement, use `RENDER_DISPLAY_CELL=14x32 ./neoblood --demo` for 14 by 32 screen cells. To save a fallback for 10 by 20 SIXEL sessions, put `14x32` on one line in `~/.config/neoblood/sixel-display-cell`. An explicit `RENDER_DISPLAY_CELL` wins over live measurements and the saved value. Recheck the ratio after changing fonts or line spacing.
 
 ![Demo showing the outline, code, suggested edit and activity at 148 × 25](docs/wide.png)
 
@@ -380,7 +431,8 @@ The [deferred Neovim compatibility layer](docs/feasibility.md#deferred-neovim-co
 | `make dev` or `make run` | Build a development binary or build and open the welcome screen |
 | `make test` | Run Blood tests |
 | `make check` | Run tests, type checks and lint |
-| `make workflow-test` | Run the offline repair fixture with the Braki CLI on PATH |
+| `make full-test` | Build both tools, exercise the offline workflows and terminal handoff, and check the Drip CLI |
+| `make workflow-test` | Run the offline repair fixture with the bundled or installed Braki CLI |
 | `make smoke` | Exercise files, the review demo and welcome screen in isolated terminals |
 | `make ci` | Run all editor checks and three terminal suites |
 | `make measure` | Measure terminal frame sizes and document edit costs |
@@ -400,8 +452,23 @@ Neoblood is licensed under [Apache 2.0](LICENSE). See the [Blood license](third_
 
 ## Full-screen agent workspace
 
+![Four concurrent checks in Neoblood, captured in Kitty](docs/run-graph.png)
+
+Press **Space a f** in a direct Kitty, Ghostty or SIXEL-capable Windows
+Terminal session at 108 columns by 28 rows or larger. Before a run starts,
+the demo cards show commands and test widths. During a run, they show the
+tool or provider and the current state or elapsed time. A gold diamond marks
+a decision. Read the request below the graph before approving.
+
+[render.blood](https://github.com/kbrock84/render.blood) draws the cards and
+connectors. On Windows Terminal the labels use your terminal font so they
+stay sharp at different zoom levels. Kitty graphics animate running steps.
+Set `NEOBLOOD_MOTION=0` for still graphics or `NEOBLOOD_GRAPHICS=0` for text.
+Multiplexers use the text graph. Small terminals switch to the timeline.
+
 Build the Blood CLI with [attached run support](https://github.com/kbrock84/braki/pull/76)
-and put that `braki` on PATH. Older versions can still run the original repair
+using `make with-braki`, or put a compatible `braki` on PATH.
+Older versions can still run the original repair
 demo. They cannot supply agent workspace events.
 
 Run `./neoblood --demo` at 108 columns by 28 rows or larger. Press **Space a f**

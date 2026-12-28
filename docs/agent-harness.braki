@@ -3,7 +3,7 @@ diagram[Neoblood   /   Agent workspace](down dark)
 
 surface = group[Neoblood   /   Human control](red row gap 36) {
   plan = terminal[Plan | Task, target and context](round red 224x72)
-  watch = monitor[Run dock | Progress and decisions](round red 224x72)
+  watch = monitor[Run graph and dock | render.blood or terminal grid](round red 224x72)
   review = file[Review | Diff, evidence and handoff](round red 224x72)
 }
 engine = group[Braki](purple row gap 36) {

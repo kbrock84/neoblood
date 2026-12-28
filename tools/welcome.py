@@ -9,6 +9,7 @@ from select import select
 import struct
 import subprocess
 import termios
+from tempfile import TemporaryDirectory
 import time
 import zlib
 
@@ -47,7 +48,7 @@ def frames(data):
 def session(cols=108, rows=28, args=(), quit_keys=b"q", **env):
     master, slave = os.openpty()
     resize(slave, cols, rows)
-    cfg = dict(os.environ, RENDER_CELL="", TERM="xterm-kitty", TERM_PROGRAM="kitty", NO_COLOR="",
+    cfg = dict(os.environ, RENDER_CELL="", RENDER_DISPLAY_CELL="", TERM="xterm-kitty", TERM_PROGRAM="kitty", NO_COLOR="",
                COLORTERM="truecolor", NEOBLOOD_GRAPHICS="auto", NEOBLOOD_MOTION="1")
     for key in ("TMUX", "STY", "ZELLIJ", "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "MOSH_CONNECTION",
                 "BLOOD_TERM_GLYPHS", "OPENTUI_GLYPHS"):
@@ -159,7 +160,7 @@ with session(132, 27, args=("--demo",)) as fd:
     assert (flow["s"], flow["v"]) == ("440", "92") and b"\x1b[16t" not in data
 
 
-with session(132, 27, args=("--demo",), RENDER_CELL="13x29") as fd:
+with session(132, 27, args=("--demo",), RENDER_CELL="13x29", RENDER_DISPLAY_CELL="14x32") as fd:
     data = wait_for(fd, b"\x1b8")
     (flow, manual), = frames(data)
     assert b"\x1b[16t" not in data and manual == rgb
@@ -174,6 +175,85 @@ with session(80, 24, NEOBLOOD_GRAPHICS="0") as fd:
     data = wait_for(fd, b"Key guide")
     assert b"_G" not in data and "▀".encode() in data
     assert "▀".encode() in read(fd, 0.75), "missing half-block animation"
+
+
+# Captured from Windows Terminal over WSL. Resolve both queries even when
+# the environment lacks WT_SESSION and the responses span separate reads.
+sixel = b'\x1bP0;1;0q"1;1;'
+da1 = b"\x1b[?61;4;6;7;14;21;22;23;24;28;32;42;52c"
+win = dict(TERM="xterm-256color", TERM_PROGRAM="", WT_SESSION="", NEOBLOOD_MOTION="0")
+# At 121 columns the graph is 36 cells wide. The terminal must always
+# receive 360x80, even when the visible cells are taller than its virtual ones.
+def preview_packet(fd, report):
+    os.write(fd, report)
+    packet = wait_for(fd, b"\x1b\\\x1b8").split(sixel, 1)[1]
+    assert packet.startswith(b"360;80#")
+    return packet.split(b"\x1b\\", 1)[0]
+
+
+with TemporaryDirectory() as folder:
+    profile = Path(folder) / ".config/neoblood/sixel-display-cell"
+    profile.parent.mkdir(parents=True)
+    preview = dict(win, HOME=folder, args=("--demo",))
+    with session(121, 34, **preview) as fd:
+        wait_for(fd, b"\x1b[14t")
+        original = preview_packet(fd, da1 + b"\x1b[6;20;10t")
+        # A fresh PTY measurement and the virtual reply can disagree.
+        resize(fd, 121, 34, 14, 32)
+        wait_for(fd, b"\x1b[14t")
+        measured = preview_packet(fd, b"\x1b[6;20;10t")
+        assert original != measured
+    profile.write_text("14x32\n")
+    with session(121, 34, **preview) as fd:
+        wait_for(fd, b"\x1b[14t")
+        os.write(fd, da1 + b"\x1b[4;680;")
+        time.sleep(.05)
+        assert preview_packet(fd, b"1210t") == measured
+        assert not read(fd, .12), "static preview repainted"
+    with session(121, 34, RENDER_DISPLAY_CELL="10x20", **preview) as fd:
+        wait_for(fd, b"\x1b[14t")
+        assert preview_packet(fd, da1 + b"\x1b[6;20;10t") == original
+
+
+with session(100, 24, quit_keys=b":q!\r", **win) as fd:
+    data = wait_for(fd, b"Tutor")
+    assert b"\x1b[c" in data and b"\x1b[16t" in data and sixel not in data
+    os.write(fd, da1[:8])
+    time.sleep(.05)
+    os.write(fd, da1[8:] + b"\x1b[6;20;")
+    time.sleep(.05)
+    os.write(fd, b"10t")
+    splash = wait_for(fd, b"\x1b\\\x1b8")
+    assert sixel + b"900;300#" in splash and b"\x1b_G" not in splash
+    os.write(fd, b"t")
+    board_packet = wait_for(fd, b"\x1b\\\x1b8")
+    assert sixel + b"600;360#" in board_packet and b"\x1b_G" not in board_packet
+    os.write(fd, b"?")
+    hidden = wait_for(fd, b"Gold first")
+    assert sixel not in hidden
+    os.write(fd, b"\x1b")
+    assert sixel + b"600;360#" in wait_for(fd, b"\x1b\\\x1b8")
+    os.write(fd, b":set")
+    assert sixel not in wait_for(fd, b"set")
+    os.write(fd, b"\x1b")
+    read(fd, .1)
+    resize(fd, 111, 28, 14, 28)
+    assert sixel + b"840;504#" in wait_for(fd, b"\x1b\\\x1b8")
+    resize(fd, 128, 40)
+    assert sixel not in wait_for(fd, b"\x1b[16t")
+    os.write(fd, b"\x1b[6;20;10t")
+    assert sixel + b"900;540#" in wait_for(fd, b"\x1b\\\x1b8")
+    resize(fd, 50, 15)
+    assert sixel not in read(fd, .24)
+
+with session(100, 24, NEOBLOOD_GRAPHICS="sixel", RENDER_CELL="10x20", **win) as fd:
+    data = wait_for(fd, b"\x1b\\\x1b8")
+    assert sixel + b"900;300#" in data and b"\x1b[16t" not in data
+
+with session(100, 24, **win) as fd:
+    wait_for(fd, b"Tutor")
+    os.write(fd, b"\x1b[6;20;10t\x1b[?6c?")
+    assert sixel not in wait_for(fd, b"Back to start")
 
 
 with session(NO_COLOR="1") as fd:
@@ -192,7 +272,10 @@ for motion in ("0", "1"):
             poses = [a for a, _ in frames(read(fd, 1.6))]
             assert poses and all(a["f"] == "32" for a in poses)
         os.write(fd, b"l")
-        steps = [a for a, _ in frames(read(fd, .55))]
+        crops = list(frames(read(fd, .55)))
+        # Interpolating sparse alpha over the retained sprite leaks its outline.
+        assert all(raw[3::4] == b"\xff" * (len(raw)//4) for _, raw in crops)
+        steps = [a for a, _ in crops]
         assert steps and all(a["f"] == "32" and int(a["c"]) < 60 for a in steps)
         assert (len(steps) > 1) == (motion == "1")
         idle = read(fd, .65)
@@ -262,4 +345,46 @@ with session(36, 10, quit_keys=b":q!\r") as fd:
     wait_for(fd, b"Unsaved!")
 
 
-print("Welcome, patches, cleanup, reduced motion, text fallback and scratch passed.")
+# On Windows Terminal, the graphic and its native labels must agree on the
+# viewport, including after a resize. The preview has no queued jobs.
+with session(121, 44, args=("--demo",), quit_keys=b"eq", **win) as fd:
+    wait_for(fd, b"\x1b[16t")
+    os.write(fd, da1 + b"\x1b[6;20;10t")
+    wait_for(fd, b"\x1b8")
+    os.write(fd, b" af")
+    for cols, rows in ((121, 44), (108, 28)):
+        if cols == 108:
+            resize(fd, cols, rows)
+            wait_for(fd, b"\x1b[16t")
+            os.write(fd, b"\x1b[6;20;10t")
+        data = wait_for(fd, b"\x1b8")
+        header = sixel + f"{cols*10};{(rows-11)*20}#".encode()
+        assert data.count(header) == 1
+        labels = data.split(header)[1].split(b"\x1b\\", 1)[1].split(b"\x1b8")[0]
+        assert all(word in labels for word in (b"Snapshot", b"Underflow", b"80 columns", b"blood test"))
+        assert b"queued" not in labels and "▀".encode() not in labels
+        for row, col in re.findall(rb"\x1b\[(\d+);(\d+)H", labels):
+            assert 9 <= int(row) <= rows - 3 and 1 <= int(col) <= cols
+        assert not read(fd, .12), "idle SIXEL graph should not repaint"
+
+
+# The full-screen demo preview is the same graph layer as an attached run.
+# Its bounds leave room for shortcuts. A resize must retire the whole image.
+with session(108, 28, args=("--demo",), quit_keys=b"eq", RENDER_CELL="11x23") as fd:
+    wait_for(fd, b"\x1b8")
+    os.write(fd, b" af")
+    data = wait_for(fd, b"\x1b8")
+    assert b"Demo preview" in data and b"\x1b[9;1H" in data
+    (info, image), = frames(data)
+    assert (info["s"], info["v"], info["r"]) == ("1188", "391", "17")
+    assert bytes.fromhex("f4e9d7") in image
+    assert not read(fd, .12), "idle preview should not repaint"
+    resize(fd, 107, 28)
+    data = wait_for(fd, b"a=d,d=I")
+    assert b"Snapshot" in data and b"f=24," not in data
+    resize(fd, 132, 36)
+    data = wait_for(fd, b"\x1b8")
+    (info, _), = frames(data)
+    assert (info["s"], info["v"]) == ("1452", "575")
+
+print("Welcome, workflow graph, patches, cleanup, reduced motion, text fallback and scratch passed.")

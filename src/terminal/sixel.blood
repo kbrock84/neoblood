@@ -1,0 +1,33 @@
+namespace neoblood
+
+// A SIXEL frame lives in the cells it covers. It has no placement ID to
+// delete. Restore the text grid when an image moves, shrinks or disappears.
+pub struct SixelLayer {
+    stream: render.blood.SixelStream
+    last: Placement = Placement {}
+}
+
+pub fn image_region(layer: Pictures) -> Placement {
+    if layer.room.bounds.w > 0 { layer.room.bounds } else { layer.place }
+}
+
+pub fn SixelLayer.moved(s: SixelLayer, p: Placement) -> bool {
+    let old = s.last
+    old.w > 0 && (p.x != old.x || p.y != old.y || p.w != old.w || p.h != old.h)
+}
+
+pub fn SixelLayer.draw(mut s: SixelLayer, layer: Pictures, cell: CellPixels, rows: u64, changed: bool) -> bool
+    needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let p = image_region(layer)
+    if !changed && p == s.last { return true }
+    s.last = p
+    if p.w == 0 { return true }
+    let v = render.blood.Viewport {left:p.x,top:p.y,cols:p.w,rows:p.h}
+    // Only the vector layers draw at the corrected display aspect.
+    let filter = p.cell.w > 0 && p.cell.h != cell.h
+    let ok = if layer.room.bounds.w > 0 { s.stream.encode(layer.room.canvas,v,cell.w,cell.h,rows) }
+        else { s.stream.encode(layer.canvas,v,cell.w,cell.h,rows,filter) }
+    if !ok { return false }
+    std.sys.Stdio.write_out("\x1b7${s.stream.packet}\x1b8")?
+    true
+}
