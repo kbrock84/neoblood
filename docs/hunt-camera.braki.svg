@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 852 307" width="852" height="307" role="img" aria-label="Blood Hunt   /   Follow camera" font-family="&#39;Segoe UI&#39;, system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif">
+<title>Blood Hunt   /   Follow camera</title>
+<rect width="100%" height="100%" fill="#11151c"/>
+<text x="426" y="41.25" font-size="18" font-weight="600" text-anchor="middle" fill="#e9edf3">Blood Hunt / Follow camera</text>
+<g transform="translate(426 63)">
+<path d="M-198,35L-108.3,35" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M-102,35L-111,39.05L-111,30.95Z" fill="#78869b"/>
+<path d="M198,35L108.3,35" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M102,35L111,30.95L111,39.05Z" fill="#78869b"/>
+<path d="M0,70L0,143.7" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M0,150L-4.05,141L4.05,141Z" fill="#78869b"/>
+<path d="M-198,185L-108.3,185" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M-102,185L-111,189.05L-111,180.95Z" fill="#78869b"/>
+<path d="M102,185L191.7,185" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M198,185L189,189.05L189,180.95Z" fill="#78869b"/>
+<g transform="translate(-402 0)"><path d="M8,0H196A8,8 0 0 1 204,8V62A8,8 0 0 1 196,70H8A8,8 0 0 1 0,62V8A8,8 0 0 1 8,0Z" fill="#282242" stroke="#916edd" stroke-width="1.5" stroke-linejoin="round"/><text x="102" y="30" font-size="14" font-weight="600" text-anchor="middle" fill="#cfc8ed">Command</text><text x="102" y="49.5" font-size="12" font-weight="400" text-anchor="middle" fill="#b6afd3">New logical tile</text></g>
+<g transform="translate(198 0)"><path d="M8,0H196A8,8 0 0 1 204,8V62A8,8 0 0 1 196,70H8A8,8 0 0 1 0,62V8A8,8 0 0 1 8,0Z" fill="#102e36" stroke="#2ea1ab" stroke-width="1.5" stroke-linejoin="round"/><text x="102" y="30" font-size="14" font-weight="600" text-anchor="middle" fill="#b2d7de">Frame clock</text><text x="102" y="49.5" font-size="12" font-weight="400" text-anchor="middle" fill="#9abec5">Elapsed milliseconds</text></g>
+<g transform="translate(-102 0)"><path d="M8,0H196A8,8 0 0 1 204,8V62A8,8 0 0 1 196,70H8A8,8 0 0 1 0,62V8A8,8 0 0 1 8,0Z" fill="#3a1d24" stroke="#de575d" stroke-width="1.5" stroke-linejoin="round"/><text x="102" y="30" font-size="14" font-weight="600" text-anchor="middle" fill="#e6c1c7">Follow camera</text><text x="102" y="49.5" font-size="12" font-weight="400" text-anchor="middle" fill="#cca8af">Hunter leads the view</text></g>
+<g transform="translate(-402 150)"><path d="M8,0H196A8,8 0 0 1 204,8V62A8,8 0 0 1 196,70H8A8,8 0 0 1 0,62V8A8,8 0 0 1 8,0Z" fill="#282242" stroke="#916edd" stroke-width="1.5" stroke-linejoin="round"/><text x="102" y="30" font-size="14" font-weight="600" text-anchor="middle" fill="#cfc8ed">Terrain</text><text x="102" y="49.5" font-size="12" font-weight="400" text-anchor="middle" fill="#b6afd3">Cached floor raster</text></g>
+<g transform="translate(-102 150)"><path d="M8,0H196A8,8 0 0 1 204,8V62A8,8 0 0 1 196,70H8A8,8 0 0 1 0,62V8A8,8 0 0 1 8,0Z" fill="#3a1d24" stroke="#de575d" stroke-width="1.5" stroke-linejoin="round"/><text x="102" y="30" font-size="14" font-weight="600" text-anchor="middle" fill="#e6c1c7">Viewport</text><text x="102" y="49.5" font-size="12" font-weight="400" text-anchor="middle" fill="#cca8af">Crop 15 by 9 tiles</text></g>
+<g transform="translate(198 150)"><path d="M8,0H196A8,8 0 0 1 204,8V62A8,8 0 0 1 196,70H8A8,8 0 0 1 0,62V8A8,8 0 0 1 8,0Z" fill="#102e36" stroke="#2ea1ab" stroke-width="1.5" stroke-linejoin="round"/><text x="102" y="30" font-size="14" font-weight="600" text-anchor="middle" fill="#b2d7de">Sprite pass</text><text x="102" y="49.5" font-size="12" font-weight="400" text-anchor="middle" fill="#9abec5">Hunter, foes and runes</text></g>
+<rect x="-175.62" y="24" width="51.25" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="-150" y="39" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Target</text>
+<rect x="129" y="24" width="42" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="150" y="39" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Ease</text>
+<rect x="-24.37" y="99" width="48.75" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="0" y="114" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Offset</text>
+<rect x="-173.06" y="174" width="46.12" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="-150" y="189" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Rows</text>
+<rect x="128.19" y="174" width="43.63" height="22" rx="4" fill="#11151c" fill-opacity="0.92"/><text x="150" y="189" font-size="12.5" font-weight="400" text-anchor="middle" fill="#c8cfd9">Draw</text>
+</g>
+</svg>

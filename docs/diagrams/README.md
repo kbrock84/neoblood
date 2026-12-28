@@ -10,6 +10,12 @@ Neoblood owns editing, window focus and drawing. External tools propose changes 
 
 [Full-size SVG](architecture.braki.svg)
 
+## Bloodgraph Studio
+
+[![A local pairing opens the saved workflow in Neoblood. Terminal review gates execution.](studio.braki.svg)](studio.braki)
+
+[Full-size SVG](studio.braki.svg)
+
 ## Navigation and language tools
 
 [Resize panes](https://github.com/kbrock84/neoblood/pull/23) and [Space shortcuts](https://github.com/kbrock84/neoblood/pull/47) share window actions. [Braki syntax](https://github.com/kbrock84/neoblood/pull/29) and [C highlighting](https://github.com/kbrock84/neoblood/pull/39) feed the editor. [Floating menus](https://github.com/kbrock84/neoblood/pull/40) preserve the underlying panes. The [public tour](https://github.com/kbrock84/neoblood/pull/21) covers the earlier merged demos.
@@ -42,6 +48,12 @@ Neoblood owns editing, window focus and drawing. External tools propose changes 
 
 [Full-size SVG](hunt.braki.svg)
 
+### Reading the stone
+
+The floor stores each line once. A shadow along the upper edge of each letter and a lighter lower edge make the grooves visible against the stone. Mint marks the next word motions. Gold marks the available characters while you aim with `f` or `F`.
+
+[![Cached inscriptions share their letters with the motion resolver. The room highlights reachable tiles while the map distinguishes creatures from letters.](engraving.braki.svg)](engraving.braki)
+
 ## Who owns a run?
 
 [Quick runs](https://github.com/kbrock84/neoblood/pull/25), [attached events](https://github.com/kbrock84/neoblood/pull/43), [the workspace](https://github.com/kbrock84/neoblood/pull/44) and [ACP clients](https://github.com/kbrock84/neoblood/pull/45) are in review. See the [harness design](https://github.com/kbrock84/neoblood/pull/27), [durable architecture](https://github.com/kbrock84/neoblood/pull/49) and [recovery experiment](https://github.com/kbrock84/neoblood/pull/51).
@@ -49,6 +61,18 @@ Neoblood owns editing, window focus and drawing. External tools propose changes 
 [![Direct ACP chat, attached workflows and a proposed durable worker have different owners and disconnect behavior.](agents.braki.svg)](agents.braki)
 
 [Full-size SVG](agents.braki.svg)
+
+## Sprite updates
+
+Noctty and other terminals that scale Kitty graphics can blend an old pose through holes in a transparent patch. Blood Hunt covers the changed rectangle with current pixels, including the floor around the sprite. Other scenes still use sparse patches.
+
+[![Compare the latest board to the retained base and send an opaque crop or a new base.](sprites.braki.svg)](sprites.braki)
+
+## Windows Terminal over WSL
+
+The editor keeps ownership of input and the text grid. A positive SIXEL response and valid dimensions enable pixels. When a menu covers an image, repaint the text cells it occupied. If an image cannot be encoded, fall back to the cell layout.
+
+[![Terminal replies select SIXEL on Windows Terminal. The grid restores the previous rectangle when artwork moves.](sixel.braki.svg)](sixel.braki)
 
 ## Updating diagrams
 

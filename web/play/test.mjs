@@ -44,7 +44,7 @@ await play([edit,'iXX\x13',/Saved/,'YY\x1b',/XXYYnamespace/,':e!\r',/XXnamespace
 const resize=(cols,rows)=>0x200000+(rows<<8)+cols
 await play([edit,'iXX',resize(132,37),/XXnamespace/,({screen})=>assert.equal(screen.split('\n').length,38),
   'YY\x1b',resize(60,23),/XXYYnamespace/,resize(0,0),/XXYYnamespace/,'u',({source})=>assert(source.startsWith('namespace'))])
-await play([hunt,/FLOOR 1/,({images})=>assert(images>0),'m',/m close/,'mwefxxf+4jf>\r',/FLOOR 2/,
+await play([hunt,/FLOOR 1/,({images})=>assert(images>0),'m',/m close/,'mwefxxf+4jf>\r',/FLOOR 2/,'fWwewf)F(',/TURN 6/,
   edit,'iZZ\x1b:w\r',/Saved/,hunt,/FLOOR 2/,edit,/ZZnamespace/,':e!\r',/ZZnamespace/,
   files,/FILES/,'\x1b',find,0x110012,0x110011,'pulse',/pulse.c/,'\r',/puts/,splits,/VIEW/,commands,/EXTENSIONS/,lesson,/Hello,/]);
 await play([drill,'jlkh',/slain/,'\rwwx',/slain/,'\rAsun\x1b',/slain/,'\rddu\x12',/slain/,

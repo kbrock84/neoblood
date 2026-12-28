@@ -1,0 +1,16 @@
+diagram[Neoblood   /   Terminal artwork](down dark)
+host = [Editor | Detect direct terminal](round red 228x72)
+kitty = [Kitty graphics | Retained placements](round teal 228x72)
+query = [Device replies | SIXEL and cell size](round purple 228x72)
+gridview = [Cell artwork | Plain text if needed](round teal 228x72)
+raster = [render.blood | Encode a SIXEL frame](round red 228x72)
+restore = [Editor | Restore covered text](round purple 228x72)
+grid(gap 76x76) {
+  ., {host}, .
+  {kitty}, {query}, {gridview}
+  ., {raster}, {restore}
+}
+{host} > {kitty}, {query}, {gridview}
+{query} > {raster}
+{query} -Missing> {gridview}
+{raster} -Hide> {restore}
