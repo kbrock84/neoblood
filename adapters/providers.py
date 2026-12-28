@@ -1,4 +1,4 @@
-"""One ACP stdio process and isolated scratch directory per explicit conversation."""
+"""One ACP stdio process per conversation. Project cwd requires an explicit assignment."""
 import asyncio
 import json
 import os
@@ -11,6 +11,8 @@ from pathlib import Path
 from urllib.parse import quote
 import tempfile
 from controls import Controls
+from builder import Builder, draft
+from worktrees import requested_target
 from transcript import render, tool_event
 from review import parse_notes, review_prompt
 
@@ -133,6 +135,7 @@ class Session:
         self.context = False
         self.embedded = False
         self.reviewing = job.req.get("op") == ":review"
+        self.builder = Builder(job) if self.job.req.get("op") == ":builder" else None
         self.answer = ""
         self.streaming = ""
         self.updated = 0
@@ -250,6 +253,10 @@ class Session:
             update = p["update"]
             kind = update.get("sessionUpdate")
             if kind == "agent_message_chunk" and update["content"]["type"] == "text":
+                if self.builder:
+                    if prompting:
+                        self.builder.feed(update["content"]["text"])
+                    return
                 if self.reviewing:
                     if prompting:
                         self.answer += update["content"]["text"]
@@ -264,9 +271,15 @@ class Session:
                 if payload:
                     self.job.emit("", "tool", before=payload)
             return
-        if valid and method == "session/request_permission":
+        if valid and method == "_neoblood/worktree" and self.job.req["op"] == ":chat":
+            # A provider can propose a destination, never grant itself a cwd.
+            path = requested_target(p.get("path"))
+            if path:
+                self.job.emit(f"Worktree request / {path} / Space a w", "tree_request", before=path)
+            await self.send(id=msg["id"], result={"requested": bool(path)})
+        elif valid and method == "session/request_permission":
             await self.flush()
-            grant = permission(p) if prompting and not self.reviewing else None
+            grant = permission(p) if prompting and not self.reviewing and not self.builder else None
             outcome = {"outcome": "cancelled"}
             if grant:
                 option_id, question = grant
@@ -288,13 +301,30 @@ class Session:
         info = await self.call("initialize", protocolVersion=1,
                                clientInfo={"name": "neoblood", "version": "0.1.0"},
                                clientCapabilities={"fs": {"readTextFile": self.context,
-                                                          "writeTextFile": self.context}})
+                                                          "writeTextFile": self.context},
+                                                   "_meta": {"neoblood.dev/worktree": self.job.req["op"] == ":chat"}})
         if info["protocolVersion"] != 1:
             raise ValueError("Unsupported ACP version")
         self.embedded = info.get("agentCapabilities", {}).get("promptCapabilities", {}).get("embeddedContext") is True
         self.job.emit(f"+ {name}   /   ACP v1")
-        session = await self.call("session/new", cwd=str(self.directory), mcpServers=[])
-        self.sid = session["sessionId"]
+        chat = self.job.req["op"] == ":chat"
+        loadable = chat and info.get("agentCapabilities", {}).get("loadSession") is True
+        saved = self.job.req.get("resume")
+        opts = dict(cwd=str(self.directory), mcpServers=[])
+        session = None
+        if loadable and saved:
+            try:
+                session = await self.call("session/load", sessionId=saved, **opts)
+                self.sid = saved
+            except ValueError:
+                self.job.emit("/ Saved provider session unavailable")
+        if session is None:
+            if saved:
+                self.job.emit("/ New session / previous transcript is local")
+            session = await self.call("session/new", **opts)
+            self.sid = session["sessionId"]
+        if loadable and isinstance(self.sid, str) and 0 < len(self.sid) <= 1024:
+            self.job.emit("", "session", before=self.sid)
         if not self.sid:
             raise ValueError("No session")
         self.job.emit("+ Session ready")
@@ -353,6 +383,13 @@ async def agent(job):
     with tempfile.TemporaryDirectory(prefix="nb-acp-") as directory:
         scratch = Path(directory).resolve()
         env = client_env()
+        assigned = r["op"] == ":chat" and r.get("project") is True
+        if assigned:
+            if not (Path.cwd() / ".git").exists():
+                raise ValueError("Assigned worktree is no longer available")
+            directory = str(Path.cwd())
+            env["PWD"] = directory
+            job.emit(f"/ Assigned worktree / {directory}")
         session = Session(job, directory)
         if name == "cursor":
             # Calling authenticate(cursor_login) can open a browser, even for :acp.
@@ -370,12 +407,21 @@ async def agent(job):
                     args = [*args, "--trust"]
         if session.reviewing:
             text = review_prompt(r["source"], text)
-        session.context = not session.reviewing and text.startswith("@buffer ")
+        session.context = not session.reviewing and not session.builder and text.startswith("@buffer ")
         if session.context:
+            if assigned:
+                raise ValueError("Snapshot commands require an isolated session")
             text = text[len("@buffer "):]
             session.stage(r["source"])
         await job.start(args, cwd=directory, env=env)
         await asyncio.wait_for(session.connect(name, model), 60)
+        if session.builder:
+            await session.prompt(session.builder.prompt(text))
+            source = session.builder.source()
+            await job.stop()
+            job.proc = None
+            await draft(job, source)
+            return
         if session.reviewing:
             await asyncio.wait_for(session.prompt(text), 120)
             notes = parse_notes(session.answer, r["source"])
@@ -397,7 +443,7 @@ async def agent(job):
                 async with asyncio.timeout(300):
                     follow = await session.wait_for_prompt(job.followup)
             except TimeoutError:
-                job.emit("/ Session closed after 5 minutes idle")
+                job.emit("/ Idle / reconnect on send", "idle")
                 return
             finally:
                 job.followup = None

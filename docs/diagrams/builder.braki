@@ -1,0 +1,24 @@
+diagram[Neoblood   /   Workflow builder](down dark)
+ask = terminal[Space wb or b | Choose an ACP agent](round red 232x74)
+provider = [Private ACP session | Request and optional draft](round purple 244x74)
+stream = [Read step records | Validate stages and tools](round purple 246x74)
+preview = monitor[Workspace | Show each complete step](round teal 230x74)
+plan = terminal[Braki plan | Check without executing](round purple 236x74)
+review = [Review the draft | Inspect commands and prompts](round red 250x74)
+revise = [Revise | Request a new version](round purple 218x74)
+edit = file[Edit a copy | Save with :w](round teal 222x74)
+run = terminal[Run this draft | Approve the run and steps](round teal 238x74)
+grid(gap 64x58) {
+  ., {ask}, .
+  ., {provider}, .
+  ., {stream}, {preview}
+  ., {plan}, .
+  ., {review}, .
+  {revise}, {edit}, {run}
+}
+{ask} > {provider} > {stream}
+{stream} > {preview}
+{stream} > {plan} > {review}
+{review} > {revise}
+{review} > {edit}
+{review} > {run}

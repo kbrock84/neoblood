@@ -80,6 +80,7 @@ pub fn edit_extension(mut e: Editor,cmd: str) -> bool {
     if text[lo..hi] == result { e.note = "No changes"; return true }
     let row = e.row
     let proposal = Proposal {base:e.doc.rev(),start:lo,before:text[lo..hi].clone(),after:move result}
+    if is_terminal(e) { e.note = "Read-only terminal"; return true }
     if !approve(mut e.doc,proposal) { e.note = "Revision changed"; return true }
     e.modal.serial += 1
     record_change(mut e)

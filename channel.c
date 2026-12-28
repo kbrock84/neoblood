@@ -13,14 +13,55 @@
 #include <sys/prctl.h>
 #endif
 #include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/file.h>
+#include <inttypes.h>
 #include <sys/wait.h>
 #include <termios.h>
 #include <unistd.h>
 
-// One private, nonblocking channel per editor. Only an explicit command
+// One private, nonblocking channel per open workspace. Only an explicit command
 // can start the installed adapter next to the executable.
 static pid_t child = -1;
 static int channel = -1;
+
+// Selecting a worker for polling never changes the foreground directory.
+static struct { pid_t pid; int fd; } workers[32];
+static uint64_t active;
+void nb_select_worker(uint64_t slot) {
+    if (slot >= 32 || active == slot) return;
+    workers[active].pid = child;
+    workers[active].fd = channel;
+    child = workers[slot].pid;
+    channel = child > 0 ? workers[slot].fd : -1;
+    active = slot;
+}
+
+int nb_working_dir(unsigned char *dst, size_t cap) {
+    if (!getcwd((char *)dst, cap)) return -1;
+    return (int)strlen((char *)dst);
+}
+
+// Check directory identity again at selection time. A stale row may have
+// been renamed or replaced while the user was deciding.
+int nb_enter_tree(const unsigned char *path, size_t len, const unsigned char *key, size_t n) {
+    char name[PATH_MAX], resolved[PATH_MAX], identity[80];
+    if (!len || len >= sizeof name || path[0] != '/' || memchr(path, 0, len)) return -1;
+    memcpy(name, path, len);
+    name[len] = 0;
+    if (!realpath(name, resolved) || strcmp(name, resolved)) return -1;
+    int fd = open(name, O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
+    if (fd < 0) return -1;
+    struct stat st;
+    int result = -1;
+    if (!fstat(fd, &st)) {
+        int k = snprintf(identity, sizeof identity, "%ju:%ju", (uintmax_t)st.st_dev, (uintmax_t)st.st_ino);
+        if (k > 0 && (size_t)k == n && !memcmp(identity, key, n)) result = fchdir(fd);
+    }
+    close(fd);
+    if (!result) setenv("PWD", name, 1);
+    return result;
+}
 
 static int sibling(char path[PATH_MAX], const char *name) {
 #ifdef __APPLE__
@@ -143,4 +184,30 @@ int nb_braki(const unsigned char *path, size_t len) {
     }
     tcflush(STDIN_FILENO,TCIFLUSH);
     return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+}
+
+// One writer per tree, independent of the file recovery locks. The sessions
+// folder is private and is never created inside the project itself.
+int nb_history_lock(const unsigned char *raw, size_t len) {
+    const char *home = getenv("HOME");
+    char path[PATH_MAX];
+    if (!home || home[0] != '/' || !len || len >= 96) return -1;
+    for (size_t i = 0; i < len; i++)
+        if (!(raw[i] >= '0' && raw[i] <= '9') && raw[i] != ':') return -1;
+    const char *dirs[] = {".local",".local/share",".local/share/neoblood",".local/share/neoblood/sessions"};
+    struct stat st;
+    for (int i = 0; i < 4; i++) {
+        if (snprintf(path,sizeof path,"%s/%s",home,dirs[i]) >= (int)sizeof path) return -1;
+        if (mkdir(path,0700) && errno != EEXIST) return -1;
+    }
+    if (lstat(path,&st) || !S_ISDIR(st.st_mode) || st.st_uid != geteuid() || (st.st_mode & 0077)) return -1;
+    if (snprintf(path,sizeof path,"%s/%s/%.*s.lock",home,dirs[3],(int)len,raw) >= (int)sizeof path) return -1;
+    int fd = open(path,O_RDWR|O_CREAT|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK,0600);
+    if (fd < 0) return -1;
+    if (fstat(fd,&st) || !S_ISREG(st.st_mode) || st.st_uid != geteuid() || st.st_nlink != 1 ||
+        flock(fd,LOCK_EX|LOCK_NB)) {
+        close(fd);
+        return -1;
+    }
+    return fd;
 }

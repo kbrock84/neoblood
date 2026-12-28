@@ -1,0 +1,173 @@
+namespace neoblood
+
+// A builder owns only its explicit request and the previous Braki draft.
+// No editor buffer, chat attachment or project path is included.
+pub struct Builder {
+    provider: str = ""
+    prior: str = ""
+    prompt: Editor = chat_draft()
+}
+
+pub fn builder_example(revise: bool) -> str {
+    if revise { "Add an OpenCode review before the tests. Keep the other steps." }
+    else { "Check the diff, run tests and a Codex review in parallel, then summarize." }
+}
+
+pub fn pick_builder(mut ws: Workspace) needs { Adapter } {
+    ws.desk.visible_ask = 0
+    ws.desk.armed = 0
+    ws.picker = Picker {mode:"ACP PROVIDERS",after:":builder"}
+    refresh_search(mut ws.desk,mut ws.picker)
+}
+
+pub fn begin_builder(mut d: Desk,provider: str,prior: str = "") {
+    d.builder = Builder {provider:provider.clone(),prior:prior.clone()}
+    d.full = true
+    d.show = true
+    d.chart = false
+    d.composing = false
+    d.visible_ask = 0
+    d.armed = 0
+}
+
+pub fn build_event(mut t: Task,r: Reply) {
+    if r.tag == "draft" {
+        if !t.branches.is_empty() && r.before.len() <= 32768 && is_text(r.before) { t.graph = r.before.clone() }
+        return
+    }
+    if r.tag != "step" || t.branches.len() >= 20 || r.at >= 5 || r.text.is_empty() ||
+        !is_text(r.text) || !is_text(r.before) || !is_text(r.after) { return }
+    let n = t.branches.len()
+    let last = if n == 0 { 0u64 } else { t.branches[n-1].stage }
+    if (n == 0 && r.at != 0) || r.at < last || r.at > last+1 ||
+        (n >= 4 && t.branches[n-4].stage == r.at) { return }
+    t.branches.push(.{index:n,stage:r.at,name:r.text.clone(),tool:r.before.clone(),state:"draft",output:r.after.clone()})
+    t.cursor = n
+}
+
+pub fn built(t: Task) -> bool {
+    t.title == ":builder" && t.done && t.state == "done" && !t.graph.is_empty()
+}
+
+priv fn builder_input(mut d: Desk,mut e: Editor,k: u32) needs { Adapter, std.sys.Fs, std.os.Libc, Linux } {
+    e.note.clear()
+    // Enter terminates a command before it can submit a provider request.
+    if !d.builder.prompt.command.is_empty() {
+        if k != ENTER { let _ = dispatch(mut d.builder.prompt,k); return }
+        let cmd = std.mem.take(mut d.builder.prompt.command)
+        if cmd == ":q" || cmd == ":q!" { d.builder = Builder {} }
+        else { e.note = "Run commands in the editor / :q closes the prompt" }
+        return
+    }
+    if k == ESC && !d.builder.prompt.insert && !d.builder.prompt.modal.visual && d.builder.prompt.modal.prefix.is_empty() {
+        d.builder = Builder {}
+        return
+    }
+    if k == 9 && d.builder.prompt.insert && d.builder.prompt.doc.len() == 0 {
+        insert_text(mut d.builder.prompt,builder_example(!d.builder.prior.is_empty()))
+        return
+    }
+    if k != ENTER {
+        let key = if k == terminal.KEY_LEFT { 'h' } else if k == terminal.KEY_RIGHT { 'l' }
+            else if k == terminal.KEY_UP { 'k' } else if k == terminal.KEY_DOWN { 'j' } else { k }
+        if key != k && d.builder.prompt.insert { return }
+        let _ = dispatch(mut d.builder.prompt,key)
+        return
+    }
+    let text = d.builder.prompt.doc.to_str().trim().clone()
+    if text.is_empty() { e.note = "Describe the workflow first"; return }
+    if text.len() > 4096 { e.note = "Request exceeds 4 KiB"; return }
+    let id = d.next
+    let provider = d.builder.provider.clone()
+    let prior = d.builder.prior.clone()
+    launch(mut d,mut e,":builder","$provider $text",prior)
+    if id != d.next {
+        d.tasks[d.selected].goal = text.clone()
+        d.builder = Builder {}
+    }
+}
+
+priv fn workflow_exists(path: str) -> bool needs { std.sys.Fs } {
+    let _ = std.sys.Fs.lstat(path) ?? return false
+    true
+}
+
+// Open a normal unsaved file. Publishing goes through the usual :w checks.
+priv fn edit_workflow(mut ws: Workspace,mut e: Editor) needs { Linux, std.sys.Fs, std.os.Libc } {
+    if ws.tabs.len() >= 24 { e.note = "Close a buffer first"; return }
+    let id = ws.desk.tasks[ws.desk.selected].id
+    let source = ws.desk.tasks[ws.desk.selected].graph.clone()
+    let path = "workflow-$id.braki"
+    let i = 1u64
+    loop {
+        let taken = path == e.file.path || workflow_exists(path)
+        for tab in ws.tabs { if tab.file.path == path { taken = true } }
+        if !taken { break }
+        if i == 99 { e.note = "No free workflow filename"; return }
+        path = "workflow-$id-$i.braki"
+        i += 1
+    }
+    checkpoint(mut e)
+    let fresh = file_editor(.{path,baseline:"",exists:false})
+    update(mut fresh,.Replace {selection:.{anchor:0,caret:0},text:move source},false)
+    fresh.note = "Draft / :w save   Space af workspace"
+    reserve(mut fresh)
+    park(mut ws,mut e,move fresh,false)
+    ws.desk.full = false
+}
+
+pub fn workspace_run_key(mut ws: Workspace,mut e: Editor,k: u32) needs { Adapter, Linux, std.sys.Fs, std.os.Libc } {
+    if !ws.desk.builder.provider.is_empty() { builder_input(mut ws.desk,mut e,k); return }
+    if k == 'b' { pick_builder(mut ws); return }
+    let i = ws.desk.selected
+    if i < ws.desk.tasks.len() && ws.desk.tasks[i].title == ":builder" {
+        if k == 'i' && ws.desk.tasks[i].done {
+            let provider = ws.desk.tasks[i].provider.clone()
+            let prior = if built(ws.desk.tasks[i]) { ws.desk.tasks[i].graph.clone() } else { ws.desk.tasks[i].prior.clone() }
+            let goal = ws.desk.tasks[i].goal.clone()
+            begin_builder(mut ws.desk,provider,prior)
+            if !built(ws.desk.tasks[i]) { insert_text(mut ws.desk.builder.prompt,goal) }
+            e.note.clear()
+            return
+        }
+        if k == 'e' && built(ws.desk.tasks[i]) { edit_workflow(mut ws,mut e); return }
+        if k == 'w' && !built(ws.desk.tasks[i]) { return }
+        if k == 'r' {
+            if !built(ws.desk.tasks[i]) { return }
+            let source = ws.desk.tasks[i].graph.clone()
+            let id = ws.desk.tasks[i].id
+            let name = "Draft $id"
+            for t in ws.desk.tasks {
+                if !t.done && t.title == ":parallel" && t.graph == name { e.note = "Draft already running"; return }
+            }
+            e.note.clear()
+            ws.desk.armed = 0
+            ws.desk.visible_ask = 0
+            launch(mut ws.desk,mut e,":run-draft",name,source)
+            return
+        }
+    }
+    run_key(mut ws.desk,mut e,ws.tabs,k)
+}
+
+test "only a completed Braki plan can start and streamed branches respect graph limits" {
+    let t = Task {id:9,owner:1,title:":builder",path:"",rev:0}
+    let r = Reply {id:9,tag:"step",text:"Test",before:"Codex",after:"Check tests",at:1}
+    build_event(mut t,r)
+    assert t.branches.is_empty()
+    r.at = 0
+    for _ in 0..5 { build_event(mut t,r) }
+    assert t.branches.len() == 4 && t.cursor == 3
+    r.at = 1
+    build_event(mut t,r)
+    assert t.branches.len() == 5 && t.cursor == 4
+    r.tag = "draft"
+    r.before = "example"
+    build_event(mut t,r)
+    assert !built(t)
+    t.done = true
+    t.state = "cancelled"
+    assert !built(t)
+    t.state = "done"
+    assert built(t)
+}

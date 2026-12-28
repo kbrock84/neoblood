@@ -22,6 +22,12 @@ Neoblood owns editing, window focus and drawing. External tools propose changes 
 
 [![Write the current file or all modified buffers. Preserve extended attributes and keep the editor open on failure.](save.braki.svg)](save.braki)
 
+## Worktrees
+
+[![Browse local and global worktrees, then switch workspaces.](worktrees.braki.svg)](worktrees.braki)
+
+[![Move a chat or assign checkout access.](worktree-agents.braki.svg)](worktree-agents.braki)
+
 ## Bloodgraph Studio
 
 [![A local pairing opens the saved workflow in Neoblood. Terminal review gates execution.](studio.braki.svg)](studio.braki)
@@ -35,6 +41,12 @@ Neoblood owns editing, window focus and drawing. External tools propose changes 
 [![Pane shortcuts move focus or resize windows. Language services supply information for highlighting and floating views.](workspace.braki.svg)](workspace.braki)
 
 [Full-size SVG](workspace.braki.svg)
+
+## Terminal buffers
+
+[![A local shell writes into a Blood cell grid. Visible panes follow live output, hidden buffers continue running and Normal mode provides searchable scrollback.](terminal.braki.svg)](terminal.braki)
+
+[Full-size SVG](terminal.braki.svg)
 
 ## Code navigation and review
 
@@ -67,6 +79,12 @@ Neoblood owns editing, window focus and drawing. External tools propose changes 
 The floor stores each line once. A shadow along the upper edge of each letter and a lighter lower edge make the grooves visible against the stone. Mint marks the next word motions. Gold marks the available characters while you aim with `f` or `F`.
 
 [![Cached inscriptions share their letters with the motion resolver. The room highlights reachable tiles while the map distinguishes creatures from letters.](engraving.braki.svg)](engraving.braki)
+
+## Building a workflow
+
+[![Neoblood turns streamed ACP steps into a graph, checks the plan with Braki and waits for the user to revise, edit or run it.](builder.braki.svg)](builder.braki)
+
+[Full-size SVG](builder.braki.svg)
 
 ## Who owns a run?
 
