@@ -5,7 +5,7 @@ permissions:
 
 jobs:
   apple-silicon:
-    runs-on: macos-26
+    runs-on: macos-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
@@ -36,3 +36,16 @@ jobs:
           git diff --exit-code -- package.blood package.lock
       - name: Check editor and integrations
         run: /usr/bin/make ci
+      - name: Run Braki, Drip and the live quick runner
+        if: success() || failure()
+        run: |
+          /usr/bin/make full-test
+          /usr/bin/make install-user
+          ~/.local/bin/neoblood --measure
+      - name: Verify language servers and ACP entry points
+        if: success() || failure()
+        run: |
+          /usr/bin/make demo-languages demo-clients
+          export PATH="$HOME/.local/share/neoblood/clients-v1/node_modules/.bin:$HOME/.local/share/neoblood/clients-v1/node_modules/@opencode/cli-darwin-arm64/bin:$PATH"
+          opencode --version
+          command -v codex-acp claude-agent-acp

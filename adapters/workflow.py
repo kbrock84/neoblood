@@ -29,7 +29,7 @@ async def questions(job, fd):
     expected = ["Start repair.braki in a temporary project?",
                 "Run once? grep -n gutter src/viewport.blood",
                 "Try the guard and test the temporary copy?",
-                "Run once? sed -i 's/cols - gutter/cols - std.num.min(cols, gutter)/' src/viewport.blood",
+                "Run once? sed -i.bak 's/cols - gutter/cols - std.num.min(cols, gutter)/' src/viewport.blood",
                 "Run once? blood test"]
     pending = b""
     while block := await job.proc.stderr.read(4096):

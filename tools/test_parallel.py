@@ -233,10 +233,13 @@ fi
             send("x")
             expect("Cancelled")
         for _ in range(50):
-            if not Path(f"/proc/{pid}").exists():
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
                 break
             sleep(.02)
-        assert not Path(f"/proc/{pid}").exists(), "workflow child survived shutdown"
+        else:
+            raise AssertionError("workflow child survived shutdown")
 
 
 

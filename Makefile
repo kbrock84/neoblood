@@ -33,7 +33,8 @@ demo: build
 
 install-user: build
 	mkdir -p "$(HOME)/.local/bin"
-	@test "$$(readlink -f "$(HOME)/.local/bin/neoblood")" = "$(CURDIR)/tools/neoblood" || ln -sT "$(CURDIR)/tools/neoblood" "$(HOME)/.local/bin/neoblood"
+	@test "$$(readlink "$(HOME)/.local/bin/neoblood")" = "$(CURDIR)/tools/neoblood" || \
+		$(PYTHON) -c 'import os,sys; os.symlink(*sys.argv[1:])' "$(CURDIR)/tools/neoblood" "$(HOME)/.local/bin/neoblood"
 
 demo-clients:
 	bash tools/demo.sh install

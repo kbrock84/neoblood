@@ -3,7 +3,7 @@ diagram[Repair the viewport](down)
 
 inspect = run("Inspect", "grep -n gutter src/viewport.blood")
 approve = ask("Try the guard?", "Update the temporary copy and run its tests.")
-fix = run("Guard", "sed -i 's/cols - gutter/cols - std.num.min(cols, gutter)/' src/viewport.blood")
+fix = run("Guard", "sed -i.bak 's/cols - gutter/cols - std.num.min(cols, gutter)/' src/viewport.blood")
 verify = run("Verify", "blood test")
 
 {inspect:ok} > {approve}

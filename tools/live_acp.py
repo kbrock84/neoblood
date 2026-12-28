@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import socket
+import sys
 import subprocess
 import tempfile
 
@@ -17,7 +18,7 @@ if not set(providers) <= set(presets):
 with tempfile.TemporaryDirectory() as directory:
     client, peer = socket.socketpair()
     with peer:
-        process = subprocess.Popen(["/usr/bin/python3", "-I", "-u", worker],
+        process = subprocess.Popen([sys.executable, "-I", "-u", worker],
                                    stdin=peer, stdout=peer, cwd=directory)
     try:
         with client, client.makefile("rb") as reader:

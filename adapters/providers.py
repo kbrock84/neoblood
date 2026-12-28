@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import stat
+import sys
 import time
 from pathlib import Path
 from urllib.parse import quote
@@ -23,8 +24,9 @@ def client_env():
     # Private clients are a fallback for ACP only, including direct binary launches.
     root = Path.home() / ".local/share/neoblood/clients-v1"
     modules = root / "node_modules"
+    target = "darwin-arm64" if sys.platform == "darwin" else "linux-x64"
     paths = [os.environ.get("PATH", os.defpath), str(root / "bin"),
-             str(modules / "@opencode/cli-linux-x64/bin"), str(modules / ".bin")]
+             str(modules / f"@opencode/cli-{target}/bin"), str(modules / ".bin")]
     return dict(os.environ, PATH=os.pathsep.join(paths))
 
 
