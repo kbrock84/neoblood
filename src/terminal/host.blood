@@ -213,8 +213,9 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
             if pixels && changed { layer.present()? }
             if board { layer.room.present()? }
         }
+        let fragment = scr.esc_due != 0 && (querying || probing) && partial_size(scr)
         let wait = if scr.esc_due != 0 {
-            if (querying || probing) && partial_size(scr) { 150i32 } else { 26i32 }
+            if fragment { 150i32 } else { 26i32 }
         } else if layer.action_ms < ATTACK_MS { 30i32 }
         else if layer.canvas.animate {
             let now = std.perf.now_ns()
@@ -223,7 +224,10 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
         let ready = std.os.term_poll(0i32, 1i16, wait)
         if ready == -4i32 { continue }
         if ready < 0 { break }
-        if ready == 0 && scr.esc_due == 0 { continue }
+        // An empty read tells the decoder to flush a timed-out Escape. Once a
+        // reply prefix is identifiable, let the outstanding probe bound the
+        // wait. A short poll or a delayed PTY writer must not turn it into keys.
+        if ready == 0 && (scr.esc_due == 0 || (fragment && scr.rx.len() >= scr.keys.at+4)) { continue }
         input.clear()
         if ready > 0 && std.sys.Stdio.read_in(mut input)? == 0 { break }
         scr.keys_from_start()
