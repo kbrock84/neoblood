@@ -2,6 +2,24 @@
 
 A modal terminal editor written in [Blood](https://blood-lang.org/). Browse a project, keep edits in tabs and review changes in a split. It also has an in-memory demo for trying responsive layouts and reviewing a change from a Blood extension.
 
+## Install
+
+For a full build, install Git, curl, tar, shasum, Node.js 22.12+ and Python 3.11+.
+
+- **[Apple Silicon macOS 15+](#apple-silicon-macos)** — Run `xcode-select --install` for the Xcode Command Line Tools. Use Apple's built-in Make.
+- **[Linux x86-64 or Ubuntu in WSL](#start-on-linux-or-ubuntu-in-wsl)** — Install Make, Clang 16+ and LLD. In WSL, clone under your Linux home directory.
+
+```sh
+git clone https://github.com/kbrock84/neoblood.git
+cd neoblood
+make
+./neoblood
+```
+
+`make` sets up [Blood](#build-neoblood) and builds Neoblood, Braki and Drip. For the editor alone, use `make build` without Node.js or Python.
+
+To launch `neoblood` from any project, press `q` on the welcome screen to quit, then run `make install-user`. This links `~/.local/bin/neoblood` to the checkout. Add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile if needed. Rerun `make` after switching branches.
+
 [Product roadmap](docs/roadmap.md) · [Deliver a GitHub ticket with Braki](docs/delivery.md) · [Runnable graph](workflows/deliver.braki)
 
 ![Neoblood welcome screen with the split drop and hand-cut lettering](docs/welcome.png)
@@ -17,7 +35,7 @@ A modal terminal editor written in [Blood](https://blood-lang.org/). Browse a pr
 
 ## Start with the keys
 
-After [building](#build-neoblood), run `make install-user` once. This adds a launcher in `~/.local/bin` linked to this checkout. Keep it on PATH. Run `make` again after switching branches. The launcher keeps your project's working directory and discovers the optional private ACP clients.
+The launcher keeps your project's working directory and discovers the optional private ACP clients. Without the launcher, use `./neoblood` from the checkout.
 
 ```sh
 neoblood             # press t to play Blood Hunt
@@ -99,38 +117,25 @@ Discovery needs Python 3.11+. Use `make with-braki` or put a Braki build with `r
 
 ## Build Neoblood
 
-`make` builds Neoblood, Braki and Drip. Install Git, curl, Node.js 22.12+ and Python 3.11+ first. Linux also needs LLD. Use `make build` for just the editor without Node.js or Python.
-
 Make handles Blood for you. It reads the editor version from [package.blood](package.blood), reuses a matching toolchain or downloads the [official release](https://github.com/anomalyco/blood/releases) into `.blood/toolchains` and checks its SHA-256 before extraction. Subsequent builds reuse the cached compiler. Your global Blood installation stays unchanged.
 
 Use `./.blood/bin/blood` for direct commands in this checkout, for example `./.blood/bin/blood test`. If a newer global launcher rejects the project's pin, pull the latest `main` and run `make` again. An explicit `make BLOOD=/absolute/path/to/blood` skips compiler setup.
 
 ### Apple Silicon macOS
 
-Use macOS 15 or later in a native arm64 terminal. Install the Xcode command line tools (`xcode-select --install`) and check that `clang --version` reports Clang 16 or newer. Apple's built-in Make works.
-
-```sh
-git clone https://github.com/kbrock84/neoblood.git
-cd neoblood
-make
-./neoblood
-```
+Use a native arm64 terminal. Check that `clang --version` reports Clang 16 or newer, then follow the [install steps](#install).
 
 Run `./neoblood --demo`. Press `Space af` then `r` for a local parallel run. Use `make demo-languages` to configure the language servers and `make demo-clients` for the private ACP tools. Each provider needs its own login to send prompts. The editor finds Homebrew Python under `/opt/homebrew/bin`. For another installation, set `export NEOBLOOD_PYTHON="$(command -v python3)"`.
 
 ### Start on Linux or Ubuntu in WSL
 
-Use a recent Linux distribution with procfs, such as Ubuntu 24.04, on Intel Haswell, AMD Zen or newer hardware. Keep the checkout on the Linux filesystem, for example in `~/repos/neoblood`. Install Clang 16 or newer, Git, Make, curl, tar and shasum. The first build may need GitHub access to fetch the dependencies in [package.lock](package.lock).
-
-```sh
-cd ~/repos/neoblood
-make
-./neoblood notes.txt
-```
+Use a recent Linux distribution with procfs, such as Ubuntu 24.04, on Intel Haswell, AMD Zen or newer hardware. Follow the [install steps](#install) on the Linux filesystem, for example in `~/repos`. The first build may need GitHub access to fetch the dependencies in [package.lock](package.lock).
 
 [Build targets and bundled CLI paths](#workflow-tools).
 
-Press `i`, type a line, press `Esc`, then type `:wq` and press Enter. A missing file is created only on save. Use `./neoblood -- -notes` for a filename starting with a dash.
+### Edit your first file
+
+Open `./neoblood notes.txt` from the checkout. Press `i`, type a line, press `Esc`, then type `:wq` and press Enter. A missing file is created only on save. Use `./neoblood -- -notes` for a filename starting with a dash.
 
 | Keys | Action |
 | --- | --- |
