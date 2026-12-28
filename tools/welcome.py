@@ -192,7 +192,10 @@ for motion in ("0", "1"):
             poses = [a for a, _ in frames(read(fd, 1.6))]
             assert poses and all(a["f"] == "32" for a in poses)
         os.write(fd, b"l")
-        steps = [a for a, _ in frames(read(fd, .55))]
+        crops = list(frames(read(fd, .55)))
+        # Interpolating sparse alpha over the retained sprite leaks its outline.
+        assert all(raw[3::4] == b"\xff" * (len(raw)//4) for _, raw in crops)
+        steps = [a for a, _ in crops]
         assert steps and all(a["f"] == "32" and int(a["c"]) < 60 for a in steps)
         assert (len(steps) > 1) == (motion == "1")
         idle = read(fd, .65)

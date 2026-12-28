@@ -65,7 +65,7 @@ pub fn RoomLayer.redraw(mut room: RoomLayer,d: Dungeon,w: u64,h: u64,display: Di
         room.canvas.damage(render.blood.rect(left.to_f64()/room.canvas.scale,top.to_f64()/room.canvas.scale,
             (right-left).to_f64()/room.canvas.scale,(bottom-top).to_f64()/room.canvas.scale))
     } else {
-        // Back at the retained base. A single transparent cell retires the
+        // Back at the retained base. A single matching cell retires the
         // previous pose without encoding the entire board again.
         room.canvas.damage(render.blood.rect(0.0,0.0,1.0,1.0))
     }
@@ -75,7 +75,8 @@ pub fn RoomLayer.redraw(mut room: RoomLayer,d: Dungeon,w: u64,h: u64,display: Di
 pub fn RoomLayer.present(mut room: RoomLayer) needs { std.sys.Stdio } fails { std.sys.IoError } {
     let b = room.bounds
     if b.w == 0 { std.sys.Stdio.write_out(room.stream.erase())?; return }
-    room.stream.present(room.canvas,.{left:b.x,top:b.y,cols:b.w,rows:b.h})
+    // Filtered terminals must not blend the old pose through clear pixels.
+    room.stream.present(room.canvas,.{left:b.x,top:b.y,cols:b.w,rows:b.h},true)
     std.sys.Stdio.write_out("\x1b7${room.stream.packet}\x1b8")?
 }
 

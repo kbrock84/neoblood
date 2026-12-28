@@ -12,9 +12,8 @@ Lock {
       name: "render.blood"
       url: "https://github.com/kbrock84/render.blood.git"
       version: "0.1.0"
-      ref: "refs/heads/main"
-      commit: "60f188b68815e46c33dbe104d7827af93d8fb05c"
-      hash: "blake3:0efee26b4641514b7c8f5074e8ccab421a33316646b9740bf0a141b0b893e649"
+      commit: "74a5fce86b08569dfc1cdf0eea22c330140c3f3b"
+      hash: "blake3:bcaf0b1d99121eace6a6dafdec7741047f2d10879d74f4ffd609d68211bbc0c7"
       deps: ["terminal"]
       caps: [.Env, .Stdio, .Tty]
       allow_ffi: true
