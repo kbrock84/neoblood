@@ -63,38 +63,65 @@ const stages = [...graph.querySelectorAll('.flow-stage')];
 const nodes = [...graph.querySelectorAll('button')];
 const results = new Map(nodes.map(node => [node.dataset.step, node.dataset.result]));
 const replay = select('#replay');
-let timer;
+const output = select('.prompt div:last-child');
+let timer, current = 0;
 
 function inspect(node) {
   for (const step of nodes) step.setAttribute('aria-pressed',String(step === node));
   for (const stage of stages) stage.classList.toggle('active',stage.contains(node));
-  const provider = node.querySelector('small').textContent;
+  const provider = node.dataset.tool || node.querySelector('small').textContent;
   const command = provider === 'Python' || provider === 'Git';
   select('.prompt b').textContent = provider + (command ? ' command' : ' prompt');
   select('.prompt code').textContent = node.dataset.prompt.replace(/\$\{(\w+)\}/g,(_,id)=>results.get(id));
-  select('.prompt div:last-child code').textContent = node.dataset.result;
+  const running = graph.classList.contains('playing');
+  output.querySelector('b').textContent = running ? 'Run log / all branches' : 'Sample result';
+  output.querySelector('code').textContent = running
+    ? [...stages[current].querySelectorAll('b')].map(title => '> '+title.textContent).join('\n')
+    : node.dataset.result;
 }
 
-function stopReplay() {
+// Replay one fork or join at a time. Durations are from the sample run,
+// independent of the slower playback pace used to make local steps readable.
+function showRun(state, selection = graph.querySelector('[aria-pressed=true]')) {
   clearTimeout(timer);
-  graph.classList.remove('playing');
-  replay.textContent = '▶ Play example';
+  const running = state === 'running';
+  graph.classList.toggle('playing',running);
+  replay.textContent = running ? '■ Stop example' : '▶ Play example';
+  let done = 0, live = 0, delay = 1200;
+  stages.forEach((stage,index) => {
+    const status = index < current ? 'done' : index === current ? state : 'queued';
+    stage.dataset.state = status;
+    for (const node of stage.querySelectorAll('button')) {
+      if (status === 'done') done++;
+      if (status === 'running') {
+        live++;
+        delay = Math.max(delay, Number(node.dataset.ms));
+      }
+      node.querySelector('samp').textContent = status === 'done' ? node.dataset.ms+' ms' : status;
+    }
+  });
+  select('#run-state').textContent = state;
+  select('#run-counts').textContent = `${done}/${nodes.length} done   ${live} running`;
+  if (running) {
+    const node = stages[current].querySelector('button');
+    inspect(node);
+    timer = setTimeout(() => {
+      current++;
+      showRun(current === stages.length ? 'done' : 'running');
+    }, delay);
+  } else {
+    inspect(selection);
+  }
 }
 
 for (const node of nodes) node.onclick = () => {
-  stopReplay();
-  inspect(node);
+  if (graph.classList.contains('playing')) showRun('stopped',node);
+  else inspect(node);
 };
-inspect(select('.flow-stage [aria-pressed=true]'));
+inspect(graph.querySelector('[aria-pressed=true]'));
 replay.hidden = false;
 replay.onclick = () => {
-  if (graph.classList.contains('playing')) return stopReplay();
-  graph.classList.add('playing');
-  replay.textContent = '■ Stop example';
-  let index = 0;
-  function advance() {
-    inspect(stages[index++].querySelector('button'));
-    timer = setTimeout(index < stages.length ? advance : stopReplay,2400);
-  }
-  advance();
+  if (graph.classList.contains('playing')) return showRun('stopped');
+  current = 0;
+  showRun('running');
 };

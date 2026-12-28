@@ -26,7 +26,7 @@ from `web/public` and sync the same source to Braki's
 
 ## Agent orchestration and the gallery
 
-[Explore agents](https://neoblood.dev/#agents) replays a [redraw investigation](public/redraw.braki). The browser uses fixed sample results and never starts providers. Selecting a step displays its prompt with the previous results filled in. Keep the step labels and prompts in sync with the download.
+[Explore agents](https://neoblood.dev/#agents) replays a [redraw investigation](public/redraw.braki). The browser replays sample results and timings without starting providers. Like the [desktop graph](https://github.com/kbrock84/neoblood/blob/main/src/terminal/run_art.blood), it shows queued steps, moving lights on the incoming paths of running steps, and elapsed times for completed steps. Local steps stay on screen longer than their sample durations so the progress is readable. Reduced motion keeps the status updates without the pulses. Selecting a step displays its prompt with the previous results filled in. Keep the step labels and prompts in sync with the download.
 
 [![Two parallel phases joined by OpenCode selecting a target](public/redraw.svg)](public/redraw.braki)
 
