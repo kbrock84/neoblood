@@ -8,52 +8,19 @@ pub const CHEST: u64 = LOCK+3
 pub const HOME: u64 = WIDTH*4+3
 
 pub fn add_gallery(mut d: Dungeon) {
-    d.verse = match d.depth%4 {
+    let verse = match d.depth%4 {
         1 => "THE DEAD STILL DREAM",
         2 => "IF (DEAD) RISE()",
         3 => "THEY KNOW YOUR NAME",
         _ => "LET FEAR = TRUE"
     }
     for p in VERSE..CHEST+1 { d.tiles[p] = 46 }
+    write_floor(mut d,VERSE,verse)
     for p in [VERSE+WIDTH,VERSE+2*WIDTH] { d.tiles[p] = 46 }
 }
 
 pub fn in_gallery(p: u64) -> bool { p >= VERSE && p <= CHEST }
 pub fn locked(s: Turn,p: u64) -> bool { s.broken < 3 && p >= LOCK+s.broken && p <= CHEST }
-
-pub fn floor_letter(d: Dungeon,p: u64) -> u32 {
-    if p < VERSE || p >= VERSE+d.verse.len() { return 0 }
-    let ch = d.verse.byte(p-VERSE).to_u32()
-    if ch == ' ' { 0u32 } else { ch }
-}
-
-// As in Vim, punctuation in code is its own word.
-priv fn word_kind(ch: u32) -> u32 {
-    if ch == 0 { 0u32 } else if ch >= 'A' && ch <= 'Z' { 1u32 } else { 2u32 }
-}
-
-pub fn word_start(d: Dungeon,p: u64) -> bool {
-    let ch = floor_letter(d,p)
-    ch != 0 && word_kind(ch) != word_kind(floor_letter(d,p-1))
-}
-
-priv fn read_line(d: Dungeon,k: u32,n: u64) -> u64 {
-    let s = d.state
-    let end = if s.broken == 3 { CHEST } else { LOCK+s.broken-1 }
-    if k == '0' { return VERSE }
-    if k == '$' { return end }
-    let p = s.hero
-    for _ in 0..n {
-        let back = k == 'b'
-        while (back && p > VERSE) || (!back && p < end) {
-            if back { p -= 1 } else { p += 1 }
-            if k == 'e' {
-                if floor_letter(d,p) != 0 && word_kind(floor_letter(d,p)) != word_kind(floor_letter(d,p+1)) { break }
-            } else if word_start(d,p) { break }
-        }
-    }
-    p
-}
 
 pub fn gallery_key(mut d: Dungeon,k: u32,n: u64,prefix: str) -> bool {
     let s = d.state
@@ -66,8 +33,8 @@ pub fn gallery_key(mut d: Dungeon,k: u32,n: u64,prefix: str) -> bool {
     }
     if !prefix.is_empty() { return false }
     if gate && k == 'd' { d.prefix = "d"; return true }
-    if k == 'w' || k == 'b' || k == 'e' || k == '0' || k == '$' {
-        let p = read_line(d,k,n)
+    if k == '0' || k == '$' {
+        let p = if k == '0' { VERSE } else if s.broken == 3 { CHEST } else { LOCK+s.broken-1 }
         if p != s.hero { take_turn(mut d,p,"blink") }
         return true
     }

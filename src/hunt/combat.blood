@@ -65,10 +65,10 @@ priv fn collect(mut d: Dungeon,p: u64) {
         if d.state.a == p { d.state.a = 0 } else { d.state.b = 0 }
         d.message = if shields(d.state) == 0 { "Shield down! Hunt the monster." } else { "Seal broken! One remains." }
     }
-    if d.state.vial == p && d.state.life < 5 {
+    if d.state.vial == p {
         d.state.vial = 0
-        d.state.life += 1
-        d.message = "Blood flask   +1 life"
+        d.state.flasks += 1
+        d.message = "Flask packed! p to drink"
     }
 }
 
@@ -79,6 +79,11 @@ pub fn take_turn(mut d: Dungeon,dest: u64,action: str,target: u64 = 0) {
     d.target = target
     d.message.clear()
     d.state.hero = dest
+    if action == "drink" {
+        d.state.flasks -= 1
+        d.state.life += 1
+        d.message = "Drank a flask   +1 life"
+    }
     if action == "erase" { d.state.broken = dest-LOCK+1 }
     if action == "cursor" { d.state.cast = true }
     if action == "moth" || action == "rook" { d.state.mana -= 1 }
@@ -107,7 +112,11 @@ pub fn take_turn(mut d: Dungeon,dest: u64,action: str,target: u64 = 0) {
     if hit {
         d.state.hp -= 1
         d.message = "Hit!   -1 HP   /   staggered"
-        if d.state.hp == 0 && rank(d) > 8 && d.state.life < 5 { d.state.life += 1 }
+        if d.state.hp == 0 {
+            if rank(d) > 8 && d.state.life < 5 { d.state.life += 1 }
+            let tip = ability(rank(d))
+            d.message = "LEVEL UP   $tip"
+        }
     } else if lesser { d.message = "Prowler slain!" }
     else if in_range { d.message = "Shielded! Take the gold seals." }
     else if strike { d.message = "Miss. Step closer first." }

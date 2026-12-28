@@ -1,7 +1,5 @@
 namespace neoblood
 
-pub const RAT_NEST: u64 = 4*WIDTH+12
-
 // Roam a small beat either side of a room centre. Never cover a lesson,
 // exit or pickup. Freeze on the warning turn so that the red tiles agree
 // with damage and the lunge animation.
@@ -19,14 +17,14 @@ priv fn roam(d: Dungeon,p: u64,nest: u64) -> u64 {
     if p == 0 || prowling(d,s) { return p }
     let dx = s.time%4
     let q = if dx == 1 { nest+1 } else if dx == 0 { nest-1 } else { nest }
-    if tile(d,q) != '.' || q == s.hero || (q == s.foe && s.hp > 0) || q == s.twin ||
+    if tile(d,q) != '.' || floor_letter(d,q) != 0 || q == s.hero || (q == s.foe && s.hp > 0) || q == s.twin ||
         q == d.stairs || q == s.vial || ward(s,q) { return p }
     q
 }
 
 pub fn patrol(mut d: Dungeon) {
-    d.state.rat = roam(d,d.state.rat,RAT_NEST)
-    d.state.wisp = roam(d,d.state.wisp,d.nest)
+    d.state.rat = roam(d,d.state.rat,d.rat_nest)
+    d.state.wisp = roam(d,d.state.wisp,d.wisp_nest)
 }
 
 pub fn cull(mut d: Dungeon) -> bool {

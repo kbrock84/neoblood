@@ -18,31 +18,18 @@ priv fn walk(mut d: Dungeon,k: u32,n: u64) {
     take_turn(mut d,p,"move")
 }
 
-priv fn jump(mut d: Dungeon,kind: u32,letter: u32,count: u64) {
-    let forward = kind == 'w' || kind == 'f' || kind == 'n'
-    let find = kind == 'f' || kind == 'F'
-    let search = kind == 'n' || kind == 'N'
+// Search is the explicit cross-row motion. Ordinary words and finds
+// stay on a single visible line.
+priv fn portal(mut d: Dungeon,forward: bool,count: u64) {
     let p = d.state.hero
     for _ in 0..count {
-        let found = false
         for _ in 0..AREA {
             p = if forward { (p+1)%AREA } else { (p+AREA-1)%AREA }
-            if !search && (p == 0 || p == AREA-1) { break }
-            if find && p/WIDTH != d.state.hero/WIDTH { break }
-            let t = tile(d,p)
-            if (find && (letter == 'A' || letter == 'B') && t == letter) ||
-                (search && (t == 'H' || t == 'h')) || (!search && !find && (t == 'w' || t == 'W')) {
-                found = true
-                break
-            }
+            if tile(d,p) == 'h' { break }
         }
-        if !found {
-            d.message = if find { "No such letter in that direction" }
-                else if search { "No hex in this room" } else { "No more stones that way" }
-            return
-        }
+        if tile(d,p) != 'h' { d.message = "No hex in this room"; return }
     }
-    take_turn(mut d,p,if search { "search" } else { "blink" })
+    take_turn(mut d,p,"search")
 }
 
 priv fn twin(mut d: Dungeon,k: u32) {
@@ -70,13 +57,14 @@ pub fn play(mut d: Dungeon,k: u32) {
         let difficulty = d.difficulty.clone()
         d = dungeon(d.depth+1,d.seed,s.life)
         d.difficulty = move difficulty
+        d.state.flasks = s.flasks
         return
     }
     if d.prefix.starts_with("/") {
         if k == ENTER {
             let ok = d.prefix == "/hex"
             reset_aim(mut d)
-            if ok { jump(mut d,'n',0,1) } else { d.message = "No match. Try /hex Enter" }
+            if ok { portal(mut d,true,1) } else { d.message = "No match. Try /hex Enter" }
         } else if k == BACKSPACE || d.prefix.len() < 12 { edit_prompt(mut d.prefix,k) }
         return
     }
@@ -110,8 +98,11 @@ pub fn play(mut d: Dungeon,k: u32) {
     d.count = 0
     if gallery_key(mut d,k,n,prefix) { return }
     if prefix == "Ctrl-W" { twin(mut d,k); return }
-    if prefix == "f" || prefix == "F" { jump(mut d,prefix.byte(0).to_u32(),k,n); return }
+    if prefix == "f" || prefix == "F" { line_move(mut d,prefix.byte(0).to_u32(),k,n); return }
+    let can_cut = s.hp > 0 && skill >= 4
     if prefix == "d" {
+        // A locked gate accepts dw before the row attack is unlocked.
+        if !can_cut { d.message = "Use dw to break the HEX wall."; return }
         if k == 'd' {
             d.low = row
             d.high = row
@@ -123,11 +114,16 @@ pub fn play(mut d: Dungeon,k: u32) {
     else if k == ENTER { take_turn(mut d,s.hero,"wait") }
     else if k == 'x' { take_turn(mut d,s.hero,"strike") }
     else if skill >= 7 && k == 23 { d.prefix = "Ctrl-W" }
-    else if skill >= 2 && (k == 'w' || k == 'b') { jump(mut d,k,0,n) }
-    else if skill >= 3 && (k == 'f' || k == 'F') { d.prefix = std.text.from_scalar(k) }
-    else if s.hp > 0 && skill >= 4 && k == 'd' { d.prefix = "d" }
+    else if k == 'w' || k == 'b' || k == 'e' { line_move(mut d,k,0,n) }
+    else if k == 'p' {
+        if s.flasks == 0 { d.message = "Empty pack. Find a + flask." }
+        else if s.life == 5 { d.message = "Full life. Flask saved." }
+        else { take_turn(mut d,s.hero,"drink") }
+    }
+    else if k == 'f' || k == 'F' { d.prefix = std.text.from_scalar(k); d.count = if n > 1 { n } else { 0u64 } }
+    else if can_cut && k == 'd' { d.prefix = "d" }
     else if skill >= 5 && k == '/' { d.prefix = "/" }
-    else if s.searched && (k == 'n' || k == 'N') { jump(mut d,k,0,n) }
+    else if s.searched && (k == 'n' || k == 'N') { portal(mut d,k == 'n',n) }
     else if s.hp > 0 && skill >= 6 && k == 'V' { d.aim = row }
     else { d.message = "Press ? for your moves" }
 }

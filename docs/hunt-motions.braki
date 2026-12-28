@@ -1,0 +1,16 @@
+diagram[Blood Hunt   /   Read the floor](down dark)
+marks = [Visible glyphs | All 15 columns in view](round purple 210x70)
+line = [Line motions | Row, direction and count](round red 210x70)
+targets = [Glow | Mint words or gold finds](round teal 210x70)
+turn = [Movement | Land on the lit glyph](round red 210x70)
+pack = [Flask inventory | Carry across floors](round purple 210x70)
+drink = [Drink | Heal one missing life](round teal 210x70)
+grid(gap 92x78) {
+  {marks}, {line}, {targets}
+  {drink}, {pack}, {turn}
+}
+{marks} -Read> {line}
+{line} -Preview> {targets}
+{targets} -Jump> {turn}
+{turn} -Collect> {pack}
+{pack} -Use p> {drink}

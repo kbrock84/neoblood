@@ -101,12 +101,12 @@ test "interrupted blink is continuous and reduced motion settles immediately" {
     let d = dungeon(1,7)
     let cam = Camera {}
     cam.follow(d,500,true)
-    for k in "5lx4w".chars() { play(mut d,k) }
+    for k in "5lxf+4jf>".chars() { play(mut d,k) }
     cam.follow(d,120,false)
     let eye = cam.eye
     let hero = cam.hero
     assert cam.moving
-    play(mut d,'l')
+    play(mut d,'h')
     cam.follow(d,0,false)
     assert eye.minus(cam.eye).norm() == 0.0 && hero.minus(cam.hero).norm() == 0.0
     for ms in [30u64,60,90,120,150,180,210,240,270,300,330,360] {
@@ -124,7 +124,7 @@ test "scrolling terrain fills the viewport at both extremes and leaves no trails
     let d = dungeon(1,42)
     let layer = RoomLayer {stream:render.blood.PixelStream.create(2200),canvas:render.blood.Canvas.create(0,0,1.0)}
     let _ = layer.redraw(d,100,24,.Pixels,500,true)
-    for k in "5lx4w".chars() { play(mut d,k) }
+    for k in "5lxf+4jf>".chars() { play(mut d,k) }
     let _ = layer.redraw(d,100,24,.Pixels,140,true)
     let middle = layer.canvas.rgb.clone()
     let _ = layer.redraw(d,100,24,.Pixels,500,true)

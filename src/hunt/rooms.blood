@@ -11,6 +11,7 @@ pub struct Turn {
     foe: u64 = 0
     twin: u64 = 0
     life: u64 = 5
+    flasks: u64 = 0
     hp: u64 = 1
     a: u64 = 0
     b: u64 = 0
@@ -36,9 +37,10 @@ pub struct Dungeon {
     stairs: u64 = 0
     tiles: Vec<u8> = []
     name: str = ""
-    verse: str = ""
+    writing: Vec<u8> = []
     difficulty: str = "normal"
-    nest: u64 = 0
+    rat_nest: u64 = 0
+    wisp_nest: u64 = 0
     target: u64 = 0
     state: Turn = Turn {}
     last: Turn = Turn {}
@@ -63,8 +65,8 @@ pub fn rank(d: Dungeon) -> u64 { d.depth + if d.state.hp == 0 { 1u64 } else { 0u
 pub fn ability(n: u64) -> str {
     match n {
         1 => "h left  j down  k up  l right  x strike",
-        2 => "w next stone   b previous stone",
-        3 => "fA blink right to A   FB left to B",
+        2 => "w next word   b back   e word end",
+        3 => "f then mark right   F then mark left",
         4 => "dd cut the whole row",
         5 => "/hex Enter   n next portal   N back",
         6 => "V select   j/k extend   d cut rows",
@@ -103,7 +105,7 @@ pub fn dungeon(depth: u64,seed: u64 = 1,life: u64 = 5) -> Dungeon {
     let r = Dice {value:1+(seed%2147483646+depth%2147483646*7919)%2147483646}
     let biome = (seed%4+depth-1)%4
     let level = if depth <= 8 { depth } else if depth%8 == 0 { 8u64 } else { 1+roll(mut r,7) }
-    let d = Dungeon {depth,seed,biome,level,tiles:Vec.zeroed_u8(AREA)}
+    let d = Dungeon {depth,seed,biome,level,tiles:Vec.zeroed_u8(AREA),writing:Vec.zeroed_u8(AREA)}
     d.name = match level {
         1 => "Vesper Bat", 2 => "Fang Hound", 3 => "Pale Maw", 4 => "Grave Knight",
         5 => "Hollow Eye", 6 => "Choir of Teeth", 7 => "Mirror Wraith", _ => "The Red King"
@@ -153,8 +155,14 @@ pub fn dungeon(depth: u64,seed: u64 = 1,life: u64 = 5) -> Dungeon {
     d.state.vial = hubs[3]
     d.state.twin = hubs[5]
 
-    // Stones form a traversal route in reading order, with a shortcut
-    // across the last chamber. The first kill awakens the first stones.
+    // The opening lane bends down at the flask and turns right on
+    // the row containing the stairs. Every marked target is in view.
+    if depth == 1 {
+        d.state.vial = spawn+10
+        d.stairs = d.state.vial+4*WIDTH+6
+        hall(mut d,d.state.vial,d.stairs,false)
+    }
+    // Stones are individual words on the same row as the hunter.
     for i in [1u64,2,5] { d.tiles[hubs[i]] = 119 }
     d.tiles[d.stairs-1] = 119
     if depth >= 2 {
@@ -170,6 +178,10 @@ pub fn dungeon(depth: u64,seed: u64 = 1,life: u64 = 5) -> Dungeon {
     }
     // Put the next lesson on the route, leaving ordinary walking viable.
     if depth >= 2 { d.state.a = hubs[1] }
+    if depth == 2 {
+        d.state.a = spawn+6
+        d.tiles[d.state.a] = 119
+    }
     if depth == 3 { d.state.a = hubs[0]+2 }
     if depth >= 5 { d.state.b = hubs[6]+1 }
     if depth == 7 { d.state.b = d.state.twin }
@@ -180,9 +192,20 @@ pub fn dungeon(depth: u64,seed: u64 = 1,life: u64 = 5) -> Dungeon {
         d.state.b = options[(i+1+roll(mut r,options.len()-1))%options.len()]
     }
     add_gallery(mut d)
-    d.state.rat = RAT_NEST
-    d.nest = hubs[7]-1
-    d.state.wisp = d.nest
+    if depth == 1 {
+        write_floor(mut d,spawn+1,"INK")
+        write_floor(mut d,spawn+5,"x")
+        write_floor(mut d,d.stairs-5,"WAKE")
+    } else {
+        write_floor(mut d,spawn+7,if depth%2 == 0 { "IF()" } else { "DUSK" })
+    }
+    write_floor(mut d,hubs[3]+WIDTH-1,if depth%2 == 0 { "RUN" } else { "DIE" })
+    // Keep the rat in the opening lane only during the first lesson.
+    // Later floors put a four-letter inscription on that lane.
+    d.rat_nest = if depth == 1 { spawn+8 } else { hubs[1]-WIDTH }
+    d.wisp_nest = hubs[7]-1
+    d.state.rat = d.rat_nest
+    d.state.wisp = d.wisp_nest
     d.last = d.state
     d
 }

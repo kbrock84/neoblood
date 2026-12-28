@@ -1,0 +1,86 @@
+namespace neoblood
+
+// A glyph has one identity for drawing, aiming, and motion. A concealed
+// letter cannot be targeted through a creature, nor can a locked tile.
+pub fn floor_letter(d: Dungeon,p: u64) -> u32 { d.writing[p].to_u32() }
+
+pub fn write_floor(mut d: Dungeon,p: u64,text: str) {
+    for i in 0..text.len() {
+        if tile(d,p+i) != '.' || p/WIDTH != (p+i)/WIDTH { return }
+    }
+    for i in 0..text.len() {
+        if text.byte(i) != ' ' { d.writing[p+i] = text.byte(i) }
+    }
+}
+
+pub fn floor_mark(d: Dungeon,p: u64) -> u32 {
+    let s = d.state
+    if !ground(d,p) || p == s.rat || p == s.wisp || (s.hp > 0 && p == s.foe) || (s.split && s.twin == p) { return 0 }
+    if p == d.stairs { return '>' }
+    if p == s.vial { return '+' }
+    if p == CHEST && !s.looted { return 'C' }
+    let t = tile(d,p)
+    if t == 'w' { return if ward(s,p) { 'W' } else { 'w' } }
+    if t == 'h' { return if ward(s,p) { 'H' } else { 'h' } }
+    if t == 'A' || t == 'B' { return t }
+    if ward(s,p) { return '*' }
+    floor_letter(d,p)
+}
+
+// Letters form words. Brackets and operators form separate runs. Pickups,
+// gates and stones count as individual words even when adjacent.
+priv fn same_word(d: Dungeon,a: u64,b: u64) -> bool {
+    let ca = floor_letter(d,a)
+    let cb = floor_letter(d,b)
+    if ca == 0 || cb == 0 || floor_mark(d,a) != ca || floor_mark(d,b) != cb { return false }
+    (ca >= 'A') == (cb >= 'A')
+}
+
+priv fn word_start(d: Dungeon,p: u64) -> bool {
+    floor_mark(d,p) != 0 && !same_word(d,p,p-1)
+}
+
+pub fn line_target(d: Dungeon,k: u32,ch: u32,count: u64) -> u64 {
+    let forward = k != 'b' && k != 'F'
+    let p = d.state.hero
+    let left = p-p%WIDTH+origin(d)%WIDTH
+    let right = left+14
+    let found = 0u64
+    while (forward && p < right) || (!forward && p > left) {
+        if forward { p += 1 } else { p -= 1 }
+        let mark = floor_mark(d,p)
+        if mark == 0 { continue }
+        let hit = if k == 'f' || k == 'F' { mark == ch }
+            else if k == 'e' { !same_word(d,p,p+1) }
+            else { word_start(d,p) }
+        if !hit { continue }
+        found += 1
+        if found == count { return p }
+    }
+    0
+}
+
+pub fn motion_glow(d: Dungeon,p: u64) -> bool {
+    let s = d.state
+    if p/WIDTH != s.hero/WIDTH || p == s.hero || !visible_tile(d,p) || s.life == 0 || d.aim != 0 { return false }
+    let mark = floor_mark(d,p)
+    if mark == 0 { return false }
+    let n = std.num.max(d.count,1u64)
+    if d.prefix == "f" || d.prefix == "F" {
+        return line_target(d,d.prefix.byte(0).to_u32(),mark,n) == p
+    }
+    if !d.prefix.is_empty() { return false }
+    if p < s.hero { return line_target(d,'b',0,n) == p }
+    line_target(d,'w',0,n) == p || line_target(d,'e',0,n) == p
+}
+
+pub fn line_move(mut d: Dungeon,k: u32,ch: u32,count: u64) {
+    let p = line_target(d,k,ch,count)
+    if p == 0 {
+        d.message = if k == 'f' { "No such mark in view to the right." }
+            else if k == 'F' { "No such mark in view to the left." }
+            else { "No word in view. Walk or change row." }
+        return
+    }
+    take_turn(mut d,p,"blink")
+}
