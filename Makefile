@@ -45,10 +45,8 @@ demo-languages:
 agent-test: build
 	$(PYTHON) tools/test_parallel.py
 
-workflow-test delivery-test: private export PATH := $(CURDIR)/.blood/bin:$(PATH)
-
 workflow-test: build
-	$(PYTHON) tools/test_workflow.py
+	PATH="$$PWD/.blood/bin:$$PATH" $(PYTHON) tools/test_workflow.py
 
 run: dev
 	./neoblood
@@ -101,4 +99,4 @@ delivery-plan:
 	$(BRAKI) run workflows/deliver.braki --plan --agent gpt
 
 delivery-test:
-	$(PYTHON) tools/test_delivery.py
+	PATH="$$PWD/.blood/bin:$$PATH" $(PYTHON) tools/test_delivery.py

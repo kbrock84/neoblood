@@ -62,10 +62,10 @@ pub fn match_files(mut v: Viewer) {
 pub fn load_folder(mut v: Viewer, dir: str) needs { std.sys.Fs, Linux } {
     let fd = Linux.directory(dir)
     if fd < 0 { v.status = "Cannot open directory"; return }
-    defer { Linux.release(fd) }
+    defer { Linux.unpin(fd) }
     let id = directory_id(fd)
     if id.is_empty() { v.status = "Cannot identify directory"; return }
-    let entries = std.sys.Fs.list("/proc/self/fd/$fd/.") ?? { v.status = "Cannot read folder"; return }
+    let entries = std.sys.Fs.list(pinned_dir(fd)) ?? { v.status = "Cannot read folder"; return }
     v.directory = id.clone()
     v.path = dir.clone()
     v.files.clear()
@@ -92,7 +92,7 @@ pub fn preview_path(mut v: Viewer,name: str) needs { std.sys.Fs, Linux } {
     v.info = "Directory changed / refresh"
     let fd = pin_parent(name)
     if fd < 0 { return }
-    defer { Linux.release(fd) }
+    defer { Linux.unpin(fd) }
     if !v.directory.is_empty() && directory_id(fd) != v.directory { return }
     let path = pinned(fd,name)
     v.info = "No matches"

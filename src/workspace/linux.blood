@@ -2,6 +2,7 @@ namespace neoblood
 
 pub extern service Linux {
     fn directory(path: [u8]) -> i32 = "nb_directory";
+    fn unpin(fd: i32) = "nb_unpin";
     fn file(op: i32, src: [u8], dst: [u8]) -> i32 = "nb_file";
     fn peek(path: [u8], mut buf: [u8]) -> i32 = "nb_peek";
     fn reserve(path: [u8], mut out: [u8]) -> i32 = "nb_reserve";

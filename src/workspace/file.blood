@@ -45,15 +45,21 @@ pub fn pin_parent(path: str) -> i32 needs { Linux } {
     Linux.directory(if parent.is_empty() { "." } else { parent })
 }
 
+// macOS pins the parent for the duration of this synchronous operation.
+// Linux addresses the open descriptor directly through procfs.
+pub fn pinned_dir(fd: i32) -> str {
+    if std.os.macos() { "." } else { "/proc/self/fd/$fd/." }
+}
+
 pub fn directory_id(fd: i32) -> str needs { std.sys.Fs } {
-    let st = std.sys.Fs.lstat("/proc/self/fd/$fd/.") ?? return ""
+    let st = std.sys.Fs.lstat(pinned_dir(fd)) ?? return ""
     "${st.dev}:${st.inode}"
 }
 
 pub fn pinned(fd: i32,path: str) -> str {
     let parts = path.split("/")
     let leaf = parts[parts.len()-1]
-    "/proc/self/fd/$fd/$leaf"
+    if std.os.macos() { "./$leaf" } else { "/proc/self/fd/$fd/$leaf" }
 }
 
 pub fn open_file(path: str) -> FileBuffer needs { std.sys.Fs, Linux } fails { FileError } {
@@ -63,7 +69,7 @@ pub fn open_file(path: str) -> FileBuffer needs { std.sys.Fs, Linux } fails { Fi
 pub fn open_in_directory(path: str,expected: str) -> FileBuffer needs { std.sys.Fs, Linux } fails { FileError } {
     let fd = pin_parent(path)
     if fd < 0 { fail FileError { message: "Cannot open parent directory" } }
-    defer { Linux.release(fd) }
+    defer { Linux.unpin(fd) }
     let identity = directory_id(fd)
     if identity.is_empty() || !expected.is_empty() && expected != identity {
         fail FileError { message: "Directory changed / refresh" }
@@ -102,7 +108,7 @@ pub fn save_file(mut f: FileBuffer, text: str) needs { std.sys.Fs, std.os.Libc, 
     if raw.len() > MAX_FILE_BYTES { fail FileError { message: "Save exceeds 1 MiB limit" } }
     let parent = pin_parent(f.path)
     if parent < 0 { fail FileError { message: "Directory changed / save refused" } }
-    defer { Linux.release(parent) }
+    defer { Linux.unpin(parent) }
     let identity = directory_id(parent)
     if identity.is_empty() || (!f.directory.is_empty() && f.directory != identity) {
         fail FileError { message: "Directory changed / save refused" }
