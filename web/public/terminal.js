@@ -13,8 +13,10 @@ self.onmessage = async ({data:{buffer,cols,seed,motion}}) => {
     nb_now:()=>BigInt(Math.floor(performance.now()*1e6)+1),
     nb_glyph(i,p,n){ glyphs[i]=text(p,n); },
     nb_info(p,n,mode,dirty,rev,split){ info={file:text(p,n),mode,dirty,rev,split}; },
-    nb_inspect(p,n,b,bn,a,an,line){
-      info.guard={source:text(p,n),before:text(b,bn),after:text(a,an),line};
+    nb_leave(){
+      // Discard queued typeahead after Enter. Keep this instance for resume.
+      Atomics.store(queue,1,Atomics.load(queue,0));
+      postMessage({quit:true});
     },
     nb_grid(a,n,b,count,caret,columns=cols){
       // Copy only the two packed cell lanes and any overlay. WASM owns its
@@ -35,7 +37,7 @@ self.onmessage = async ({data:{buffer,cols,seed,motion}}) => {
         if(frame.overlay)transfer.push(frame.overlay.rgb.buffer);
         Atomics.wait(queue,3,1);
         Atomics.store(queue,3,1);
-        postMessage({frame,info,read},transfer);
+        postMessage({frame,info},transfer);
         frame=null;
         info=null;
       }

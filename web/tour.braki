@@ -2,8 +2,8 @@ diagram[Neoblood   /   Browser demo](down dark)
 site = [neoblood.dev | Modal editing and agents](round red 218x72)
 review = [Agent orchestration | Track nine steps and timings](round red 218x72)
 shots = [Desktop gallery | Select a screenshot](round teal 218x72)
-session = [Blood WASM | F1 menu, one workspace](round purple 218x72)
-guard = [Local checks | Review, apply and rerun](round purple 218x72)
+session = [Blood WASM | One live editor session](round purple 218x72)
+guard = [Agent workspace | Chat, patches and runs](round purple 218x72)
 files = [Editor | Files, search and splits](round teal 218x72)
 hunt = [Blood Hunt | Engraved floors and drills](round red 218x72)
 grid(gap 124x76) {
@@ -15,5 +15,5 @@ grid(gap 124x76) {
 {site} -Browse> {shots}
 {site} -Open editor> {session}
 {review} -Try checks> {session}
-{shots} -Open demo> {session}
+{shots} -Open view> {session}
 {session} > {guard}, {files}, {hunt}
