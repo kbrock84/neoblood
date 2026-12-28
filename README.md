@@ -49,7 +49,7 @@ The dungeon gives Vim commands game effects. For hands-on editing with the real 
 
 Run `make demo` from the repository root. A 120 × 28 terminal gives the editing and review panes room to sit together. In a small window, the dock moves below the code. Use `./neoblood` for the animated startup and press `d` to enter the same demo.
 
-1. Press `W` to run [repair.braki](examples/repair.braki) in a temporary Blood project. Build the CLI with `make with-braki` or put `braki` on PATH. The initial sample runs entirely offline.
+1. Press `W` to run [repair.braki](examples/repair.braki) in a temporary Blood project. The standard build includes Braki. The initial sample runs entirely offline.
 2. Read each request and type `:yes` or `:no`. Braki runs the approved steps, inspects the sample, asks about the change and tests the fix. Try `:log`, `:tasks` and `:cancel`. Typing still edits the buffer while work proceeds.
 3. Review the red and green lines. Use `:accept` to apply, `u` to undo or `:reject` to discard. Any intervening edit invalidates the proposal.
 4. Press `Space e` to explore the project, `v` to open a split and `\` for commands. Try `:extension`, `:lsp` on a Blood package and `:git` inside a repository.
@@ -99,9 +99,15 @@ Discovery needs Python 3.11+. Use `make with-braki` or put a Braki build with `r
 
 ## Build Neoblood
 
+`make` builds Neoblood, Braki and Drip. Install Git, curl, Node.js 22.12+ and Python 3.11+ first. Linux also needs LLD. Use `make build` for just the editor without Node.js or Python.
+
+Make handles Blood for you. It reads the editor version from [package.blood](package.blood), reuses a matching toolchain or downloads the [official release](https://github.com/anomalyco/blood/releases) into `.blood/toolchains` and checks its SHA-256 before extraction. Subsequent builds reuse the cached compiler. Your global Blood installation stays unchanged.
+
+Use `./.blood/bin/blood` for direct commands in this checkout, for example `./.blood/bin/blood test`. If a newer global launcher rejects the project's pin, pull the latest `main` and run `make` again. An explicit `make BLOOD=/absolute/path/to/blood` skips compiler setup.
+
 ### Apple Silicon macOS
 
-Use macOS 15 or later in a native arm64 terminal. Install the Xcode command line tools (`xcode-select --install`) and [Blood 0.0.22 for macOS arm64](https://github.com/anomalyco/blood/releases/tag/v0.0.22). Make sure `blood --version` reports `0.0.22` and `clang --version` reports Clang 16 or newer. The system `/usr/bin/make` works. For search, language servers and agent workflows, install Python 3.11+ and Node.js 22.12+.
+Use macOS 15 or later in a native arm64 terminal. Install the Xcode command line tools (`xcode-select --install`) and check that `clang --version` reports Clang 16 or newer. Apple's built-in Make works.
 
 ```sh
 git clone https://github.com/kbrock84/neoblood.git
@@ -110,11 +116,11 @@ make
 ./neoblood
 ```
 
-For the full stack, run `make full` and `./neoblood --demo`. Press `Space af` then `r` for a local parallel run. Use `make demo-languages` to configure the language servers and `make demo-clients` for the private ACP tools. Each provider needs its own login to send prompts. The editor finds Homebrew Python under `/opt/homebrew/bin`. For another installation, set `export NEOBLOOD_PYTHON="$(command -v python3)"`.
+Run `./neoblood --demo`. Press `Space af` then `r` for a local parallel run. Use `make demo-languages` to configure the language servers and `make demo-clients` for the private ACP tools. Each provider needs its own login to send prompts. The editor finds Homebrew Python under `/opt/homebrew/bin`. For another installation, set `export NEOBLOOD_PYTHON="$(command -v python3)"`.
 
 ### Start on Linux or Ubuntu in WSL
 
-Use a recent Linux distribution with procfs, such as Ubuntu 24.04, on Intel Haswell, AMD Zen or newer hardware. Keep the checkout on the Linux filesystem, for example in `~/repos/neoblood`. Install [Blood 0.0.22 for Linux x86-64](https://github.com/anomalyco/blood/releases/tag/v0.0.22), Clang 16 or newer, Git and Make. The first build may need GitHub access to fetch the dependencies in [package.lock](package.lock).
+Use a recent Linux distribution with procfs, such as Ubuntu 24.04, on Intel Haswell, AMD Zen or newer hardware. Keep the checkout on the Linux filesystem, for example in `~/repos/neoblood`. Install Clang 16 or newer, Git, Make, curl, tar and shasum. The first build may need GitHub access to fetch the dependencies in [package.lock](package.lock).
 
 ```sh
 cd ~/repos/neoblood
@@ -122,7 +128,7 @@ make
 ./neoblood notes.txt
 ```
 
-For workflow support, [build Braki or the full stack](#optional-workflow-tools).
+[Build targets and bundled CLI paths](#workflow-tools).
 
 Press `i`, type a line, press `Esc`, then type `:wq` and press Enter. A missing file is created only on save. Use `./neoblood -- -notes` for a filename starting with a dash.
 
@@ -156,26 +162,26 @@ Press `i`, type a line, press `Esc`, then type `:wq` and press Enter. A missing 
 
 Insert mode accepts UTF-8 text, Enter, Backspace, Tab and bracketed paste. A paste is one undo step. Tabs display as four cells. This is native modal editing with selected Vim bindings. It does not provide full Vim compatibility. In documents `f` finds a character. Use `Space e` for the explorer. The demo reserves `W` for Braki and `p` for its patch.
 
-### Optional workflow tools
+### Workflow tools
 
-Install Node.js 22.12+, Python 3.11+ and curl. Linux also needs LLD. Choose one build target from the same checkout.
+Choose a build target from the repository root.
 
 ```sh
-make with-braki      # editor + workflow runner and Braki language server
-make full            # also build the standalone Drip worker
+make                 # editor, Braki and Drip (same as make full)
+make with-braki      # editor, workflow runner and Braki language server
+make build           # editor only
 ./neoblood --demo    # Space a f, then r for the offline workflow
 ```
 
 [Build diagram](docs/diagrams/build.braki.svg) · [Pinned sources and compilers](tools/build-tool.sh)
 
-Both targets fetch exact Git commits and reuse matching binaries in `.blood/bin`.
-Braki uses Blood 0.0.25 and Drip uses 0.0.23. Missing compilers download into a
-temporary directory and are verified by SHA-256. Your default compiler stays unchanged.
+The workflow targets fetch exact Git commits and reuse matching binaries in `.blood/bin`.
+Braki shares the editor compiler. Drip uses a separate cached version. Both use the same [verified toolchain setup](tools/toolchain.sh).
 Node generates Braki's embedded assets during the build. The bundled Braki
 recognizes `opencode()` steps. Running them requires a separate OpenCode v2 installation.
 
 The editor finds these tools beside its executable, even from another project.
-Set `NEOBLOOD_SYSTEM_TOOLS=1` to use your normal PATH instead. Plain `make` leaves
+Set `NEOBLOOD_SYSTEM_TOOLS=1` to use your normal PATH instead. `make build` leaves
 any previously built tools in place. To run the CLIs directly, use
 `.blood/bin/braki --version` and `.blood/bin/drip --help`.
 [Drip](https://github.com/kbrock84/drip.blood#run-directly) is a separate local
@@ -217,6 +223,7 @@ Run `./neoblood` for the welcome screen. Press `n` for a memory-only scratch buf
 
 - Open Neoblood directly in Windows Terminal over WSL. It checks for SIXEL and measures the raster cell size. If a bridge drops the replies, try `NEOBLOOD_GRAPHICS=sixel RENDER_CELL=10x20 ./neoblood` with Windows Terminal. The size refers to virtual SIXEL pixels.
 - Direct Kitty and Ghostty sessions use Kitty graphics. In Noctty, try `NEOBLOOD_GRAPHICS=1 ./neoblood` to select that protocol explicitly.
+- Run `python3 tools/graph_probe.py` in that window to compare the terminal size with the actual preview image and label mode. The probe opens an isolated demo without starting a workflow.
 - `NEOBLOOD_GRAPHICS=0 ./neoblood` uses the [half-block version](docs/cells.png). Multiplexers also use the cell layout. Small screens and `NO_COLOR=1` get plain text.
 - `NEOBLOOD_MOTION=0 ./neoblood` displays the final mark immediately.
 

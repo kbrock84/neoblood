@@ -1,5 +1,6 @@
 """Build the playground from the pinned editor, without altering the native checkout."""
 from pathlib import Path
+import os
 import shutil
 import subprocess
 import tempfile
@@ -23,9 +24,14 @@ def build(work):
     # Native Blood scans the whole repository. Only materialize these modules here.
     for file in here.glob('*.blood.in'):
         shutil.copy(file, work / 'src' / file.stem)
-    run('blood', '--frozen', 'pkg', 'fetch')
-    run('blood', 'build', 'neoblood', '--target', 'wasm32-unknown-unknown',
-        '--emit', 'cdylib', '-o', 'neoblood.wasm')
+    # The archived browser host has its own package pin.
+    compiler = subprocess.check_output(
+        ['bash', 'tools/toolchain.sh', '0.0.22'], cwd=root, text=True).strip()
+    env = os.environ.copy()
+    env.pop('BLOOD_TOOLCHAIN', None)
+    run(compiler, 'pkg', 'fetch', env=env)
+    run(compiler, 'build', 'neoblood', '--target', 'wasm32-unknown-unknown',
+        '--emit', 'cdylib', '-o', 'neoblood.wasm', env=env)
     run('node', here / 'test.mjs', work / 'neoblood.wasm')
     shutil.copyfile(work / 'neoblood.wasm', public / 'neoblood.wasm')
     notices = [root / 'LICENSE', *sorted((root / 'third_party' / 'blood').iterdir())]

@@ -7,7 +7,28 @@ import subprocess
 from tempfile import TemporaryDirectory
 from time import sleep
 
+from unittest.mock import AsyncMock, Mock, patch
+
 from test_languages import test as symbols
+from main import Job
+from parallel import parallel
+
+
+async def demo_without_path():
+    # Match a worker started before the bundle existed. Stop at the first
+    # approval so the test cannot authorize any commands.
+    job = Job(dict(arg="", source=""), None)
+    job.emit = Mock()
+    job.ask = AsyncMock(return_value=False)
+    with patch.dict(os.environ, PATH=os.defpath, NEOBLOOD_SYSTEM_TOOLS="0"):
+        try:
+            await asyncio.wait_for(parallel(job), 10)
+        except ValueError as exc:
+            assert str(exc) == "Declined", exc
+        else:
+            raise AssertionError("Expected the demo to stop on rejection")
+    job.ask.assert_awaited_once()
+    assert any(call.args[1:2] == ("graph",) for call in job.emit.call_args_list)
 
 
 def drip(*args):
@@ -19,6 +40,7 @@ def drip(*args):
 
 
 def exercise():
+    asyncio.run(demo_without_path())
     assert asyncio.run(symbols("braki", "diagram[Test](down)\npulse = [Pulse]\n{pulse} > [Test]\n"))
     drip("init")
     server = subprocess.Popen(["drip", "serve"])

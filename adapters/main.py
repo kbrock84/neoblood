@@ -94,6 +94,19 @@ class Job:
             self.answer = None
 
     async def start(self, args, **kwargs):
+        # A persistent worker may predate make. Resolve our bundle on each
+        # launch, independently of the caller's PATH and the demo's cwd.
+        if args[0] == "braki" and os.environ.get("NEOBLOOD_SYSTEM_TOOLS") != "1":
+            tools = Path(__file__).resolve().parents[1] / ".blood/bin"
+            binary = tools / "braki"
+            if binary.is_file():
+                if not os.access(binary, os.X_OK):
+                    raise ValueError("Bundled Braki is not executable / check .blood/bin/braki")
+                args = [str(binary), *args[1:]]
+                env = kwargs.get("env", os.environ)
+                path = env.get("PATH", os.defpath)
+                if os.pathsep not in str(tools) and path.split(os.pathsep, 1)[0] != str(tools):
+                    kwargs["env"] = dict(env, PATH=str(tools) + os.pathsep + path)
         settings = dict(stdin=-1, stdout=-1, stderr=-3, limit=LIMIT, start_new_session=True)
         self.proc = await asyncio.create_subprocess_exec(*args, **(settings | kwargs))
         return self.proc
@@ -110,7 +123,10 @@ class Job:
         except asyncio.TimeoutError:
             self.emit("! Timed out", "error")
         except FileNotFoundError as e:
-            self.emit(f"! Not installed: {e.filename}", "error")
+            if e.filename == "braki" and os.environ.get("NEOBLOOD_SYSTEM_TOOLS") != "1":
+                self.emit("! Braki missing / run make in this Neoblood checkout", "error")
+            else:
+                self.emit(f"! Not installed: {e.filename}", "error")
         except (EOFError, BrokenPipeError, ConnectionError, asyncio.IncompleteReadError):
             self.emit("! Peer disconnected", "error")
         except ValueError as e:

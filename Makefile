@@ -1,9 +1,16 @@
-# Blood writes its local incremental store in .blood/. Keep it on Linux storage.
-.DEFAULT_GOAL := build
+# Blood writes its local incremental store in .blood/. Keep it on local storage.
+.DEFAULT_GOAL := full
 .NOTPARALLEL:
 .PHONY: deps build with-braki full full-test dev run test check smoke ci measure diagrams delivery-plan delivery-test demo install-user demo-clients demo-languages workflow-test agent-test
 
-BLOOD ?= blood
+ifeq ($(origin BLOOD),undefined)
+BLOOD := ./.blood/bin/blood
+unexport BLOOD_TOOLCHAIN
+.PHONY: toolchain
+toolchain:
+	bash tools/toolchain.sh
+deps: toolchain
+endif
 BRAKI ?= $(if $(wildcard .blood/bin/braki),./.blood/bin/braki,braki)
 PYTHON ?= python3
 
@@ -18,7 +25,8 @@ with-braki: build
 
 full: with-braki
 	bash tools/build-tool.sh drip
-	@echo "Ready: ./neoblood, .blood/bin/braki and .blood/bin/drip"
+	@test -x .blood/bin/braki && test -x .blood/bin/drip || { echo "Incomplete build in $$PWD/.blood/bin" >&2; exit 1; }
+	@echo "Ready  ./neoblood  ./.blood/bin/braki  ./.blood/bin/drip"
 
 full-test: full workflow-test agent-test
 	printf '%s\n' 'opencode("Review", "Preview only")' | .blood/bin/braki check - --safe
@@ -28,7 +36,7 @@ full-test: full workflow-test agent-test
 dev: deps
 	$(BLOOD) build --dev -o neoblood
 
-demo: build
+demo: full
 	bash tools/neoblood --demo
 
 install-user: build

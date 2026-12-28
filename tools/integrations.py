@@ -90,7 +90,7 @@ with TemporaryDirectory(prefix="nb-bridge-") as tmp:
         tm("kill-server")
 
     (root / "src").mkdir()
-    (root / "package.blood").write_text('Package { name: "probe", entry: "probe.main", toolchain: "0.0.22" }\n')
+    (root / "package.blood").write_text('Package { name: "probe", entry: "probe.main" }\n')
     source = root / "src/main.blood"
     source.write_text("namespace probe\n\npub fn main() -> u8 { broken }\n")
     start("src/main.blood")

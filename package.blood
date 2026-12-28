@@ -1,7 +1,7 @@
 Package {
     name: "neoblood"
     entry: "neoblood.main"
-    toolchain: "0.0.22"
+    toolchain: "0.0.25"
     ffi: .Some { value: Ffi { symbols: ["nb_*"], common: Link { c_sources: ["linux.c", "channel.c"] } } }
     deps: [
         Dep { name: "terminal", source: .Blood, caps: [.Env], allow_ffi: true }
