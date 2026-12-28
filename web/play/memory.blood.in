@@ -31,11 +31,12 @@ pub fn memory_search(mut p:Picker) needs { std.sys.Fs } {
     p.index = 0
     p.sample.clear()
     p.shown.clear()
-    if p.mode == "BRAKI" { p.hint = "Workflow runs require desktop Neoblood"; return }
-    p.hint = "In memory"
+
+    p.hint = if p.mode == "BRAKI" { "Enter play sample / Ctrl-V edit" } else { "In memory" }
     let entries = std.sys.Fs.list("/") ?? return
     for item in entries {
         let name = item.name.clone()
+        if p.mode == "BRAKI" && name != "review.braki" { continue }
         if p.mode == "GREP" {
             if p.query.is_empty() { p.hint = "Type to search"; break }
             let data = std.sys.Fs.read_regular_bounded_nofollow("/$name",MAX_FILE_BYTES) ?? continue

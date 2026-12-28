@@ -7,8 +7,8 @@ import tempfile
 here = Path(__file__).resolve().parent
 root = here.parents[1]
 public = here.parent / 'public'
-# Build the integrated editor and game from PR #90 with the matching browser host.
-source = 'd2ab1326e95d2c1efcfe03208b8b7bfbf74ef4cf'
+# Pin the native editor, game and render.blood workflow graph together.
+source = 'c7d2919fa9b2760eb502b80ac0a0d8c2fc82b3e2'
 
 
 def build(work):

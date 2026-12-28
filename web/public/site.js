@@ -12,7 +12,7 @@ function toggle(paused) {
   document.body.classList.toggle('paused',paused);
   motion.textContent = paused ? '▷  Play motion' : 'Ⅱ  Pause motion';
 }
-toggle(matchMedia('(prefers-reduced-motion: reduce)').matches);
+toggle(false);
 motion.hidden = false;
 motion.onclick = () => toggle(!document.body.classList.contains('paused'));
 
