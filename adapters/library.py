@@ -99,9 +99,18 @@ def healthy(path, item):
         for lang in item["languages"])
 
 
+def desired_version(path, item):
+    # A user-approved Go proxy fallback can be newer than the bundled pin.
+    old = version(path)
+    if old and item["source"] == "gopls" and newer(old, item["version"]):
+        return old
+    return item["version"]
+
+
 def needs_update(path, item):
     old = version(path)
-    return newer(item["version"], old) or (old == item["version"] and not healthy(path, item))
+    release = desired_version(path, item)
+    return newer(release, old) or (old == release and not healthy(path, item))
 
 
 async def browse(job):
@@ -215,7 +224,7 @@ async def gopls_release(job, folder, release):
 async def install(job, root, name, item):
     folder = package(name)
     folder.mkdir(parents=True, exist_ok=True)
-    release, source = item["version"], item["source"]
+    release, source = desired_version(current(name), item), item["source"]
     if source == "gopls":
         job.emit(f"Resolving gopls v{release}")
         release = await gopls_release(job, folder, release)
@@ -305,7 +314,7 @@ async def manage(job):
               "expert": "Expert on GitHub", "kotlin-lsp": "JetBrains"}.get(source, "npm")
     if item.get("aliases"):
         origin += " / " + item["title"]
-    label = version(old) if op == ":uninstall" else item["version"]
+    label = version(old) if op == ":uninstall" else desired_version(old, item)
     if not await job.ask(f"{action} {name} {label} ({origin})?"):
         job.emit("No changes")
         return

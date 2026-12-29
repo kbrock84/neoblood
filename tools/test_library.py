@@ -88,6 +88,24 @@ async def go_installer():
         assert run.await_args_list[1].args[1] == ["go", "install", module + "@" + pinned]
     assert library.current("go") == active
 
+    # An approved proxy fallback may be ahead of the bundled pin. Repair
+    # exactly that release for both individual and bulk updates.
+    alt = "v0.25.0"
+    newer = active.parent / "0.25.0-previous"
+    library.activate(active.parent / "current", newer.name)
+    with patch.dict(os.environ, GOPROXY="https://proxy.invalid"), patch.object(library, "run", execute):
+        for name in ("go", "extensions"):
+            commands.clear()
+            job = Probe(":update", name)
+            job.ask = AsyncMock(return_value=True)
+            await library.manage(job)
+            if name == "go":
+                assert alt[1:] in job.ask.await_args.args[0]
+            assert commands[0][-1] == module + "@" + alt
+            current = library.current("go")
+            assert library.version(current) == alt[1:] and not library.needs_update(current, library.catalog()["go"])
+            (current / "gopls").unlink()
+
 
 async def language_packs():
     items = library.catalog()
