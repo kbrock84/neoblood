@@ -12,6 +12,7 @@ from library import browse, manage
 from update import update_editor
 import worktrees
 import history
+import pulls
 from discover import discover
 from workflow import plan, workflow
 from parallel import parallel
@@ -46,7 +47,7 @@ async def conversations(job):
 
 
 HANDLERS.update({":providers": providers, ":diff": git_diff, ":review": agent})
-HANDLERS.update({":history": conversations, ":transcript": conversations})
+HANDLERS.update({":pr": pulls.handle, ":history": conversations, ":transcript": conversations})
 
 
 def argv(group, name, default=None, fallback_key=None):
@@ -134,7 +135,7 @@ class Job:
         try:
             op = self.req["op"]
             # Interactive ACP has a connection timeout. The user owns the turn lifetime.
-            timeout = None if op in INTERACTIVE else 900 if op in (":parallel", ":run-draft", ":install", ":update") else 120
+            timeout = None if op in INTERACTIVE else 900 if op in (":pr", ":parallel", ":run-draft", ":install", ":update") else 120
             handler = HANDLERS[op]
             if op == ":update" and self.req["arg"].strip() in ("editor", "all"):
                 handler = update_editor

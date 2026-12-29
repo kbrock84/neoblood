@@ -531,6 +531,26 @@ Neoblood never switches a Cursor chat to Grok. When `grok` is on PATH, the [Grok
 
 [![Choose a Cursor or Grok Build ACP client.](docs/diagrams/providers.braki.svg)](docs/diagrams/providers.braki)
 
+## Review a pull request
+
+Sign in to the GitHub CLI with `gh auth login`. In a GitHub checkout, press `Space pr` or run `:pr` to choose an open PR. Try `:pr 42` or `:pr owner/repo#42` to go straight to a review. A full GitHub PR URL works too. The [review workspace](docs/diagrams/pulls.braki.svg) reads GitHub without switching branches, changing files or posting comments.
+
+| Keys | What happens |
+| --- | --- |
+| `b` / `m` | Browse the affected directories or the file map. The bars show additions and deletions. |
+| `j` `k` / `h` `l` / `o` | Select a change, cycle through its links and follow one into the patch. |
+| `i` / `Space` | Read discussion, reviews, inline comments and replies. Expand a long comment and scroll with `j` and `k`. |
+| `d` / `x` | Dismiss a comment locally. Open Hidden and press `d` to restore it. Edited comments reappear. |
+| `Enter` / `Tab` / `[` `]` | Open a patch at the old or new line, switch between unified and split views, and jump between hunks. |
+| `a` / `t` | Choose an agent, confirm with `y` to generate a walkthrough, then revisit it with `t`. |
+| `n` / `v` | Save a private note with Enter and review your drafts for this revision. |
+| `c` | Stage the selected item and, in a patch, nearby lines in a new chat. Type your question, press Esc and then Enter to send. |
+| `q` / `Space pr` / `r` / `p` | Go back, reopen your review, refresh from GitHub or list open PRs. |
+
+Braki infers possible links from names in the changed hunks. The agent can suggest other relationships and discussion points. A tour shares the PR title, patches, inferred links and comments (including hidden ones) with the selected provider. Private drafts stay local unless you attach one to a chat and send it. Tours last until refresh or exit. Dismissals and drafts live in `~/.local/share/neoblood/reviews/notes.db`.
+
+The first host is github.com. Only patches GitHub supplies are available. An outdated comment shows its original hunk when available. For a review over the 128 KiB tour limit, press `c` on one change at a time. Run `make with-braki` for the graph. The inbox and patch views work without Braki.
+
 ## Review the current buffer
 
 | Keys | Command | Action |

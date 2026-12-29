@@ -54,6 +54,8 @@ Neoblood owns editing, window focus and drawing. External tools propose changes 
 
 [![Counts and operators follow a motion through a buffer, a search or a file jump.](motions.braki.svg)](motions.braki)
 
+[![Follow a PR from GitHub through Braki, agent comments and the local diff.](pulls.braki.svg)](pulls.braki)
+
 [![Line notes and the unified or split diff use a buffer snapshot without writing annotations to the file.](line-review.braki.svg)](line-review.braki)
 
 ## Cloud agents

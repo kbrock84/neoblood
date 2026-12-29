@@ -70,6 +70,7 @@ pub struct Task {
 }
 
 pub struct Desk {
+    pull: Pull = Pull {}
     builder: Builder = Builder {}
     library_changed: bool = false
     full: bool = false
@@ -127,6 +128,7 @@ priv fn restore_prompt(mut t: Task) {
 priv fn disconnect(mut d: Desk) needs { Adapter } {
     Adapter.stop()
     d.alive = false
+    if d.pull.request != 0 { d.pull.request = 0; d.pull.status = "Review disconnected / r reload" }
     d.pending.clear()
     d.incoming.clear()
     for i in 0..d.tasks.len() {
@@ -225,7 +227,8 @@ pub fn poll_desk(mut d: Desk,mut picker: Picker) -> bool needs { Adapter } {
         d.incoming.clear()
         start = i+1
         let r = std.json.decode<Reply>(raw) ?? { disconnect(mut d); return true }
-        if d.diff.request != 0 && d.diff.request == r.id { diff_reply(mut d.diff,r) }
+        if d.pull.request != 0 && d.pull.request == r.id { pull_reply(mut d.pull,r) }
+        else if d.diff.request != 0 && d.diff.request == r.id { diff_reply(mut d.diff,r) }
         else if picker.request == r.id { search_reply(mut picker,r) } else {
             event(mut d,r)
             if picker.mode != "PERMISSION" && picker.session == r.id && !d.tasks.is_empty() && d.tasks[d.selected].id == r.id &&
@@ -239,7 +242,7 @@ pub fn poll_desk(mut d: Desk,mut picker: Picker) -> bool needs { Adapter } {
     true
 }
 
-priv fn enqueue(mut d: Desk,req: Request) {
+pub fn enqueue(mut d: Desk,req: Request) {
     d.pending.push_str(std.json.encode(req))
     d.pending.push_byte(10)
 }
@@ -400,7 +403,7 @@ pub fn task_command(mut d: Desk,mut e: Editor,cmd: str) -> bool needs { Adapter 
     false
 }
 
-priv fn connect_worker(mut d: Desk) -> bool needs { Adapter } {
+pub fn connect_worker(mut d: Desk) -> bool needs { Adapter } {
     if d.alive { return true }
     if Adapter.start() != 0 { return false }
     d.alive = true

@@ -106,7 +106,7 @@ priv fn diff_cell(mut g: terminal.Grid,x: u64,y: u64,w: u64,num: u64,sign: str,t
     label(mut g,x+9,y,w-10,s[start..s.len()],if sign == " " { TEXT } else { tone },bg)
 }
 
-pub fn draw_diff(mut g: terminal.Grid,e: Editor,v: GitView) {
+pub fn draw_diff(mut g: terminal.Grid,e: Editor,v: GitView,remote: str = "") {
     let w = g.cols
     let h = g.rows
     let mid = w/2
@@ -116,7 +116,7 @@ pub fn draw_diff(mut g: terminal.Grid,e: Editor,v: GitView) {
     fill(mut g,0,0,w,2,PANEL)
     label(mut g,0,0,12,"  GIT DIFF  ",BASE,CRIMSON)
     let mode = if v.split { "SIDE BY SIDE" } else { "UNIFIED" }
-    let path = std.path.OsPath.from_str(e.file.path).display_safe()
+    let path = if remote.is_empty() { std.path.OsPath.from_str(e.file.path).display_safe() } else { remote.clone() }
     label(mut g,13,0,w-14,"$mode   /   $path",TEXT,PANEL)
     if v.split {
         label(mut g,2,1,mid-2,"HEAD",ROSE,PANEL)
@@ -124,7 +124,7 @@ pub fn draw_diff(mut g: terminal.Grid,e: Editor,v: GitView) {
     } else { label(mut g,2,1,w-3,"HEAD   →   BUFFER",MINT,PANEL) }
     let n = v.rows.len()
     let body = h-4
-    let notes = show_notes(e)
+    let notes = remote.is_empty() && show_notes(e)
     let first = v.cursor-std.num.min(v.cursor,body/3)
     let y = 2u64
     if !v.status.is_empty() { label(mut g,2,3,w-4,v.status,GOLD,BASE) }
@@ -156,6 +156,13 @@ pub fn draw_diff(mut g: terminal.Grid,e: Editor,v: GitView) {
     let index = if n > 0 { v.cursor+1 } else { 0u64 }
     label(mut g,1,h-2,w-2,"$index/$n    Tab layout    Enter source    [ ] hunk    h l scroll",TEXT,LINE)
     label(mut g,1,h-1,w-2,"Esc back   j k move   u unified   s split   Space gd toggle",SOFT,BASE)
+    if !remote.is_empty() {
+        fill(mut g,0,1,w,1,PANEL)
+        label(mut g,2,1,w-3,"PR BASE   →   HEAD    /   read only",MINT,PANEL)
+        fill(mut g,0,h-2,w,2,LINE)
+        label(mut g,1,h-2,w-2,"Tab layout   [ ] hunks   j k move   h l scroll",TEXT,LINE)
+        label(mut g,1,h-1,w-2,"n Draft   c Discuss   Esc back",ROSE,LINE)
+    }
     if !e.command.is_empty() { command_line(mut g,e) }
 }
 

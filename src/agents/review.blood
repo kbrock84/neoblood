@@ -211,18 +211,25 @@ pub fn diff_key(mut ws: Workspace,mut e: Editor,k: u32) needs { Adapter } {
         close_diff(mut ws.desk)
         return
     }
-    if k == 'j' || k == 4 { i = std.num.min(n-1,i+if k == 'j' { 1u64 } else { ws.rows/2 }) }
-    if k == 'k' || k == 21 { i -= std.num.min(i,if k == 'k' { 1u64 } else { ws.rows/2 }) }
+    move_diff(mut ws.desk.diff,k,ws.rows)
+}
+
+pub fn move_diff(mut v:GitView,k:u32,rows:u64) {
+    let n = v.rows.len()
+    if n == 0 {return}
+    let i = v.cursor
+    if k == 'j' || k == 4 { i = std.num.min(n-1,i+if k == 'j' { 1u64 } else { rows/2 }) }
+    if k == 'k' || k == 21 { i -= std.num.min(i,if k == 'k' { 1u64 } else { rows/2 }) }
     if k == 'g' { i = 0 }
     if k == 'G' { i = n-1 }
-    if k == 'h' { ws.desk.diff.column -= std.num.min(ws.desk.diff.column,8u64) }
-    if k == 'l' { ws.desk.diff.column = std.num.min(ws.desk.diff.column+8,1048576u64) }
+    if k == 'h' { v.column -= std.num.min(v.column,8u64) }
+    if k == 'l' { v.column = std.num.min(v.column+8,1048576u64) }
     if k == ']' || k == '[' {
         let next = i
         while (k == ']' && next+1 < n) || (k == '[' && next > 0) {
             next = if k == ']' { next+1 } else { next-1 }
-            if ws.desk.diff.lines[ws.desk.diff.rows[next].index].kind == "hunk" { i = next; break }
+            if v.lines[v.rows[next].index].kind == "hunk" { i = next; break }
         }
     }
-    ws.desk.diff.cursor = i
+    v.cursor = i
 }

@@ -5,7 +5,7 @@ tool=$1
 case "$tool" in
     braki)
         repo=braki
-        rev=833f9dc4a8b10ef2c902692b710b8c95e9732cab
+        rev=3477b70a3c872e59af9148b3f021472915ba2cf6
         version=0.0.25
         ;;
     drip)
