@@ -54,6 +54,11 @@ def provider(root):
     msg = read()
     prompt = msg["params"]["prompt"][0]["text"]
     assert "Inline reply" in prompt and "+hello()" in prompt and "my private draft" not in prompt
+    comments = json.loads(prompt.rsplit("\n", 1)[1])["comments"]
+    current = next(c for c in comments if c["body"] == "Inline reply")
+    historical = next(c for c in comments if c["outdated"])
+    assert (current["side"], current["line"], current["outdated"]) == ("LEFT", 1, False)
+    assert (historical["side"], historical["line"]) == ("LEFT", 7)
     (root / "called").write_text(prompt)
     line = 200 if (root / "invalid").exists() else 1
     update(json.dumps([dict(path="ui/a.blood", title="Check callers", line=line,
