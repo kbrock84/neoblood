@@ -229,7 +229,15 @@ pub fn workspace_run_key(mut ws: Workspace,mut e: Editor,k: u32) needs { Adapter
             ws.desk.tasks[i].builder.scroll = 0
             return
         }
-        if k == 8 { ws.desk.tasks[i].builder.focused = false; return }
+        if k == 8 {
+            if !ws.desk.tasks[i].draft.insert {
+                ws.desk.tasks[i].draft.command.clear()
+                ws.desk.tasks[i].draft.edit = CommandEdit {}
+                let _ = press(mut ws.desk.tasks[i].draft,ESC)
+            }
+            ws.desk.tasks[i].builder.focused = false
+            return
+        }
         if k == 15 {
             if builder_focused(ws.desk) { insert_text(mut ws.desk.tasks[i].draft,"\n") }
             return

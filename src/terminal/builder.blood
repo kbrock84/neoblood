@@ -102,21 +102,28 @@ pub fn draw_builder(mut g: terminal.Grid,d: Desk,e: Editor,art: bool) {
     } else if t.branches.is_empty() || t.builder.conversation {
         builder_transcript(mut g,t,2,3,w-4,top-3)
     } else {
-        if w >= 108 && h >= 32 {
+        if h < 12 {
+            let selected = t.branches[t.cursor]
+            label(mut g,2,3,w-4,"${selected.name} / ${selected.tool}",GOLD,PANEL)
+            let lines = wrap(selected.output,w,g.width_method,true)
+            for j in 0..std.num.min(top-4,lines.len()) { label(mut g,2,4+j,w-4,lines[j],TEXT,PANEL) }
+        } else if w >= 108 && h >= 32 {
             if !art { run_graph(mut g,t,bottom) }
         } else { builder_list(mut g,t,bottom) }
-        let b = t.branches[t.cursor]
-        let split = w >= 88 && top-bottom >= 4
-        if !split {
-            let reply = builder_answer(t)
-            let recent = if reply.is_empty() { "You  ${t.goal}" } else { "Agent  $reply" }
-            label(mut g,2,3,w-4,recent.replace("\n"," "),TEXT,PANEL)
+        if h >= 12 {
+            let b = t.branches[t.cursor]
+            let split = w >= 88 && top-bottom >= 4
+            if !split {
+                let reply = builder_answer(t)
+                let recent = if reply.is_empty() { "You  ${t.goal}" } else { "Agent  $reply" }
+                label(mut g,2,3,w-4,recent.replace("\n"," "),TEXT,PANEL)
+            }
+            let span = if split { w/2-3 } else { w-4 }
+            label(mut g,2,bottom,span,"${b.name}  /  ${b.tool}",GOLD,PANEL)
+            let lines = wrap(b.output,span+4,g.width_method,true)
+            for j in 0..std.num.min(top-bottom-1,lines.len()) { label(mut g,2,bottom+1+j,span,lines[j],TEXT,PANEL) }
+            if split { builder_transcript(mut g,t,w/2+1,bottom,span,top-bottom) }
         }
-        let span = if split { w/2-3 } else { w-4 }
-        label(mut g,2,bottom,span,"${b.name}  /  ${b.tool}",GOLD,PANEL)
-        let lines = wrap(b.output,span+4,g.width_method,true)
-        for j in 0..std.num.min(top-bottom-1,lines.len()) { label(mut g,2,bottom+1+j,span,lines[j],TEXT,PANEL) }
-        if split { builder_transcript(mut g,t,w/2+1,bottom,span,top-bottom) }
     }
     builder_composer(mut g,d,top)
     let message = if !e.note.is_empty() { e.note.clone() }

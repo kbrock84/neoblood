@@ -128,6 +128,13 @@ def check(root):
         expect("i CHAT", "do not send", absent="INSERT")
         send("i", "Escape")
         expect("NORMAL", "do not send")
+        for partial in ("d", ":mod"):
+            send(partial, "C-h")
+            expect("i CHAT", "do not send")
+            send("i", "word", "Escape")
+            expect("NORMAL", "do not sendword", absent=":modword")
+            send("u")
+            expect("NORMAL", "do not send", absent="sendword")
         send(":q", "Enter")
         expect("Build a workflow", absent="Building")
         send("b")
