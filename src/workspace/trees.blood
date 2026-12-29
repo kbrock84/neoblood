@@ -215,6 +215,10 @@ priv fn previous(mut hub: Hub,mut ws: Workspace,mut e: Editor,close: bool)
     let _ = select_space(mut hub,mut ws,mut e,path,key,"",close)
 }
 
+priv fn parked_buffers(mut item: Parked,cmd: str,root: str) -> bool needs { std.sys.Fs, Linux, std.os.Libc } {
+    all_buffers(mut item.ws,mut item.editor,cmd,root)
+}
+
 pub fn hub_key(mut hub: Hub,mut ws: Workspace,mut e: Editor,k: u32) -> bool
     needs { Adapter, Linux, std.sys.Fs, std.os.Libc } {
     let returning = ws.picker.from_chat
@@ -256,21 +260,41 @@ pub fn hub_key(mut hub: Hub,mut ws: Workspace,mut e: Editor,k: u32) -> bool
         } else if ws.picker.mode.is_empty() { ws.desk.composing = returning; cancel_search(mut ws.desk,last) }
         return true
     }
-    let quitting = k == ENTER && (e.command == ":qa" || e.command == ":qall" || e.command == ":wqa" ||
-        e.command == ":wqall" || e.command == ":xa" || e.command == ":xall")
+    let force = k == ENTER && (e.command == ":qa!" || e.command == ":qall!")
+    let quitting = k == ENTER && !force && quits_all(e.command)
     if quitting {
-        for item in hub.parked {
-            if pending(item.ws,item.editor) { e.command.clear(); e.note = "Pending workspace / Space p o"; return true }
+        for item in mut hub.parked {
+            if !pending(item.ws,item.editor) { continue }
+            if !saves_and_quits(e.command) || busy(item.ws.desk) {
+                e.command.clear()
+                e.note = "Pending workspace / Space p o"
+                return true
+            }
+            let root = item.ws.tree.path.clone()
+            let dir = std.sys.Fs.lstat(root) ?? { e.command.clear(); e.note = "Worktree missing / Space p o"; return true }
+            if root.is_empty() || !(dir.kind is .Dir) || "${dir.dev}:${dir.inode}" != item.ws.tree.identity {
+                e.command.clear()
+                e.note = "Worktree changed / Space p o"
+                return true
+            }
+            if parked_buffers(mut item,e.command,root) {
+                e.command.clear()
+                let name = std.path.OsPath.from_str(root).display_safe()
+                e.note = "${item.editor.note} / $name"
+                return true
+            }
         }
     }
-    let force = k == ENTER && (e.command == ":qa!" || e.command == ":qall!")
     let last_buffer = ws.tabs.is_empty() && (e.command == ":q" || e.command == ":wq" || e.command == ":x")
-    if !hub.parked.is_empty() && k == ENTER && (quitting || last_buffer) && busy(ws.desk) {
+    if (quitting || (!hub.parked.is_empty() && k == ENTER && last_buffer)) && busy(ws.desk) {
         e.command.clear()
-        e.note = "Pending task / :tasks or :q! discard"
+        e.note = if quitting { "Pending task / :tasks or :qa! discard" } else { "Pending task / :tasks or :q! discard" }
         return true
     }
     let keep = workspace_key(mut ws,mut e,k)
+    if !keep && force {
+        for item in mut hub.parked { let _ = parked_buffers(mut item,":qa!","") }
+    }
     if !keep && !quitting && !force && !hub.parked.is_empty() {
         previous(mut hub,mut ws,mut e,true)
         return true

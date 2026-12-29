@@ -31,7 +31,7 @@ In either worktree list, press **x** on a linked checkout. Check the full path a
 
 Neoblood checks the selection again at confirmation. Close open workspaces and buffers in the checkout first. It checks all buffers in this editor and the workspace history lock held by other Neoblood windows. Windows with `NEOBLOOD_HISTORY=0` or an unavailable lock and other applications can still have the folder open. Main checkouts, locked or replaced worktrees, nested repositories, local changes, untracked and ignored files, and index flags that hide changes block removal. Check `git status --ignored` before deciding what to keep. Give a detached commit a branch or tag if no ref keeps it reachable. The browser uses `git worktree remove` without force. Press **Ctrl-R** to refresh after resolving a refusal.
 
-Closing the last buffer with `:q` returns to the previous workspace. `:qa` and `:wqa` stop if another workspace has pending work. Save those buffers in their own workspace first. `:qa!` explicitly discards unsaved work across the editor.
+Closing the last buffer with `:q` returns to the previous workspace. `:qa` checks for pending work everywhere. `:wqa` saves modified files in each open workspace, resolving relative names in their own directories. An external file change, running terminal, unsent chat draft or pending task in another workspace keeps the editor open. Use `Space po` to inspect that workspace. Earlier successful writes stay on disk. `:qa!` explicitly discards unsaved work across the editor.
 
 [![Worktree browser and workspace switching](diagrams/worktrees.braki.svg)](diagrams/worktrees.braki)
 

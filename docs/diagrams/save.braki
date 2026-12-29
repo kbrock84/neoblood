@@ -1,6 +1,6 @@
 diagram[Neoblood   /   Saving files](down dark)
 single = terminal[:w or :wq | Active file](round red 220x74)
-all = terminal[:wa or :wqa | Each modified buffer](round red 220x74)
+all = terminal[:wa here or :wqa across trees | Check each modified buffer](round red 276x74)
 guard = [Check file | Directory and disk version](round purple 236x74)
 plain = file[Ordinary file | Stage complete text](round purple 222x74)
 attrs = file[Extended attributes | Mac clone or Linux user data](round purple 236x74)

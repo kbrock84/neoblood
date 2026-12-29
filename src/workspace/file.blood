@@ -143,18 +143,22 @@ priv fn replace_existing(path: str,raw: str,st: std.sys.Stat) needs { std.sys.Fs
     std.os.sync_dir(dir) ?? fail FileError { message: "Saved, sync failed. Check disk" }
 }
 
-pub fn save_file(mut f: FileBuffer, text: str) needs { std.sys.Fs, std.os.Libc, Linux } fails { FileError } {
+pub fn save_file(mut f: FileBuffer, text: str,root: str = "") needs { std.sys.Fs, std.os.Libc, Linux } fails { FileError } {
     if f.conflict { fail FileError { message: "Disk changed / :w NEW or :e!" } }
     let raw = encode_file(f, text)
     if raw.len() > MAX_FILE_BYTES { fail FileError { message: "Save exceeds 1 MiB limit" } }
-    let parent = pin_parent(f.path)
+    // Parked buffers retain their display paths. Resolve them in their own
+    // checkout without switching the active workspace or its agents.
+    let relative = !root.is_empty() && !std.path.is_abs_in(std.path.host_flavor(),f.path)
+    let target = if relative { "$root/${f.path}" } else { f.path.clone() }
+    let parent = pin_parent(target)
     if parent < 0 { fail FileError { message: "Directory changed / save refused" } }
     defer { Linux.unpin(parent) }
     let identity = directory_id(parent)
     if identity.is_empty() || (!f.directory.is_empty() && f.directory != identity) {
         fail FileError { message: "Directory changed / save refused" }
     }
-    let path = pinned(parent,f.path)
+    let path = pinned(parent,target)
     if f.exists {
         let st = std.sys.Fs.lstat(path) ?? fail FileError { message: "File missing or inaccessible" }
         if !(st.kind is .File) { fail FileError { message: "File type changed" } }
