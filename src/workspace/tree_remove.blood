@@ -1,0 +1,62 @@
+namespace neoblood
+
+@derive(std.Json)
+struct TreeRemoval { path: str, identity: str, branch: str, open_paths: Vec<str> }
+
+priv fn protect_buffer(mut paths: Vec<str>,base: str,e: Editor) {
+    let file = e.file.path.clone()
+    if file.is_empty() { return }
+    paths.push(if file.starts_with("/") { file } else { "$base/$file" })
+}
+
+// A buffer can point inside a different checkout, including through a
+// relative path. The adapter resolves paths before asking Git to remove it.
+priv fn protect_space(mut paths: Vec<str>,ws: Workspace,e: Editor) {
+    paths.push(ws.tree.path.clone())
+    protect_buffer(mut paths,ws.tree.path,e)
+    for tab in ws.tabs { protect_buffer(mut paths,ws.tree.path,tab) }
+}
+
+pub fn removal_key(hub: Hub,mut ws: Workspace,e: Editor,k: u32) -> bool needs { Adapter } {
+    if ws.picker.after == "assign" { return false }
+    if ws.picker.review {
+        if ws.picker.request != 0 { return true }
+        if k == 25 { confirm_removal(hub,mut ws,e) }
+        else {
+            ws.picker.review = false
+            if k == 'x' { let _ = picker_key(mut ws.picker,k) }
+        }
+        return true
+    }
+    if k == 'x' || (k == ENTER && ws.picker.after == "remove") {
+        if ws.picker.request == 0 && ws.picker.index < ws.picker.matches.len() {
+            ws.picker.hint.clear()
+            ws.picker.review = true
+        }
+        return true
+    }
+    if ws.picker.request == 0 { ws.picker.hint.clear() }
+    false
+}
+
+priv fn confirm_removal(hub: Hub,mut ws: Workspace,e: Editor) needs { Adapter } {
+    let paths: Vec<str> = [ws.tree.base.clone()]
+    protect_space(mut paths,ws,e)
+    for item in hub.parked { protect_space(mut paths,item.ws,item.editor) }
+    let pick = ws.picker.rows[ws.picker.matches[ws.picker.index]]
+    let request = TreeRemoval {path:pick.path.clone(),identity:pick.command.clone(),branch:pick.key.clone(),open_paths:move paths}
+    request_removal(mut ws.desk,mut ws.picker,std.json.encode(request))
+}
+
+pub fn removal_reply(mut p: Picker,r: Reply) {
+    if r.tag != "done" && r.tag != "error" && r.tag != "cancelled" { return }
+    p.review = false
+    p.request = 0
+    if r.tag != "done" { p.hint = r.text.clone(); return }
+    // Keep the next checkout under the cursor without another full scan.
+    let index = p.index
+    let _ = p.rows.remove(p.matches[index]) ?? return
+    filter_picker(mut p)
+    if !p.matches.is_empty() { p.index = std.num.min(index,p.matches.len()-1) }
+    p.hint = if p.matches.is_empty() { "Removed / Ctrl-U clear filter" } else { "Removed worktree / branch kept" }
+}
