@@ -9,7 +9,7 @@ pub fn ground(d: Dungeon,p: u64) -> bool {
 }
 
 pub fn volley(d: Dungeon,s: Turn) -> bool {
-    if d.difficulty == "story" || d.depth == 1 || s.hp == 0 || s.rest != 0 { return false }
+    if s.trick > 0 || d.difficulty == "story" || d.depth == 1 || s.hp == 0 || s.rest != 0 { return false }
     let delay = if d.depth < 4 { 8u64 } else if d.depth < 9 { 6u64 } else { 4u64 }
     s.time%delay == delay-1
 }
@@ -20,6 +20,7 @@ pub fn threatened(d: Dungeon,s: Turn,p: u64) -> bool {
 }
 
 priv fn guardian_threat(d: Dungeon,s: Turn,p: u64) -> bool {
+    if d.difficulty == "story" || s.trick > 0 { return false }
     (s.windup && close_to(s.foe,p)) ||
         (volley(d,s) && (p/WIDTH == s.hero/WIDTH || (d.level == HUNTS && p%WIDTH == s.hero%WIDTH)))
 }
@@ -28,17 +29,18 @@ priv fn guardian_threat(d: Dungeon,s: Turn,p: u64) -> bool {
 // a hunter can exchange places with a blocking guardian in a narrow hall.
 priv fn pursue(d: Dungeon) -> u64 {
     let s = d.state
-    if close_to(s.hero,s.foe) { return s.foe }
+    let prey = if s.trick > 0 { s.decoy } else { s.hero }
+    if close_to(prey,s.foe) { return s.foe }
     let seen = Vec.zeroed_u8(AREA)
-    let queue: Vec<u64> = [s.hero]
-    seen[s.hero] = 1
+    let queue: Vec<u64> = [prey]
+    seen[prey] = 1
     let i = 0u64
     while i < queue.len() {
         let p = queue[i]
         i += 1
         for q in [p-1,p+1,p-WIDTH,p+WIDTH] {
             if q == s.foe { return p }
-            if seen[q] == 0 && q != s.rat && q != s.wisp && ground(d,q) && (!s.split || q != s.twin) {
+            if seen[q] == 0 && q != s.hero && q != s.rat && q != s.wisp && ground(d,q) && (!s.split || q != s.twin) {
                 seen[q] = 1
                 queue.push(q)
             }
@@ -51,6 +53,7 @@ pub fn reset_aim(mut d: Dungeon) {
     d.prefix.clear()
     d.count = 0
     d.aim = 0
+    d.block = false
 }
 
 priv fn collect(mut d: Dungeon,p: u64) {
@@ -74,11 +77,19 @@ priv fn collect(mut d: Dungeon,p: u64) {
 
 pub fn take_turn(mut d: Dungeon,dest: u64,action: str,target: u64 = 0) {
     let s = d.state
+    d.deadline = 0
     d.last = s
     d.effect = action.clone()
     d.target = target
     d.message.clear()
     d.state.hero = dest
+    if action == "use" { activate_landmark(mut d) }
+    if action == "warp" || (action == "cut" && d.block) { d.state.mana -= 1 }
+    if action == "yank" {
+        d.state.yanked = true
+        d.state.mana += 2
+        d.message = "Ink yanked!   +2 mana"
+    }
     if action == "drink" {
         d.state.flasks -= 1
         d.state.life += 1
@@ -86,7 +97,7 @@ pub fn take_turn(mut d: Dungeon,dest: u64,action: str,target: u64 = 0) {
     }
     if action == "erase" { d.state.broken = dest-LOCK+1 }
     if action == "cursor" { d.state.cast = true }
-    if action == "moth" || action == "rook" { d.state.mana -= 1 }
+    ally_effect(mut d,action)
     if action == "moth" { collect(mut d,target) }
     if action == "substitute" || (action == "cursor" && target >= LOCK && target < CHEST) {
         d.state.broken = 3
@@ -101,17 +112,18 @@ pub fn take_turn(mut d: Dungeon,dest: u64,action: str,target: u64 = 0) {
     let strike = action == "strike"
     if slice {
         for seal in [s.a,s.b] {
-            if seal != 0 && seal/WIDTH >= d.low && seal/WIDTH <= d.high { collect(mut d,seal) }
+            if seal != 0 && cut_tile(d,seal) { collect(mut d,seal) }
         }
     }
     let lesser = cull(mut d)
     let in_range = s.hp > 0 && ((strike && close_to(dest,s.foe)) ||
-        (slice && s.foe/WIDTH >= d.low && s.foe/WIDTH <= d.high) ||
-        ((action == "rook" || action == "cursor") && target == s.foe))
+        (slice && cut_tile(d,s.foe)) ||
+        ((action == "rook" || action == "cursor" || action == "opencode" || action == "grok") && target == s.foe))
     let hit = s.hp > 0 && in_range && shields(d.state) == 0
     if hit {
-        d.state.hp -= 1
-        d.message = "Hit!   -1 HP   /   staggered"
+        let damage = if action == "grok" { std.num.min(s.hp,2u64) } else { 1u64 }
+        d.state.hp -= damage
+        d.message = if action == "grok" { "Grok!   -$damage HP" } else { "Hit!   -1 HP   /   staggered" }
         if d.state.hp == 0 {
             if rank(d) > 8 && d.state.life < 5 { d.state.life += 1 }
             let tip = ability(rank(d))
@@ -121,9 +133,18 @@ pub fn take_turn(mut d: Dungeon,dest: u64,action: str,target: u64 = 0) {
     else if in_range { d.message = "Shielded! Take the gold seals." }
     else if strike { d.message = "Miss. Step closer first." }
     else if slice && shields(d.state) == shields(s) { d.message = "Miss. Aim at the monster row." }
-    if (!hit && guardian_threat(d,s,dest)) || ambush(d,d.state,dest) {
-        d.state.life -= 1
-        d.message = "Wounded!   -1 life"
+    if d.state.trick == 0 && ((!hit && guardian_threat(d,s,dest)) || ambush(d,d.state,dest)) {
+        if d.state.guard > 0 {
+            d.state.guard -= 1
+            d.message = "Blocked!   ${d.state.guard} guard left"
+        } else if d.state.life == 1 && d.state.charms >= 3 {
+            d.state.charms -= 3
+            d.state.life = 3
+            d.message = "Revived! 3 charms for 3 life"
+        } else {
+            d.state.life -= 1
+            d.message = "Wounded!   -1 life"
+        }
     }
     d.state.time += 1
     d.state.windup = false
@@ -140,14 +161,24 @@ pub fn take_turn(mut d: Dungeon,dest: u64,action: str,target: u64 = 0) {
                 }
             }
         }
-        if hit || s.windup || volley(d,s) {
+        if d.state.trick > 0 {
+            d.state.foe = pursue(d)
+        } else if hit || s.windup || volley(d,s) {
             d.state.rest = if d.depth == 1 { 2u64 } else { 1u64 }
         } else if s.rest > 0 { d.state.rest -= 1 }
-        else if close_to(dest,d.state.foe) { d.state.windup = true }
-        else if d.depth > 8 || (d.depth == 1 && s.time%4 == 3) || (d.depth > 1 && s.time%2 == 1) {
+        else if close_to(dest,d.state.foe) { d.state.windup = d.difficulty != "story" }
+        else if d.depth == 1 && s.time < 12 && dest >= HOME && dest <= HOME+3 &&
+            (s.foe == HOME+6 || s.foe == HOME+6-WIDTH) {
+            // Let the bat circle the opening inscription while the player
+            // reads it. Both perches are in reach from the marked x.
+            if action == "tick" { d.state.foe = if s.foe == HOME+6 { HOME+6-WIDTH } else { HOME+6 } }
+        }
+        else if d.depth > 8 || (action == "tick" && (d.depth > 1 || s.time%2 == 1)) || (d.depth == 1 && s.time%4 == 3) || (d.depth > 1 && s.time%2 == 1) {
             d.state.foe = pursue(d)
         }
     }
+    let decoy = action == "claude" || (action == "opencode" && d.level == 6)
+    if s.trick > 0 && !decoy { d.state.trick -= 1 }
     patrol(mut d)
     reset_aim(mut d)
 }

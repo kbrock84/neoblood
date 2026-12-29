@@ -1,0 +1,65 @@
+namespace neoblood
+
+// Preview and resolution share tile bounds. A visual line spans every
+// column, while a block is anchored at the hunter and stays on camera.
+pub fn aiming_at(d: Dungeon,p: u64) -> bool {
+    if d.aim == 0 { return false }
+    let row = d.state.hero/WIDTH
+    let col = d.state.hero%WIDTH
+    if p/WIDTH < std.num.min(row,d.aim) || p/WIDTH > std.num.max(row,d.aim) { return false }
+    !d.block || (p%WIDTH >= std.num.min(col,d.column) && p%WIDTH <= std.num.max(col,d.column))
+}
+
+pub fn cut_tile(d: Dungeon,p: u64) -> bool {
+    p/WIDTH >= d.low && p/WIDTH <= d.high && p%WIDTH >= d.left && p%WIDTH <= d.right
+}
+
+pub fn cut_area(mut d: Dungeon,row: u64) {
+    let s = d.state
+    let col = s.hero%WIDTH
+    d.low = std.num.min(s.hero/WIDTH,row)
+    d.high = std.num.max(s.hero/WIDTH,row)
+    d.left = if d.block { std.num.min(col,d.column) } else { 0u64 }
+    d.right = if d.block { std.num.max(col,d.column) } else { WIDTH-1 }
+    if d.block {
+        if s.mana == 0 { d.message = "Need mana   y to harvest ink"; return }
+        let hit = (s.hp > 0 && cut_tile(d,s.foe)) || (s.a != 0 && cut_tile(d,s.a)) ||
+            (s.b != 0 && cut_tile(d,s.b)) || (s.rat != 0 && cut_tile(d,s.rat)) || (s.wisp != 0 && cut_tile(d,s.wisp))
+        if !hit { d.message = "Aim at a foe or seal"; return }
+    }
+    take_turn(mut d,s.hero,"cut")
+}
+
+pub fn visual_key(mut d: Dungeon,k: u32,n: u64) {
+    let s = d.state
+    let row = s.hero/WIDTH
+    let end = d.aim*WIDTH+d.column
+    d.message.clear()
+    if k == 'd' { cut_area(mut d,d.aim); return }
+    if k == 'y' {
+        if s.yanked { d.message = "Ink spent this floor"; return }
+        for y in std.num.min(row,d.aim)..std.num.max(row,d.aim)+1 {
+            for x in 1..WIDTH-1 {
+                let p = y*WIDTH+x
+                if aiming_at(d,p) && carved(d,p) { take_turn(mut d,s.hero,"yank"); return }
+            }
+        }
+        d.message = "Select at least one letter"
+        return
+    }
+    if k == 'c' {
+        if s.mana == 0 { d.message = "Need mana   y to harvest ink"; return }
+        if !ground(d,end) || end == s.hero || (end == s.foe && s.hp > 0) {
+            d.message = "Choose an open tile"
+            return
+        }
+        take_turn(mut d,end,"warp")
+        return
+    }
+    for _ in 0..n {
+        if k == 'j' && d.aim < HEIGHT-2 && d.aim < row+2 { d.aim += 1 }
+        if k == 'k' && d.aim > 1 && d.aim+2 > row { d.aim -= 1 }
+        if d.block && k == 'h' && d.column > 1 && d.column > origin(d)%WIDTH { d.column -= 1 }
+        if d.block && k == 'l' && d.column < WIDTH-2 && d.column < origin(d)%WIDTH+14 { d.column += 1 }
+    }
+}

@@ -1,0 +1,82 @@
+namespace neoblood
+
+// Four short pages fit the smallest 36 x 10 terminal without scrolling.
+pub fn field_help(mut g: terminal.Grid,d: Dungeon) {
+    let s = d.state
+    let names = ["MOVEMENT","SPELLS","SECRETS","AGENTS"]
+    let x = (g.cols-std.num.min(42u64,g.cols))/2
+    let y = (g.rows-10)/2
+    let w = g.cols-x
+    let title = names[d.guide]
+    label(mut g,x,y,w,"HUNT   /   $title   ${d.guide+1}/4   PAUSED",ROSE,PANEL)
+    let lines = match d.guide {
+        0 => [
+            "h left   j down   k up   l right",
+            "3l run three right   Enter wait",
+            "w next word   e end   b back",
+            "fx find x right   Fx left",
+            "tx stop short   ; repeat   , flip",
+            "Gold first! Take W A H * seals.",
+            "x hit near M   dodge red tiles",
+            "Kill M, reach >, Enter descends"
+        ],
+        1 => [
+            "v   aim a block with h j k l",
+            "d   cut foes and seals   1 mana",
+            "c   warp to cursor       1 mana",
+            "y   yank ink for +2 mana once",
+            "Lv4 dd   cut row   Lv6 Vjd two",
+            "Lv5 /hex Enter   n N portals",
+            "Lv7 Ctrl-W v twin   Ctrl-W w swap",
+            "Lv8 u   rewind once per floor"
+        ],
+        2 => [
+            "Enter on % well   heal + mana",
+            "Enter on ^ bell   banish r and o",
+            "Enter on ? relic   3 revive you",
+            "f+ pack flask   p drink   m route",
+            ":1 gallery   $ to HEX   dw break",
+            "l loot   :4 home   :cast cursor",
+            ":set difficulty=story for practice",
+            "P pause   q quit   a agents"
+        ],
+        _ => [
+            "3   GPT        Block 2 hits",
+            "4   Grok       Blast all for 2",
+            "5   Claude     Decoy for 4 beats",
+            "6   OpenCode   ${patch_name(d.level)}",
+            "1   Rook       Hit nearest foe",
+            "2   Moth       Fetch seal or loot",
+            "MANA ${s.mana}   1 per cast   6 free",
+            if s.patched { "OpenCode spent for this floor" } else { "OpenCode ready   once per floor" }
+        ]
+    }
+    for i in 0..lines.len() {
+        let selected = d.guide == 3 && i == d.choice
+        let bg = if selected { LINE } else { PANEL }
+        let ink = if selected { GOLD } else if i%2 == 0 { TEXT } else { MINT }
+        if selected {
+            fill(mut g,x,y+1+i,std.num.min(36u64,w),1,bg)
+            label(mut g,x,y+1+i,1,">",ink,bg)
+        }
+        label(mut g,x+1,y+1+i,w-1,lines[i],ink,bg)
+    }
+    let footer = if d.guide == 3 { "j/k Enter cast   h/l pages   Esc" } else { "h/l pages   a agents   ? close" }
+    label(mut g,x,y+9,w,footer,GOLD,PANEL)
+}
+
+test "the spellbook cursor follows j and k without colour" {
+    let g = terminal.new_grid(36,10)
+    let d = dungeon(1)
+    for k in "ajk".chars() {
+        play(mut d,k)
+        terminal.clear(mut g)
+        field_help(mut g,d)
+        let selected = if k == 'j' { 2u64 } else { 1u64 }
+        for row in 1..7u64 {
+            assert (terminal.cell_text(g,0,row) == ">") == (row == selected)
+        }
+    }
+    play(mut d,ENTER)
+    assert d.state.guard == 2
+}

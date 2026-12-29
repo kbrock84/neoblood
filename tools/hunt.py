@@ -2,16 +2,57 @@
 from pathlib import Path
 from shlex import quote
 from tempfile import TemporaryDirectory
+from time import sleep
 
 import extensions as editor
 from extensions import tm, send, expect, repo
+
+
+def live_clock():
+    # The real terminal host must wake itself even with animations disabled.
+    send("Space", "t")
+    first = expect("TURN 0", "Vesper Bat", "a agents", "P pause")
+    second = expect("TURN 1", timeout=4)
+    assert first.splitlines()[4:20] != second.splitlines()[4:20]
+    send("P")
+    expect("PAUSED", "TURN 1")
+    sleep(1.8)
+    expect("PAUSED", "TURN 1")
+    send("P", "a")
+    expect("GPT", "Claude", "Grok", "OpenCode ready")
+    send("3")
+    expect("GUARD 2", "MANA 0", "TURN 2")
+    send("vly")
+    expect("Ink yanked", "MANA 2", "TURN 3")
+    send("v6l")
+    expect("VISUAL", "y yank", "TURN 3")
+    sleep(1.8)
+    expect("VISUAL", "TURN 3")
+    send("Escape")
+    expect("TURN 3", absent="VISUAL")
+    send("j")
+    expect("Enter   % well")
+    send("Enter")
+    expect("Well", "MANA 3")
+    send("k", "Space", "a5")
+    expect("DECOY 4", "MANA 2")
+    send("a6")
+    expect("Treasure!", "MANA 4")
+    send("a")
+    expect("OpenCode spent")
+    send("Escape")
+    expect("TURN 8", absent="OpenCode spent")
+    send("a4")
+    expect("SLAIN", "MANA 3")
+    send("q")
+    expect("unsaved untouched", absent="BLOOD HUNT")
 
 
 def explore():
     send("5", "Space", "t")
     expect("Vesper Bat", "SEALS 0", "TURN 0", "LIFE 5/5")
     send("?")
-    expect("Gold first", "No timer")
+    expect("Gold first", "PAUSED", "h/l pages", "a agents")
     send("Escape")
     expect("TURN 0")
     send("m")
@@ -26,8 +67,13 @@ def explore():
     expect("unsaved untouched")
     send(":Tutor", "Enter")
     expect("TURN 1", "In reach")
-    send("Enter")
-    expect("LIFE 4/5")
+    # Terminals with focus reporting pause an incoming attack. The
+    # telegraph survives focus return, then the bat strikes with no key.
+    tm("send-keys", "-H", "1b", "5b", "4f")
+    sleep(2.3)
+    expect("TURN 1", "In reach", "LIFE 5/5")
+    tm("send-keys", "-H", "1b", "5b", "49")
+    expect("LIFE 4/5", "TURN 2", timeout=4)
     send(*["Enter"] * 16)
     expect("FALLEN")
     send("u")
@@ -81,6 +127,7 @@ def play(root):
         expect("NORMAL", "untouched")
         send("iunsaved ", "Escape")
         expect("NORMAL", "unsaved untouched")
+        live_clock()
         explore()
         send(":Tutor", "Enter", ":e second.txt", "Enter", ":e third.txt", "Enter")
         expect("third.txt")
@@ -188,4 +235,4 @@ if __name__ == "__main__":
     with TemporaryDirectory() as tmp:
         editor.root = Path(tmp)
         play(editor.root)
-    print("Procedural floors, eight drills, death, new run, resume, level up and unsaved buffer passed.")
+    print("Live Hunt, focus pause, summons, visual spells, floors, eight drills and unsaved buffer passed.")

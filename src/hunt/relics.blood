@@ -1,0 +1,42 @@
+namespace neoblood
+
+// Unused landmarks live in Turn. Rewind restores each one along with its
+// reward. No object mutates the blocked tiles or cached floor underneath.
+pub fn landmark_mark(s: Turn,p: u64) -> u32 {
+    if p == 0 { return 0 }
+    if p == s.well { return '%' }
+    if p == s.bell { return '^' }
+    if p == s.relic { return '?' }
+    0
+}
+
+pub fn activate_landmark(mut d: Dungeon) {
+    let s = d.state
+    if s.hero == s.well {
+        d.state.well = 0
+        d.state.life = std.num.min(5u64,s.life+2)
+        d.state.mana += 1
+        d.message = "Well   +1 mana   +${d.state.life-s.life} life"
+    } else if s.hero == s.bell {
+        d.state.bell = 0
+        d.state.rat = 0
+        d.state.wisp = 0
+        d.state.guard += 1
+        d.message = "Bell! Prowlers gone   +1 guard"
+    } else if s.hero == s.relic {
+        d.state.relic = 0
+        d.state.charms += 1
+        let prize = (d.seed%7+d.depth+s.relic)%3
+        if prize == 0 {
+            d.state.flasks += 2
+            d.message = "Relic! +1 charm   +2 flasks"
+        } else if prize == 1 {
+            d.state.mana += 2
+            d.message = "Relic! +1 charm   +2 mana"
+        } else {
+            d.state.guard += 2
+            d.message = "Relic! +1 charm   +2 guard"
+        }
+        if d.state.charms%3 == 0 { d.message = "Three charms! Revive ready." }
+    }
+}

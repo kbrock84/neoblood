@@ -1,0 +1,83 @@
+namespace neoblood
+
+// All providers here are local spell names. Picker and Ex invocations
+// share the same checks so a failed cast never spends mana or a turn.
+pub fn patch_name(level: u64) -> str {
+    match level {
+        1 => "Unlock + loot HEX",
+        2 => "Break seals + flask",
+        3 => "Full heal + guard",
+        4 => "Strike + guard",
+        5 => "Warp to seal or >",
+        6 => "Banish + distract",
+        7 => "Swap with twin",
+        _ => "Break seals + hit"
+    }
+}
+
+pub fn agent_command(mut d: Dungeon,cmd: str) -> bool {
+    let s = d.state
+    if cmd == ":summon opencode" {
+        if s.patched { d.message = "OpenCode spent this floor."; return true }
+        let dest = s.hero
+        if d.level == 5 { dest = if s.a != 0 { s.a } else if s.b != 0 { s.b } else { d.stairs } }
+        if d.level == 7 {
+            if s.twin == s.hero { d.message = "Step off the twin stone"; return true }
+            dest = s.twin
+        }
+        let target = if d.level == 1 { CHEST } else if d.level == 4 || d.level == 8 { s.foe } else { 0u64 }
+        take_turn(mut d,dest,"opencode",target)
+        return true
+    }
+    let action = if cmd == ":summon gpt" { "gpt" } else if cmd == ":summon grok" { "grok" }
+        else if cmd == ":summon claude" { "claude" } else { return false }
+    if s.mana == 0 { d.message = "Need mana. vly or :1 for HEX"; return true }
+    if action == "grok" && (s.hp == 0 || shields(s) > 0) && s.rat == 0 && s.wisp == 0 {
+        d.message = "Grok needs an exposed foe."
+        return true
+    }
+    let target = if action != "grok" { 0u64 } else if s.hp > 0 && shields(s) == 0 { s.foe }
+        else if s.rat != 0 { s.rat } else { s.wisp }
+    take_turn(mut d,s.hero,action,target)
+    true
+}
+
+priv fn distract(mut d: Dungeon) {
+    d.state.trick = 4
+    d.state.decoy = d.state.hero
+    d.state.windup = false
+}
+
+pub fn ally_effect(mut d: Dungeon,action: str) {
+    if action == "opencode" {
+        d.state.patched = true
+        let skill = patch_name(d.level)
+        d.message = "OpenCode   $skill"
+        match d.level {
+            1 => {
+                d.state.broken = 3
+                if !d.state.looted { collect(mut d,CHEST) } else { d.state.mana += 1; d.message = "OpenCode   +1 mana" }
+            },
+            2 => { d.state.a = 0; d.state.b = 0; d.state.flasks += 1 },
+            3 => { d.state.life = 5; d.state.guard += 1 },
+            4 => { d.state.guard += 1 },
+            6 => { d.state.rat = 0; d.state.wisp = 0; distract(mut d) },
+            7 => { d.state.split = true; d.state.twin = d.last.hero },
+            8 => { d.state.a = 0; d.state.b = 0 },
+            _ => ()
+        }
+        return
+    }
+    if action == "gpt" {
+        d.state.guard += 2
+        d.message = "GPT   +2 guard"
+    } else if action == "claude" {
+        distract(mut d)
+        d.message = "Claude   decoy for 4 beats"
+    } else if action == "grok" {
+        d.state.rat = 0
+        d.state.wisp = 0
+        d.message = "Grok   prowlers swept away!"
+    } else if action != "rook" && action != "moth" { return }
+    d.state.mana -= 1
+}

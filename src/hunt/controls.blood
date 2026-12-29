@@ -44,8 +44,23 @@ priv fn twin(mut d: Dungeon,k: u32) {
 
 pub fn play(mut d: Dungeon,k: u32) {
     if d.atlas { d.atlas = false; return }
-    if d.help { d.help = false; return }
-    if k == '?' && d.prefix.is_empty() { d.help = true; return }
+    if d.paused {
+        if k == 'P' || k == ESC { d.paused = false }
+        return
+    }
+    if !d.help && d.state.life > 0 && d.prefix.is_empty() && k == 'P' {
+        d.paused = true
+        reset_aim(mut d)
+        return
+    }
+    if d.help { guide_key(mut d,k); return }
+    if (k == '?' || k == 'a') && d.prefix.is_empty() && d.aim == 0 {
+        d.help = true
+        d.guide = if k == 'a' { 3u64 } else { 0u64 }
+        d.choice = 0
+        reset_aim(mut d)
+        return
+    }
     if k == 'm' && d.prefix.is_empty() { d.atlas = true; return }
     if k == ESC { reset_aim(mut d); d.message.clear(); return }
     let s = d.state
@@ -53,11 +68,13 @@ pub fn play(mut d: Dungeon,k: u32) {
         if k == ENTER || k == 'R' { d = dungeon(1,std.perf.now_ns()) }
         return
     }
-    if k == ENTER && s.hp == 0 && s.hero == d.stairs && d.prefix.is_empty() {
+    if k == ENTER && s.hp == 0 && d.aim == 0 && s.hero == d.stairs && d.prefix.is_empty() {
         let difficulty = d.difficulty.clone()
         d = dungeon(d.depth+1,d.seed,s.life)
         d.difficulty = move difficulty
         d.state.flasks = s.flasks
+        d.state.charms = s.charms
+        d.last = d.state
         return
     }
     if d.prefix.starts_with("/") {
@@ -69,8 +86,9 @@ pub fn play(mut d: Dungeon,k: u32) {
         return
     }
     let skill = rank(d)
-    if k == 'u' && skill >= 8 && d.prefix.is_empty() && s.hp > 0 {
+    if k == 'u' && skill >= 8 && d.aim == 0 && d.prefix.is_empty() && s.hp > 0 {
         if !d.rewind || s.time == 0 { d.message = "No rewind left"; return }
+        d.deadline = 0
         d.state = d.last
         d.effect = "rewind"
         d.rewind = false
@@ -79,39 +97,35 @@ pub fn play(mut d: Dungeon,k: u32) {
         return
     }
     let row = s.hero/WIDTH
-    if d.aim != 0 {
-        if k == 'j' && d.aim < HEIGHT-2 && d.aim < row+2 { d.aim += 1 }
-        if k == 'k' && d.aim > 1 && d.aim+2 > row { d.aim -= 1 }
-        if k == 'd' {
-            d.low = std.num.min(row,d.aim)
-            d.high = std.num.max(row,d.aim)
-            take_turn(mut d,s.hero,"cut")
-        }
-        return
-    }
     if (k >= '1' || (k == '0' && d.count > 0)) && k <= '9' && d.prefix.is_empty() {
         d.count = std.num.min(WIDTH-2,d.count*10+(k-'0').to_u64())
         return
     }
     let n = std.num.max(d.count,1u64)
+    if d.aim != 0 {
+        d.count = 0
+        visual_key(mut d,k,n)
+        return
+    }
     let prefix = std.mem.take(mut d.prefix)
     d.count = 0
     if gallery_key(mut d,k,n,prefix) { return }
     if prefix == "Ctrl-W" { twin(mut d,k); return }
-    if prefix == "f" || prefix == "F" { line_move(mut d,prefix.byte(0).to_u32(),k,n); return }
-    let can_cut = s.hp > 0 && skill >= 4
+    if find_motion(prefix) { line_move(mut d,prefix.byte(0).to_u32(),k,n); return }
+    let can_cut = skill >= 4
     if prefix == "d" {
         // A locked gate accepts dw before the row attack is unlocked.
         if !can_cut { d.message = "Use dw to break the HEX wall."; return }
         if k == 'd' {
-            d.low = row
-            d.high = row
-            take_turn(mut d,s.hero,"cut")
+            cut_area(mut d,row)
         } else { d.message = "dd cuts across your row" }
         return
     }
     if k == 'h' || k == 'j' || k == 'k' || k == 'l' { walk(mut d,k,n) }
-    else if k == ENTER { take_turn(mut d,s.hero,"wait") }
+    else if k == ENTER {
+        let action = if landmark_mark(s,s.hero) != 0 { "use" } else { "wait" }
+        take_turn(mut d,s.hero,action)
+    }
     else if k == 'x' { take_turn(mut d,s.hero,"strike") }
     else if skill >= 7 && k == 23 { d.prefix = "Ctrl-W" }
     else if k == 'w' || k == 'b' || k == 'e' { line_move(mut d,k,0,n) }
@@ -120,10 +134,17 @@ pub fn play(mut d: Dungeon,k: u32) {
         else if s.life == 5 { d.message = "Full life. Flask saved." }
         else { take_turn(mut d,s.hero,"drink") }
     }
-    else if k == 'f' || k == 'F' { d.prefix = std.text.from_scalar(k); d.count = if n > 1 { n } else { 0u64 } }
+    else if k == '0' || k == '$' { line_edge(mut d,k) }
+    else if k == ';' || k == ',' { repeat_find(mut d,k,n) }
+    else if k == 'f' || k == 'F' || k == 't' || k == 'T' { d.prefix = std.text.from_scalar(k); d.count = if n > 1 { n } else { 0u64 } }
     else if can_cut && k == 'd' { d.prefix = "d" }
     else if skill >= 5 && k == '/' { d.prefix = "/" }
     else if s.searched && (k == 'n' || k == 'N') { portal(mut d,k == 'n',n) }
-    else if s.hp > 0 && skill >= 6 && k == 'V' { d.aim = row }
+    else if k == 'v' || (skill >= 6 && k == 'V') {
+        d.message.clear()
+        d.aim = row
+        d.column = s.hero%WIDTH
+        d.block = k == 'v'
+    }
     else { d.message = "Press ? for your moves" }
 }

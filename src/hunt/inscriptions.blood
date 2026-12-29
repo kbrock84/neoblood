@@ -48,7 +48,7 @@ priv fn engrave_run(mut d: Dungeon,start: u64,width: u64,stride: u64) {
 }
 
 priv fn free_slab(d: Dungeon,p: u64) -> bool {
-    if tile(d,p) != '.' || in_gallery(p) || p == d.stairs || p == d.state.vial || ward(d.state,p) { return false }
+    if landmark_mark(d.state,p) != 0 || tile(d,p) != '.' || in_gallery(p) || p == d.stairs || p == d.state.vial || ward(d.state,p) { return false }
     // Patrol beats and pickups need clear footing after the actors leave.
     if tile_gap(p,d.rat_nest) <= 1 || tile_gap(p,d.wisp_nest) <= 1 { return false }
     if d.depth == 1 {

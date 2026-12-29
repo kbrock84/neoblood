@@ -19,6 +19,10 @@ test "every chamber and reward is reachable without special commands" {
                 }
             }
         }
+        for p in [s.well,s.bell,s.relic] {
+            assert p != 0 && seen[p] == 1 && tile(d,p) == '.' && floor_letter(d,p) == 0
+            assert !ward(s,p) && floor_mark(d,p) == landmark_mark(s,p)
+        }
         for p in [d.stairs,s.foe,s.vial,s.twin,s.a,s.b,VERSE,LOCK-1,s.rat,s.wisp] { assert p == 0 || seen[p] == 1 }
         for p in 0..AREA { assert !ground(d,p) || seen[p] == 1 }
     }
@@ -402,7 +406,8 @@ test "the opening always has code and the five-wide verse never repeats a line" 
     let d = dungeon(1)
     let lines = ["GHOST","RUN()","CLOSE","EYES!"]
     let rows = [2u64,3,5,6]
-    // Model a room exactly five tiles wide independently of the map seed.
+    // Model a room exactly five tiles wide with no well on its writing.
+    d.state.well = 0
     for y in rows {
         for x in 2..9u64 {
             d.tiles[y*WIDTH+x] = if x == 2 || x == 8 { 35u8 } else { 46u8 }

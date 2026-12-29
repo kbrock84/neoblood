@@ -1,0 +1,49 @@
+namespace neoblood
+
+pub fn summon_options(mut p: Picker) {
+    p.rows.push(.{key:"a3",title:"GPT / Guard",detail:"Block two hits",command:":summon gpt"})
+    p.rows.push(.{key:"a4",title:"Grok / Storm",detail:"Blast exposed foes for 2 HP",command:":summon grok"})
+    p.rows.push(.{key:"a5",title:"Claude / Decoy",detail:"Distract enemies for four beats",command:":summon claude"})
+    p.rows.push(.{key:"a6",title:"OpenCode / Patch",detail:"Free floor special",command:":summon opencode"})
+    p.rows.push(.{key:"a1",title:"Summon Rook",detail:"Hit nearest unshielded foe",command:":summon rook"})
+    p.rows.push(.{key:"a2",title:"Summon Moth",detail:"Collect a seal, chest or flask",command:":summon moth"})
+}
+
+pub fn guide_key(mut d: Dungeon,k: u32) {
+    if k == ESC || k == '?' || k == 'q' { d.help = false; return }
+    if k == 'a' { d.guide = 3; return }
+    if k == 'h' || k == 'l' {
+        d.guide = (d.guide+if k == 'l' { 1u64 } else { 3u64 })%4
+        return
+    }
+    if d.guide != 3 { return }
+    if k == 'j' { d.choice = (d.choice+1)%6; return }
+    if k == 'k' { d.choice = (d.choice+5)%6; return }
+    let options = Picker {}
+    summon_options(mut options)
+    for i in 0..options.rows.len() {
+        let choice = options.rows[i]
+        if choice.key.byte(1).to_u32() == k || (k == ENTER && d.choice == i) {
+            d.help = false
+            let _ = hunt_command(mut d,choice.command)
+            return
+        }
+    }
+}
+
+pub fn lesson(d: Dungeon) -> str {
+    let s = d.state
+    if d.paused { return "PAUSED   P or Esc to resume" }
+    if d.aim != 0 {
+        if !d.message.is_empty() { return d.message.clone() }
+        if d.count > 0 { return "VISUAL   ${d.count}_   h j k l" }
+        if d.block { return "VISUAL   h j k l aim   Esc cancel" }
+        return "VISUAL LINE   j/k extend   d cut"
+    }
+    if d.prefix == "d" { return "d cut row   w break HEX   Esc stop" }
+    if d.prefix == "Ctrl-W" { return "v raise twin   w swap   h/l side" }
+    if s.hero == s.well { return "Enter   % well   heal + mana" }
+    if s.hero == s.bell { return "Enter   ^ bell   banish r o" }
+    if s.hero == s.relic { return "Enter   ? relic   claim a charm" }
+    ""
+}

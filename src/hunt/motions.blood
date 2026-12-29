@@ -14,9 +14,16 @@ pub fn write_floor(mut d: Dungeon,p: u64,text: str,stride: u64 = 1) {
     }
 }
 
+// Keep the hunter's own letter in its word until the hunter steps off it.
+priv fn hides_mark(s: Turn,p: u64) -> bool {
+    p == s.rat || p == s.wisp || (s.hp > 0 && p == s.foe) || (s.split && s.twin == p) ||
+        (s.trick > 0 && p == s.decoy && p != s.hero)
+}
+
 pub fn floor_mark(d: Dungeon,p: u64) -> u32 {
     let s = d.state
-    if !ground(d,p) || p == s.rat || p == s.wisp || (s.hp > 0 && p == s.foe) || (s.split && s.twin == p) { return 0 }
+    if !ground(d,p) || hides_mark(s,p) { return 0 }
+    if landmark_mark(s,p) != 0 { return landmark_mark(s,p) }
     if p == d.stairs { return '>' }
     if p == s.vial { return '+' }
     if p == CHEST && !s.looted { return 'C' }
@@ -41,8 +48,12 @@ priv fn word_start(d: Dungeon,p: u64) -> bool {
     floor_mark(d,p) != 0 && !same_word(d,p,p-1)
 }
 
-pub fn line_target(d: Dungeon,k: u32,ch: u32,count: u64) -> u64 {
-    let forward = k != 'b' && k != 'F'
+pub fn find_motion(prefix: str) -> bool {
+    prefix == "f" || prefix == "F" || prefix == "t" || prefix == "T"
+}
+
+pub fn line_target(d: Dungeon,k: u32,ch: u32,count: u64,repeat: bool = false) -> u64 {
+    let forward = k != 'b' && k != 'F' && k != 'T'
     let p = d.state.hero
     let left = p-p%WIDTH+origin(d)%WIDTH
     let right = left+14
@@ -52,7 +63,8 @@ pub fn line_target(d: Dungeon,k: u32,ch: u32,count: u64) -> u64 {
         if !ground(d,p) { break }
         let mark = floor_mark(d,p)
         if mark == 0 { continue }
-        let hit = if k == 'f' || k == 'F' { mark == ch }
+        if repeat && (k == 't' || k == 'T') && tile_gap(p,d.state.hero) == 1 { continue }
+        let hit = if k == 'f' || k == 'F' || k == 't' || k == 'T' { mark == ch }
             else if k == 'e' { !same_word(d,p,p+1) }
             else { word_start(d,p) }
         if !hit { continue }
@@ -68,7 +80,7 @@ pub fn motion_glow(d: Dungeon,p: u64) -> bool {
     let mark = floor_mark(d,p)
     if mark == 0 { return false }
     let n = std.num.max(d.count,1u64)
-    if d.prefix == "f" || d.prefix == "F" {
+    if find_motion(d.prefix) {
         return line_target(d,d.prefix.byte(0).to_u32(),mark,n) == p
     }
     if !d.prefix.is_empty() { return false }
@@ -76,13 +88,40 @@ pub fn motion_glow(d: Dungeon,p: u64) -> bool {
     line_target(d,'w',0,n) == p || line_target(d,'e',0,n) == p
 }
 
-pub fn line_move(mut d: Dungeon,k: u32,ch: u32,count: u64) {
-    let p = line_target(d,k,ch,count)
+pub fn line_edge(mut d: Dungeon,k: u32) {
+    let p = d.state.hero
+    loop {
+        let next = if k == '0' { p-1 } else { p+1 }
+        if !visible_tile(d,next) || !ground(d,next) || (next == d.state.foe && d.state.hp > 0) { break }
+        p = next
+    }
+    if p != d.state.hero { take_turn(mut d,p,"blink") }
+}
+
+pub fn repeat_find(mut d: Dungeon,k: u32,count: u64) {
+    if d.find_key == 0 { d.message = "Try fx to find x first"; return }
+    let key = if k == ';' { d.find_key } else {
+        match d.find_key { 'f' => 'F', 'F' => 'f', 't' => 'T', _ => 't' }
+    }
+    let ch = d.find_char
+    line_move(mut d,key,ch,count,true)
+}
+
+pub fn line_move(mut d: Dungeon,k: u32,ch: u32,count: u64,repeat: bool = false) {
+    let p = line_target(d,k,ch,count,repeat)
     if p == 0 {
-        d.message = if k == 'f' { "No such mark in view to the right." }
-            else if k == 'F' { "No such mark in view to the left." }
+        d.message = if k == 'f' || k == 't' { "No such mark in view to the right." }
+            else if k == 'F' || k == 'T' { "No such mark in view to the left." }
             else { "No word in view. Walk or change row." }
         return
     }
+    if !repeat && ch != 0 {
+        d.find_key = k
+        d.find_char = ch
+    }
+    if k == 't' { p -= 1 }
+    if k == 'T' { p += 1 }
+    if p == d.state.hero { d.message = "Already beside it"; return }
+    if p == d.state.foe && d.state.hp > 0 { d.message = "Blocked by M"; return }
     take_turn(mut d,p,"blink")
 }

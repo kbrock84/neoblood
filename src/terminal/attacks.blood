@@ -96,7 +96,16 @@ priv fn spell(mut c: render.blood.Canvas,level: u64,source: render.blood.V2,aim:
 priv fn rune(mut c: render.blood.Canvas,d: Dungeon,p: u64,at: render.blood.V2) {
     let id = tile(d,p)
     let gold = ward(d.state,p)
-    if p == d.stairs {
+    if landmark_mark(d.state,p) != 0 {
+        c.disc(at,9.0,0x9c68ff,0.30)
+        if p == d.state.well {
+            stamp(mut c,at,["....C....","..c.w.c..","...cCc...","l.......l","lCCCCCCCl","blccicclb",".bbllbbb.","..bbubb.."])
+        } else if p == d.state.bell {
+            stamp(mut c,at,["...aga...","..gyyga..",".agwyggg.",".agwyggg.",".aggyggg.","agyyyyygg",".........","....g...."])
+        } else {
+            stamp(mut c,at,["...g...","..gCg..",".gCwCg.","gCwwwCg",".gCwCg.","..gCg..","...g..."])
+        }
+    } else if p == d.stairs {
         dotbox(mut c,at.x-8.0,at.y-8.0,16.0,16.0,0x09070c)
         for i in 0..4u64 {
             let drop = (i*3).to_f64()
@@ -122,7 +131,7 @@ priv fn rune(mut c: render.blood.Canvas,d: Dungeon,p: u64,at: render.blood.V2) {
 
 priv fn marked(mut c: render.blood.Canvas,d: Dungeon,p: u64,at: render.blood.V2) {
     let s = d.state
-    let aimed = d.aim > 0 && p/WIDTH >= std.num.min(s.hero/WIDTH,d.aim) && p/WIDTH <= std.num.max(s.hero/WIDTH,d.aim)
+    let aimed = aiming_at(d,p)
     let danger = threatened(d,s,p)
     if aimed || danger {
         let ink = if aimed { GOLD } else { CRIMSON }
@@ -132,6 +141,7 @@ priv fn marked(mut c: render.blood.Canvas,d: Dungeon,p: u64,at: render.blood.V2)
         }
     }
     rune(mut c,d,p,at)
+    if aimed && p == d.aim*WIDTH+d.column { c.ring(at,8.0,1.6,GOLD,1.0) }
     if motion_glow(d,p) { light_mark(mut c,d,p,at) }
     if danger {
         stamp(mut c,at.plus(point(7.0,-5.0)),["ww","ww","ss","..","ww"])
@@ -148,11 +158,11 @@ pub fn room_frame(mut c: render.blood.Canvas,d: Dungeon,ms: u64,cam: Camera,smal
     let live = ms < ATTACK_MS && d.effect != "rewind" && !d.effect.is_empty()
     let hit = live && s.hp < last.hp
     let wave = volley(d,last)
-    let cast = live && !hit && (wave || last.windup)
+    let cast = live && !hit && s.trick == 0 && (wave || last.windup)
     let t = ms.to_f64()/ATTACK_MS.to_f64()
     let old = center_of(cam,last.hero)
     let dest = center_of(cam,s.hero)
-    let blink = live && (d.effect == "blink" || d.effect == "search" || d.effect == "swap")
+    let blink = live && (d.effect == "blink" || d.effect == "warp" || d.effect == "search" || d.effect == "swap")
     let player = cam.hero.minus(cam.eye)
     if blink {
         let leap = (render.blood.unit_value(t*1.25)*3.14159).sin()
@@ -193,7 +203,7 @@ pub fn room_frame(mut c: render.blood.Canvas,d: Dungeon,ms: u64,cam: Camera,smal
             continue
         }
         let at = center_of(cam,next)
-        let lunge = live && prowling(d,last) && close_to(prev,last.hero)
+        let lunge = live && s.trick == 0 && prowling(d,last) && close_to(prev,last.hero)
         if lunge { at = along(at,old,(t*3.14).sin()*0.72) }
         else if live { at = along(center_of(cam,prev),at,t*2.5) }
         prowler(mut c,at,rat,lunge || prowling(d,s),s.hero%WIDTH < next%WIDTH)
@@ -202,8 +212,8 @@ pub fn room_frame(mut c: render.blood.Canvas,d: Dungeon,ms: u64,cam: Camera,smal
         for j in d.low..d.high+1 {
             let y = center_of(cam,j*WIDTH).y
             let r = (t*760.0).min(300.0)
-            let left = (dest.x-r).max(0.0)
-            let right = (dest.x+r).min(300.0)
+            let left = (dest.x-r).max(center_of(cam,d.left).x-10.0).max(0.0)
+            let right = (dest.x+r).min(center_of(cam,d.right).x+10.0).min(300.0)
             dotbox(mut c,left,y-2.0,right-left,5.0,CRIMSON,1.0-t)
             dotbox(mut c,left,y,right-left,1.0,TEXT,1.0-t)
         }
@@ -219,6 +229,11 @@ pub fn room_frame(mut c: render.blood.Canvas,d: Dungeon,ms: u64,cam: Camera,smal
             }
         }
         spell(mut c,d.level,source,old,t)
+    }
+    if s.trick > 0 && s.decoy != s.hero {
+        let ghost = center_of(cam,s.decoy)
+        c.disc(ghost,10.0,0x956cff,0.5)
+        stamp(mut c,ghost,["..CCC..",".CiiiC.","CiwiwiC","CiiiiiC","CiCiCiC","C..C..C"])
     }
     if s.split { hunter(mut c,center_of(cam,s.twin),.Ready,small,s.twin%WIDTH > s.hero%WIDTH,true) }
     if s.hp > 0 || (hit && ms < 105) {
@@ -246,6 +261,13 @@ pub fn room_frame(mut c: render.blood.Canvas,d: Dungeon,ms: u64,cam: Camera,smal
         last.hero%WIDTH > s.hero%WIDTH
     } else { s.foe%WIDTH < s.hero%WIDTH }
     hunter(mut c,player,hunter_pose(d,ms,idle),small,left)
+    if s.guard > 0 { c.ring(player,10.0,1.2,MINT,0.84) }
+    if live && (d.effect == "gpt" || d.effect == "claude" || d.effect == "use" ||
+        d.effect == "yank" || d.effect == "opencode") {
+        let glow = if d.effect == "claude" { 0xc39bffu32 } else if d.effect == "opencode" { GOLD } else { MINT }
+        c.ring(player,6.0+t*22.0,1.8,glow,1.0-t)
+        burst(mut c,player,t,glow)
+    }
     if live && d.effect == "strike" && close_to(s.hero,last.foe) && t < 0.65 {
         let k = t*31.0
         streak(mut c,source.plus(point(-10.0,10.0)),source.plus(point(k-10.0,10.0-k)),TEXT)
