@@ -29,7 +29,10 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     let bottom = if d.composing && !approving(d) { chat_top(g,d)+1 } else { h-2 }
     if chat_zoomed(d) {
         fill(mut g,0,0,w,h,BASE)
-        label(mut g,1,0,w-2,"NEOBLOOD  /  CHAT    Ctrl-G restore    Ctrl-H editor    PgUp/PgDn scroll",ROSE,BASE)
+        let hints = if w < 54 { "NEOBLOOD  /  CHAT  Ctrl-G restore" }
+            else if w < 74 { "NEOBLOOD  /  CHAT    Ctrl-G restore    Ctrl-H editor" }
+            else { "NEOBLOOD  /  CHAT    Ctrl-G restore    Ctrl-H editor    PgUp/PgDn scroll" }
+        label(mut g,1,0,w-2,hints,ROSE,BASE)
     } else {
         fill(mut g,0,1,w,h-3,BASE)
         code(mut g,e,.{code:if wide { x } else { w },body:if wide { h-3 } else { y-1 }})
@@ -53,7 +56,8 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     fill(mut g,x,y,width,1,LINE)
     if task.auto_approve { label(mut g,x,y,10," AUTO ON  ",BASE,GOLD) }
     else { label(mut g,x,y,10,"  $count / $tasks   ",BASE,tone) }
-    label(mut g,x+11,y,width-12,"$title  /  $state   $name",TEXT,LINE)
+    let caption = if agent && width < 42 { "$title  /  $state" } else { "$title  /  $state   $name" }
+    label(mut g,x+11,y,width-12,caption,TEXT,LINE)
     if (agent || task.management) && !question && task.state == "running" && width >= 40 { draw_beat(mut g,d,x+width-10,y) }
     if approving(d) {
         draw_approval(mut g,d,x,y,width)

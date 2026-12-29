@@ -140,7 +140,7 @@ with TemporaryDirectory(prefix="nb-feed-") as tmp:
         send("C-g")
         expect("Ctrl-G restore", "lib/viewport.c", "╯")
         tm("resize-window", "-x", "36", "-y", "22")
-        expect("File  lib/viewport.c", "Result  ready", "Owner  李", absent="┼")
+        expect("Ctrl-G restore", "File  lib/viewport.c", "Result  ready", "Owner  李", absent="┼")
         tm("resize-window", "-x", "132", "-y", "31")
         expect("Enter send", "lib/viewport.c", "┼", "╯", absent="Result  ready")
         send("C-h")
