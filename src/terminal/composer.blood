@@ -127,6 +127,9 @@ pub fn draw_composer(mut g: terminal.Grid,d: Desk,branch: str) {
             if task.resume.is_empty() { "Local history / new session on send" } else { "Reconnect on send" }
         }
         else if draft.insert { "Ctrl-H editor    / skills    @ files    Esc normal" }
+        else if task.feed.cards.is_empty() {
+            "Space am model  ae effort  az zoom  ay auto-approve  aj chats  ah history  ax context  aw move"
+        }
         else if w < 57 { "$group tools  ao outputs" }
         else if w < 77 { "$group tool group  ao outputs  az zoom  aj chats" }
         else { "$group tool group  ao outputs  az zoom  aj chats  am model  ae effort" }

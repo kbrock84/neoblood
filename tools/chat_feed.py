@@ -124,7 +124,7 @@ with TemporaryDirectory(prefix="nb-feed-") as tmp:
         send("read", "Enter")
         expect("Read 12 lines / no changes", "▾ completed")
         send("C-l", "Escape")
-        expect("Enter send")
+        expect("Enter send", "Space av tool group")
         send("Space", "ao")
         expect("TOOL CALLS")
         send("read", "Enter")
