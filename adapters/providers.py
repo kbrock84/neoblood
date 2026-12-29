@@ -377,9 +377,11 @@ class Session:
         self.job.emit("/ "+stop["stopReason"])
 
 
-async def agent(job):
+async def agent(job, inspection=None):
     r = job.req
-    if r["op"] == ":opencode":
+    if inspection:
+        target, text = inspection
+    elif r["op"] == ":opencode":
         target, text = "opencode", r["arg"]
     else:
         target, _, text = r["arg"].partition(" ")
@@ -417,7 +419,9 @@ async def agent(job):
                 # argv returns the preset itself only when no entry overrides it.
                 if session.directory == scratch and args is PRESETS["cursor"]:
                     args = [*args, "--trust"]
-        if session.reviewing:
+        if inspection:
+            session.reviewing = True
+        elif session.reviewing:
             text = review_prompt(r["source"], text)
         session.context = not session.reviewing and not session.builder and text.startswith("@buffer ")
         if session.context:
@@ -436,6 +440,8 @@ async def agent(job):
             return
         if session.reviewing:
             await asyncio.wait_for(session.prompt(text), 120)
+            if inspection:
+                return session.answer
             notes = parse_notes(session.answer, r["source"])
             job.emit(f"{len(notes)} line notes", "notes", before=json.dumps(notes, ensure_ascii=False))
             return
