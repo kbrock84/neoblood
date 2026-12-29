@@ -483,6 +483,17 @@ pub fn request_history(mut d: Desk,mut p: Picker,preview: bool) needs { Adapter 
     enqueue(mut d,.{id:p.request,op,arg,path:"",source:"",rev:0,at:0})
 }
 
+pub fn request_removal(mut d: Desk,mut p: Picker,arg: str) needs { Adapter } {
+    if arg.len()+d.pending.len() > 1048576 || !connect_worker(mut d) {
+        p.hint = "Removal unavailable / check adapter"
+        p.review = false
+        return
+    }
+    p.request = d.next
+    d.next += 1
+    enqueue(mut d,.{id:p.request,op:":worktree-remove",arg:arg.clone(),path:"",source:"",rev:0,at:0})
+}
+
 pub fn refresh_search(mut d: Desk,mut p: Picker) needs { Adapter } {
     cancel_search(mut d,p.request)
     p.request = 0

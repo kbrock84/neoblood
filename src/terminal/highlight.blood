@@ -1,7 +1,10 @@
 namespace neoblood
 
 pub fn source_language(path: str) -> str {
-    let parts = path.split(".")
+    let names = path.split("/")
+    let file = names[names.len()-1]
+    if file == "Gemfile" || file == "Rakefile" || file == "Guardfile" { return "rb" }
+    let parts = file.split(".")
     if parts.len() < 2 { return "txt" }
     parts[parts.len()-1].clone()
 }
@@ -9,6 +12,7 @@ pub fn source_language(path: str) -> str {
 // One lexer per view. All three surfaces consume the same half-open spans.
 pub struct Highlighter {
     lexer: syntax.Lexer
+    pack: PackSyntax = .Base
     braki: bool
     markdown: bool = false
     md: Markdown = Markdown {}
@@ -18,14 +22,15 @@ pub struct Highlighter {
 
 pub fn highlighter(language: str) -> Highlighter {
     let name = language.lower()
-    .{lexer:syntax.start(language),braki:name == "braki",
+    let pack = pack_syntax(name)
+    .{lexer:pack_lexer(name,pack),pack:pack,braki:name == "braki",
         markdown:name == "md" || name == "markdown" || name == "mdx" || name == "mdown"}
 }
 
 pub fn highlight(mut h: Highlighter,s: str) {
     if h.markdown { markdown_line(mut h,s) }
     else if h.braki { braki_line(mut h.state,s,mut h.spans) }
-    else { syntax.lex_line(mut h.lexer,s,mut h.spans) }
+    else { pack_line(mut h,s) }
 }
 
 pub fn draw_source(mut g: terminal.Grid,h: Highlighter,s: str,x: u64,y: u64,width: u64,left: u64,bg: u32) {

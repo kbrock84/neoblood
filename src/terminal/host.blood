@@ -69,6 +69,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
     defer { Linux.pty_shutdown() }
     if attached { start_parallel(mut ws.desk,mut e,ws.tabs,e.file.path.clone()) }
     let input = std.bytes.Bytes.new()
+    let removal_visible = false
     let frame = 0u64
     let dirty = true
     loop {
@@ -85,6 +86,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
         }
         if ws.picker.request != 0 && !ws.desk.alive {
             ws.picker.request = 0
+            if tree_picker(ws.picker) { ws.picker.review = false }
             ws.picker.hint = "Request disconnected"
             dirty = true
         }
@@ -197,6 +199,8 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
             else { welcome(mut scr.grid,page,layer,display) }
             frame += 1
             if scr.present(frame) > 0 { std.sys.Stdio.write_out(scr.out)? }
+            removal_visible = page == .Edit && tree_picker(ws.picker) && ws.picker.review &&
+                ws.picker.request == 0 && w >= 36 && h >= 10 && removal_fits(scr.grid,ws.picker)
             ws.desk.visible = 0
             ws.desk.visible_ask = 0
             if !e.review.detail && !ws.desk.diff.open && !ws.viewer.open && ws.picker.mode.is_empty() && ws.desk.show && !ws.desk.tasks.is_empty() && w >= 36 && h >= 10 {
@@ -346,6 +350,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                 if page == .Edit && !ws.picker.mode.is_empty() {
                     if w >= 36 && h >= 10 {
                         let key = if left && ws.picker.mode == "ACP PROVIDERS" { ESC }
+                            else if mods == terminal.MOD_CTRL && code == 'y' && removal_visible && kind != terminal.KEY_REPEAT { 25u32 }
                             else if mods == terminal.MOD_CTRL && (tree_picker(ws.picker) || history_picker(ws.picker)) && (code == 'f' || code == 'g' || code == 'r') { code-'a'+1 }
                             else if mods == terminal.MOD_CTRL && code == 'n' { 14u32 }
                             else if mods == terminal.MOD_CTRL && code == 'p' { 16u32 }
@@ -355,6 +360,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                             else if mods == terminal.MOD_CTRL && code == 'c' { ESC }
                             else if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) != 0 { continue }
                             else { code }
+                        removal_visible = false
                         if ws.picker.mode == "RESUME CHAT" && key == 'y' && !assignment_fits(scr.grid,ws.picker) { continue }
                         if ws.picker.mode == "PERMISSION" {
                             if kind != terminal.KEY_REPEAT { permission_key(mut ws,mut e,scr.grid,key) }
@@ -385,6 +391,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                             break
                         }
                     } else if code == ESC {
+                        if tree_picker(ws.picker) && ws.picker.review && ws.picker.request != 0 { continue }
                         ws.desk.composing = ws.picker.from_chat
                         cancel_search(mut ws.desk,ws.picker.request)
                         ws.picker = Picker {}

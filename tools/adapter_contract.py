@@ -300,12 +300,32 @@ async def check():
         await language.check(job)
         assert read.await_count == 3
         proc.wait.assert_awaited_once()
+        proc.stdin.close.assert_called_once()
         job.emit.assert_called_with("No documentation here", "hover")
 
     messages[1]["result"] = {"contents": [{"language": "c", "value": "int x"}, "A count."]}
     with patch.object(language, "read_lsp", side_effect=messages):
         await language.check(job)
         job.emit.assert_called_with("int x\nA count.", "hover")
+
+    # Vue requests arrive as one array argument. Without a reply the server stalls.
+    proc.stdin.write.reset_mock()
+    frames = [
+        {"id": 1, "result": {"capabilities": {"diagnosticProvider": {}}}},
+        {"id": 11, "method": "workspace/configuration", "params": {"items": [{}, {}]}},
+        {"method": "tsserver/request", "params": [[7, "_vue:projectInfo", {"file": "sample.vue"}]]},
+        {"id": 2, "result": {"kind": "full", "items": [{"range": {"start": {"line": 2}}, "message": "bad tag"}]}},
+        {"id": 3, "result": None},
+    ]
+    ts = AsyncMock(return_value={"configFileName": "tsconfig.json"})
+    with patch.dict(job.req, op=":lsp", path="sample.vue"), patch.object(language, "read_lsp", side_effect=frames):
+        await language.session(job, Path("sample.vue").resolve(), "vue", ["fixture"], ts=ts)
+    ts.assert_awaited_once_with("_vue:projectInfo", {"file": "sample.vue"})
+    packets = [json.loads(call.args[0].split(b"\r\n\r\n")[1]) for call in proc.stdin.write.call_args_list]
+    assert any(m.get("id") == 11 and m["result"] == [None, None] for m in packets)
+    assert any(m.get("method") == "tsserver/response" and m["params"] == [[7, ts.return_value]] for m in packets)
+    job.emit.assert_any_call("! L3   bad tag")
+    job.emit.assert_any_call("1 diagnostic")
 
     # A completed launcher can leave a helper attached to the same job.
     job.proc = SimpleNamespace(pid=12345, returncode=0, wait=AsyncMock())

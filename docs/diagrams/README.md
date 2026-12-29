@@ -24,7 +24,7 @@ Neoblood owns editing, window focus and drawing. External tools propose changes 
 
 ## Worktrees
 
-[![Browse local and global worktrees, then switch workspaces.](worktrees.braki.svg)](worktrees.braki)
+[![Browse local and global worktrees, switch workspaces or remove a linked checkout.](worktrees.braki.svg)](worktrees.braki)
 
 [![Move a chat or assign checkout access.](worktree-agents.braki.svg)](worktree-agents.braki)
 
