@@ -106,10 +106,15 @@ def exercise(root):
         expect("message 29", "ready")
         send("Space", "az")
         expect("Ctrl-G restore", "message 29")
+        # Plain text keeps the blank lines that Markdown folds between paragraphs.
         send("PageUp")
-        expect("message 00", absent="message 29")
+        expect("Ctrl-G restore", "message ", absent="message 29")
         send("PageDown")
         expect("message 29")
+        send(*(["PageUp"] * 5))
+        expect("message 00", absent="message 29")
+        send(*(["PageDown"] * 5))
+        expect("message 29", absent="message 00")
         send("many", "Enter", "lines", "Enter", "in", "Enter", "a", "Enter", "single", "Enter", "draft", "Enter", "seventh")
         screen = expect("many", "seventh", "Ctrl-G restore")
         assert " 7  seventh" in screen
