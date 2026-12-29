@@ -177,7 +177,8 @@ pub fn take_turn(mut d: Dungeon,dest: u64,action: str,target: u64 = 0) {
             d.state.foe = pursue(d)
         }
     }
-    if s.trick > 0 && s.trick == d.state.trick { d.state.trick -= 1 }
+    let decoy = action == "claude" || (action == "opencode" && d.level == 6)
+    if s.trick > 0 && !decoy { d.state.trick -= 1 }
     patrol(mut d)
     reset_aim(mut d)
 }

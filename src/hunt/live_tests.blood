@@ -79,6 +79,9 @@ test "agent commands share local costs, interrupts and blocked targets" {
     assert d.state.foe == HOME+6 && d.state.trick == 3 && d.state.decoy != d.state.hero
     for _ in 0..3 { play(mut d,ENTER) }
     assert d.state.trick == 0 && d.state.life == 5
+    d = dungeon(1)
+    for k in "vlya5a5".chars() { play(mut d,k) }
+    assert d.state.trick == 4 && d.state.mana == 1
 }
 
 test "OpenCode patches each guardian once for free and refreshes downstairs" {
