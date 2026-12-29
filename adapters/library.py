@@ -11,6 +11,7 @@ import shutil
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+GOPLS = "golang.org/x/tools/gopls"
 
 
 NODE_SERVERS = {
@@ -143,6 +144,13 @@ async def process(job, args, **kwargs):
         raise
 
 
+class CommandError(ValueError):
+    def __init__(self, command, output):
+        self.tail = output.decode(errors="replace").strip()
+        reason = self.tail.splitlines()[-1][:140] if self.tail else "check dependencies"
+        super().__init__(f"{Path(command).name} failed / {reason}")
+
+
 async def run(job, args, cwd, *, env=None):
     async with process(job, args, cwd=cwd, env=env, stdin=asyncio.subprocess.DEVNULL,
                        stderr=asyncio.subprocess.STDOUT) as proc:
@@ -151,15 +159,54 @@ async def run(job, args, cwd, *, env=None):
             last = (last + chunk)[-1024:]
         await proc.wait()
     if proc.returncode:
-        tail = last.decode(errors="replace").strip().splitlines()
-        raise ValueError(f"{Path(args[0]).name} failed / " + (tail[-1][:140] if tail else "check dependencies"))
+        raise CommandError(args[0], last)
     return last.decode(errors="replace").strip()
+
+
+async def gopls_release(job, folder, release):
+    # A proxy can serve x/tools at this tag but lack the nested gopls module.
+    # Resolve the module itself so Go can try the remaining configured sources.
+    env = dict(os.environ, GOWORK="off")
+    try:
+        await run(job, ["go", "mod", "download", f"{GOPLS}@v{release}"], folder, env=env)
+        return release
+    except CommandError as error:
+        detail = error.tail.lower()
+        missing = ("404 not found", "410 gone", "unknown revision", "no such file or directory", "not found:")
+        if "verifying" in detail or "checksum" in detail or not any(reason in detail for reason in missing):
+            raise
+
+    hint = f"gopls v{release} unavailable / check go env GOPROXY or install gopls on PATH"
+    try:
+        tag = await run(job, ["go", "list", "-m", "-f", "{{.Version}}", GOPLS+"@latest"], folder, env=env)
+    except ValueError:
+        raise ValueError(hint) from None
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag) or tag == "v"+release:
+        raise ValueError(hint)
+    active = current("go")
+    old = version(active)
+    if old and not newer(tag[1:], old):
+        if os.access(active / "gopls", os.X_OK):
+            job.emit(f"Keeping gopls v{old} / no newer release available from your Go source")
+            return None
+        if old != tag[1:]:
+            raise ValueError(hint)
+    if not await job.ask(f"gopls v{release} unavailable. Install {tag} from your Go source instead?"):
+        job.emit("Go installation declined / no changes")
+        return None
+    await run(job, ["go", "mod", "download", GOPLS+"@"+tag], folder, env=env)
+    return tag[1:]
 
 
 async def install(job, root, name, item):
     folder = package(name)
     folder.mkdir(parents=True, exist_ok=True)
     release, source = item["version"], item["source"]
+    if source == "gopls":
+        job.emit(f"Resolving gopls v{release}")
+        release = await gopls_release(job, folder, release)
+        if not release:
+            return
     job.emit(f"Installing {name} {release}")
     stage = Path(tempfile.mkdtemp(prefix=release+"-", dir=folder))
     try:
@@ -172,9 +219,11 @@ async def install(job, root, name, item):
             if proc.returncode or json.loads(out).get("revision") != 1:
                 raise ValueError(f"Could not start {name} with Blood")
         elif source == "gopls":
-            await run(job, ["go", "install", "golang.org/x/tools/gopls@v"+release], stage,
+            await run(job, ["go", "install", f"{GOPLS}@v{release}"], stage,
                       env=dict(os.environ, GOBIN=str(stage), GOWORK="off"))
-            await run(job, [str(stage / "gopls"), "version"], stage)
+            reported = await run(job, [str(stage / "gopls"), "version"], stage)
+            if reported.splitlines()[:1] != [f"{GOPLS} v{release}"]:
+                raise ValueError("Unexpected gopls version / previous installation kept")
         else:
             node = shutil.which("node")
             if not node or int((await run(job, [node, "--version"], stage)).lstrip("v").split(".")[0]) < 22:
