@@ -197,7 +197,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
             if ws.picker.mode == "HOVER" && w >= 36 && h >= 10 { prepare_hover(mut ws.picker,scr.grid) }
             if ws.picker.mode == "ATTACH FILE" { preview_context(mut ws,e) }
             else if w >= 88 { finder_preview(mut ws.picker) }
-            if w >= 36 && h >= 10 { prepare_feed(mut ws.desk,scr.grid,pixels) }
+            if w >= 36 && h >= 10 { prepare_feed(mut ws.desk,scr.grid,pixels,ws.registry) }
             if page == .Edit { workspace_paint(mut scr.grid,e,ws,layer,display) }
             else { welcome(mut scr.grid,page,layer,display) }
             frame += 1

@@ -27,12 +27,21 @@ def peer():
         dict(type="content", content=dict(type="text", text="Read 12 lines / no changes"))])
     event("tool_call", toolCallId="def", title="Check bounds", status="completed",
           locations=[dict(path="tests/bounds.c")])
+    event("tool_call", toolCallId="ghi", title="Run tests", status="failed")
     for chunk in ["## Keep the gutter visible\n\n- Clamp **negative** widths.\n- Keep `cols` unchanged.\n\n``",
                   "`c\nint available(int cols) {\n    return cols > 4 ? cols - 4 : 0;\n}\n```\n\n",
-                  "> Tested at the narrowest width."]:
+                  "> Tested at the narrowest width.\n\n| File | Δ | Phase | Owner | Result |\n",
+                  "| :--- | ---: | :---: | --- | --- |\n| `src/a.c` | 1 | Run | 李 | **OK** |\n",
+                  "| lib/viewport.c | 120 | Done | | ready |\n"]:
         event("agent_message_chunk", content=dict(type="text", text=chunk))
         sleep(.18)
     reply(turn, stopReason="end_turn")
+    again = json.loads(input())
+    assert again["method"] == "session/prompt"
+    event("tool_call", toolCallId="abc", title="Retry checks", status="completed",
+          content=[dict(type="content", content=dict(type="text", text="Retry output"))])
+    event("tool_call", toolCallId="def", title="Save report", status="completed")
+    reply(again, stopReason="end_turn")
     sys.stdin.readline()
 
 
@@ -46,17 +55,21 @@ from extensions import expect, send, tm, repo
 sys.path.insert(0, str(repo / "adapters"))
 from transcript import render
 from unittest.mock import patch
+from contextlib import nullcontext
 from importlib.util import find_spec
 
-# The worker launches the system interpreter in isolated mode, which can
-# have a different package set to a developer's active virtual environment.
-from subprocess import run
-import os
-interpreter = os.environ.get("NEOBLOOD_PYTHON", "/usr/bin/python3") if sys.platform == "darwin" else "/usr/bin/python3"
-rich = run([interpreter, "-I", "-c",
-            "from importlib.util import find_spec;raise SystemExit(not all(find_spec(m) for m in ('markdown_it','pygments')))"]).returncode == 0
-with patch("transcript.markdown", side_effect=ImportError):
-    assert json.loads(render("## untouched"))[0]["parts"][0]["text"] == "## untouched"
+# Rich blocks remain usable in the isolated system interpreter on macOS.
+table = "| File | Count | State |\n|:---|---:|:---:|\n| a \\| b | | **OK** |"
+for optional in (True, False):
+    with patch("transcript.parser", side_effect=ImportError) if not optional else nullcontext():
+        rows = json.loads(render(table))
+        assert [row["block"] for row in rows] == ["table_head", "table"]
+        assert [p["tone"] for p in rows[1]["parts"] if p["tone"].startswith("cell:")] == [
+            "cell:left", "cell:right", "cell:center"]
+        assert "a | b" in str(rows) and "**" not in str(rows)
+        assert "table_head" not in render("```txt\n" + table + "\n```")
+        assert "heading" in render("## heading")
+        assert "## heading" not in render("## heading")
 
 if find_spec("markdown_it") and find_spec("pygments"):
     assert "https://example.org/2" in render("[the PR](https://example.org/2)")
@@ -81,17 +94,24 @@ with TemporaryDirectory(prefix="nb-feed-") as tmp:
         sleep(.3)
         later = expect("running  Read viewport.c")
         assert later.splitlines()[1] != frame.splitlines()[1]
-        expect("completed  Read viewport.c", "narrowest width", "/ end_turn")
-        if rich:
-            grid = expect("completed  Read viewport.c", "Keep the gutter visible", "• Clamp negative",
-                          "◆ c", "return cols > 4", "narrowest width", "/ end_turn", absent="Read 12 lines")
-            assert grid.count("Read viewport.c") == 1 and "**negative**" not in grid
-            colors = next(row for row in tm("capture-pane", "-p", "-e").splitlines() if "return" in row and "?" in row)
-            assert colors.count("\033[") >= 5, colors
-        else:
-            expect("## Keep the gutter visible", "**negative**", "return cols > 4")
+        grid = expect("▸ 3 tool calls", "1 failed", "2 done", "Keep the gutter visible", "• Clamp negative",
+                      "◆ c", "return cols > 4", "narrowest width", "/ end_turn", "lib/viewport.c",
+                      "╭", "┼", "╯", absent="Read viewport.c")
+        assert "**negative**" not in grid and "Read 12 lines" not in grid
+        # Count on-screen cells, including the wide name and empty owner field.
+        table_rows = [row.split("│")[1:-1] for row in grid.splitlines() if row.count("│") == 6]
+        assert len(table_rows) == 3 and table_rows[1][1].endswith(" 1 ") and table_rows[2][1].endswith("120 ")
+        assert not table_rows[2][3].strip()
+        sizes = [[len(col) + col.count("李") for col in row] for row in table_rows]
+        assert sizes[0] == sizes[1] == sizes[2], sizes
+        colors = next(row for row in tm("capture-pane", "-p", "-e").splitlines() if "return" in row and "?" in row)
+        assert colors.count("\033[") >= 5, colors
+        send("Space", "av")
+        expect("▾ 3 tool calls", "completed  Read viewport.c", "failed  Run tests", absent="Read 12 lines")
+        send("Space", "av")
+        expect("▸ 3 tool calls", absent="Check bounds")
         send("Space", "ao")
-        expect("TOOL CALLS", "Check bounds", "Read viewport.c")
+        expect("TOOL CALLS", "Expand 3 tool calls", "Check bounds", "Read viewport.c")
         send("read", "Enter")
         expect("Read 12 lines / no changes", "▾ completed")
         send("C-l", "Escape")
@@ -100,8 +120,26 @@ with TemporaryDirectory(prefix="nb-feed-") as tmp:
         expect("TOOL CALLS")
         send("read", "Enter")
         expect("Enter send", "▸ completed", absent="Read 12 lines")
-        tm("resize-window", "-x", "62", "-y", "20")
-        expect("Enter send")
+        send("Space", "ao")
+        expect("Collapse 3 tool calls")
+        send("Enter")
+        expect("▸ 3 tool calls", "Enter send", absent="Check bounds")
+        send("C-g")
+        expect("Ctrl-G restore", "lib/viewport.c", "╯")
+        tm("resize-window", "-x", "36", "-y", "22")
+        expect("File  lib/viewport.c", "Result  ready", "Owner  李", absent="┼")
+        tm("resize-window", "-x", "132", "-y", "31")
+        expect("Enter send", "lib/viewport.c", "┼", "╯", absent="Result  ready")
+        send("C-h")
+        expect("reply in this session")
+        send(":say retry", "Enter")
+        expect("▸ 3 tool calls", "▸ 2 tool calls", "reply in this session", absent="Save report")
+        send(":toolgroup", "Enter")
+        expect("▾ 2 tool calls", "Retry checks", "Save report", absent="Read viewport.c")
+        send("Space", "ao")
+        expect("Collapse 2 tool calls", "Expand 3 tool calls")
+        send("read", "Enter")
+        expect("Read 12 lines / no changes", "Retry checks", absent="Retry output")
     finally:
         tm("kill-server")
-print("Animated progress, tool folding and highlighted Markdown passed.")
+print("Streaming Markdown, table reflow, tool groups, repeated IDs and individual output passed.")

@@ -1,24 +1,30 @@
 diagram[Neoblood   /   Agent chat](down dark)
 draft = [Wrapping draft | Ctrl-G to expand](round purple 205x72)
 session = [ACP session | One connection](round red 205x72)
-tool = [Tool updates | Merge by call ID](round purple 205x72)
+text = [Stream Markdown | Tables and code](round purple 205x72)
 feed = [Transcript | PgUp and PgDn](round teal 205x72)
+tool = [Tool updates | Merge by turn and ID](round purple 205x72)
+group = [Collapsed calls | Space av to toggle](round orange 205x72)
+detail = [Tool outputs | Space ao to inspect](round teal 205x72)
 permission = [Tool request | One-time options](round red 205x72)
 review = [Ctrl-L to review | y allow once / n deny](round orange 205x72)
 policy = [This chat only | Reset on reconnect](round purple 205x72)
 auto = [Auto-approve | Space ay to toggle](round orange 205x72)
 receipt = [Decision | Log each result](round teal 205x72)
 grid(gap 112x66) {
-  {draft}, {session}, {feed}
-  {tool}, {permission}, {receipt}
-  {review}, {policy}, {auto}
+  {draft}, {session}, {text}, {feed}
+  {review}, {permission}, {tool}, {group}
+  {auto}, {policy}, {receipt}, {detail}
 }
 {draft} -Send> {session}
-{session} -Messages> {feed}
+{session} -Messages> {text}
+{text} -Reflow> {feed}
 {session} -Ask> {permission}
 {tool} -Details> {permission}
-{review} -Default> {policy}
+{tool} -Status> {group}
+{group} -Summary> {feed}
+{group} -Inspect> {detail}
+{review} -Once> {permission}
 {auto} -Opt in> {policy}
 {policy} -Mode> {permission}
-{permission} -Answer> {receipt}
-{receipt} -Status> {feed}
+{permission} -> {receipt}

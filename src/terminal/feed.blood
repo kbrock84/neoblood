@@ -8,45 +8,74 @@ pub fn draw_beat(mut g: terminal.Grid,d: Desk,x: u64,y: u64) {
 priv fn fragment_style(tone: str,bg: u32) -> terminal.Style {
     let fg = if tone == "head" || tone == "rose" { ROSE } else if tone == "key" { 0xeaa4ffu32 }
         else if tone == "blue" { 0x90ccffu32 } else if tone == "green" { MINT }
-        else if tone == "gold" || tone == "bold" { GOLD } else if tone == "prompt" { CRIMSON }
+        else if tone == "gold" || tone == "bold" { GOLD } else if tone == "prompt" { ROSE }
         else if tone == "dim" || tone == "strike" { SOFT } else { TEXT }
     let style = ink(fg,bg)
-    if tone == "head" || tone == "bold" { style.attr = terminal.ATTR_BOLD }
+    if tone == "head" || tone == "bold" || tone == "prompt" { style.attr = terminal.ATTR_BOLD }
     if tone == "em" { style.attr = terminal.ATTR_ITALIC }
     if tone == "strike" { style.attr = terminal.ATTR_STRIKE }
     style
 }
 
-priv fn flow_text(mut rows: Vec<ChatLine>,line: ChatLine,w: u64,m: ui.tokens.WidthMethod) {
-    let parts: Vec<Fragment> = []
-    let used = 0u64
-    for run in line.parts {
-        let start = 0u64
-        let i = 0u64
-        while i < run.text.len() {
-            let next = std.text.next_grapheme(run.text,i)
-            let width = ui.tokens.str_width_range_with(run.text,i,next,m,4)
-            if used+width > w {
-                if start < i { parts.push(.{text:run.text[start..i].clone(),tone:run.tone.clone()}) }
-                rows.push(.{block:line.block.clone(),parts:std.mem.take(mut parts)})
-                start = i
-                used = 0
-            }
-            i = next
-            used += width
+// Break prose at words even when a word crosses styled fragments. Code
+// and tool output retain exact columns. Long tokens still split by grapheme.
+pub fn flow_text(mut rows: Vec<ChatLine>,line: ChatLine,w: u64,m: ui.tokens.WidthMethod) {
+    let text = ""
+    for part in line.parts { text.push(part.text) }
+    let part = 0u64
+    let offset = 0u64
+    let words = line.block != "code" && line.block != "detail"
+    let prompt = !line.parts.is_empty() && line.parts[0].tone == "prompt"
+    for row in wrap(text,w+4,m,words) {
+        let parts: Vec<Fragment> = []
+        let left = row.len()
+        while left > 0 && part < line.parts.len() {
+            let span = line.parts[part]
+            let n = std.num.min(left,span.text.len()-offset)
+            if n > 0 { parts.push(.{text:span.text[offset..offset+n].clone(),tone:span.tone.clone()}) }
+            left -= n
+            offset += n
+            if offset == span.text.len() { part += 1; offset = 0 }
         }
-        if start < i { parts.push(.{text:run.text[start..i].clone(),tone:run.tone.clone()}) }
+        rows.push(.{block:if prompt { "prompt" } else { line.block.clone() },parts:move parts})
     }
-    rows.push(.{block:line.block.clone(),parts:move parts})
 }
 
-priv fn tool_rows(mut rows: Vec<ChatLine>,card: Card,w: u64,m: ui.tokens.WidthMethod) {
+// Both in-flight previews and committed messages use the same block layout.
+priv fn chat_block(mut rows: Vec<ChatLine>,lines: Vec<ChatLine>,i: u64,w: u64,m: ui.tokens.WidthMethod) -> u64 {
+    let block = lines[i].block
+    if block == "table_head" { return chat_table(mut rows,lines,i,w,m) }
+    if !block.starts_with("source:") {
+        flow_text(mut rows,lines[i],w,m)
+        return i+1
+    }
+    let h = highlighter(block[7..block.len()])
+    let at = i
+    while at < lines.len() && lines[at].block == block {
+        let s = if lines[at].parts.is_empty() { "" } else { lines[at].parts[0].text.clone() }
+        highlight(mut h,s)
+        let parts: Vec<Fragment> = []
+        for span in h.spans {
+            let tone = match span.tone {
+                .Keyword => "key", .Type => "gold", .Number => "gold", .StringLit => "green",
+                .Comment => "dim", .Operator => "rose", .Property => "blue", _ => ""
+            }
+            parts.push(.{text:s[span.start..span.end].clone(),tone})
+        }
+        if parts.is_empty() { parts.push(.{text:s.clone(),tone:""}) }
+        flow_text(mut rows,.{block:"code",parts:move parts},w,m)
+        at += 1
+    }
+    at
+}
+
+priv fn tool_rows(mut rows: Vec<ChatLine>,card: Card,w: u64,m: ui.tokens.WidthMethod,grouped: bool) {
     let call = card.call
     let icon = if card.open { "▾" } else { "▸" }
     let tone = if call.state == "completed" { "green" } else if call.state == "failed" { "rose" } else { "gold" }
     let state = if call.state == "in_progress" { "running" } else if call.state.is_empty() { "pending" } else { call.state.clone() }
     let title = if call.title.is_empty() { "Tool" } else { call.title.clone() }
-    flow_text(mut rows,.{block:"card",parts:[.{text:"$icon $state  ",tone},.{text:title,tone:"bold"}]},w,m)
+    flow_text(mut rows,.{block:if grouped { "member" } else { "card" },parts:[.{text:"$icon $state  ",tone},.{text:title,tone:"bold"}]},w,m)
     if card.open {
         let detail = if call.detail.is_empty() { "No output supplied" } else { call.detail.clone() }
         for line in detail.split("\n") {
@@ -55,35 +84,86 @@ priv fn tool_rows(mut rows: Vec<ChatLine>,card: Card,w: u64,m: ui.tokens.WidthMe
     }
 }
 
+priv fn group_summary(mut rows: Vec<ChatLine>,feed: Feed,group: ToolGroup,w: u64,m: ui.tokens.WidthMethod) {
+    let done = 0u64
+    let failed = 0u64
+    let stopped = 0u64
+    let pending = 0u64
+    for i in group.first..group.end {
+        let state = feed.cards[i].call.state
+        if state == "completed" { done += 1 }
+        else if state == "failed" { failed += 1 }
+        else if state == "stopped" { stopped += 1 }
+        else if state != "in_progress" { pending += 1 }
+    }
+    let count = group.end-group.first
+    let active = count-done-failed-stopped-pending
+    let icon = if feed.cards[group.first].group_open { "▾" } else { "▸" }
+    let parts: Vec<Fragment> = [.{text:"$icon $count tool calls",tone:"bold"}]
+    if active > 0 { parts.push(.{text:"  $active running",tone:"gold"}) }
+    if pending > 0 { parts.push(.{text:"  $pending pending",tone:"gold"}) }
+    if failed > 0 { parts.push(.{text:"  $failed failed",tone:"rose"}) }
+    if stopped > 0 { parts.push(.{text:"  $stopped stopped",tone:"dim"}) }
+    if done > 0 { parts.push(.{text:"  $done done",tone:"green"}) }
+    flow_text(mut rows,.{block:"card",parts:move parts},w,m)
+    if group.end == feed.cards.len() {
+        let last = rows.len()-1
+        rows[last].block = "group"
+    }
+}
+
 pub struct FeedLayout {
     task: u64 = 0
     width: u64 = 0
     rev: u64 = 0
+    group_hint: str = "Space av"
     rows: Vec<ChatLine> = []
 }
 
 // Only the foreground transcript has a wrap cache. Typing and animation
 // can repaint without copying or measuring earlier messages again.
-pub fn prepare_feed(mut d: Desk,g: terminal.Grid,pixels: bool) {
+pub fn prepare_feed(mut d: Desk,g: terminal.Grid,pixels: bool,registry: Registry) {
     if !d.show || d.tasks.is_empty() || !agent_task(d.tasks[d.selected]) { return }
     let id = d.tasks[d.selected].id
     let feed = d.tasks[d.selected].feed
     let width = chat_width(d,g.cols)
+    if registry.custom_keys {
+        for a in registry.actions {
+            if a.command == ":toolgroup" {
+                d.layout.group_hint = if a.keys.is_empty() { ":toolgroup" } else { "Space ${a.keys}" }
+                break
+            }
+        }
+    } else { d.layout.group_hint = "Space av" }
     if d.layout.task == id && d.layout.width == width && d.layout.rev == feed.revision { return }
     let rows: Vec<ChatLine> = []
     let show: Option<u64> = .None
     let w = width-4
-    for line in feed.lines {
-        if line.block != "tool" { flow_text(mut rows,line,w,g.width_method); continue }
-        let id = line.parts[0].text
-        for card in feed.cards {
-            if card.call.id != id { continue }
-            if id == d.reveal { show = .Some(rows.len()) }
-            tool_rows(mut rows,card,w,g.width_method)
-            break
+    let groups = tool_groups(feed)
+    let next = 0u64
+    let skip = 0u64
+    for i in 0..feed.lines.len() {
+        if i < skip { continue }
+        if feed.lines[i].block != "tool" {
+            skip = chat_block(mut rows,feed.lines,i,w,g.width_method)
+            continue
+        }
+        if next >= groups.len() || groups[next].line != i { continue }
+        let group = groups[next]
+        next += 1
+        let first = feed.cards[group.first]
+        if first.call.id == d.reveal { show = .Some(rows.len()) }
+        if group.end-group.first > 1 {
+            group_summary(mut rows,feed,group,w,g.width_method)
+            if !first.group_open { continue }
+        }
+        for j in group.first..group.end {
+            if j != group.first && feed.cards[j].call.id == d.reveal { show = .Some(rows.len()) }
+            tool_rows(mut rows,feed.cards[j],w,g.width_method,group.end-group.first > 1)
         }
     }
-    for line in feed.preview { flow_text(mut rows,line,w,g.width_method) }
+    let at = 0u64
+    while at < feed.preview.len() { at = chat_block(mut rows,feed.preview,at,w,g.width_method) }
     if show is .Some(target) {
         let y = chat_origin(d,g.cols,g.rows)
         let top = if pixels && pulse(d,g.cols,g.rows).art == .Pulse { y+5 } else { y }
@@ -92,7 +172,10 @@ pub fn prepare_feed(mut d: Desk,g: terminal.Grid,pixels: bool) {
         d.scroll = rows.len()-std.num.min(rows.len(),target+height)
     }
     d.reveal.clear()
-    d.layout = FeedLayout {task:id,width,rev:feed.revision,rows:move rows}
+    d.layout.task = id
+    d.layout.width = width
+    d.layout.rev = feed.revision
+    d.layout.rows = move rows
 }
 
 pub fn draw_feed(mut g: terminal.Grid,d: Desk,x: u64,y: u64,width: u64,height: u64) {
@@ -103,14 +186,20 @@ pub fn draw_feed(mut g: terminal.Grid,d: Desk,x: u64,y: u64,width: u64,height: u
         let row = rows[i]
         let at = y+i-first
         let code = row.block == "code"
-        let bar = row.block == "detail" || code
-        let bg = if row.block == "fence" || row.block == "card" { LINE } else if bar { 0x130f13u32 } else { PANEL }
+        let bar = row.block == "detail" || row.block == "member" || code
+        let bg = if row.block == "fence" || row.block == "prompt" || row.block == "table_head" { LINE }
+            else if row.block == "card" || row.block == "group" { 0x21161bu32 }
+            else if bar { 0x130f13u32 } else { PANEL }
         fill(mut g,x+1,at,width-2,1,bg)
         if bar { label(mut g,x+1,at,1,"│",if code { CRIMSON } else { GOLD },bg) }
         let col = if bar { x+3 } else { x+1 }
         for span in row.parts {
             if col >= x+width-1 { break }
             col = terminal.put_str_clipped(mut g,col,at,x+width-1-col,span.text,fragment_style(span.tone,bg))
+        }
+        let n = d.layout.group_hint.len()
+        if row.block == "group" && col+n+3 <= x+width {
+            label(mut g,x+width-2-n,at,n,d.layout.group_hint,SOFT,bg)
         }
     }
 }

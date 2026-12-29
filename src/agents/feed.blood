@@ -13,6 +13,7 @@ pub struct ToolCall { id: str, title: str, state: str, detail: str }
 pub struct Card {
     call: ToolCall
     open: bool = false
+    group_open: bool = false
 }
 
 @derive(std.Json)
@@ -99,16 +100,55 @@ pub fn feed_event(mut f: Feed,r: Reply) {
     }
 }
 
+// Markers and cards have the same insertion and eviction order. Group by
+// prompt, so intervening prose and permission receipts remain in the feed.
+@derive(Copy)
+pub struct ToolGroup { line: u64, first: u64, end: u64 }
+
+pub fn tool_groups(f: Feed) -> Vec<ToolGroup> {
+    let groups: Vec<ToolGroup> = []
+    let next = 0u64
+    let fresh = true
+    for i in 0..f.lines.len() {
+        if next == f.cards.len() { break }
+        let line = f.lines[i]
+        if line.parts.is_empty() { continue }
+        if line.parts[0].tone == "prompt" { fresh = true }
+        if line.block != "tool" || line.parts[0].text != f.cards[next].call.id { continue }
+        if fresh {
+            groups.push(.{line:i,first:next,end:next+1})
+            fresh = false
+        } else {
+            let last = groups.len()-1
+            groups[last].end += 1
+        }
+        next += 1
+    }
+    groups
+}
+
 pub fn tools_picker(mut ws: Workspace,back: bool) {
-    ws.picker = Picker {mode:"TOOL CALLS",from_chat:back,hint:"Enter expand or collapse    Esc return"}
+    ws.picker = Picker {mode:"TOOL CALLS",from_chat:back,hint:"Enter toggle group or output    Esc return"}
     if !ws.desk.tasks.is_empty() {
-        let task = ws.desk.tasks[ws.desk.selected]
-        let n = task.feed.cards.len()
+        let f = ws.desk.tasks[ws.desk.selected].feed
+        let groups = tool_groups(f)
+        let n = groups.len()
         while n > 0 {
             n -= 1
-            let card = task.feed.cards[n]
-            let label = if card.call.title.is_empty() { "Tool" } else { card.call.title.clone() }
-            ws.picker.rows.push(.{key:if card.open { "−" } else { "+" },path:card.call.id.clone(),title:label,detail:card.call.state.clone()})
+            let group = groups[n]
+            let count = group.end-group.first
+            if count > 1 {
+                let first = f.cards[group.first]
+                let action = if first.group_open { "Collapse" } else { "Expand" }
+                ws.picker.rows.push(.{key:"◆",path:first.call.id.clone(),title:"$action $count tool calls",command:":toolgroup"})
+            }
+            let j = group.end
+            while j > group.first {
+                j -= 1
+                let card = f.cards[j]
+                let label = if card.call.title.is_empty() { "Tool" } else { card.call.title.clone() }
+                ws.picker.rows.push(.{key:if card.open { "−" } else { "+" },path:card.call.id.clone(),title:label,detail:card.call.state.clone()})
+            }
         }
     }
     if ws.picker.rows.is_empty() { ws.picker.hint = "No tools in this conversation" }
@@ -116,19 +156,47 @@ pub fn tools_picker(mut ws: Workspace,back: bool) {
     ws.desk.composing = false
 }
 
-pub fn fold_tool(mut ws: Workspace) {
-    let key = ws.picker.rows[ws.picker.matches[ws.picker.index]].path.clone()
-    let i = ws.desk.selected
-    for j in 0..ws.desk.tasks[i].feed.cards.len() {
-        if ws.desk.tasks[i].feed.cards[j].call.id == key {
-            ws.desk.tasks[i].feed.cards[j].open = !ws.desk.tasks[i].feed.cards[j].open
-            ws.desk.tasks[i].feed.revision += 1
-            ws.desk.scroll = 0
-            ws.desk.reveal = key.clone()
-            break
+priv fn toggle_tools(mut d: Desk,group: ToolGroup,j: u64,whole: bool) {
+    let i = d.selected
+    let first = group.first
+    if whole && group.end-first > 1 {
+        d.tasks[i].feed.cards[first].group_open = !d.tasks[i].feed.cards[first].group_open
+    } else {
+        let visible = group.end-first == 1 || d.tasks[i].feed.cards[first].group_open
+        d.tasks[i].feed.cards[j].open = !visible || !d.tasks[i].feed.cards[j].open
+        d.tasks[i].feed.cards[first].group_open = group.end-first > 1 || d.tasks[i].feed.cards[j].open
+    }
+    d.tasks[i].feed.revision += 1
+    d.scroll = 0
+    d.reveal = d.tasks[i].feed.cards[j].call.id.clone()
+    d.show = true
+}
+
+pub fn latest_tools(mut ws: Workspace,mut e: Editor,back: bool) {
+    ws.desk.composing = back
+    if !ws.desk.tasks.is_empty() {
+        let groups = tool_groups(ws.desk.tasks[ws.desk.selected].feed)
+        if !groups.is_empty() {
+            let group = groups[groups.len()-1]
+            toggle_tools(mut ws.desk,group,group.first,true)
+            return
         }
     }
-    ws.desk.show = true
+    if back { ws.desk.feedback = "No tool calls yet" }
+    else { e.note = "No tool calls yet" }
+}
+
+pub fn fold_tool(mut ws: Workspace) {
+    let choice = ws.picker.rows[ws.picker.matches[ws.picker.index]]
+    let i = ws.desk.selected
+    for group in tool_groups(ws.desk.tasks[i].feed) {
+        for j in group.first..group.end {
+            if ws.desk.tasks[i].feed.cards[j].call.id == choice.path {
+                toggle_tools(mut ws.desk,group,j,choice.command == ":toolgroup")
+                break
+            }
+        }
+    }
     ws.desk.composing = ws.picker.from_chat
     ws.picker = Picker {}
 }
@@ -163,4 +231,21 @@ test "activity stops on permission and idle states" {
     d.tasks[0].ask.clear()
     d.tasks[0].state = "ready"
     assert !heartbeat(mut d,375000000)
+}
+
+test "existing tool history still decodes with its output collapsed" {
+    let prior = std.json.decode<Card>("{\"call\":{\"id\":\"old\",\"title\":\"Read\",\"state\":\"completed\",\"detail\":\"\"},\"open\":false}") ?? { assert false; return }
+    assert !prior.group_open
+}
+
+test "tool groups span permission receipts but end at the next prompt" {
+    let f = Feed {}
+    for name in ["one","two","three"] {
+        if name == "two" { feed_log(mut f,"+ Approved once / read") }
+        else { feed_log(mut f,"> next") }
+        let tool = ToolCall {id:name.clone(),title:"Read",state:"pending",detail:""}
+        feed_event(mut f,.{id:1,tag:"tool",before:std.json.encode(tool),at:0,text:"",after:""})
+    }
+    let groups = tool_groups(f)
+    assert groups.len() == 2 && groups[0].first == 0 && groups[0].end == 2 && groups[1].first == 2
 }

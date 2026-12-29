@@ -1,0 +1,150 @@
+namespace neoblood
+
+// Measure terminal cells, not bytes. Only the foreground wrap cache holds
+// borders and padding, so resizing never changes the underlying transcript.
+priv fn text_width(row: ChatLine,m: ui.tokens.WidthMethod) -> u64 {
+    let width = 0u64
+    for part in row.parts {
+        width += ui.tokens.str_width_range_with(part.text,0,part.text.len(),m,4)
+    }
+    width
+}
+
+priv fn table_cells(line: ChatLine) -> Vec<ChatLine> {
+    let cells: Vec<ChatLine> = []
+    for part in line.parts {
+        if part.tone.starts_with("cell:") {
+            cells.push(.{block:part.tone.clone(),parts:[]})
+        } else if !cells.is_empty() {
+            let i = cells.len()-1
+            cells[i].parts.push(.{text:part.text.clone(),tone:part.tone.clone()})
+        }
+    }
+    cells
+}
+
+priv fn copies(s: str,n: u64) -> str {
+    let result = ""
+    for _ in 0..n { result.push(s) }
+    result
+}
+
+priv fn table_rule(mut rows: Vec<ChatLine>,widths: Vec<u64>,left: str,join: str,right: str) {
+    let text = left.clone()
+    for i in 0..widths.len() {
+        if i > 0 { text.push(join) }
+        text.push(copies("─",widths[i]+2))
+    }
+    text.push(right)
+    rows.push(.{block:"rule",parts:[.{text:move text,tone:"dim"}]})
+}
+
+// On narrow panes a record with labels is more legible than a grid of
+// one-character columns. Keep inline styling and every value.
+priv fn table_records(mut rows: Vec<ChatLine>,lines: Vec<ChatLine>,at: u64,end: u64,w: u64,m: ui.tokens.WidthMethod) {
+    let names = table_cells(lines[at])
+    if at+1 == end { flow_text(mut rows,lines[at],w,m); return }
+    for i in at+1..end {
+        let cells = table_cells(lines[i])
+        rows.push(.{block:"rule",parts:[.{text:copies("─",w),tone:"dim"}]})
+        for col in 0..cells.len() {
+            let parts: Vec<Fragment> = []
+            let name = ""
+            for part in names[col].parts { name.push(part.text) }
+            if name.is_empty() || name.len() > 96 { name = "Column ${col+1}" }
+            parts.push(.{text:"$name  ",tone:"head"})
+            for part in cells[col].parts { parts.push(.{text:part.text.clone(),tone:part.tone.clone()}) }
+            flow_text(mut rows,.{block:"",parts:move parts},w,m)
+        }
+    }
+}
+
+struct WrappedCell { lines: Vec<ChatLine> = [] }
+
+priv fn table_row(mut rows: Vec<ChatLine>,cells: Vec<ChatLine>,widths: Vec<u64>,header: bool,m: ui.tokens.WidthMethod) {
+    let columns: Vec<WrappedCell> = []
+    let height = 1u64
+    for i in 0..cells.len() {
+        let col = WrappedCell {}
+        flow_text(mut col.lines,cells[i],widths[i],m)
+        height = std.num.max(height,col.lines.len())
+        columns.push(move col)
+    }
+    for j in 0..height {
+        let parts: Vec<Fragment> = [.{text:"│ ",tone:"dim"}]
+        for i in 0..columns.len() {
+            let col = columns[i]
+            let used = if j < col.lines.len() { text_width(col.lines[j],m) } else { 0u64 }
+            let spare = widths[i]-std.num.min(widths[i],used)
+            let left = if cells[i].block == "cell:right" { spare }
+                else if cells[i].block == "cell:center" { spare/2 } else { 0u64 }
+            if left > 0 { parts.push(.{text:copies(" ",left),tone:""}) }
+            if j < col.lines.len() {
+                for part in col.lines[j].parts { parts.push(.{text:part.text.clone(),tone:part.tone.clone()}) }
+            }
+            let sep = if i+1 == columns.len() { " │" } else { " │ " }
+            let padding = copies(" ",spare-left)
+            parts.push(.{text:"$padding$sep",tone:"dim"})
+        }
+        rows.push(.{block:if header { "table_head" } else { "table" },parts:move parts})
+    }
+}
+
+pub fn chat_table(mut rows: Vec<ChatLine>,lines: Vec<ChatLine>,at: u64,w: u64,m: ui.tokens.WidthMethod) -> u64 {
+    let end = at+1
+    while end < lines.len() && lines[end].block == "table" { end += 1 }
+    let count = table_cells(lines[at]).len()
+    let need: Vec<u64> = []
+    for _ in 0..count { need.push(1) }
+    for i in at..end {
+        let cells = table_cells(lines[i])
+        if count == 0 || count > 32 || cells.len() != count {
+            for k in at..end { flow_text(mut rows,lines[k],w,m) }
+            return end
+        }
+        for j in 0..count { need[j] = std.num.max(need[j],text_width(cells[j],m)) }
+    }
+    // Give each column up to four cells, then share space among the columns
+    // that still need it. Narrow numeric columns stop growing first.
+    let widths: Vec<u64> = []
+    let used = 1+3*count
+    for size in need {
+        let initial = std.num.min(size,4u64)
+        widths.push(initial)
+        used += initial
+    }
+    if used > w { table_records(mut rows,lines,at,end,w,m); return end }
+    while used < w {
+        let before = used
+        for i in 0..count {
+            if used == w { break }
+            if widths[i] < need[i] { widths[i] += 1; used += 1 }
+        }
+        if before == used { break }
+    }
+    table_rule(mut rows,widths,"╭","┬","╮")
+    for i in at..end {
+        table_row(mut rows,table_cells(lines[i]),widths,i == at,m)
+        if i == at && end > at+1 { table_rule(mut rows,widths,"├","┼","┤") }
+    }
+    table_rule(mut rows,widths,"╰","┴","╯")
+    end
+}
+
+test "chat tables wrap styled wide cells and keep the borders aligned" {
+    let lines: Vec<ChatLine> = [
+        .{block:"table_head",parts:[.{text:"",tone:"cell:left"},.{text:"Name",tone:"head"},.{text:" | ",tone:"cell:right"},.{text:"N",tone:"head"}]},
+        .{block:"table",parts:[.{text:"",tone:"cell:left"},.{text:"世界",tone:"bold"},.{text:" example",tone:"blue"},.{text:" | ",tone:"cell:right"},.{text:"42",tone:""}]}
+    ]
+    let rows: Vec<ChatLine> = []
+    assert chat_table(mut rows,lines,0,16,.Unicode) == 2
+    assert rows.len() >= 6
+    for row in rows { assert text_width(row,.Unicode) == 16 }
+    assert rows[3].parts[1].text == "世界" && rows[3].parts[1].tone == "bold"
+}
+
+test "wrapping prose keeps an inline word and its styles together" {
+    let rows: Vec<ChatLine> = []
+    flow_text(mut rows,.{block:"",parts:[.{text:"Read ",tone:""},.{text:"the",tone:"bold"},.{text:"se",tone:""}]},8,.Unicode)
+    assert rows.len() == 2 && rows[1].parts.len() == 2 && rows[1].parts[0].tone == "bold"
+}
