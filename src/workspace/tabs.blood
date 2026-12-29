@@ -263,7 +263,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
     if k == 12 && !e.modal.visual && e.command.is_empty() && ws.picker.mode.is_empty() &&
         e.modal.prefix.is_empty() && e.modal.count == 0 { // Ctrl-L
         ws.win.dock = false
-        focus_chat(mut ws.desk,mut ws.picker)
+        focus_chat(mut ws.desk,mut ws.picker,true)
         return true
     }
     if !e.insert && !ws.win.dock && e.command.is_empty() && ws.picker.mode.is_empty() {
