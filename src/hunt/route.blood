@@ -1,0 +1,66 @@
+namespace neoblood
+
+// The map teaches one counted motion at a time. Recompute only on opening
+// the map, so moving enemies and changed seals cannot leave a stale path.
+pub struct HuntRoute {
+    path: Vec<u8> = []
+    hint: str = ""
+}
+
+pub fn hunt_route(d: Dungeon) -> HuntRoute {
+    let s = d.state
+    let route = HuntRoute {path:Vec.zeroed_u8(AREA)}
+    let seals = shields(s) != 0
+    if !seals && s.hp > 0 && close_to(s.hero,s.foe) { route.hint = "x strike M"; return route }
+    if s.hp == 0 && s.hero == d.stairs { route.hint = "Enter descend"; return route }
+    let queue: Vec<u64> = [s.hero]
+    let parent: Vec<u64> = []
+    for _ in 0..AREA { parent.push(0) }
+    parent[s.hero] = s.hero
+    let i = 0u64
+    while i < queue.len() {
+        let p = queue[i]
+        i += 1
+        let found = if seals { ward(s,p) } else if s.hp == 0 { d.stairs == p } else { close_to(s.foe,p) }
+        if found {
+            let last = ""
+            let count = 0u64
+            let at = p
+            while at != s.hero {
+                route.path[at] = 1
+                let prev = parent[at]
+                let key = if at == prev+1 { "l" } else if at+1 == prev { "h" } else if at > prev { "j" } else { "k" }
+                if last != key || (at == s.foe && s.hp != 0) { count = 0 }
+                count += 1
+                last = key.clone()
+                at = prev
+            }
+            let goal = if seals { "seal" } else if s.hp == 0 { ">" } else { "M" }
+            let keys = if count > 1 { "$count$last" } else { last.clone() }
+            route.hint = "$keys toward $goal"
+            return route
+        }
+        for q in [p-1,p+1,p-WIDTH,p+WIDTH] {
+            if parent[q] != 0 || !ground(d,q) { continue }
+            parent[q] = p
+            queue.push(q)
+        }
+    }
+    route
+}
+
+test "the floor map guides toward the current objective on any seed" {
+    for i in 1..48u64 {
+        let d = dungeon(i%9+1,i)
+        let s = d.state
+        let route = hunt_route(d)
+        assert !route.hint.is_empty()
+        if shields(s) > 0 { assert route.path[s.a] == 1 || route.path[s.b] == 1 }
+        d.state.a = 0
+        d.state.b = 0
+        d.state.hp = 0
+        route = hunt_route(d)
+        assert route.path[d.stairs] == 1
+        for p in 0..AREA { assert route.path[p] == 0 || ground(d,p) }
+    }
+}

@@ -52,6 +52,8 @@ pub fn glyph(d: Dungeon,p: u64) -> str {
     if s.split && p == s.twin { return "&" }
     if p == s.rat && p != 0 { return "r" }
     if p == s.wisp && p != 0 { return "o" }
+    if s.trick != 0 && p == s.decoy { return "&" }
+    if landmark_mark(s,p) != 0 { return std.text.from_scalar(landmark_mark(s,p)) }
     if p == CHEST { return if s.looted { "." } else { "C" } }
     if locked(s,p) { return std.text.from_scalar("HEX".byte(p-LOCK).to_u32()) }
     if p == d.stairs { return ">" }
@@ -64,6 +66,7 @@ pub fn glyph(d: Dungeon,p: u64) -> str {
 priv fn map_ink(tag: str) -> u32 {
     if tag == "M" || tag == "!" || tag == "r" || tag == "o" { ROSE }
     else if tag == "W" || tag == "C" || tag == "*" || tag == ">" { GOLD }
+    else if tag == "?" || tag == "^" || tag == "%" { 0xc79bffu32 }
     else if tag == "@" || tag == "+" { MINT }
     else if tag == "~" { 0x80213c }
     else if tag == "#" || tag == "." { 0x613447 }
@@ -79,18 +82,22 @@ priv fn grid_room(mut g: terminal.Grid,d: Dungeon,f: Field,plain: bool,ms: u64) 
             let p = world(d,n)
             let x = fx(f,n)
             let y = fy(f,n)
-            let r = p/WIDTH
             let tag = glyph(d,p)
             let lit = motion_glow(d,p)
             let writing = carved(d,p)
             let danger = ground(d,p) && threatened(d,s,p)
-            let aim = d.aim > 0 && r >= std.num.min(s.hero/WIDTH,d.aim) && r <= std.num.max(s.hero/WIDTH,d.aim)
-            let beam = ms < 250 && d.effect == "cut" && r >= d.low && r <= d.high
-            let bg = if aim { 0x573a24u32 } else if beam || danger { 0x73172cu32 }
+            let aim = aiming_at(d,p)
+            let beam = ms < 250 && d.effect == "cut" && cut_tile(d,p)
+            let cursor = aim && p == d.aim*WIDTH+d.column
+            let bg = if cursor { 0x90601du32 } else if aim { 0x573a24u32 } else if beam || danger { 0x73172cu32 }
                 else if lit { 0x17534bu32 } else if tag == "#" { 0x442232u32 } else if tag == "@" { 0x16413fu32 }
                 else if tag == "M" && !writing { 0x840e28u32 } else if p%2 == 0 { 0x1d161eu32 } else { 0x17131bu32 }
             fill(mut g,x,y,f.w,f.h,bg)
-            if lit && f.w >= 3 {
+            if cursor && f.w >= 2 {
+                label(mut g,x,y,2,">$tag",TEXT,bg)
+            } else if aim && f.w >= 2 {
+                label(mut g,x,y,2,"|$tag",GOLD,bg)
+            } else if lit && f.w >= 3 {
                 label(mut g,x+(f.w-3)/2,y+f.h/2,3,"[$tag]",if ward(s,p) || !d.prefix.is_empty() { GOLD } else { MINT },bg)
             } else if tag == "#" || tag == "~" {
                 label(mut g,x,y,f.w,if tag == "#" { "######" } else { "~~~~~~" },map_ink(tag),bg)
@@ -114,7 +121,7 @@ priv fn map_priority(d: Dungeon,p: u64) -> u64 {
     if p == s.hero { return 5 }
     if (p == s.foe && s.hp > 0) || p == d.stairs || ward(s,p) { return 4 }
     if p == 0 { return 0 }
-    if p == s.vial || p == s.rat || p == s.wisp || (s.split && p == s.twin) ||
+    if landmark_mark(s,p) != 0 || p == s.vial || p == s.rat || p == s.wisp || (s.split && p == s.twin) ||
         (p == CHEST && !s.looted) || locked(s,p) { return 3 }
     if !ground(d,p) { return 0 }
     if floor_mark(d,p) != 0 { 2u64 } else { 1u64 }
@@ -122,7 +129,7 @@ priv fn map_priority(d: Dungeon,p: u64) -> u64 {
 
 // A full floor, including destinations outside the camera. Compress pairs
 // of rows on the smallest terminals, keeping actors and objectives on top.
-priv fn atlas(mut g: terminal.Grid,d: Dungeon,x: u64,y: u64,compact: bool,plain: bool) {
+priv fn atlas(mut g: terminal.Grid,d: Dungeon,x: u64,y: u64,compact: bool,plain: bool,route: HuntRoute = HuntRoute {}) {
     let scale = if d.atlas && g.cols >= 68 { 2u64 } else { 1u64 }
     let step = if compact { 2u64 } else { 1u64 }
     for j in 0..(HEIGHT+step-1)/step {
@@ -134,7 +141,13 @@ priv fn atlas(mut g: terminal.Grid,d: Dungeon,x: u64,y: u64,compact: bool,plain:
             let bg = if tag == "#" { if lit { 0x5b313fu32 } else { 0x321c27u32 } }
                 else if tag == "~" { if lit { 0x530e23u32 } else { 0x300c18u32 } }
                 else if lit { 0x28212du32 } else { 0x100e14u32 }
+            let on_path = !route.path.is_empty() && route.path[p] == 1
+            if on_path {
+                bg = 0x155144
+                if plain && map_priority(d,p) <= 2 { tag = ":" }
+            }
             let color = if ward(d.state,p) && p != d.state.foe { GOLD }
+                else if on_path { MINT }
                 else if carved(d,p) { if lit { STONE_INK } else { 0x72616eu32 } }
                 else { map_ink(tag) }
             if !plain {
@@ -149,47 +162,21 @@ priv fn atlas(mut g: terminal.Grid,d: Dungeon,x: u64,y: u64,compact: bool,plain:
     }
 }
 
-priv fn field_help(mut g: terminal.Grid,d: Dungeon) {
-    let lines = [
-        "BLOOD HUNT    /    ? close   q leave run",
-        "One command per turn. No timer.",
-        "3l runs three right. Enter waits.",
-        "x strikes next to M, even diagonally.",
-        "Gold first. W stone, A gate, H hex.",
-        "! dodge or hit. + packs a flask. p drinks.",
-        "w b e jump among lit words on this row.",
-        "f then mark right. F then mark left.",
-        "Kill M, reach > and press Enter.",
-        "Death resets all skills and floors.",
-        ":1 to read the curse   :4 to return",
-        "w b e words   0 start   $ end",
-        "x chip HEX   dw break   :s/HEX/KEY/ unlock",
-        "C chest   +2 mana   +1 missing life",
-        "r rat   o wisp   x strike or land on them",
-        ":cast returning cursor   gate or nearest foe",
-        "Space a1 Rook hits   a2 Moth fetches",
-        "Summons cost 1 mana. Cursor once per floor.",
-        ":set difficulty=story or normal or nightmare"
-    ]
-    let x = (g.cols-std.num.min(50u64,g.cols))/2
-    let n = std.num.min(9u64,rank(d))
-    let top = std.num.min(lines.len(),g.rows-n)
-    for i in 0..top { label(mut g,x,i,g.cols-x,lines[i],if i == 0 { ROSE } else { TEXT },PANEL) }
-    for i in 1..n+1 {
-        let tip = ability(i)
-        label(mut g,x,top+i-1,g.cols-x,"${i}   $tip",if i == n { GOLD } else { MINT },PANEL)
-    }
-}
-
 priv fn cue(d: Dungeon) -> str {
     let s = d.state
     if s.life == 0 { return "FALLEN   Enter new run" }
+    if d.paused || d.aim != 0 || d.prefix == "d" || d.prefix == "Ctrl-W" { return lesson(d) }
     if d.prefix == "f" { return "f   type a lit mark to the right" }
+    if d.prefix == "t" || d.prefix == "T" { return "Type a lit mark to stop short" }
     if d.prefix == "F" { return "F   type a lit mark to the left" }
     if !d.prefix.is_empty() { return "INPUT   ${d.prefix}_" }
     if d.count != 0 { return "COUNT   ${d.count}_" }
-    if d.aim != 0 { return "VISUAL   j/k extend   d cut" }
+
     if ambush(d,s,s.hero) { return "Prowler! x strike or dodge." }
+    if s.hp > 0 && close_to(s.hero,s.foe) && shields(s) == 0 && s.windup { return "In reach! x strike or retreat" }
+    if volley(d,s) { return if d.level == HUNTS { "Crossfire! Dodge or hit." } else { "Dodge the red row! j or k" } }
+    if s.windup { return "Dodge red tiles or a3 for GPT" }
+    if landmark_mark(s,s.hero) != 0 && !threatened(d,s,s.hero) { return lesson(d) }
     if in_gallery(s.hero) {
         if !d.message.is_empty() { return d.message.clone() }
         if s.looted { return "Chest empty. :4 to return." }
@@ -208,18 +195,16 @@ priv fn cue(d: Dungeon) -> str {
         return "Find > stairs   m map"
     }
     if close_to(s.hero,s.foe) && shields(s) == 0 { return "In reach! x strike" }
-    if volley(d,s) { return if d.level == HUNTS { "Crossfire! Dodge or hit." } else { "Dodge the red row or hit!" } }
-    if s.windup { return "Dodge! Move off red tiles." }
     if !d.message.is_empty() { return d.message.clone() }
     if d.depth == 1 {
-        if s.time == 0 { return "w to INK   e to end   fx to blink" }
+        if s.hero == HOME && line_target(d,'w',0,1) == HOME+1 { return "w to INK   e to end   fx to blink" }
         if s.hero == HOME+1 { return "e to finish INK" }
         if line_target(d,'f','x',1) != 0 { return "fx to the little x   then x strike" }
         return "Move next to M, then strike with x"
     }
     if shields(s) > 0 {
-        if d.depth == 2 && s.time == 0 { return "fW to break the gold seal" }
-        if d.depth == 3 && s.time == 0 { return "fA to blink to the gold A" }
+        if d.depth == 2 && s.hero == HOME { return "fW to break the gold seal" }
+        if d.depth == 3 && s.hero == HOME { return "fA to blink to the gold A" }
         if d.depth == 4 { return "Line up with W, then dd" }
         if d.depth == 5 && s.b != 0 && !s.searched { return "/hex Enter, repeat n to gold H" }
         if d.depth == 6 { return "Vjd cuts your row and one below" }
@@ -244,9 +229,12 @@ pub fn dungeon_view(mut g: terminal.Grid,d: Dungeon,layer: Pictures,display: Dis
     if d.help { field_help(mut g,d); return }
     if d.atlas {
         let x = (w-if w >= 68 { WIDTH*2 } else { WIDTH })/2
-        label(mut g,x,0,WIDTH,"F${d.depth}   $zone   m close",ROSE,PANEL)
-        atlas(mut g,d,x,1,h < HEIGHT+1,plain)
+        let route = hunt_route(d)
+        label(mut g,x,0,WIDTH,"F${d.depth}   ${route.hint}   m close",ROSE,PANEL)
+        atlas(mut g,d,x,1,h < HEIGHT+1,plain,route)
         if h >= 20 { label(mut g,x,19,WIDTH,"M foe   * W A H seals   > stairs",GOLD,PANEL) }
+        if h >= 21 { label(mut g,x,20,WIDTH,"% well   ^ bell   ? relic   Enter",MINT,PANEL) }
+        if h >= 22 { label(mut g,x,21,WIDTH,"CHARMS ${s.charms}    3 for a second life",SOFT,PANEL) }
         return
     }
     if layer.room.bounds.w == 0 { grid_room(mut g,d,f,plain,layer.action_ms) }
@@ -263,17 +251,21 @@ pub fn dungeon_view(mut g: terminal.Grid,d: Dungeon,layer: Pictures,display: Dis
     if side {
         let x = f.x+f.w*15+3
         let y = f.y+(f.h*9-18)/2
-        label(mut g,x,y,WIDTH,"//  FLOOR MAP     m expand",ROSE,PANEL)
+        label(mut g,x,y,WIDTH,"//  FLOOR MAP     m show route",ROSE,PANEL)
         atlas(mut g,d,x,y+1,false,plain)
     }
-    let danger = s.life > 0 && (volley(d,s) || s.windup || ambush(d,s,s.hero))
+    let danger = s.life > 0 && threatened(d,s,s.hero)
+    let effect = if s.trick > 0 { "DECOY ${s.trick}" } else if s.guard > 0 { "GUARD ${s.guard}" }
+        else if s.charms > 0 { "CHARMS ${s.charms}" } else { d.difficulty.clone() }
     if h >= 15 {
         let state = if s.life == 0 { "Run ended   /   Floor ${d.depth}" }
+            else if s.hp == 0 && d.depth == HUNTS { "KING SLAIN   /   > endless hunt" }
             else if s.hp == 0 { "SLAIN   /   > stairs   Enter descend" }
             else { "${d.name}   HP ${s.hp}   SEALS $seals" }
         label(mut g,1,h-3,w-1,state,if s.hp == 0 { MINT } else { TEXT },PANEL)
         if w >= 66 {
-            label(mut g,w-29,h-3,29,if danger { "! Attack next turn" } else { "MANA ${s.mana}  FLASK ${s.flasks} p  ${d.difficulty}" },if danger { ROSE } else { SOFT },PANEL)
+            let status = if danger { "! Attack next turn   $effect" } else { "MANA ${s.mana}  FLASK ${s.flasks} p  $effect" }
+            label(mut g,w-29,h-3,29,status,if danger { ROSE } else { SOFT },PANEL)
         }
     }
     fill(mut g,0,h-2,w,1,LINE)
@@ -281,12 +273,26 @@ pub fn dungeon_view(mut g: terminal.Grid,d: Dungeon,layer: Pictures,display: Dis
     label(mut g,1,h-2,span,cue(d),if danger || s.life == 0 { ROSE } else { GOLD },LINE)
     if w >= 72 { label(mut g,w-23,h-2,23,"m map   ? help   q exit",TEXT,LINE) }
     let tip = if s.life == 0 { "Floor ${d.depth}   /   ${s.time} turns on this floor" }
+        else if d.paused { "Clock stopped   q exit" }
+        else if d.aim != 0 { "d cut   c blink   y yank +2 mana" }
+        else if danger && w < 66 { "! Attack next beat   x hit   a cast" }
         else if in_gallery(s.hero) { "0 start   :s/HEX/KEY/ unlock" }
         else if s.hp == 0 && d.depth == 1 { "f+ flask   4j down   f> stairs" }
-        else if w < 44 && lv == 1 { "h left j down k up l right x hit" }
+        else if w < 72 && lv == 1 { "hjkl x hit a cast v aim P pause ?" }
         else { ability(std.num.min(lv,8u64)) }
     label(mut g,1,h-1,w-1,tip,MINT,PANEL)
-    if w >= 72 && s.life > 0 { label(mut g,w-31,h-1,31,":1 cache   Space a   :cast",SOFT,PANEL) }
+    if w >= 72 && s.life > 0 {
+        label(mut g,w-30,h-1,30,"a agents   v spells   P pause",SOFT,PANEL)
+    }
+    if f.y >= 2 && h >= 16 && s.life > 0 {
+        let route = if d.paused { "P   Resume the hunt" }
+            else if d.aim != 0 { "Select ink, a foe or a landing tile" }
+            else if d.depth == 1 && s.hp > 0 { "Hunt the bat   w  e  fx  x   /   j Enter for a well" }
+            else if s.hp == 0 { "Take > to descend   /   :1 to raid the HEX vault" }
+            else if seals > 0 { "Break gold seals   /   a6 OpenCode   /   m floor map" }
+            else { "Hunt M   /   a4 Grok   /   vly to draw mana from ink" }
+        label(mut g,f.x,f.y-1,f.w*15,route,SOFT,PANEL)
+    }
 }
 
 test "short terminals show both edges of the find range" {

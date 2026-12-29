@@ -23,6 +23,7 @@ priv fn inscription(ch: u32) -> u64 {
         '<' => 0x01020408040201, '>' => 0x10080402040810, '/' => 0x01010204081010,
         '!' => 0x04040404040004, '&' => 0x0c12120c15120d, '|' => 0x04040404040404,
         ';' => 0x00040400040408, ':' => 0x00040400040400, '.' => 0x00000000000606,
+        '%' => 0x19190204081313, '^' => 0x040a1100000000, '?' => 0x0e110102040004,
         ',' => 0x00000000040408, _ => 0
     }
 }
@@ -74,7 +75,11 @@ pub fn prowler(mut c: render.blood.Canvas,at: render.blood.V2,rat: bool,attack: 
 }
 
 pub fn familiar(mut c: render.blood.Canvas,kind: str,at: render.blood.V2,t: f64) {
-    if kind == "rook" {
+    if kind == "grok" {
+        stamp(mut c,at,["....gy..","...gy...","..gyw...","..ygwwg.","...Ryg..","...yg...","..yg....",".a......"])
+    } else if kind == "opencode" {
+        stamp(mut c,at,["...CCC...",".C.....C.","C..hhh..C","C..h.h..C","C..hhh..C",".C.....C.","...CCC..."])
+    } else if kind == "rook" {
         stamp(mut c,at,[".#h#h#h#..w","..jhhhj...w","..e###e...C","..jC#Cj...c","..e###e...c",".ekjjjke.aga","eeekhkeej.u","kkkehjekk..","..j#.#j....","..h...h...."])
     } else if kind == "moth" {
         if (t*25.0).sin() > 0.0 { stamp(mut c,at,["hy...y...yh","jhy.y.y.yhj","ejhyyyyyhje",".ehhygyhhe.","..ejygyje..",".jhh.y.hhj."]) }
@@ -87,7 +92,7 @@ pub fn familiar(mut c: render.blood.Canvas,kind: str,at: render.blood.V2,t: f64)
 // The same resolver drives input and highlights. Do not start a timer
 // just for a glow: it is part of the current command frame.
 pub fn light_mark(mut c: render.blood.Canvas,d: Dungeon,p: u64,at: render.blood.V2) {
-    let find = d.prefix == "f" || d.prefix == "F"
+    let find = find_motion(d.prefix)
     let ink = if find { GOLD } else { MINT }
     let mark = floor_mark(d,p)
     c.disc(at,9.0,ink,0.09)

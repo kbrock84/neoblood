@@ -22,7 +22,7 @@ pub fn hunter_pose(d: Dungeon,ms: u64,idle: u64) -> Stance {
                 4 => .Gather, _ => .Ready
             }
         }
-        if d.effect == "blink" || d.effect == "search" || d.effect == "swap" {
+        if d.effect == "blink" || d.effect == "warp" || d.effect == "search" || d.effect == "swap" {
             return match ms/80 {
                 0 => .Pass, 1 => .Right, 2 => .Gather, 3 => .Flutter, _ => .Ready
             }

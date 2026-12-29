@@ -124,10 +124,7 @@ pub fn command_picker(mut p: Picker,r: Registry,mode: str,summons: bool = false)
         explain(mut p,"Ctrl-V","Open result in split")
         explain(mut p,"Ctrl-N/P","Next / previous picker result")
     }
-    if summons {
-        p.rows.push(.{key:"a1",title:"Summon Rook",detail:"Hit nearest unshielded foe",command:":summon rook"})
-        p.rows.push(.{key:"a2",title:"Summon Moth",detail:"Collect a seal, chest or flask",command:":summon moth"})
-    }
+    if summons { summon_options(mut p) }
     for a in r.actions {
         let key = if mode == "SPACE" || a.keys.is_empty() { a.keys.clone() } else { "Space ${a.keys}" }
         p.rows.push(.{key,title:a.title.clone(),detail:"${a.group}  ${a.command}",command:a.command.clone()})

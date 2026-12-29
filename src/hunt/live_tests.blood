@@ -1,0 +1,173 @@
+namespace neoblood
+
+test "independent ticks move all enemies and never catch up hidden damage" {
+    let d = dungeon(1)
+    assert !dungeon_tick(mut d,10,true)
+    let first = d.deadline
+    assert !dungeon_tick(mut d,first-1,true)
+    assert dungeon_tick(mut d,first,true)
+    assert d.state.time == 1 && d.state.foe != d.last.foe
+    assert d.state.rat != d.last.rat && d.state.wisp != d.last.wisp
+    assert d.started == first
+    assert !dungeon_tick(mut d,first+60000000000,false)
+    assert !dungeon_tick(mut d,first+90000000000,true)
+    assert d.state.time == 1
+    // A long stall in an active terminal consumes at most one beat.
+    assert dungeon_tick(mut d,first+99000000000,true)
+    assert d.state.time == 2
+    for key in "ma?Pfv2".chars() {
+        play(mut d,key)
+        assert !dungeon_tick(mut d,first+200000000000,true)
+        assert d.deadline == 0 && d.state.time == 2
+        play(mut d,ESC)
+        assert !dungeon_tick(mut d,first+200000000000,true)
+        assert d.deadline > first+200000000000
+    }
+}
+
+test "a fresh attack always leaves the player a full warning beat" {
+    let d = dungeon(1)
+    assert !dungeon_tick(mut d,10,true)
+    let start = d.deadline
+    for k in "5l".chars() { play(mut d,k) }
+    assert d.deadline == 0 && threatened(d,d.state,d.state.hero)
+    assert !dungeon_tick(mut d,start,true)
+    assert d.deadline == start+2000000000
+    assert !dungeon_tick(mut d,start+1999999999,true)
+    assert d.state.life == 5
+    assert dungeon_tick(mut d,start+2000000000,true)
+    assert d.state.life == 4
+    assert hunt_command(mut d,":set difficulty=story")
+    for i in 1..32u64 {
+        let now = start+2000000000+i*3000000000
+        assert dungeon_tick(mut d,now,true)
+        assert !threatened(d,d.state,d.state.hero) && d.state.life == 4
+    }
+    d.state.life = 0
+    assert !dungeon_tick(mut d,start+900000000000,true)
+}
+
+test "a circling bat leaves the opening lesson playable" {
+    for i in 0..9u64 {
+        let d = dungeon(1,i)
+        for _ in 0..i { take_turn(mut d,HOME,"tick") }
+        for k in "wefxxf+4jf>".chars() { play(mut d,k) }
+        assert d.state.hp == 0 && d.state.hero == d.stairs && d.state.life == 5
+    }
+}
+
+test "agent commands share local costs, interrupts and blocked targets" {
+    let d = dungeon(1)
+    for k in "5la3".chars() { play(mut d,k) }
+    assert d.state.guard == 1 && d.state.life == 5 && d.state.mana == 0 && !d.help
+    let time = d.state.time
+    assert hunt_command(mut d,":summon grok")
+    assert d.state.time == time && d.state.mana == 0 && d.state.hp == 1
+    d = dungeon(2)
+    assert hunt_command(mut d,":summon grok")
+    assert d.state.rat == 0 && d.state.wisp == 0 && d.state.hp == 2 && d.state.mana == 0
+    d.state.mana = 1
+    assert hunt_command(mut d,":summon grok")
+    assert d.state.mana == 1 && d.state.time == 1
+    for k in "fWaj".chars() { play(mut d,k) }
+    play(mut d,ENTER)
+    assert d.state.hp == 0 && d.state.mana == 0
+    d = dungeon(1)
+    for k in "5la5".chars() { play(mut d,k) }
+    assert d.state.life == 5 && d.state.trick == 4 && d.state.decoy == HOME+5
+    play(mut d,'h')
+    assert d.state.foe == HOME+6 && d.state.trick == 3 && d.state.decoy != d.state.hero
+    for _ in 0..3 { play(mut d,ENTER) }
+    assert d.state.trick == 0 && d.state.life == 5
+}
+
+test "OpenCode patches each guardian once for free and refreshes downstairs" {
+    for i in 1..9u64 {
+        let d = dungeon(i,9,2)
+        d.state.mana = 0
+        let s = d.state
+        for k in "a6".chars() { play(mut d,k) }
+        assert d.state.patched && d.state.time == 1
+        if i == 1 { assert d.state.looted && d.state.mana == 2 && d.state.broken == 3 }
+        if i == 2 { assert d.state.flasks == 1 && shields(d.state) == 0 }
+        if i == 3 { assert d.state.life == 5 && d.state.guard == 1 }
+        if i == 4 { assert d.state.guard == 1 && d.state.hp == s.hp }
+        if i == 5 { assert d.state.hero == s.a && d.state.a == 0 }
+        if i == 6 { assert d.state.rat == 0 && d.state.wisp == 0 && d.state.trick == 4 }
+        if i == 7 { assert d.state.split && d.state.hero == s.twin && d.state.twin == s.hero }
+        if i == 8 { assert d.state.hp == s.hp-1 && shields(d.state) == 0 }
+        assert hunt_command(mut d,":summon opencode") && d.state.time == 1
+        d.state.hp = 0
+        d.state.hero = d.stairs
+        play(mut d,ENTER)
+        assert d.depth == i+1 && !d.state.patched
+    }
+}
+
+test "a bounded visual spell previews exactly the tiles it cuts" {
+    let d = dungeon(1)
+    for k in "v6l".chars() { play(mut d,k) }
+    assert aiming_at(d,d.state.foe) && !aiming_at(d,d.state.rat)
+    assert d.state.time == 0 && d.state.mana == 1
+    play(mut d,'d')
+    assert d.state.hp == 0 && d.state.mana == 0 && d.state.rat != 0
+    assert d.aim == 0 && !d.block && d.state.time == 1
+    for k in "v3lc".chars() { play(mut d,k) }
+    assert d.state.hero == HOME && d.state.time == 1 && d.aim != 0
+    play(mut d,'y')
+    assert d.state.yanked && d.state.mana == 2
+    for k in "vly".chars() { play(mut d,k) }
+    assert d.state.time == 2 && d.state.mana == 2
+    play(mut d,ESC)
+    for k in "v3lc".chars() { play(mut d,k) }
+    assert d.state.hero == HOME+3 && d.state.mana == 1
+    d = dungeon(2)
+    for k in "v6ld".chars() { play(mut d,k) }
+    assert shields(d.state) == 0 && d.state.mana == 0
+    d = dungeon(8)
+    for k in "vlyu".chars() { play(mut d,k) }
+    assert !d.state.yanked && d.state.mana == 1
+}
+
+test "the well, bell and relic are consumable and three charms revive once" {
+    let d = dungeon(1,18,1)
+    play(mut d,'j')
+    assert d.state.hero == d.state.well
+    play(mut d,ENTER)
+    assert d.state.well == 0 && d.state.mana == 2 && d.state.life == 3
+    play(mut d,ENTER)
+    assert d.state.mana == 2 && d.state.life == 3
+    d.state.hero = d.state.bell
+    play(mut d,ENTER)
+    assert d.state.bell == 0 && d.state.rat == 0 && d.state.wisp == 0 && d.state.guard == 1
+    for i in 1..4u64 {
+        d.state.hero = d.state.relic
+        play(mut d,ENTER)
+        assert d.state.relic == 0 && d.state.charms == i
+        d.state.hero = d.stairs
+        d.state.hp = 0
+        play(mut d,ENTER)
+        assert d.state.charms == i && d.state.relic > 0
+    }
+    d.state.life = 1
+    d.state.foe = HOME+1
+    d.state.windup = true
+    play(mut d,ENTER)
+    assert d.state.life == 3 && d.state.charms == 0
+}
+
+test "till stops before marks and repeat reverses without forgetting direction" {
+    let d = dungeon(1)
+    assert hunt_command(mut d,":1")
+    for k in "tE;".chars() { play(mut d,k) }
+    assert d.state.hero == VERSE+4
+    play(mut d,',')
+    assert d.state.hero == VERSE+3
+    play(mut d,';')
+    assert d.state.hero == VERSE+4
+    d = dungeon(1)
+    play(mut d,'$')
+    assert d.state.hero == HOME+5
+    play(mut d,'0')
+    assert d.state.hero <= HOME && visible_tile(d,d.state.hero)
+}

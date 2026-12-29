@@ -58,13 +58,15 @@ Use **Space ag** to follow a chat across workspaces or **Space aw** to move it a
 
 ## Blood Hunt
 
-Press `t` on the welcome screen, `Space t` from a buffer or run `:Tutor`. Blood Hunt is a turn-based roguelike. Follow the mint glow with `w` and `e` across INK. Type `fx` to jump to the little x, then `x` to kill the bat. Pack a flask with `f+`, move down with `4j`, then use `f>` and Enter to descend. Press `p` to drink when wounded.
+Press `t` on the welcome screen, `Space t` from a buffer or run `:Tutor`. In Blood Hunt the monsters move on a clock. Press `P` to pause or `?` for a guide you can page through with `h` and `l`. Follow the mint glow with `w` and `e` across INK. Type `fx` to jump to the little x, then `x` to kill the bat. Pack a flask with `f+`, move down with `4j`, then use `f>` and Enter to descend. Press `p` to drink when wounded.
 
 ![The first floor of a Blood Hunt run with a full map](docs/dungeon.png)
 
-The [camera](docs/blood-hunt.md) follows you across a generated 33 × 17 floor. Press `m` for the whole map. Find the gold seals, defeat the guardian and take the stairs (`>`). Each kill raises your level. Word and character jumps stay on your visible row. Press `f` to light targets to the right or `F` for the left. Later skills include `dd` to cut across a row, `/hex` and `n` to travel by portal, `Vjd` to sweep two rows, `Ctrl-W v` to summon a twin and `Ctrl-W w` to trade places. At level eight, `u` rewinds one living turn per floor. Later kills heal one life. The Red King returns every eighth floor.
+The [camera](docs/blood-hunt.md) follows you across a generated 33 × 17 floor. Press `m` to see a route to your next objective and the first movement command. Find the gold seals, defeat the guardian and take the stairs (`>`). Each kill raises your level. Word and character jumps stay on your visible row. Press `f` to light targets to the right or `F` for the left. Later skills include `dd` to cut across a row, `/hex` and `n` to travel by portal, `Vjd` to sweep two rows, `Ctrl-W v` to summon a twin and `Ctrl-W w` to trade places. At level eight, `u` rewinds one living turn per floor. Later kills heal one life. The Red King returns every eighth floor.
 
-- A complete command takes one turn. Watch for red tiles. Dodge or interrupt an attack with a hit. Move next to a monster to strike with `x`. Diagonals count.
+- Each action advances the enemies one beat. Idle enemies keep moving, even with `NEOBLOOD_MOTION=0`. Dodge red tiles or interrupt an attack with `x` from an adjacent tile. Diagonals count. Try `:set difficulty=story` to learn without taking damage.
+- Press `a` for [local agent spells](docs/blood-hunt.md#agent-spells). GPT shields you, Grok blasts exposed enemies, Claude leaves a decoy and OpenCode has a free special on every floor. These spells never contact real agents.
+- Press `v` to aim with `hjkl`. Use `y` to turn an inscription into mana, `d` to cut targets or `c` to blink to your cursor. Try `j` from the entrance and press Enter at the well (`%`). Explore for bells (`^`) and relics (`?`).
 - `?` lists your skills. `Esc` cancels a combo. `Enter` waits or descends from unlocked stairs. In plain text, `@` marks you, `M` the monster, uppercase `W A H` and `*` the seals, and `+` a healing flask.
 - Wounds persist. Death ends your run. Press `Enter` for a fresh map and starting skills. Switch buffers to keep a live run in memory. `Space t` resumes it and `q` discards it.
 - Try 100 × 24 or larger for the side map. At 60 × 23 and up, render.blood draws the terrain, monsters and attacks. Direct Kitty, Ghostty and SIXEL-capable Windows Terminal sessions show full pixel art. Color terminals without image support use miniature sprites. Use `NEOBLOOD_MOTION=0` for still frames.
