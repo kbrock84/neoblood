@@ -84,6 +84,23 @@ test "agent commands share local costs, interrupts and blocked targets" {
     assert d.state.trick == 4 && d.state.mana == 1
 }
 
+test "a decoy hides its letter from finds until it fades" {
+    let d = dungeon(1)
+    let p = HOME+1
+    for k in "wa5".chars() { play(mut d,k) }
+    assert floor_mark(d,p) == 'I'
+    play(mut d,'l')
+    play(mut d,'F')
+    assert glyph(d,p) == "&" && !motion_glow(d,p)
+    assert line_target(d,'F','I',1) != p
+    play(mut d,ESC)
+    for _ in 0..3 { play(mut d,ENTER) }
+    play(mut d,'F')
+    assert glyph(d,p) == "I" && motion_glow(d,p)
+    play(mut d,'I')
+    assert d.state.hero == p
+}
+
 test "OpenCode patches each guardian once for free and refreshes downstairs" {
     for i in 1..9u64 {
         let d = dungeon(i,9,2)

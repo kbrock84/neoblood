@@ -55,9 +55,28 @@ pub fn field_help(mut g: terminal.Grid,d: Dungeon) {
         let selected = d.guide == 3 && i == d.choice
         let bg = if selected { LINE } else { PANEL }
         let ink = if selected { GOLD } else if i%2 == 0 { TEXT } else { MINT }
-        if selected { fill(mut g,x,y+1+i,std.num.min(36u64,w),1,bg) }
+        if selected {
+            fill(mut g,x,y+1+i,std.num.min(36u64,w),1,bg)
+            label(mut g,x,y+1+i,1,">",ink,bg)
+        }
         label(mut g,x+1,y+1+i,w-1,lines[i],ink,bg)
     }
     let footer = if d.guide == 3 { "j/k Enter cast   h/l pages   Esc" } else { "h/l pages   a agents   ? close" }
     label(mut g,x,y+9,w,footer,GOLD,PANEL)
+}
+
+test "the spellbook cursor follows j and k without colour" {
+    let g = terminal.new_grid(36,10)
+    let d = dungeon(1)
+    for k in "ajk".chars() {
+        play(mut d,k)
+        terminal.clear(mut g)
+        field_help(mut g,d)
+        let selected = if k == 'j' { 2u64 } else { 1u64 }
+        for row in 1..7u64 {
+            assert (terminal.cell_text(g,0,row) == ">") == (row == selected)
+        }
+    }
+    play(mut d,ENTER)
+    assert d.state.guard == 2
 }

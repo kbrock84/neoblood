@@ -101,7 +101,7 @@ pub fn room_cells(mut g: terminal.Grid,room: RoomLayer,d: Dungeon,f: Field) {
             let corner = p == d.aim*WIDTH+d.column
             label(mut g,fx(f,i),fy(f,i),1,if corner { ">" } else { "|" },GOLD,0x573a24)
         }
-        if p == s.rat || p == s.wisp { continue }
+        if p == s.hero || hides_mark(s,p) { continue }
         let seal = ward(s,p)
         let lit = motion_glow(d,p)
         let tag = if lit { std.text.from_scalar(floor_mark(d,p)) }
@@ -111,7 +111,7 @@ pub fn room_cells(mut g: terminal.Grid,room: RoomLayer,d: Dungeon,f: Field) {
             else if t == 'H' || t == 'h' { "hex" } else if t == 'W' || t == 'w' { "w" }
             else if p == s.vial { "+" } else if seal { "*" }
             else if ground(d,p) && threatened(d,s,p) { "!" } else { "" }
-        if tag.is_empty() || p == s.hero || (p == s.foe && s.hp > 0) || (s.split && p == s.twin) { continue }
+        if tag.is_empty() { continue }
         if lit {
             let key = "[$tag]"
             label(mut g,fx(f,i)+(f.w-3)/2,fy(f,i)+f.h/2,3,key,if seal || !d.prefix.is_empty() { GOLD } else { MINT },PANEL)

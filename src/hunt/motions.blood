@@ -14,9 +14,15 @@ pub fn write_floor(mut d: Dungeon,p: u64,text: str,stride: u64 = 1) {
     }
 }
 
+// Keep the hunter's own letter in its word until the hunter steps off it.
+priv fn hides_mark(s: Turn,p: u64) -> bool {
+    p == s.rat || p == s.wisp || (s.hp > 0 && p == s.foe) || (s.split && s.twin == p) ||
+        (s.trick > 0 && p == s.decoy && p != s.hero)
+}
+
 pub fn floor_mark(d: Dungeon,p: u64) -> u32 {
     let s = d.state
-    if !ground(d,p) || p == s.rat || p == s.wisp || (s.hp > 0 && p == s.foe) || (s.split && s.twin == p) { return 0 }
+    if !ground(d,p) || hides_mark(s,p) { return 0 }
     if landmark_mark(s,p) != 0 { return landmark_mark(s,p) }
     if p == d.stairs { return '>' }
     if p == s.vial { return '+' }
