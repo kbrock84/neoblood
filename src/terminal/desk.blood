@@ -26,7 +26,9 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     let width = chat_width(d,w)
     let x = w-width
     let y = chat_origin(d,w,h)
-    let bottom = if d.composing && !approving(d) { chat_top(g,d)+1 } else { h-2 }
+    let bottom = if d.composing && !approving(d) {
+        chat_top(g,d) + if d.tasks[d.selected].attachments.is_empty() { 1u64 } else { 0u64 }
+    } else { h-2 }
     if chat_zoomed(d) {
         fill(mut g,0,0,w,h,BASE)
         label(mut g,1,0,w-2,"NEOBLOOD  /  CHAT    Ctrl-G restore    Ctrl-H editor    PgUp/PgDn scroll",ROSE,BASE)
@@ -69,7 +71,7 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
         else if task.state == "ready" { "Ctrl-L  /  reply in this session    :cancel" }
         else if task.done { ":next    dock j/k    :tasks hide" }
         else { ":cancel    :next    :tasks hide" }
-    log_line(mut g,x,bottom-1,width,footer,tone)
+    if !d.composing { log_line(mut g,x,bottom-1,width,footer,tone) }
     let end = bottom-2
     let top = if pixels && pulse(d,w,h).art == .Pulse { y+5 } else { y }
     if question {

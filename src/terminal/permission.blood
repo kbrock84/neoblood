@@ -140,10 +140,10 @@ pub fn draw_approval(mut g: terminal.Grid,d: Desk,x: u64,y: u64,width: u64) {
     terminal.set_cursor(mut g,x+2,action,true)
 }
 
-pub fn chat_approval_key(mut d: Desk,mut e: Editor,g: terminal.Grid,key: u32) needs { Adapter } {
+pub fn chat_approval_key(mut d: Desk,mut e: Editor,g: terminal.Grid,key: u32) needs { Adapter, std.sys.Fs, std.os.Libc, Linux } {
     if key == ESC || key == 8 {
         d.approval = ChatApproval {}
-        d.composing = key == ESC
+        if key == 8 { chat_key(mut d,'h',terminal.MOD_CTRL) }
         return
     }
     if key == 7 {

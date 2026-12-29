@@ -16,9 +16,9 @@ pub fn unsent_chat(d: Desk) -> bool {
 
 // A conversation outlives its ACP process. Keep the visible chat selected,
 // even if another provider still has a live connection.
-pub fn focus_chat(mut d: Desk,mut p: Picker) needs { Adapter } {
+pub fn focus_chat(mut d: Desk,mut p: Picker,review: bool = false) needs { Adapter } {
     if !d.tasks.is_empty() && d.tasks[d.selected].chat {
-        enter_chat(mut d)
+        enter_chat(mut d,review)
         return
     }
     let i = d.tasks.len()
@@ -26,7 +26,7 @@ pub fn focus_chat(mut d: Desk,mut p: Picker) needs { Adapter } {
         i -= 1
         if d.tasks[i].chat && !d.tasks[i].done {
             d.selected = i
-            enter_chat(mut d)
+            enter_chat(mut d,review)
             return
         }
     }
@@ -61,14 +61,17 @@ pub fn reopen_chat(mut d: Desk) {
     feed_log(mut d.tasks[i].feed,"/ $action")
 }
 
-priv fn enter_chat(mut d: Desk) {
+priv fn enter_chat(mut d: Desk,review: bool = false) {
     reopen_chat(mut d)
     d.show = true
     d.composing = true
     d.feedback.clear()
     d.visible = 0
     d.visible_ask = 0
-    if focus_approval(mut d) { return }
+    // Attachments and provider controls return to the draft, even if a
+    // request is pending. Only deliberate pane or chat entry can focus it.
+    d.approval = ChatApproval {}
+    if review && focus_approval(mut d) { return }
     let i = d.selected
     if !d.tasks[i].draft.insert { let _ = press(mut d.tasks[i].draft,'a') }
 }
@@ -174,7 +177,7 @@ pub fn switch_chat(mut ws: Workspace,id: u64) needs { Adapter } {
             ws.desk.scroll = 0
             ws.win.dock = false
             ws.picker = Picker {}
-            enter_chat(mut ws.desk)
+            enter_chat(mut ws.desk,true)
             return
         }
     }
