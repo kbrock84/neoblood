@@ -112,9 +112,10 @@ from extensions import expect, repo, send, tm
 
 
 def choose():
-    expect("ACP PROVIDERS", "streamer")
+    # The previous graph can already show the provider name behind the picker.
+    expect("ACP PROVIDERS", "streamer", "Build a Braki workflow")
     send("streamer", "Enter")
-    expect("Describe a workflow", "streamer")
+    expect("Describe a workflow", "streamer", "INSERT", absent="ACP PROVIDERS")
 
 
 def check(root):
@@ -239,6 +240,10 @@ def check(root):
         expect("NORMAL", "1  invalid", absent="temporary")
         send("dd")
         expect("NORMAL", "Describe a workflow", absent="1  invalid")
+        send("C-h", "b")
+        choose()
+        send("Escape")
+        expect("NORMAL", "Describe a workflow", absent="i retry")
         send(":qa", "Enter")
         expect("CLOSED")
     finally:
