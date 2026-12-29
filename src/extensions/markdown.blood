@@ -31,7 +31,8 @@ priv fn md_fence(mut h: Highlighter,s: str,start: u64) -> bool {
             while stop < s.len() && !blank_at(s,stop) { stop += 1 }
             let name = s[body..stop].clone().lower()
             h.md = Markdown {fence:s.byte(start),width:end-start}
-            h.lexer = syntax.start(name)
+            h.pack = pack_syntax(name)
+            h.lexer = pack_lexer(name,h.pack)
             h.braki = name == "braki"
             h.state = BrakiLexer {}
             md_span(mut h,end,.Comment)
@@ -48,7 +49,7 @@ priv fn md_fence(mut h: Highlighter,s: str,start: u64) -> bool {
     if h.md.fence == 0 { return false }
     if h.braki { braki_line(mut h.state,s,mut h.spans) }
     else if h.lexer.language == .Plain { md_span(mut h,s.len(),.StringLit) }
-    else { syntax.lex_line(mut h.lexer,s,mut h.spans) }
+    else { pack_line(mut h,s) }
     true
 }
 

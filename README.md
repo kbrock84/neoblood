@@ -282,7 +282,7 @@ Run `./neoblood` for the welcome screen. Press `n` for a memory-only scratch buf
 
 ## Extensions and shortcuts
 
-Press **Space x i** or type `:library`. Filter by name, press Enter to manage a package, choose Install and confirm with `:yes`. For Go use `:install go` with Go on PATH. With Node.js 22+ and npm, install `typescript` for TS, TSX, JS and JSX, `yaml` for YAML and `json` for JSON, JSONC, HTML and CSS. Run `:symbols` or `:lsp` in a source file.
+Press **Space x i** or type `:library`. Filter by name, press Enter to manage a package, choose Install and confirm with `:yes`. For Go use `:install go` with Go on PATH. With Node.js 22+ and npm, install `typescript` for TS, TSX, JS and JSX, `yaml`, `vue`, `svelte` or `css` (shared with HTML and JSON). Use `:install ruby` for Ruby LSP, `:install elixir` for Expert or `:install kotlin` for JetBrains Kotlin LSP. Run `:symbols` or `:lsp` in a source file. See the [language pack requirements](docs/extensions.md#install-from-the-library).
 
 Try `:install stats` and then `:extension stats` on a buffer. [Install, update and write extensions](docs/extensions.md).
 

@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "adapters"))
 import library
+import standalone
 import language
 from main import argv
 
@@ -87,6 +88,90 @@ async def go_installer():
         assert run.await_args_list[1].args[1] == ["go", "install", module + "@" + pinned]
     assert library.current("go") == active
 
+    # An approved proxy fallback may be ahead of the bundled pin. Repair
+    # exactly that release for both individual and bulk updates.
+    alt = "v0.25.0"
+    newer = active.parent / "0.25.0-previous"
+    library.activate(active.parent / "current", newer.name)
+    with patch.dict(os.environ, GOPROXY="https://proxy.invalid"), patch.object(library, "run", execute):
+        for name in ("go", "extensions"):
+            commands.clear()
+            job = Probe(":update", name)
+            job.ask = AsyncMock(return_value=True)
+            await library.manage(job)
+            if name == "go":
+                assert alt[1:] in job.ask.await_args.args[0]
+            assert commands[0][-1] == module + "@" + alt
+            current = library.current("go")
+            assert library.version(current) == alt[1:] and not library.needs_update(current, library.catalog()["go"])
+            (current / "gopls").unlink()
+
+
+async def language_packs():
+    items = library.catalog()
+    for ext, lang in {"rb": "ruby", "gemspec": "ruby", "exs": "elixir", "heex": "heex",
+                      "kts": "kotlin", "vue": "vue", "svelte": "svelte"}.items():
+        assert language.LANGUAGE[ext] == lang
+    for name in ("kotlin", "elixir"):
+        item = items[name]
+        for os_name, arch in (("darwin", "arm64"), ("linux", "x86_64")):
+            url, digest = standalone.artifact(item, os_name, arch)
+            assert item["version"] in url and len(bytes.fromhex(digest)) == 32
+        if name == "kotlin":
+            assert url.endswith(".tar.gz")
+            assert standalone.artifact(item, "darwin", "arm64")[0].endswith("-aarch64.sit")
+
+    async def fake_run(job, args, cwd):
+        if args[0] == "curl":
+            (cwd / "download").write_bytes(b"not the signed-off artifact")
+        elif args[0] == "gem":
+            assert args[1:3] == ["install", "ruby-lsp"] and args[-1] == str(cwd / "bin")
+            (cwd / "bin").mkdir()
+            (cwd / "bin/ruby-lsp").touch(mode=0o755)
+        else:
+            raise AssertionError(args)
+
+    with patch.object(library, "run", fake_run):
+        await library.manage(Probe(":install", "ruby"))
+        active = library.current("ruby")
+        args = language.preset("ruby")
+        assert args[-1] == str(active / "bin/ruby-lsp") and f"GEM_PATH={active}:" in args[1]
+        old = library.package("elixir") / "0.0.1-test"
+        old.mkdir(parents=True)
+        library.activate(old.parent / "current", old.name)
+        try:
+            await library.manage(Probe(":update", "elixir"))
+        except ValueError as error:
+            assert "checksum" in str(error)
+        else:
+            raise AssertionError("corrupt binary accepted")
+        assert library.current("elixir") == old and language.preset("heex")[0] == str(old / "expert")
+    with patch.object(library, "install", AsyncMock()) as install:
+        await library.manage(Probe(":install", "css"))
+        assert install.await_args.args[2:] == ("json", items["json"])
+    for name, files in {"json": [], "vue": ["typescript/lib/tsserver.js", "@vue/typescript-plugin/package.json"],
+                        "svelte": []}.items():
+        stage = library.package(name) / "0.0.1-test"
+        (stage / "bin").mkdir(parents=True)
+        (stage / "bin/node").touch(mode=0o755)
+        library.activate(stage.parent / "current", stage.name)
+        for lang in items[name]["languages"]:
+            server = stage / "node_modules/.bin" / library.NODE_SERVERS[lang]
+            server.parent.mkdir(parents=True, exist_ok=True)
+            server.touch()
+            assert language.preset(lang)[1:] == [str(server), "--stdio"]
+        for file in files:
+            assert not library.healthy(stage, items[name])
+            path = stage / "node_modules" / file
+            path.parent.mkdir(parents=True)
+            path.touch()
+        assert library.healthy(stage, items[name])
+    job = Probe(":uninstall", "scss")
+    job.ask = AsyncMock(return_value=False)
+    await library.manage(job)
+    assert "JSON" in job.ask.await_args.args[0] and "CSS" in job.ask.await_args.args[0]
+    assert library.current("json") == library.server("css")
+
 
 async def check():
     # Existing command-line presets still work in an older installation.
@@ -155,4 +240,6 @@ if __name__ == "__main__":
         asyncio.run(check())
     with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, HOME=home):
         asyncio.run(go_installer())
-    print("Library overrides, isolation, repair, failed updates, Go resolution and locks passed.")
+    with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, HOME=home):
+        asyncio.run(language_packs())
+    print("Library overrides, isolation, repair, language packs, failed updates and locks passed.")

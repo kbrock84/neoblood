@@ -1,0 +1,59 @@
+namespace neoblood
+
+// Share the scanner across buffers, previews and fenced code. Refine only
+// complete tokens so quoted text and comments keep their original spans.
+@derive(Copy)
+pub enum PackSyntax { Base, Ruby, Elixir, Style, Component }
+
+pub fn pack_syntax(name: str) -> PackSyntax {
+    if name == "rb" || name == "ruby" || name == "rbw" || name == "ru" || name == "rake" || name == "gemspec" { return .Ruby }
+    if name == "ex" || name == "exs" || name == "elixir" { return .Elixir }
+    if name == "css" || name == "scss" || name == "less" { return .Style }
+    if name == "vue" || name == "svelte" || name == "heex" { return .Component }
+    .Base
+}
+
+pub fn pack_lexer(name: str,kind: PackSyntax) -> syntax.Lexer {
+    match kind {
+        .Base => syntax.start(name),
+        .Ruby | .Elixir => syntax.start("generic"),
+        .Style | .Component => syntax.start("ts"),
+    }
+}
+
+pub fn pack_line(mut h: Highlighter,s: str) {
+    syntax.lex_line(mut h.lexer,s,mut h.spans)
+    if h.pack is .Base { return }
+    for i in 0u64..h.spans.len() {
+        let token = h.spans[i]
+        if token.tone is .Comment || token.tone is .StringLit || token.tone is .Space { continue }
+        let word = s[token.start..token.end]
+        if h.pack is .Ruby || h.pack is .Elixir {
+            if word == "end" || word == "do" || word == "def" || word == "unless" || word == "rescue" ||
+               (h.pack is .Ruby && (word == "module" || word == "require" || word == "elsif" || word == "yield")) ||
+               (h.pack is .Elixir && (word == "defmodule" || word == "defp" || word == "fn" || word == "use" || word == "alias")) {
+                h.spans[i].tone = .Keyword
+            }
+        } else if token.start > 0 && s.byte(token.start-1) == '<' && h.pack is .Component {
+            h.spans[i].tone = .Type
+        } else if token.end < s.len() && s.byte(token.end) == ':' && token.tone is .Variable {
+            h.spans[i].tone = .Property
+        }
+    }
+}
+
+test "language packs color editor and preview tokens without a server" {
+    for path in ["Gemfile","src/task.rb","lib/check.exs","lib/app.ex","styles.css","ui.vue","ui.svelte","Main.kts"] {
+        let h = highlighter(source_language(path))
+        assert h.lexer.language != .Plain
+    }
+    let h = highlighter("ex")
+    highlight(mut h,"defmodule Pulse # end")
+    assert h.spans[0].tone == .Keyword && h.spans[h.spans.len()-1].tone == .Comment
+    let css = highlighter("css")
+    highlight(mut css,"color: #fff;")
+    assert css.spans[0].tone == .Property && css.spans[css.spans.len()-1].tone != .Comment
+    let vue = highlighter("vue")
+    highlight(mut vue,"<template>")
+    assert vue.spans[1].tone == .Type
+}
