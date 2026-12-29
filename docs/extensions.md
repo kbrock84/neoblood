@@ -11,7 +11,12 @@ Use `Space x i` or `:library` to browse the bundled catalog offline. Type to fil
 | `:install go` | Go via gopls | Go on PATH with a compatible toolchain |
 | `:install typescript` | TypeScript, TSX, JavaScript, JSX | Node.js 22+ and npm |
 | `:install yaml` | YAML, YML | Node.js 22+ and npm |
-| `:install json` | JSON, JSONC, HTML, CSS, SCSS, Less | Node.js 22+ and npm |
+| `:install css` or `:install json` | CSS, SCSS, Less, HTML, JSON, JSONC | Node.js 22+ and npm |
+| `:install vue` | Vue components with a matching TypeScript plugin | Node.js 22+ and npm |
+| `:install svelte` | Svelte components | Node.js 22+ and npm |
+| `:install ruby` | [Ruby LSP](https://shopify.github.io/ruby-lsp/) for Ruby, Gemfile and Rakefile | Ruby 3+, RubyGems, Bundler and native build tools |
+| `:install elixir` | [Expert](https://github.com/expert-lsp/expert) for Elixir and HEEx | curl and the project's Elixir toolchain |
+| `:install kotlin` | [JetBrains Kotlin LSP](https://github.com/Kotlin/kotlin-lsp/releases) for Kotlin and Kotlin scripts | curl and tar on Linux or ditto on macOS. Includes the JetBrains runtime |
 | `:install python` or `:install bash` | Pyright or Bash language server | Node.js 22+ and npm |
 | `:install stats` | Word and byte counts | Bundled Blood |
 | `:install dedupe` | Propose removing the first adjacent duplicate line | Bundled Blood |
@@ -19,6 +24,10 @@ Use `Space x i` or `:library` to browse the bundled catalog offline. Type to fil
 For Go, Neoblood downloads the pinned `golang.org/x/tools/gopls` module before installation. This lets Go check its configured sources for the separate language server even when the first source only has the parent `x/tools` module. If the pin is missing, Neoblood can offer another stable release from the same configuration. Confirm the displayed version with `:yes` or keep your current setup with `:no`. The installer verifies the exact version before activating it and never downgrades an installed server.
 
 If the source has no gopls releases, check `go env GOPROXY` or put an approved `gopls` on PATH. Try `:symbols` in a Go file to check it.
+
+The CSS, SCSS, Less, HTML, JSON and JSONC names all manage the same package. Installing one makes all six available. Removing any one deactivates the shared package. The confirmation lists the affected languages.
+
+Kotlin and Elixir downloads are pinned by platform and verified with SHA-256 on Linux and macOS (x86-64 and arm64). A failed download leaves the previous version active. Ruby LSP may use Bundler and create a `.ruby-lsp` folder in your project on first launch. The Vue pack starts its own TypeScript helper for the current request. No separate TypeScript install is required.
 
 Language servers start on request. In a trusted project press `Space c s` for symbols, `Space c d` for diagnostics, `K` for hover and `gd` for definition. Server capabilities vary. Use `:extension stats` for a message or `:extension dedupe` for a diff. Approve edits with `:accept` or decline with `:reject`. New commands appear in `:extensions` immediately.
 

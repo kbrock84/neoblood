@@ -2,7 +2,22 @@
   "go": {"title":"Go", "version":"0.24.0", "source":"gopls", "languages":["go"]},
   "typescript": {"title":"TypeScript · TSX · JS · JSX", "version":"6.1.0", "source":"typescript-language-server", "extra":["typescript@5.9.3"], "languages":["typescript","typescriptreact","javascript","javascriptreact"]},
   "yaml": {"title":"YAML · YML", "version":"2.0.0", "source":"yaml-language-server", "languages":["yaml"]},
-  "json": {"title":"JSON · JSONC · HTML · CSS", "version":"4.10.0", "source":"vscode-langservers-extracted", "languages":["json","jsonc","html","css","scss","less"]},
+  "json": {"title":"CSS · SCSS · Less · HTML · JSON · JSONC", "version":"4.10.0", "source":"vscode-langservers-extracted", "aliases":["css","scss","less","html","jsonc"], "languages":["json","jsonc","html","css","scss","less"]},
+  "ruby": {"title":"Ruby · Ruby LSP", "version":"0.26.11", "source":"ruby-lsp", "languages":["ruby"]},
+  "elixir": {"title":"Elixir · HEEx · Expert", "version":"0.2.7", "source":"expert", "languages":["elixir", "heex"], "sha256":{
+    "darwin_amd64":"57404a84ee1f2b15e665e81ada9f78b1de2107cd337618380227cb76d84a9a44",
+    "darwin_arm64":"2fad5251f0f9c429c6833a541b495cb2bc592abb73c6f85c92871f9175271085",
+    "linux_amd64":"67e0af6ceea6209055538db24b936c6e8dc18b21cc81756ac403bbd5c8708d70",
+    "linux_arm64":"e44b4ba88e6aea1c044c3fbee095cecf0219f579b5b5f82f4dc5ee341c77d462"
+  }},
+  "kotlin": {"title":"Kotlin · JetBrains Kotlin LSP", "version":"271.6135.0", "source":"kotlin-lsp", "languages":["kotlin"], "sha256":{
+    "darwin_amd64":"cce783ac0fc597393cbe50b5fc932be447ce08416f7e128ab966d55b3bf9cc5f",
+    "darwin_arm64":"12292300886d9c796b7fa85aebf9d20ad48817777f5e236c287f0a3bb092cb9e",
+    "linux_amd64":"e0407b58bd94622dad6ceb8752cb146b970fdaa12ee6ea8d34d36a1b1f9fd08d",
+    "linux_arm64":"275753f169c46c596d09caae44858077b625a57e164ddea5273441b7fd783353"
+  }},
+  "vue": {"title":"Vue.js · Vue Language Tools", "version":"3.4.5", "source":"@vue/language-server", "extra":["typescript@5.9.3", "@vue/typescript-plugin@3.4.5"], "languages":["vue"]},
+  "svelte": {"title":"Svelte", "version":"0.19.3", "source":"svelte-language-server", "extra":["typescript@5.9.3", "svelte@5.63.0"], "languages":["svelte"]},
   "python": {"title":"Python", "version":"1.1.414", "source":"pyright", "languages":["python"]},
   "bash": {"title":"Bash", "version":"5.8.1", "source":"bash-language-server", "languages":["shellscript"]},
   "stats": {"title":"Buffer stats", "version":"1.0.0", "source":"blood"},

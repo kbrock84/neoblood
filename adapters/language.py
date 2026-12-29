@@ -1,9 +1,11 @@
 """Short-lived language and extension processes use immutable snapshots."""
 import asyncio
 import json
+import os
 from pathlib import Path
 import tempfile
 import library
+import vue
 
 
 TYPES = {
@@ -11,7 +13,8 @@ TYPES = {
     "typescript": "ts mts cts", "typescriptreact": "tsx", "javascript": "js mjs cjs",
     "javascriptreact": "jsx", "python": "py pyw pyi", "shellscript": "sh bash",
     "json": "json", "jsonc": "jsonc", "yaml": "yaml yml", "html": "html htm",
-    "css": "css", "scss": "scss", "less": "less",
+    "css": "css", "scss": "scss", "less": "less", "vue": "vue", "svelte": "svelte",
+    "ruby": "rb rbw rake gemspec ru", "elixir": "ex exs", "heex": "heex", "kotlin": "kt kts",
 }
 LANGUAGE = {ext: lang for lang, extensions in TYPES.items() for ext in extensions.split()}
 
@@ -27,7 +30,18 @@ def preset(lang):
         return [str(root / "bin/clangd"), "--background-index=false", "--enable-config=false"]
     if lang == "markdown":
         return ["/usr/bin/env", "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1", str(root / "bin/marksman"), "server"]
-    root = library.server(lang) or root
+    managed = library.server(lang)
+    if lang == "ruby":
+        if not managed:
+            return ["ruby-lsp"]
+        gems = str(managed) + os.pathsep + os.environ.get("GEM_PATH", "")
+        path = str(managed / "bin") + os.pathsep + os.environ.get("PATH", os.defpath)
+        return ["/usr/bin/env", "GEM_PATH=" + gems, "PATH=" + path, str(managed / "bin/ruby-lsp")]
+    if lang in ("elixir", "heex"):
+        return [str(managed / "expert") if managed else "expert", "--stdio"]
+    if lang == "kotlin":
+        return [str(managed / "kotlin-server/bin/intellij-server") if managed else "kotlin-lsp", "--stdio"]
+    root = managed or root
     if lang == "go":
         return [str(root / "gopls")] if (root / "gopls").is_file() else ["gopls"]
     if lang in library.NODE_SERVERS and (root / "bin/node").is_file():
@@ -60,8 +74,12 @@ async def check(job):
     r = job.req
     path = Path(r["path"] or "untitled.blood").resolve(strict=False)
     ext = path.suffix.lstrip(".").lower() or "blood"
-    lang = LANGUAGE.get(ext, ext)
-    args = job.argv("servers", lang, preset(lang), path.suffix.lstrip("."))
+    lang = "ruby" if path.name in ("Gemfile", "Rakefile", "Guardfile") else LANGUAGE.get(ext, ext)
+    default = preset(lang)
+    args = job.argv("servers", lang, default, path.suffix.lstrip("."))
+    if lang == "vue" and args == default and (package := library.server(lang)):
+        async with vue.typescript(args[0], package, path, r["source"], read_lsp) as query:
+            return await session(job, path, lang, args, ts=query)
     # Older Braki CLIs render a project file named "lsp" to lsp.svg.
     if lang == "braki" and args[1:] == ["lsp"]:
         if "/" in args[0]:
@@ -71,7 +89,7 @@ async def check(job):
     return await session(job, path, lang, args)
 
 
-async def session(job, path, lang, args, cwd=None):
+async def session(job, path, lang, args, cwd=None, ts=None):
     r = job.req
     root = Path.cwd() if path.is_relative_to(Path.cwd()) else path.parent
     p = await job.start(args, cwd=cwd)
@@ -82,20 +100,35 @@ async def session(job, path, lang, args, cwd=None):
         p.stdin.write(f"Content-Length: {len(body)}\r\n\r\n".encode() + body)
         await p.stdin.drain()
 
+    folders = [{"uri": root.as_uri(), "name": root.name}]
+
+    def diagnostics(items, include_count=True):
+        for d in items[:40]:
+            job.emit(f"! L{1+d['range']['start']['line']}   {d['message']}")
+        if include_count:
+            job.emit("1 diagnostic" if len(items) == 1 else f"{len(items)} diagnostics")
+
     async def result(number):
         while True:
             msg = await read_lsp(p.stdout)
             if "method" in msg and "id" in msg:
-                await send(id=msg["id"], error={"code": -32601, "message": "Unsupported"})
+                if msg["method"] == "workspace/configuration":
+                    await send(id=msg["id"], result=[None] * len(msg["params"]["items"]))
+                elif msg["method"] == "workspace/workspaceFolders":
+                    await send(id=msg["id"], result=folders)
+                else:
+                    await send(id=msg["id"], error={"code": -32601, "message": "Unsupported"})
+            elif msg.get("method") == "tsserver/request" and lang == "vue":
+                seq, command, args = msg["params"][0]
+                body = await ts(command, args) if ts and command.startswith("_vue:") else None
+                await send(method="tsserver/response", params=[[seq, body]])
             elif msg.get("method") == "textDocument/publishDiagnostics":
                 params = msg["params"]
                 if params["uri"] != uri or params.get("version") not in (None, 1):
                     continue
-                for d in params["diagnostics"][:40]:
-                    job.emit(f"! L{1+d['range']['start']['line']}   {d['message']}")
+                if number is None or r["op"] != ":lsp":
+                    diagnostics(params["diagnostics"], number is None)
                 if number is None:
-                    count = len(params["diagnostics"])
-                    job.emit("1 diagnostic" if count == 1 else f"{count} diagnostics")
                     return
             elif number is not None and msg.get("id") == number:
                 if "error" in msg:
@@ -104,7 +137,9 @@ async def session(job, path, lang, args, cwd=None):
 
     try:
         await send(id=1, method="initialize", params=dict(processId=None, rootUri=root.as_uri(),
-                   capabilities={"general": {"positionEncodings": ["utf-16"]}, "textDocument": {
+                   workspaceFolders=folders, capabilities={"general": {"positionEncodings": ["utf-16"]},
+                   "workspace": {"configuration": True, "workspaceFolders": True, "diagnostics": {}}, "textDocument": {
+                       "diagnostic": {},
                        "publishDiagnostics": {}, "hover": {}, "definition": {}, "documentSymbol": {},
                        "foldingRange": {}}}))
         caps = (await result(1))["capabilities"]
@@ -118,7 +153,10 @@ async def session(job, path, lang, args, cwd=None):
     await send(method="initialized", params={})
     await send(method="textDocument/didOpen", params={"textDocument": dict(
         uri=uri, version=1, languageId=lang, text=r["source"])})
-    if r["op"] == ":lsp":
+    if r["op"] == ":lsp" and caps.get("diagnosticProvider") not in (None, False):
+        await send(id=2, method="textDocument/diagnostic", params={"textDocument": {"uri": uri}})
+        diagnostics((await result(2))["items"])
+    elif r["op"] == ":lsp":
         try:
             await asyncio.wait_for(result(None), 5)
         except asyncio.TimeoutError:
@@ -155,6 +193,7 @@ async def session(job, path, lang, args, cwd=None):
             await send(id=3, method="shutdown", params=None)
             await result(3)
             await send(method="exit", params=None)
+            p.stdin.close()
             await p.wait()
     except (TimeoutError, EOFError, ConnectionError):
         job.emit("Language server ended without a clean shutdown")

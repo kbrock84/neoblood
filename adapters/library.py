@@ -10,6 +10,8 @@ import re
 import shutil
 import tempfile
 
+import standalone
+
 ROOT = Path(__file__).resolve().parents[1]
 GOPLS = "golang.org/x/tools/gopls"
 
@@ -21,7 +23,7 @@ NODE_SERVERS = {
     "html": "vscode-html-language-server", "css": "vscode-css-language-server",
     "scss": "vscode-css-language-server", "less": "vscode-css-language-server",
     "json": "vscode-json-language-server", "jsonc": "vscode-json-language-server",
-    "yaml": "yaml-language-server",
+    "yaml": "yaml-language-server", "vue": "vue-language-server", "svelte": "svelteserver",
 }
 
 
@@ -80,6 +82,18 @@ def healthy(path, item):
         return (path / "main.blood").is_file()
     if item["source"] == "gopls":
         return os.access(path / "gopls", os.X_OK)
+    if item["source"] == "expert":
+        return os.access(path / "expert", os.X_OK)
+    if item["source"] == "kotlin-lsp":
+        server = path / "kotlin-server"
+        return os.access(server / "bin/intellij-server", os.X_OK) and any(
+            os.access(server / runtime, os.X_OK) for runtime in ("jbr/bin/java", "jbr/Contents/Home/bin/java"))
+    if item["source"] == "ruby-lsp":
+        return os.access(path / "bin/ruby-lsp", os.X_OK)
+    if item["source"] == "@vue/language-server":
+        if not all((path / "node_modules" / file).is_file() for file in
+                   ("typescript/lib/tsserver.js", "@vue/typescript-plugin/package.json")):
+            return False
     return os.access(path / "bin/node", os.X_OK) and all(
         lang in NODE_SERVERS and (path / "node_modules/.bin" / NODE_SERVERS[lang]).is_file()
         for lang in item["languages"])
@@ -224,6 +238,11 @@ async def install(job, root, name, item):
             reported = await run(job, [str(stage / "gopls"), "version"], stage)
             if reported.splitlines()[:1] != [f"{GOPLS} v{release}"]:
                 raise ValueError("Unexpected gopls version / previous installation kept")
+        elif source in ("expert", "kotlin-lsp"):
+            await standalone.install_binary(job, stage, item, run)
+        elif source == "ruby-lsp":
+            await run(job, ["gem", "install", "ruby-lsp", "--version", release, "--no-document",
+                            "--install-dir", str(stage), "--bindir", str(stage / "bin")], stage)
         else:
             node = shutil.which("node")
             if not node or int((await run(job, [node, "--version"], stage)).lstrip("v").split(".")[0]) < 22:
@@ -270,6 +289,7 @@ async def manage(job):
                 await update_extensions(job)
         return
     items = catalog()
+    name = next((key for key, item in items.items() if name in item.get("aliases", ())), name)
     if name not in items:
         raise ValueError("Choose a package with :library")
     item = items[name]
@@ -281,7 +301,10 @@ async def manage(job):
         return
     action = "Remove" if op == ":uninstall" else "Update" if old else "Install"
     source = item["source"]
-    origin = "bundled Blood" if source == "blood" else "Go modules" if source == "gopls" else "npm"
+    origin = {"blood": "bundled Blood", "gopls": "Go modules", "ruby-lsp": "RubyGems",
+              "expert": "Expert on GitHub", "kotlin-lsp": "JetBrains"}.get(source, "npm")
+    if item.get("aliases"):
+        origin += " / " + item["title"]
     label = version(old) if op == ":uninstall" else item["version"]
     if not await job.ask(f"{action} {name} {label} ({origin})?"):
         job.emit("No changes")
