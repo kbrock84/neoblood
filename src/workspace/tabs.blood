@@ -344,6 +344,11 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             return true
         }
         if choice.command == ":tools" { tools_picker(mut ws,returning); return true }
+        if choice.command == ":cloud" {
+            ws.picker = cloud_picker()
+            ws.picker.from_chat = returning
+            return true
+        }
         if choice.command == ":chats" {
             chat_list(mut ws.picker,ws.desk,returning)
             return true

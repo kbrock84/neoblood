@@ -100,6 +100,25 @@ static void close_extra(void) {
 #endif
 }
 
+static const char *python_bin(void) {
+    const char *python = "/usr/bin/python3";
+#ifdef __APPLE__
+    const char *configured = getenv("NEOBLOOD_PYTHON");
+    if (configured && *configured == '/') python = configured;
+    else if (!access("/opt/homebrew/bin/python3",X_OK)) python = "/opt/homebrew/bin/python3";
+#endif
+    return python;
+}
+
+// Called only in the PTY child. Never resolve the adapter from the open repo.
+void nb_cloud(const char *action) {
+    char path[PATH_MAX];
+    const char *python = python_bin();
+    if (!sibling(path,"adapters/cloud.py"))
+        execl(python,python,"-I","-u",path,action,(char *)NULL);
+    _exit(126);
+}
+
 int nb_start(void) {
     int pair[2];
     if (channel >= 0) return 0;
@@ -122,12 +141,7 @@ int nb_start(void) {
         if (log<0 || dup2(log,2)<0) _exit(126);
         close_extra();
         use_tools();
-        const char *python = "/usr/bin/python3";
-#ifdef __APPLE__
-        const char *configured = getenv("NEOBLOOD_PYTHON");
-        if (configured && *configured == '/') python = configured;
-        else if (!access("/opt/homebrew/bin/python3",X_OK)) python = "/opt/homebrew/bin/python3";
-#endif
+        const char *python = python_bin();
         execl(python,python,"-I","-u",path,(char*)NULL);
         _exit(127);
     }

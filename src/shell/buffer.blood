@@ -8,19 +8,20 @@ pub fn live_shell(ws: Workspace,e: Editor) -> bool {
 }
 
 // The title never includes command arguments or pasted input.
-priv fn shell_open(mut ws: Workspace,mut e: Editor,cmd: str,horizontal: bool) needs { Linux, std.sys.Fs, std.os.Libc } {
+priv fn shell_open(mut ws: Workspace,mut e: Editor,cmd: str,horizontal: bool,cloud: bool = false) needs { Linux, std.sys.Fs, std.os.Libc } {
     if ws.tabs.len() >= 24 { e.note = "24 buffers / close one first"; return }
     let w = std.num.max(36u64,ws.cols)
     let h = std.num.max(10u64,ws.rows)
     let cols = if !horizontal && w >= 76 { w/2 } else { w }
     let rows = if horizontal && h >= 14 { h-3-(h-2)/2 } else { h-3 }
-    let id = Linux.pty_open(cmd,cols.to_i32(),rows.to_i32())
+    let id = Linux.pty_open(cmd,cols.to_i32(),rows.to_i32(),if cloud { 1 } else { 0 })
     if id <= 0 { e.note = "Could not open a terminal"; return }
     checkpoint(mut e)
     let fresh = file_editor(.{path:"",baseline:""})
     ws.terminals += 1
     fresh.note.clear()
-    fresh.shell = Shell {id,input:true,title:"[Terminal ${ws.terminals}]",buf:Vec.zeroed_u8(32768)}
+    let title = if cloud { "[Cloud $cmd / ${ws.terminals}]" } else { "[Terminal ${ws.terminals}]" }
+    fresh.shell = Shell {id,input:true,title,buf:Vec.zeroed_u8(32768)}
     shell_size(mut fresh.shell,cols,rows)
     park(mut ws,mut e,move fresh,true)
     ws.win.lower = true
@@ -58,6 +59,15 @@ priv fn shell_toggle(mut ws: Workspace,mut e: Editor) needs { Linux, std.sys.Fs,
 }
 
 pub fn shell_command(mut ws: Workspace,mut e: Editor,cmd: str) -> bool needs { Linux, std.sys.Fs, std.os.Libc } {
+    if cmd == ":cloud" || cmd.starts_with(":cloud ") {
+        let menu = cloud_picker()
+        if cmd == ":cloud" { ws.picker = move menu; return true }
+        for row in menu.rows {
+            if cmd == row.command { shell_open(mut ws,mut e,cmd[7..cmd.len()].clone(),true,true); return true }
+        }
+        e.note = "Use :cloud to choose a provider"
+        return true
+    }
     if cmd == ":terminal-toggle" { shell_toggle(mut ws,mut e); return true }
     let text = cmd[1..cmd.len()].clone()
     let horizontal = true
