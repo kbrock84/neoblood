@@ -143,6 +143,7 @@ pub fn pane_key(mut ws: Workspace,mut e: Editor,key: u32) needs { std.sys.Fs, st
     let next = if stacked { k == 'j' } else { k == 'l' }
     let prev = if stacked { k == 'k' } else { k == 'h' }
     if ws.desk.show {
+        if !ws.win.dock && (toggle || next) && focus_approval(mut ws.desk) { return }
         if toggle { ws.win.dock = !ws.win.dock }
         else if next { ws.win.dock = true }
         else if prev { ws.win.dock = false }

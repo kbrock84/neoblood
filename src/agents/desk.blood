@@ -81,6 +81,7 @@ pub struct Desk {
     chart: bool = false
     diff: GitView = GitView {}
     composing: bool = false
+    approval: ChatApproval = ChatApproval {}
     feedback: str = ""
     layout: FeedLayout = FeedLayout {}
     draft_layout: DraftLayout = DraftLayout {}
@@ -198,7 +199,7 @@ priv fn event(mut d: Desk, r: Reply) {
             return
         }
         if r.tag == "ask" {
-            if i == d.selected { d.visible_ask = 0; d.armed = 0 }
+            if i == d.selected { d.visible_ask = 0; d.armed = 0; d.approval = ChatApproval {} }
             d.tasks[i].ask = r.text.clone()
             if agent_task(d.tasks[i]) { return }
         }
@@ -268,6 +269,7 @@ pub fn chat_control(mut d: Desk,cmd: str,from_chat: bool) -> bool {
     if zoom {
         d.tasks[i].zoom = !from_chat || !d.tasks[i].zoom
         d.composing = true
+        if !from_chat { let _ = focus_approval(mut d) }
         d.feedback.clear()
         return true
     }
@@ -583,4 +585,14 @@ test "a retired chat remains selectable and rejects late replies after local reo
     assert d.pending.is_empty() && d.tasks[0].state == "ready"
     event(mut d,.{id:2,tag:"done",text:"Finished",at:0,before:"",after:""})
     assert d.tasks[1].state == "draft" && running(d) == 1
+}
+
+test "a new tool question in the same chat needs its own focus and visible page" {
+    let d = Desk {composing:true,show:true}
+    d.tasks.push(.{id:1,owner:1,rev:0,path:"",title:"ACP cursor",chat:true,ask:"Allow once?"})
+    assert focus_approval(mut d) && approving(d)
+    d.approval.shown = d.tasks[0].ask.len()
+    event(mut d,.{id:1,tag:"ask",text:"Allow once?",at:0,before:"",after:""})
+    assert !approving(d) && d.composing
+    assert focus_approval(mut d) && d.approval.shown == 0
 }

@@ -263,7 +263,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
     if k == 12 && !e.modal.visual && e.command.is_empty() && ws.picker.mode.is_empty() &&
         e.modal.prefix.is_empty() && e.modal.count == 0 { // Ctrl-L
         ws.win.dock = false
-        focus_chat(mut ws.desk,mut ws.picker)
+        focus_chat(mut ws.desk,mut ws.picker,true)
         return true
     }
     if !e.insert && !ws.win.dock && e.command.is_empty() && ws.picker.mode.is_empty() {
@@ -336,6 +336,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             let action = choice.command.clone()
             ws.picker = Picker {}
             if !chat_control(mut ws.desk,action,returning) { e.note = "Select an agent chat first" }
+            if ws.desk.composing { ws.win.dock = false }
             return true
         }
         if choice.command == ":permission" {
@@ -488,7 +489,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
         if edit_extension(mut e,cmd) { e.command.clear(); return true }
         if (cmd == ":permission" || cmd == ":yes") && open_permission(mut ws,mut e,cmd,false) { return true }
         if task_command(mut ws.desk,mut e,cmd) {
-            if !ws.desk.show { ws.win.dock = false }
+            if !ws.desk.show || ws.desk.composing { ws.win.dock = false }
             e.command.clear()
             return true
         }
