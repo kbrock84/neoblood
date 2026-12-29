@@ -44,14 +44,27 @@ priv fn table_rule(mut rows: Vec<ChatLine>,widths: Vec<u64>,left: str,join: str,
 priv fn table_records(mut rows: Vec<ChatLine>,lines: Vec<ChatLine>,at: u64,end: u64,w: u64,m: ui.tokens.WidthMethod) {
     let names = table_cells(lines[at])
     if at+1 == end { flow_text(mut rows,lines[at],w,m); return }
+    let labels: Vec<str> = []
+    for col in 0..names.len() {
+        let name = ""
+        for part in names[col].parts { name.push(part.text) }
+        if name.is_empty() || name.len() > 96 {
+            let key = "Column ${col+1}"
+            if !name.is_empty() {
+                // Print the full label once instead of duplicating a
+                // potentially huge heading in every narrow record.
+                flow_text(mut rows,.{block:"",parts:[.{text:"$key  $name",tone:"head"}]},w,m)
+            }
+            name = move key
+        }
+        labels.push(move name)
+    }
     for i in at+1..end {
         let cells = table_cells(lines[i])
         rows.push(.{block:"rule",parts:[.{text:copies("─",w),tone:"dim"}]})
         for col in 0..cells.len() {
             let parts: Vec<Fragment> = []
-            let name = ""
-            for part in names[col].parts { name.push(part.text) }
-            if name.is_empty() || name.len() > 96 { name = "Column ${col+1}" }
+            let name = labels[col]
             parts.push(.{text:"$name  ",tone:"head"})
             for part in cells[col].parts { parts.push(.{text:part.text.clone(),tone:part.tone.clone()}) }
             flow_text(mut rows,.{block:"",parts:move parts},w,m)
@@ -147,4 +160,20 @@ test "wrapping prose keeps an inline word and its styles together" {
     let rows: Vec<ChatLine> = []
     flow_text(mut rows,.{block:"",parts:[.{text:"Read ",tone:""},.{text:"the",tone:"bold"},.{text:"se",tone:""}]},8,.Unicode)
     assert rows.len() == 2 && rows[1].parts.len() == 2 && rows[1].parts[0].tone == "bold"
+}
+
+test "cell separators consume no extra lines and narrow records keep long labels" {
+    let rows: Vec<ChatLine> = []
+    flow_text(mut rows,.{block:"cell:left",parts:[.{text:"alpha bravo ",tone:""},.{text:"gamma",tone:"bold"}]},5,.Unicode)
+    assert rows.len() == 3 && rows[2].parts[0].text == "gamma" && rows[2].parts[0].tone == "bold"
+    rows.clear()
+    let heading = copies("列名",17)
+    let lines: Vec<ChatLine> = [
+        .{block:"table_head",parts:[.{text:"",tone:"cell:left"},.{text:heading.clone(),tone:"head"}]},
+        .{block:"table",parts:[.{text:"",tone:"cell:left"},.{text:"ready",tone:""}]}
+    ]
+    table_records(mut rows,lines,0,2,32,.Unicode)
+    let visible = ""
+    for row in rows { for part in row.parts { visible.push(part.text) } }
+    assert visible.contains("Column 1  $heading") && visible.contains("Column 1  ready")
 }

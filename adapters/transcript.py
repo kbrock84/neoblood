@@ -194,14 +194,16 @@ def render(source):
         size = len(data.encode())
         if size <= 190000:
             return data
-        while size > 190000 and len(rows) > 1:
+        # Only trim table bodies. If prose or code styling alone exceeds
+        # the packet budget, preserve the original text below.
+        while size > 190000 and len(rows) > 1 and rows[0]["block"] == "table_head":
             size -= len(json.dumps(rows.trim(), separators=(",", ":"), ensure_ascii=False).encode())+1
         if size <= 190000:
             return json.dumps(list(rows), separators=(",", ":"), ensure_ascii=False)
     except Exception:
         # Unsupported grammars degrade to plain text.
         pass
-    return json.dumps([line(s) for s in source.split("\n")[-192:]], ensure_ascii=False)
+    return json.dumps([line(s, block="prose") for s in source.split("\n")[-192:]], ensure_ascii=False)
 
 
 def tool_event(update, scope, scopes):
@@ -244,7 +246,7 @@ _INLINE = re.compile(
     r"\\([*~`\\])|`([^`]+)`|\*\*(?!\s)([^*]+)(?<![\s\\])\*\*|"
     r"~~(?!\s)([^~]+)(?<![\s\\])~~|\*(?!\s)([^*]+)(?<![\s\\])\*"
 )
-_MARKER = re.compile(r"^ {0,3}(#{1,6}|>|[-+*])\s+")
+_MARKER = re.compile(r"^ {0,3}(>|(?:#{1,6}|[-+*]|\d{1,9}[.)])(?=\s))\s*")
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)")
 
 
@@ -321,6 +323,8 @@ def basic_markdown(source):
                 prefix, base = "▸ ", "head"
             elif token == ">":
                 prefix, base = "│ ", "dim"
+            elif token[0].isdigit():
+                prefix = token + " "
             else:
                 prefix = "• "
         row = line(prefix, "rose", "prose")

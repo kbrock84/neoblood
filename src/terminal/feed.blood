@@ -37,6 +37,9 @@ pub fn flow_text(mut rows: Vec<ChatLine>,line: ChatLine,w: u64,m: ui.tokens.Widt
             offset += n
             if offset == span.text.len() { part += 1; offset = 0 }
         }
+        // Consume separators that wrap onto a line of their own without
+        // adding a blank row between words that exactly fill the column.
+        if words && row.len() < text.len() && row.trim().is_empty() { continue }
         rows.push(.{block:if prompt { "prompt" } else { line.block.clone() },parts:move parts})
     }
 }
@@ -117,6 +120,7 @@ pub struct FeedLayout {
     width: u64 = 0
     rev: u64 = 0
     group_hint: str = "Space av"
+    custom_help: str = ""
     rows: Vec<ChatLine> = []
 }
 
@@ -127,14 +131,19 @@ pub fn prepare_feed(mut d: Desk,g: terminal.Grid,pixels: bool,registry: Registry
     let id = d.tasks[d.selected].id
     let feed = d.tasks[d.selected].feed
     let width = chat_width(d,g.cols)
+    d.layout.custom_help.clear()
+    d.layout.group_hint = "Space av"
     if registry.custom_keys {
+        let outputs = ""
         for a in registry.actions {
             if a.command == ":toolgroup" {
                 d.layout.group_hint = if a.keys.is_empty() { ":toolgroup" } else { "Space ${a.keys}" }
-                break
             }
+            if a.command == ":tools" && !a.keys.is_empty() { outputs = "  Space ${a.keys} outputs" }
         }
-    } else { d.layout.group_hint = "Space av" }
+        let group = d.layout.group_hint
+        d.layout.custom_help = if feed.cards.is_empty() { "Space shortcuts" } else { "$group tools$outputs" }
+    }
     if d.layout.task == id && d.layout.width == width && d.layout.rev == feed.revision { return }
     let rows: Vec<ChatLine> = []
     let show: Option<u64> = .None
@@ -166,10 +175,7 @@ pub fn prepare_feed(mut d: Desk,g: terminal.Grid,pixels: bool,registry: Registry
     let at = 0u64
     while at < feed.preview.len() { at = chat_block(mut rows,feed.preview,at,w,g.width_method) }
     if show is .Some(target) {
-        let y = chat_origin(d,g.cols,g.rows)
-        let top = if pixels && pulse(d,g.cols,g.rows).art == .Pulse { y+5 } else { y }
-        let end = if d.composing { chat_top(g,d)-1 } else { g.rows-4 }
-        let height = end-std.num.min(end,top)
+        let height = feed_height(g,d,pixels)
         d.scroll = rows.len()-std.num.min(rows.len(),target+height)
     }
     d.reveal.clear()

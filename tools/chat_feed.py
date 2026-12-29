@@ -47,6 +47,17 @@ def peer():
     text = "| Column | Total |\n|---|---:|\n" + "".join(f"| {j} | x |\n" for j in range(280))
     event("agent_message_chunk", content=dict(type="text", text=text))
     reply(large, stopReason="end_turn")
+    review = json.loads(input())
+    event("tool_call", toolCallId="first", title="Read trace", status="completed", content=[
+        dict(type="content", content=dict(type="text", text="Selected output"))])
+    event("agent_message_chunk", content=dict(type="text", text="\n".join(f"marker {i}" for i in range(40))))
+    event("tool_call", toolCallId="last", title="Run check", status="pending")
+    print(json.dumps(dict(jsonrpc="2.0", id=72, method="session/request_permission", params=dict(sessionId="demo",
+          toolCall=dict(toolCallId="last", title="Run check", rawInput={"example": "x" * 160}),
+          options=[dict(kind="allow_once", optionId="yes", name="Allow once"),
+                   dict(kind="reject_once", optionId="no", name="Deny")]))), flush=True)
+    assert json.loads(input())["result"]["outcome"]["optionId"] == "no"
+    reply(review, stopReason="end_turn")
     sys.stdin.readline()
 
 
@@ -94,6 +105,13 @@ for optional in (True, False):
         assert retained[1]["parts"][1]["text"] == "S0"
         for text in ["2 * 3 * 4 = 24", "Review *.c and *.h", r"Literal \*text\*"]:
             assert text.replace("\\", "") in render(text)
+        for text, needle in [("START " + "`x` " * 3900, "START"),
+                             ("```python\nDATA = [" + "1," * 3800 + "]\nprint(len(DATA))\n```", "DATA = [")]:
+            heavy = json.loads(render(text + "\nDone."))
+            plain = "".join(p["text"] for row in heavy for p in row["parts"])
+            assert needle in plain and "Done." in plain
+        for marker in ("1.", "1)", ">", "-", "##"):
+            assert "CRITICAL" in render(table + "\n" + marker + ("A" if marker == ">" else " A") + " | B | CRITICAL")
         blocks = json.loads(render(table + "\n## A | B | CRITICAL\n\n- note\n\n> quote\n\n`value`"))
         history = list(archived({"feed": {"lines": blocks}}))
         for label in ["CRITICAL", "note", "quote", "value"]:
@@ -179,6 +197,31 @@ with TemporaryDirectory(prefix="nb-feed-") as tmp:
         expect("INSERT", "279")
         send(*(["PageUp"] * 16))
         expect("Column", "Total", "┼", "╭", absent="279")
+        send("C-h", ":say review", "Enter")
+        expect("Allow once? Run check")
+        send("Space", "av")
+        expect("▾ 2 tool calls", "Read trace", "Allow once? Run check")
+        send("Space", "ao")
+        expect("TOOL CALLS")
+        send("trace", "Enter")
+        expect("Read trace", "Selected output", "Allow once? Run check")
+        send("C-l")
+        expect("APPROVAL")
+        send("Escape")
+        expect("Ctrl-L review tool")
+        send(*(["PageUp"] * 20))
+        expect("Column", "Total", "╭")
+        send("C-l")
+        expect("APPROVAL")
+        send("n")
+        expect("ready", absent="APPROVAL")
+        # The former output key can now authorize tools. Never advertise
+        # it as a shortcut for browsing results after a remap.
+        send("C-h", ":unbind ao", "Enter", ":bind ao :autoapprove", "Enter", ":bind ay :tools", "Enter")
+        send("C-l", "Escape")
+        expect("Space ay outputs", absent="ao outputs")
+        send("Space", "ay")
+        expect("TOOL CALLS", "Read trace", absent="AUTO ON")
     finally:
         tm("kill-server")
 print("Streaming Markdown, table reflow, tool groups, repeated IDs and individual output passed.")

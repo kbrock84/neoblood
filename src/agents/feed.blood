@@ -33,17 +33,29 @@ priv fn cost(line: ChatLine) -> u64 {
     n
 }
 
+// Both limits evict the oldest card and its marker together. If the
+// expanded group's leader expires, hand the fold state to its next call.
+priv fn retire_tool(mut f: Feed,at: u64) {
+    let marker = f.lines.remove(at) ?? return
+    f.size -= cost(marker)
+    let old = f.cards.remove(0) ?? return
+    if !old.group_open || f.cards.is_empty() { return }
+    for i in at..f.lines.len() {
+        let line = f.lines[i]
+        if !line.parts.is_empty() && line.parts[0].tone == "prompt" { break }
+        if line.block == "tool" { f.cards[0].group_open = true; break }
+    }
+}
+
 priv fn push_line(mut f: Feed,move row: ChatLine) {
     let n = cost(row)
     while !f.lines.is_empty() && (f.lines.len() >= 192 || f.size+n > 131072) {
         // Preserve the labels used by the table layout when a receipt or
         // end-of-turn message pushes the oldest table rows out of history.
         let header = f.lines.len() > 1 && f.lines[0].block == "table_head" && f.lines[1].block == "table"
+        if f.lines[0].block == "tool" { retire_tool(mut f,0); continue }
         let old = f.lines.remove(if header { 1u64 } else { 0u64 }) ?? return
         f.size -= cost(old)
-        if old.block == "tool" && !f.cards.is_empty() && old.parts[0].text == f.cards[0].call.id {
-            let _ = f.cards.remove(0) ?? return
-        }
     }
     f.revision += 1
     f.size += n
@@ -79,13 +91,8 @@ pub fn feed_event(mut f: Feed,r: Reply) {
             return
         }
         if f.cards.len() >= 48 {
-            let old = f.cards.remove(0) ?? return
             for i in 0..f.lines.len() {
-                if f.lines[i].block == "tool" && old.call.id == f.lines[i].parts[0].text {
-                    let marker = f.lines.remove(i) ?? return
-                    f.size -= cost(marker)
-                    break
-                }
+                if f.lines[i].block == "tool" { retire_tool(mut f,i); break }
             }
         }
         push_line(mut f,.{block:"tool",parts:[.{text:tool.id.clone(),tone:""}]})
@@ -149,7 +156,8 @@ pub fn tools_picker(mut ws: Workspace,back: bool) {
                 j -= 1
                 let card = f.cards[j]
                 let label = if card.call.title.is_empty() { "Tool" } else { card.call.title.clone() }
-                ws.picker.rows.push(.{key:if card.open { "−" } else { "+" },path:card.call.id.clone(),title:label,detail:card.call.state.clone()})
+                let visible = count == 1 || f.cards[group.first].group_open
+                ws.picker.rows.push(.{key:if visible && card.open { "−" } else { "+" },path:card.call.id.clone(),title:label,detail:card.call.state.clone()})
             }
         }
     }
@@ -245,4 +253,21 @@ test "tool groups span permission receipts but end at the next prompt" {
     }
     let groups = tool_groups(f)
     assert groups.len() == 2 && groups[0].first == 0 && groups[0].end == 2 && groups[1].first == 2
+}
+
+test "expanded tool groups survive eviction but stop at a new turn" {
+    let f = Feed {}
+    for i in 0..50u64 {
+        let call = ToolCall {id:"$i",title:"Read",state:"completed",detail:""}
+        feed_event(mut f,.{id:1,tag:"tool",before:std.json.encode(call),at:0,text:"",after:""})
+        if i == 1 { f.cards[0].group_open = true }
+    }
+    assert f.cards.len() == 48 && f.cards[0].call.id == "2" && f.cards[0].group_open
+    feed_log(mut f,"> next")
+    let next = ToolCall {id:"next",title:"Write",state:"pending",detail:""}
+    feed_event(mut f,.{id:1,tag:"tool",before:std.json.encode(next),at:0,text:"",after:""})
+    for _ in 0..144u64 { feed_log(mut f,"line") }
+    assert f.cards[0].call.id == "4" && f.cards[0].group_open
+    for _ in 0..46u64 { feed_log(mut f,"line") }
+    assert f.cards.len() == 1 && !f.cards[0].group_open
 }
