@@ -241,7 +241,7 @@ Saving an existing file checks its contents against the last load or save before
 
 File edits checkpoint into private `~/.neoblood-recovery` snapshots. After interruption use `:recover` or explicitly discard with `:forget!`. For a disk conflict, write a new copy with `:w NEW` and reload with `:e!`. For files with extended attributes, Neoblood uses a native clone on macOS and copies `user.*` attributes on Linux. If the filesystem cannot preserve the metadata, the original stays in place. Hard links, ownership changes, special permissions and ACLs still block replacement. A concurrent writer can still race the final rename. Recovery is unavailable if another session holds the slot or the state directory is inaccessible.
 
-[Save and quit](docs/diagrams/save.braki.svg) works across splits and hidden buffers. `:wa` (`:wall`) and `:wqa` (`:wqall`, `:xa`, `:xall`) save modified files one at a time. The first error stops the command and keeps all buffers open. Earlier successful writes stay on disk. Use `Space fb` to reach the failing buffer. `:qa` (`:qall`) and `:wqa` protect unsent chat drafts.
+[Save and quit](docs/diagrams/save.braki.svg) works across splits and hidden buffers. `:wa` (`:wall`) and `:wqa` (`:wqall`, `:xa`, `:xall`) save modified files one at a time. The first error stops the command and keeps all buffers open. Earlier successful writes stay on disk. Use `Space fb` to reach the failing buffer. `:qa` (`:qall`) and `:wqa` work from the editor and chat Normal mode and protect unsent chat drafts. `:wqa` also saves modified buffers in other open worktrees using their original directories. `:wa` stays within the current workspace.
 
 ### Code navigation
 

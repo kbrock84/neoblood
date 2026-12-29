@@ -361,6 +361,20 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                         dirty = true
                         continue
                     }
+                    if w >= 36 && h >= 10 && code == ENTER && mods == 0 && kind != terminal.KEY_REPEAT && quits_all(ws.desk.tasks[ws.desk.selected].draft.command) {
+                        let i = ws.desk.selected
+                        // Ctrl-L can leave the file in Insert. A refused quit
+                        // returns focus there, where the next key is a command.
+                        let _ = press(mut e,ESC)
+                        e.command = std.mem.take(mut ws.desk.tasks[i].draft.command)
+                        ws.desk.tasks[i].draft.edit = CommandEdit {}
+                        let _ = press(mut ws.desk.tasks[i].draft,ESC)
+                        ws.desk.composing = false
+                        ws.win.dock = false
+                        if !hub_key(mut hub,mut ws,mut e,ENTER) { return }
+                        dirty = true
+                        continue
+                    }
                     if mods == terminal.MOD_CTRL && code == 'l' && focus_approval(mut ws.desk) { dirty = true; continue }
                     if (code == terminal.KEY_PAGE_UP || code == terminal.KEY_PAGE_DOWN) && h >= 10 && w >= 36 {
                         let height = feed_height(scr.grid,ws.desk,pixels)

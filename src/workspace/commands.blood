@@ -61,14 +61,14 @@ pub fn execute(mut e: Editor, command: str) -> bool needs { std.sys.Fs, std.os.L
 }
 
 // A true result means that the buffer is safely on disk.
-priv fn write_buffer(mut e: Editor) -> bool needs { std.sys.Fs, std.os.Libc, Linux } {
+priv fn write_buffer(mut e: Editor,root: str = "") -> bool needs { std.sys.Fs, std.os.Libc, Linux } {
     if e.recovery.pending { e.note = "Use :recover or :forget!"; return false }
     if is_scratch(e) {
         e.note = "No filename / :w NEW"
         return false
     }
     let text = e.doc.to_str()
-    save_file(mut e.file, text) catch {
+    save_file(mut e.file, text,root) catch {
         FileError { message } => {
             e.note = message.clone()
             return false
@@ -80,9 +80,17 @@ priv fn write_buffer(mut e: Editor) -> bool needs { std.sys.Fs, std.os.Libc, Lin
     true
 }
 
+pub fn saves_and_quits(cmd: str) -> bool {
+    cmd == ":wqa" || cmd == ":wqall" || cmd == ":xa" || cmd == ":xall"
+}
+
+pub fn quits_all(cmd: str) -> bool {
+    saves_and_quits(cmd) || cmd == ":qa" || cmd == ":qall" || cmd == ":qa!" || cmd == ":qall!"
+}
+
 // Windows may mirror a document. Its only owner is either e or one tab.
 // An all-buffer command never pops tabs or closes a split on partial failure.
-pub fn all_buffers(mut ws: Workspace,mut e: Editor,cmd: str) -> bool needs { std.sys.Fs, std.os.Libc, Linux } {
+pub fn all_buffers(mut ws: Workspace,mut e: Editor,cmd: str,root: str = "") -> bool needs { std.sys.Fs, std.os.Libc, Linux } {
     let discard = cmd == ":qa!" || cmd == ":qall!"
     let write = cmd != ":qa" && cmd != ":qall" && !discard
     let quit = cmd != ":wa" && cmd != ":wall"
@@ -99,13 +107,13 @@ pub fn all_buffers(mut ws: Workspace,mut e: Editor,cmd: str) -> bool needs { std
         }
         return false
     }
-    if e.dirty && (!write || !write_buffer(mut e)) {
+    if e.dirty && (!write || !write_buffer(mut e,root)) {
         if !write { e.note = "Unsaved! :wqa or :qa!" }
         return true
     }
     for i in 0..ws.tabs.len() {
         if !ws.tabs[i].dirty { continue }
-        if write && write_buffer(mut ws.tabs[i]) { continue }
+        if write && write_buffer(mut ws.tabs[i],root) { continue }
         let reason = if write { ws.tabs[i].note.clone() } else { "Unsaved! :wqa or :qa!" }
         let name = if is_scratch(ws.tabs[i]) { "[Scratch]" } else { std.path.OsPath.from_str(ws.tabs[i].file.path).display_safe() }
         e.note = "$reason / $name"
