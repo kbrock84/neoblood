@@ -206,10 +206,10 @@ pub fn prepare_feed(mut d: Desk,g: terminal.Grid,pixels: bool,registry: Registry
         let height = feed_height(g,d,pixels)
         d.scroll = rows.len()-std.num.min(rows.len(),target+height)
     }
-    let row = if !browse || d.layout.reader.latest { rows.len() }
-        else if show is .Some(target) { target }
-        else if d.layout.width != width { reflow_row(d.layout,rows) }
-        else { d.layout.reader.buffer.row }
+    let point = if !browse || d.layout.reader.latest { ReaderPoint {row:rows.len()} }
+        else if show is .Some(target) { ReaderPoint {row:target} }
+        else if d.layout.width != width { reflow_point(d.layout,rows) }
+        else { ReaderPoint {row:d.layout.reader.buffer.row} }
     d.reveal.clear()
     d.layout.task = id
     d.layout.width = width
@@ -218,7 +218,7 @@ pub fn prepare_feed(mut d: Desk,g: terminal.Grid,pixels: bool,registry: Registry
     if browse {
         let top = d.layout.reader.buffer.modal.top
         let height = d.layout.reader.buffer.modal.height
-        open_reader(mut d.layout,height,row,top)
+        open_reader(mut d.layout,height,point,top)
     }
 }
 

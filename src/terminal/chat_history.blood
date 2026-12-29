@@ -27,7 +27,10 @@ priv fn feed_text(line: ChatLine) -> str {
     text
 }
 
-pub fn open_reader(mut layout: FeedLayout,height: u64,row: u64,top: u64) {
+@derive(Copy)
+pub struct ReaderPoint { row: u64, byte: u64 = 0 }
+
+pub fn open_reader(mut layout: FeedLayout,height: u64,point: ReaderPoint,top: u64) {
     if layout.rows.is_empty() { layout.reader = Reader {}; return }
     let starts: Vec<u64> = []
     let text = ""
@@ -36,9 +39,9 @@ pub fn open_reader(mut layout: FeedLayout,height: u64,row: u64,top: u64) {
         starts.push(text.len())
         text.push(feed_text(line))
     }
-    let at = std.num.min(row,layout.rows.len()-1)
+    let at = std.num.min(point.row,layout.rows.len()-1)
     let view = std.num.max(height,1u64)
-    let buffer = Editor {doc:ui.doc.Document.new(move text,.{edits:0,bytes:0}),row:at,focus:true}
+    let buffer = Editor {doc:ui.doc.Document.new(move text,.{edits:0,bytes:0}),row:at,byte:point.byte,focus:true}
     buffer.modal.find = layout.reader.buffer.modal.find.clone()
     buffer.modal.reverse_search = layout.reader.buffer.modal.reverse_search
     buffer.modal.height = view
@@ -46,9 +49,9 @@ pub fn open_reader(mut layout: FeedLayout,height: u64,row: u64,top: u64) {
     layout.reader = Reader {active:true,buffer:move buffer,starts:move starts}
 }
 
-// Translate the cursor through soft wraps when the pane width changes.
-// Tables can reformat completely, so never move a live selection this way.
-pub fn reflow_row(layout: FeedLayout,rows: Vec<ChatLine>) -> u64 {
+// Keep selection and movement on the displayed rows. Search and reflow
+// share the corresponding line and byte offset before terminal wrapping.
+priv fn logical_point(layout: FeedLayout) -> ReaderPoint {
     let row = layout.reader.buffer.row
     let line = 0u64
     let byte = layout.reader.buffer.byte
@@ -60,15 +63,54 @@ pub fn reflow_row(layout: FeedLayout,rows: Vec<ChatLine>) -> u64 {
         byte += (layout.rows[first].join ?? "").len()+feed_text(layout.rows[first-1]).len()
         first -= 1
     }
-    let at = 0u64
+    .{row:line,byte}
+}
+
+priv fn display_point(rows: Vec<ChatLine>,point: ReaderPoint) -> ReaderPoint {
+    let line = 0u64
+    let byte = point.byte
     for i in 0..rows.len() {
-        if i > 0 && !rows[i].join.is_some() { at += 1 }
-        if at < line { continue }
-        let length = feed_text(rows[i]).len()+(rows[i].join ?? "").len()
-        if byte < length || i+1 == rows.len() || !rows[i+1].join.is_some() { return i }
-        byte -= length
+        if i > 0 && !rows[i].join.is_some() { line += 1 }
+        if line < point.row { continue }
+        // A separator omitted at the margin belongs to the next row.
+        byte -= std.num.min(byte,(rows[i].join ?? "").len())
+        let text = feed_text(rows[i])
+        if byte < text.len() || i+1 == rows.len() || !rows[i+1].join.is_some() {
+            return .{row:i,byte:ui.doc.boundary(text,std.num.min(byte,text.len()),.Before)}
+        }
+        byte -= text.len()
     }
-    rows.len()
+    .{row:rows.len()}
+}
+
+pub fn reflow_point(layout: FeedLayout,rows: Vec<ChatLine>) -> ReaderPoint {
+    display_point(rows,logical_point(layout))
+}
+
+// Dispatch only the search command or its repeat in a temporary document.
+// Visual anchors stay in the displayed document, including during a search.
+priv fn search_history(mut layout: FeedLayout,key: u32) needs { std.sys.Fs, std.os.Libc, Linux } {
+    let point = logical_point(layout)
+    let text = ""
+    for i in 0..layout.rows.len() {
+        if i > 0 { text.push(layout.rows[i].join ?? "\n") }
+        text.push(feed_text(layout.rows[i]))
+    }
+    let target = Editor {doc:ui.doc.Document.new(move text,.{edits:0,bytes:0}),row:point.row,byte:point.byte,
+        command:std.mem.take(mut layout.reader.buffer.command)}
+    target.modal.find = std.mem.take(mut layout.reader.buffer.modal.find)
+    target.modal.reverse_search = layout.reader.buffer.modal.reverse_search
+    target.modal.count = layout.reader.buffer.modal.count
+    let _ = dispatch(mut target,key)
+    let pos = display_point(layout.rows,.{row:target.row,byte:target.byte})
+    layout.reader.buffer.row = pos.row
+    layout.reader.buffer.byte = pos.byte
+    layout.reader.buffer.modal.preferred = .None
+    layout.reader.buffer.modal.count = 0
+    layout.reader.buffer.modal.prefix.clear()
+    layout.reader.buffer.modal.find = std.mem.take(mut target.modal.find)
+    layout.reader.buffer.modal.reverse_search = target.modal.reverse_search
+    layout.reader.buffer.note = std.mem.take(mut target.note)
 }
 
 priv fn leave_reader(mut d: Desk,insert: bool) {
@@ -189,7 +231,7 @@ pub fn feed_cursor_key(mut d: Desk,mut e: Editor,g: terminal.Grid,code: u32,mods
         if n == 0 || d.layout.task != d.tasks[i].id { return false }
         let h = std.num.max(1u64,feed_height(g,d,false))
         let last = n-std.num.min(n-1,d.scroll)-1
-        open_reader(mut d.layout,h,last,last+1-std.num.min(last+1,h))
+        open_reader(mut d.layout,h,.{row:last},last+1-std.num.min(last+1,h))
         d.feedback.clear()
         if !up { return true }
     }
@@ -203,7 +245,8 @@ pub fn feed_cursor_key(mut d: Desk,mut e: Editor,g: terminal.Grid,code: u32,mods
         if edit_prompt_key(mut d.layout.reader.buffer,code,mods) { return true }
         if ctrl && code == 'c' { d.layout.reader.buffer.command.clear() }
         else if mods == 0 || mods == terminal.MOD_SHIFT {
-            let _ = dispatch(mut d.layout.reader.buffer,code)
+            if code == ENTER { search_history(mut d.layout,code) }
+            else { let _ = dispatch(mut d.layout.reader.buffer,code) }
             d.feedback = d.layout.reader.buffer.note.clone()
         }
         return true
@@ -213,7 +256,10 @@ pub fn feed_cursor_key(mut d: Desk,mut e: Editor,g: terminal.Grid,code: u32,mods
         let _ = press(mut d.tasks[i].draft,ESC)
         return false
     }
-    if ctrl && (code == 'h' || code == 'g' || code == 'l') {
+    // A pending approval already took focus in the host. Otherwise Ctrl-L
+    // must leave Enter bound to history, even with an unsent Normal draft.
+    if ctrl && code == 'l' { return true }
+    if ctrl && (code == 'h' || code == 'g') {
         if code != 'g' { leave_reader(mut d,false) }
         return false
     }
@@ -238,8 +284,11 @@ pub fn feed_cursor_key(mut d: Desk,mut e: Editor,g: terminal.Grid,code: u32,mods
         }
     } else if key == 'G' && !visual && d.layout.rev != d.tasks[i].feed.revision {
         d.layout.reader.latest = true
+    } else if key == 'n' || key == 'N' {
+        search_history(mut d.layout,key)
+        d.feedback = d.layout.reader.buffer.note.clone()
     } else if key == ESC || (visual && (key == 'i' || key == 'a')) ||
-        (key < 128 && "hjklwbWeEBgG0^$123456789vV{}%nN".contains(std.text.from_scalar(key))) {
+        (key < 128 && "hjklwbWeEBgG0^$123456789vV{}%".contains(std.text.from_scalar(key))) {
         let _ = press(mut d.layout.reader.buffer,key)
     }
     true
@@ -313,6 +362,19 @@ test "zoom keeps the selected logical line when earlier code reflows" {
         flow_text(mut layout.rows,line,6,.Unicode)
         flow_text(mut rows,line,24,.Unicode)
     }
-    open_reader(mut layout,5,4,0)
-    assert reflow_row(layout,rows) == 1
+    open_reader(mut layout,5,.{row:4,byte:2},0)
+    let point = reflow_point(layout,rows)
+    assert point.row == 1 && point.byte == 8
+    let original = display_point(layout.rows,point)
+    assert original.row == 4 && original.byte == 2
+}
+
+test "reflow preserves a word after omitted separators and multibyte text" {
+    let layout = FeedLayout {}
+    flow_text(mut layout.rows,.{block:"",parts:[.{text:"alpha 猫猫猫",tone:""}]},5,.Unicode)
+    open_reader(mut layout,5,.{row:1,byte:3},0)
+    let point = logical_point(layout)
+    assert point.row == 0 && point.byte == 9
+    let restored = display_point(layout.rows,point)
+    assert restored.row == 1 && restored.byte == 3
 }
