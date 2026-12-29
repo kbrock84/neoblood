@@ -116,6 +116,7 @@ pub fn draw_composer(mut g: terminal.Grid,d: Desk,branch: str) {
         else if w < 48 { "Enter send  Ctrl-H back" } else { "Enter send   i edit   Ctrl-H editor" }
     label(mut g,11,h-2,w-11,action,TEXT,BASE)
     if w >= 66 { label(mut g,w-17,h-2,16,if task.zoom { "Ctrl-G restore" } else { "Ctrl-G expand" },GOLD,BASE) }
+    let group = d.layout.group_hint
     let help = if !task.ask.is_empty() {
         if draft.insert { "Ctrl-L review tool" } else { "Ctrl-L review tool    Space ap details" }
     }
@@ -126,7 +127,9 @@ pub fn draw_composer(mut g: terminal.Grid,d: Desk,branch: str) {
             if task.resume.is_empty() { "Local history / new session on send" } else { "Reconnect on send" }
         }
         else if draft.insert { "Ctrl-H editor    / skills    @ files    Esc normal" }
-        else { "Space am model  ae effort  av tool group  ao outputs  az zoom  ay auto-approve  aj chats  ah history" }
+        else if w < 57 { "$group tools  ao outputs" }
+        else if w < 77 { "$group tool group  ao outputs  az zoom  aj chats" }
+        else { "$group tool group  ao outputs  az zoom  aj chats  am model  ae effort" }
     label(mut g,1,h-1,w-2,help,if d.feedback.is_empty() { SOFT } else { GOLD },BASE)
     if draft.sub.confirming { confirm_bar(mut g,draft) }
     else if !draft.command.is_empty() { command_line(mut g,draft) }

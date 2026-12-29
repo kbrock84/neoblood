@@ -344,7 +344,15 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             let _ = open_permission(mut ws,mut e,":permission",returning)
             return true
         }
-        if choice.command == ":toolgroup" { ws.picker = Picker {}; latest_tools(mut ws,mut e,returning); return true }
+        if choice.command == ":toolgroup" {
+            ws.picker = Picker {}
+            ws.desk.composing = returning
+            if !latest_tools(mut ws.desk) {
+                if returning { ws.desk.feedback = "No tool calls yet" }
+                else { e.note = "No tool calls yet" }
+            }
+            return true
+        }
         if choice.command == ":tools" { tools_picker(mut ws,returning); return true }
         if choice.command == ":cloud" {
             ws.picker = cloud_picker()
@@ -435,7 +443,10 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
         if tree_command(mut ws,mut e,cmd) { return true }
         if cmd == ":pr" || cmd.starts_with(":pr ") { ws.win.dock=false; open_pull(mut ws.desk,cmd); return true }
         if cmd == ":builder" { pick_builder(mut ws); return true }
-        if cmd == ":toolgroup" { e.command.clear(); latest_tools(mut ws,mut e,false); return true }
+        if cmd == ":toolgroup" {
+            if !latest_tools(mut ws.desk) { e.note = "No tool calls yet" }
+            return true
+        }
         if cmd == ":tools" { tools_picker(mut ws,false); return true }
         if context_action(cmd) { context_picker(mut ws,mut e,cmd); return true }
         if is_control(cmd) { pick_control(mut ws,cmd); return true }

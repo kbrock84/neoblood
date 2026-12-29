@@ -449,7 +449,7 @@ Neoblood selects the provider's [one-time ACP approval](https://agentclientproto
 
 **Inspect tools.** A red heartbeat runs while the agent works and pauses for decisions. Each turn starts with its tools collapsed. The summary shows how many calls are running, pending, done, stopped or failed. Approval requests and your decisions stay visible.
 
-- `Space av` or `:toolgroup` toggles the latest group. A single call expands straight to its output.
+- `Space av` or `:toolgroup` toggles the latest group. A single call expands straight to its output. If your extensions already use `av` or a longer sequence starting with it, your binding wins. Use `:toolgroup` or bind another key.
 - `Space ao` or `:tools` lists groups and calls, newest first. Filter by title and press `Enter` to open an individual output, even inside a collapsed group. The same shortcuts work in chat Normal mode. Folding never answers a request.
 
 **Read the response.** Streamed Markdown supports headings, emphasis, lists, quotes, inline code and highlighted code blocks. Tables align by terminal cell width, wrap long values and switch to labeled records in narrow panes. Press `Ctrl-G` in chat to see the table full width.

@@ -1,4 +1,5 @@
 """Parse provider content into inert styled text. No HTML, ANSI or link actions."""
+from collections import deque
 from functools import lru_cache
 import json
 import re
@@ -92,8 +93,22 @@ def start_cell(row, align):
     row["parts"].append(dict(text=" | " if row["parts"] else "", tone="cell:"+align))
 
 
+class Rows(deque):
+    """Retain one transcript window, including the header of a clipped table."""
+
+    def append(self, row):
+        if len(self) == 192:
+            # Keep the first row while it still labels surviving cells.
+            del self[1 if self[0]["block"] == "table_head" and self[1]["block"] == "table" else 0]
+        super().append(row)
+
+    def extend(self, rows):
+        for row in rows:
+            self.append(row)
+
+
 def markdown(source):
-    rows, lists, tones = [], [], []
+    rows, lists, tones = Rows(), [], []
     quote = 0
     prefix = ""
     heading = False
@@ -167,8 +182,19 @@ def render(source):
             rows = markdown(source)
         except ImportError:
             rows = basic_markdown(source)
-        rows = rows[-192:]
-        data = json.dumps(rows, separators=(",", ":"), ensure_ascii=False)
+        # Large tables can reach the wire limit before the row limit.
+        # Accumulate the newest rows within it, preserving their column labels.
+        data = json.dumps(list(rows), separators=(",", ":"), ensure_ascii=False)
+        if len(data.encode()) > 190000 and rows and rows[0]["block"] == "table_head":
+            head = rows.popleft()
+            tail, size = [], 0
+            for row in reversed(rows):
+                size += len(json.dumps(row, ensure_ascii=False).encode())+1
+                if size > 180000:
+                    break
+                tail.append(row)
+            if tail and tail[-1]["block"] == "table":
+                data = json.dumps([head, *reversed(tail)], separators=(",", ":"), ensure_ascii=False)
         if len(data.encode()) <= 190000:
             return data
     except Exception:
@@ -228,7 +254,7 @@ def split_cells(text):
 
 
 def basic_markdown(source):
-    rows = []
+    rows = Rows()
     lines = source.splitlines()
     i = 0
     while i < len(lines):
@@ -255,6 +281,10 @@ def basic_markdown(source):
                          else "left" for c in separators]
                 cells = header
                 i += 1
+                end = i
+                while end < len(lines) and "|" in lines[end]:
+                    end += 1
+                i = max(i, end-191)
                 while True:
                     row = line(block="table_head" if cells is header else "table")
                     for j, side in enumerate(align):
@@ -262,7 +292,7 @@ def basic_markdown(source):
                         if j < len(cells):
                             basic_inline(row, cells[j], "head" if cells is header else "")
                     rows.append(row)
-                    if i == len(lines) or "|" not in lines[i]:
+                    if i == end:
                         break
                     cells = split_cells(lines[i])
                     i += 1

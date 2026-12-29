@@ -140,6 +140,7 @@ pub fn prepare_feed(mut d: Desk,g: terminal.Grid,pixels: bool,registry: Registry
     let show: Option<u64> = .None
     let w = width-4
     let groups = tool_groups(feed)
+    let card = 0u64
     let next = 0u64
     let skip = 0u64
     for i in 0..feed.lines.len() {
@@ -148,19 +149,19 @@ pub fn prepare_feed(mut d: Desk,g: terminal.Grid,pixels: bool,registry: Registry
             skip = chat_block(mut rows,feed.lines,i,w,g.width_method)
             continue
         }
-        if next >= groups.len() || groups[next].line != i { continue }
+        // Insert one summary at the first call. Expanded cards stay at
+        // their own markers, in order with messages and approval receipts.
+        if next >= groups.len() || feed.lines[i].parts.is_empty() ||
+            feed.cards[card].call.id != feed.lines[i].parts[0].text { continue }
         let group = groups[next]
-        next += 1
-        let first = feed.cards[group.first]
-        if first.call.id == d.reveal { show = .Some(rows.len()) }
-        if group.end-group.first > 1 {
-            group_summary(mut rows,feed,group,w,g.width_method)
-            if !first.group_open { continue }
+        let grouped = group.end-group.first > 1
+        if feed.cards[card].call.id == d.reveal { show = .Some(rows.len()) }
+        if grouped && card == group.first { group_summary(mut rows,feed,group,w,g.width_method) }
+        if !grouped || feed.cards[group.first].group_open {
+            tool_rows(mut rows,feed.cards[card],w,g.width_method,grouped)
         }
-        for j in group.first..group.end {
-            if j != group.first && feed.cards[j].call.id == d.reveal { show = .Some(rows.len()) }
-            tool_rows(mut rows,feed.cards[j],w,g.width_method,group.end-group.first > 1)
-        }
+        card += 1
+        if card == group.end { next += 1 }
     }
     let at = 0u64
     while at < feed.preview.len() { at = chat_block(mut rows,feed.preview,at,w,g.width_method) }
@@ -190,7 +191,7 @@ pub fn draw_feed(mut g: terminal.Grid,d: Desk,x: u64,y: u64,width: u64,height: u
         let bg = if row.block == "fence" || row.block == "prompt" || row.block == "table_head" { LINE }
             else if row.block == "card" || row.block == "group" { 0x21161bu32 }
             else if bar { 0x130f13u32 } else { PANEL }
-        fill(mut g,x+1,at,width-2,1,bg)
+        fill(mut g,x+1,at,width-2,1,if row.block == "table_head" { PANEL } else { bg })
         if bar { label(mut g,x+1,at,1,"│",if code { CRIMSON } else { GOLD },bg) }
         let col = if bar { x+3 } else { x+1 }
         for span in row.parts {

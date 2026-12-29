@@ -103,20 +103,19 @@ pub fn feed_event(mut f: Feed,r: Reply) {
 // Markers and cards have the same insertion and eviction order. Group by
 // prompt, so intervening prose and permission receipts remain in the feed.
 @derive(Copy)
-pub struct ToolGroup { line: u64, first: u64, end: u64 }
+pub struct ToolGroup { first: u64, end: u64 }
 
 pub fn tool_groups(f: Feed) -> Vec<ToolGroup> {
     let groups: Vec<ToolGroup> = []
     let next = 0u64
     let fresh = true
-    for i in 0..f.lines.len() {
+    for line in f.lines {
         if next == f.cards.len() { break }
-        let line = f.lines[i]
         if line.parts.is_empty() { continue }
         if line.parts[0].tone == "prompt" { fresh = true }
         if line.block != "tool" || line.parts[0].text != f.cards[next].call.id { continue }
         if fresh {
-            groups.push(.{line:i,first:next,end:next+1})
+            groups.push(.{first:next,end:next+1})
             fresh = false
         } else {
             let last = groups.len()-1
@@ -172,18 +171,13 @@ priv fn toggle_tools(mut d: Desk,group: ToolGroup,j: u64,whole: bool) {
     d.show = true
 }
 
-pub fn latest_tools(mut ws: Workspace,mut e: Editor,back: bool) {
-    ws.desk.composing = back
-    if !ws.desk.tasks.is_empty() {
-        let groups = tool_groups(ws.desk.tasks[ws.desk.selected].feed)
-        if !groups.is_empty() {
-            let group = groups[groups.len()-1]
-            toggle_tools(mut ws.desk,group,group.first,true)
-            return
-        }
-    }
-    if back { ws.desk.feedback = "No tool calls yet" }
-    else { e.note = "No tool calls yet" }
+pub fn latest_tools(mut d: Desk) -> bool {
+    if d.tasks.is_empty() { return false }
+    let groups = tool_groups(d.tasks[d.selected].feed)
+    if groups.is_empty() { return false }
+    let group = groups[groups.len()-1]
+    toggle_tools(mut d,group,group.first,true)
+    true
 }
 
 pub fn fold_tool(mut ws: Workspace) {

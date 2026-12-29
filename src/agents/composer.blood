@@ -135,6 +135,10 @@ pub fn chat_key(mut d: Desk,code: u32,mods: u8) needs { Adapter, std.sys.Fs, std
             return
         }
         let _ = press(mut d.tasks[i].draft,ESC)
+        if cmd == ":toolgroup" {
+            if !latest_tools(mut d) { d.feedback = "No tool calls yet" }
+            return
+        }
         if chat_control(mut d,cmd,true) { return }
         if cmd == ":q" { d.composing = false }
         else { d.feedback = "Use Ctrl-H to run commands in the editor" }

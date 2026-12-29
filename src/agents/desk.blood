@@ -192,7 +192,10 @@ priv fn event(mut d: Desk, r: Reply) {
             d.tasks[i].queued.clear()
             d.tasks[i].attachments.clear()
         }
-        if r.tag == "ready" { d.tasks[i].state = "ready" }
+        if r.tag == "ready" {
+            d.tasks[i].state = "ready"
+            if agent_task(d.tasks[i]) { finish_feed(mut d.tasks[i].feed) }
+        }
         if r.tag == "answered" && agent_task(d.tasks[i]) {
             d.tasks[i].ask.clear()
             if i == d.selected { d.visible_ask = 0 }

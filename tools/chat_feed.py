@@ -40,7 +40,8 @@ def peer():
     assert again["method"] == "session/prompt"
     event("tool_call", toolCallId="abc", title="Retry checks", status="completed",
           content=[dict(type="content", content=dict(type="text", text="Retry output"))])
-    event("tool_call", toolCallId="def", title="Save report", status="completed")
+    event("agent_message_chunk", content=dict(type="text", text="Saving the retry result."))
+    event("tool_call", toolCallId="def", title="Save report", status="in_progress")
     reply(again, stopReason="end_turn")
     sys.stdin.readline()
 
@@ -70,6 +71,10 @@ for optional in (True, False):
         assert "table_head" not in render("```txt\n" + table + "\n```")
         assert "heading" in render("## heading")
         assert "## heading" not in render("## heading")
+        long = "| Column | Total |\n|---|---:|\n" + "".join(f"| {j} | x |\n" for j in range(280))
+        clipped = json.loads(render(long))
+        assert len(clipped) == 192 and clipped[0]["block"] == "table_head"
+        assert clipped[1]["parts"][1]["text"] == "89" and clipped[-1]["parts"][1]["text"] == "279"
 
 if find_spec("markdown_it") and find_spec("pygments"):
     assert "https://example.org/2" in render("[the PR](https://example.org/2)")
@@ -124,6 +129,10 @@ with TemporaryDirectory(prefix="nb-feed-") as tmp:
         expect("Collapse 3 tool calls")
         send("Enter")
         expect("▸ 3 tool calls", "Enter send", absent="Check bounds")
+        send(":toolgroup", "Enter")
+        expect("▾ 3 tool calls", "Enter send", "Check bounds")
+        send("Space", "av")
+        expect("▸ 3 tool calls", "Enter send", absent="Check bounds")
         send("C-g")
         expect("Ctrl-G restore", "lib/viewport.c", "╯")
         tm("resize-window", "-x", "36", "-y", "22")
@@ -133,9 +142,10 @@ with TemporaryDirectory(prefix="nb-feed-") as tmp:
         send("C-h")
         expect("reply in this session")
         send(":say retry", "Enter")
-        expect("▸ 3 tool calls", "▸ 2 tool calls", "reply in this session", absent="Save report")
+        expect("▸ 3 tool calls", "▸ 2 tool calls", "1 stopped", "reply in this session", absent="Save report")
         send(":toolgroup", "Enter")
-        expect("▾ 2 tool calls", "Retry checks", "Save report", absent="Read viewport.c")
+        grid = expect("▾ 2 tool calls", "Retry checks", "stopped  Save report", absent="Read viewport.c")
+        assert grid.index("Retry checks") < grid.index("Saving the retry result.") < grid.index("Save report")
         send("Space", "ao")
         expect("Collapse 2 tool calls", "Expand 3 tool calls")
         send("read", "Enter")
