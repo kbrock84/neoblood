@@ -17,7 +17,8 @@ start with one short {"message":"what changed and why"} and send a complete repl
 {"stage":2,"id":"diff","name":"Diff","tool":"run","text":"git diff --check"}
 {"stage":2,"id":"test","name":"Tests","tool":"run","text":"make test"}
 Use 1-5 consecutive stages in order. Each stage waits for ALL steps in the previous one.
-Use 1-4 independent steps per stage. Follow each parallel stage with a single join if more steps follow.
+Use 1-4 independent steps per stage. A one-stage plan must have just one step.
+Follow each parallel stage with a single join if more steps follow.
 Use unique lowercase identifiers, ASCII labels (1-24 chars), printable ASCII text (1-150 chars).
 Use a literal executable and arguments for run, without pipes, redirects, chaining or shell syntax.
 Refer to prior results in agent prompts as ${scope}. Only set "edit":true on agents explicitly asked to edit.
@@ -142,8 +143,11 @@ async def draft(job, source=None):
         proc = await job.start(["braki", "run", str(graph), "--plan", "--verify"], stderr=asyncio.subprocess.PIPE)
         output, error = await proc.communicate()
         if proc.returncode:
-            reason = (error or output).decode(errors="replace").strip().splitlines()
-            raise ValueError("Braki / " + (reason[0][:160] if reason else "Invalid plan"))
+            # Braki writes the human-readable plan before the actual error.
+            # Missing program diagnostics follow its header as a bulleted list.
+            lines = (error or output).decode(errors="replace").strip().splitlines()
+            reason = lines[-1] if lines else "Invalid plan"
+            raise ValueError("Braki / " + reason.removeprefix("braki: ").removeprefix("- ")[:160])
         if building:
             job.emit("", "draft", before=source)
         else:

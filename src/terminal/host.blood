@@ -307,13 +307,16 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                     dirty=true
                     continue
                 }
+                // The legacy decoder normalizes both ^H (08) and Backspace (7f).
+                // Distinguish them only for leftward navigation in the chat UI.
+                let left = (mods == terminal.MOD_CTRL && code == 'h') ||
+                    (code == BACKSPACE && mods == 0 && scr.keys.at > 0 && scr.rx.view_of()[scr.keys.at-1] == 8)
                 if ws.desk.full && ws.picker.mode.is_empty() {
                     if (!builder_focused(ws.desk) || code == ENTER) && kind == terminal.KEY_REPEAT && code != 'h' && code != 'j' && code != 'k' && code != 'l' { continue }
-                    if mods == terminal.MOD_CTRL && builder_selected(ws.desk) &&
-                        (code == 'g' || code == 'h' || code == 'o') {
+                    if builder_selected(ws.desk) && left { workspace_run_key(mut ws,mut e,8) }
+                    else if mods == terminal.MOD_CTRL && builder_selected(ws.desk) && (code == 'g' || code == 'o') {
                         workspace_run_key(mut ws,mut e,code-'a'+1)
-                    }
-                    else if mods == terminal.MOD_CTRL && code == 'c' { workspace_run_key(mut ws,mut e,ESC) }
+                    } else if mods == terminal.MOD_CTRL && code == 'c' { workspace_run_key(mut ws,mut e,ESC) }
                     else if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) == 0 &&
                         (code == ESC || (w >= 36 && h >= 10)) {
                         workspace_run_key(mut ws,mut e,code)
@@ -347,10 +350,6 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                 if ws.desk.composing {
                     if !approving(ws.desk) && edit_prompt_key(mut ws.desk.tasks[ws.desk.selected].draft,code,mods) { dirty = true; continue }
                 } else if ws.picker.mode.is_empty() && edit_prompt_key(mut e,code,mods) { dirty = true; continue }
-                // The legacy decoder normalizes both ^H (08) and Backspace (7f).
-                // Distinguish them only for leftward navigation in the chat UI.
-                let left = (mods == terminal.MOD_CTRL && code == 'h') ||
-                    (code == BACKSPACE && mods == 0 && scr.keys.at > 0 && scr.rx.view_of()[scr.keys.at-1] == 8)
                 if ws.desk.composing {
                     if approving(ws.desk) {
                         if kind == terminal.KEY_REPEAT { continue }

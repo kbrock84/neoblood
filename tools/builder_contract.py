@@ -114,7 +114,7 @@ async def settings():
 
     # A legacy Braki binary or failed verification cannot reach run --stdio.
     job.start = AsyncMock(return_value=Mock(returncode=1, communicate=AsyncMock(
-        return_value=(b"", b"Unsupported option"))))
+        return_value=(b"", b"Draft would run in /somewhere\n\nbraki: Unsupported option"))))
     try:
         await harnesses(job)
     except ValueError as error:
