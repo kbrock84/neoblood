@@ -1,7 +1,7 @@
 namespace neoblood
 
 pub extern service Linux {
-    fn pty_open(cmd: [u8],cols: i32,rows: i32) -> i32 = "nb_pty_open";
+    fn pty_open(cmd: [u8],cols: i32,rows: i32,cloud: i32) -> i32 = "nb_pty_open";
     fn pty_read(id: i32,mut buf: [u8]) -> i32 = "nb_pty_read";
     fn pty_write(id: i32,buf: [u8]) -> i32 = "nb_pty_write";
     fn pty_resize(id: i32,cols: i32,rows: i32) = "nb_pty_resize";

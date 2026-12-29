@@ -54,7 +54,9 @@ void nb_pty_shutdown(void) {
     for (int id = 1; id <= PTYS; ++id) nb_pty_stop(id);
 }
 
-int nb_pty_open(const char *cmd, size_t len, int cols, int rows) {
+extern void nb_cloud(const char *action);
+
+int nb_pty_open(const char *cmd, size_t len, int cols, int rows, int cloud) {
     int id = 1;
     while (id <= PTYS && job(id)) ++id;
     if (id > PTYS || len > 4096 || (len && memchr(cmd, 0, len))) return -1;
@@ -94,7 +96,8 @@ int nb_pty_open(const char *cmd, size_t len, int cols, int rows) {
             char command[4097];
             memcpy(command, cmd, len);
             command[len] = 0;
-            execl(shell, shell, "-c", command, (char *)NULL);
+            if (cloud) nb_cloud(command);
+            else execl(shell, shell, "-c", command, (char *)NULL);
         } else execl(shell, shell, "-i", (char *)NULL);
         _exit(127);
     }
