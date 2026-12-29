@@ -44,7 +44,8 @@ pub fn pull_graph(p:Pull,rows:u64)->Vec<Branch> {
         return fan
     }
     let incoming=hop.label.starts_with("used by")
-    let a=Branch {index:0,stage:0,name:leaf(card.path),tool:"Selected change",state:"preview"}
+    let source=if hop.origin==0 {"Selected change"} else {"${hop.side}  /  L${hop.origin}"}
+    let a=Branch {index:0,stage:0,name:leaf(card.path),tool:source,state:"preview"}
     let note=if hop.line==0 {"Related file"} else {"${hop.side}  /  L${hop.line}"}
     let b=Branch {index:1,stage:1,name:leaf(hop.path),tool:note,state:"preview"}
     if incoming {
@@ -67,7 +68,8 @@ priv fn pull_body(mut g:terminal.Grid,p:Pull,card:ReviewCard,x:u64,w:u64,h:u64,p
     }
     if !card.links.is_empty() && !p.detail {
         let hop=card.links[p.link]
-        label(mut g,x,y,w,"${p.link+1}/${card.links.len()}   ${hop.label}    h/l cycle   o follow",GOLD,BASE)
+        let from=if hop.origin==0 {""} else {"${hop.side} L${hop.origin}  "}
+        label(mut g,x,y,w,"${p.link+1}/${card.links.len()}   $from${hop.label}    h/l cycle   o follow",GOLD,BASE)
         let to=if hop.line==0 {hop.path.clone()} else {"${hop.side} L${hop.line}  ${hop.path}"}
         let arrow=if hop.label.starts_with("used by") {"◀──"} else {"└─▶"}
         label(mut g,x,y+1,w,"  $arrow  $to",MINT,BASE)

@@ -5,8 +5,8 @@ from providers import agent
 from review import parse_diff
 
 
-def hop(f, line, side, label):
-    return dict(path=f["path"], line=line, side=side, label=label)
+def hop(f, line, side, label, origin=0):
+    return dict(path=f["path"], line=line, side=side, label=label, origin=origin)
 
 
 async def explain(job, files):
@@ -32,16 +32,21 @@ async def explain(job, files):
     job.proc = None
     if proc.returncode:
         return "Map unavailable / check Braki or patch"
-    graph = json.loads(raw)
-    if graph["version"] != 1 or [f["path"] for f in graph["files"]] != [f["path"] for f in files]:
+    try:
+        graph = json.loads(raw)
+    except ValueError:
+        return "Graph unavailable / update Braki"
+    if not isinstance(graph, dict) or graph.get("version") != 1:
+        return "Graph unavailable / update Braki"
+    if [f["path"] for f in graph["files"]] != [f["path"] for f in files]:
         return "Graph does not match the patch"
     for s in graph["symbols"]:
         files[s["file"]]["symbols"].append(f'{s["side"]} L{s["line"]}  {s["name"]}')
     for edge in graph["links"]:
         source, target = files[edge["file"]], files[edge["to"]]
         side, name = edge["side"], edge["name"]
-        source["links"].append(hop(target, edge["target"], side, f"uses {name}"))
-        target["links"].append(hop(source, edge["line"], side, f"used by {name}"))
+        source["links"].append(hop(target, edge["target"], side, f"uses {name}", edge["line"]))
+        target["links"].append(hop(source, edge["line"], side, f"used by {name}", edge["target"]))
     return "Braki / partial" if graph["limited"] else f'Braki  {len(graph["links"])} possible links'
 
 

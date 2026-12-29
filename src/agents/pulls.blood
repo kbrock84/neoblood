@@ -1,7 +1,7 @@
 namespace neoblood
 
 @derive(std.Json)
-pub struct ReviewHop { path:str, line:u64, side:str, label:str }
+pub struct ReviewHop { path:str, line:u64, side:str, label:str, origin:u64 }
 
 @derive(std.Json)
 pub struct ReviewCard {
@@ -114,6 +114,10 @@ pub fn pull_anchor(p:Pull)->ReviewQuery {
     if p.index>=p.rows.len() {return ReviewQuery {}}
     let card=p.data.cards[p.rows[p.index]]
     if card.outdated {return ReviewQuery {}}
+    if p.mode=="Map" && !card.links.is_empty() {
+        let hop=card.links[p.link]
+        return ReviewQuery {path:card.path.clone(),side:hop.side.clone(),line:hop.origin}
+    }
     ReviewQuery {path:card.path.clone(),side:card.side.clone(),line:card.line}
 }
 

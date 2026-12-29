@@ -84,8 +84,10 @@ def exercise(root):
         expect("Map  1/2", "uses hello", "core/b.blood")
         send("b")
         expect("Areas  1/2", "Possible dependencies", "core")
-        send("m", "o")
-        expect("GIT DIFF", "core/b.blood", "pub fn hello")
+        send("m", "Enter")
+        expect("GIT DIFF", "ui/a.blood", "RIGHT L1")
+        send("q", "o")
+        expect("GIT DIFF", "core/b.blood", "pub fn hello", "RIGHT L1")
         send("Escape")
         expect("Map  1/2")
         send("i")
@@ -148,6 +150,10 @@ def exercise(root):
         expect("Drafts  1/1", "my private draft")
         send("q")
         expect("NORMAL")
+        send(":pr https://github.com/example/test/pull/42", "Enter")
+        expect("Map  1/2", "example/test#42")
+        send("v")
+        expect("Drafts  1/1", "my private draft")
         assert original.read_text() == "unrelated local changes\n"
     finally:
         tm("kill-server")
