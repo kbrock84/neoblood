@@ -272,10 +272,10 @@ def files():
         # stale parked write and retry without switching away from the editor.
         step("initial1", ":e readme.txt", "Enter")
         send("A-main", "Escape")
-        expect("initial1-main", "Modified")
+        expect("NORMAL", "initial1-main", "Modified")
         step("side2", "Space", "pp")
         send("A-side", "Escape")
-        expect("side2-side", "Modified")
+        expect("NORMAL", "side2-side", "Modified")
         (a / "readme.txt").write_text("external\n")
         step("File changed on disk", ":wqa", "Enter")
         assert (a / "readme.txt").read_text() == "external\n"
