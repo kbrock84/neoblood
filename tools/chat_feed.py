@@ -69,7 +69,7 @@ import extensions as editor
 from extensions import expect, send, tm, repo
 
 sys.path.insert(0, str(repo / "adapters"))
-from transcript import render
+from transcript import render, tool_event
 from history import archived
 from unittest.mock import patch
 from contextlib import nullcontext
@@ -124,6 +124,13 @@ if find_spec("markdown_it") and find_spec("pygments"):
         assert any(part["tone"] == "key" for row in sample for part in row["parts"])
 assert "\033" not in render("\033[31mhello")
 
+raw = dict(toolCallId="output", rawOutput={"stdout": "one\n", "stderr": "two", "env": "hidden"})
+detail = json.loads(tool_event(raw, "sample", {}))["detail"]
+assert "one" in detail and "two" in detail and "hidden" not in detail
+for block in (dict(type="terminal", terminalId="T5"), dict(type="content", content=dict(type="text", text=""))):
+    assert "one" in json.loads(tool_event(dict(raw, content=[block]), "sample", {}))["detail"]
+assert "truncated" in json.loads(tool_event(dict(raw, rawOutput="a"*2500), "sample", {}))["detail"]
+
 with TemporaryDirectory(prefix="nb-feed-") as tmp:
     editor.root = root = Path(tmp)
     cfg = root / ".config/neoblood"
@@ -152,6 +159,51 @@ with TemporaryDirectory(prefix="nb-feed-") as tmp:
         assert sizes[0] == sizes[1] == sizes[2], sizes
         colors = next(row for row in tm("capture-pane", "-p", "-e").splitlines() if "return" in row and "?" in row)
         assert colors.count("\033[") >= 5, colors
+        # History and draft are separate buffers. Navigation and folds never send.
+        send("C-l", "keep", "Enter", "Up", "Up")
+        expect("HISTORY", "keep", "Enter fold")
+        send("i", "Down", "BSpace", "Up")
+        expect("HISTORY", "keep")
+        send("PageUp", "PageDown", "/proj", "Enter")
+        expect("HISTORY", "No match", "keep")
+        send("/negative", "Enter", "viw")
+        expect("VISUAL", "keep")
+        send("C-g")
+        expect("VISUAL", "Ctrl-G restore")
+        send("y")
+        expect("HISTORY", "Yanked")
+        send("C-g", "G")
+        expect("HISTORY", "Ctrl-G expand")
+        send("[", "Enter")
+        expect("▾ 3 tool calls", "HISTORY", "Read viewport.c")
+        send("]", "Enter")
+        expect("Read 12 lines / no changes", "HISTORY")
+        send("y")
+        expect("Yanked", "HISTORY")
+        send("Enter")
+        expect("▸ completed", absent="Read 12 lines")
+        send("[", "Enter")
+        expect("▸ 3 tool calls", "HISTORY", absent="Read viewport.c")
+        send("i", " writing")
+        expect("INSERT", "keep writing")
+        send("Escape")
+        expect("Enter send", "keep writing")
+        send("p")
+        expect("keep writingRead 12 lines / no changes")
+        send("0D", "k")
+        expect("HISTORY")
+        send("gg", "Vj")
+        expect("VISUAL", "y yank")
+        send("y")
+        expect("Yanked")
+        send("G", "j")
+        expect("Enter send", absent="HISTORY")
+        send("C-k")
+        expect("HISTORY")
+        send("C-j")
+        expect("Enter send", absent="HISTORY")
+        send("C-h")
+        expect("reply in this session")
         send("Space", "av")
         expect("▾ 3 tool calls", "completed  Read viewport.c", "failed  Run tests", absent="Read 12 lines")
         send("Space", "av")
@@ -195,6 +247,10 @@ with TemporaryDirectory(prefix="nb-feed-") as tmp:
         expect("279", "╯", "reply in this session", absent="Save report")
         send("C-l")
         expect("INSERT", "279")
+        tm("send-keys", "-l", "\x1b[<64;121;8M"*85)
+        expect("Column", "Total", absent="279")
+        tm("send-keys", "-l", "\x1b[<65;121;8M"*85)
+        expect("279")
         send(*(["PageUp"] * 16))
         expect("Column", "Total", "┼", "╭", absent="279")
         send("C-h", ":say review", "Enter")

@@ -26,6 +26,8 @@ pub fn flow_text(mut rows: Vec<ChatLine>,line: ChatLine,w: u64,m: ui.tokens.Widt
     let offset = 0u64
     let words = line.block != "code" && line.block != "detail"
     let prompt = !line.parts.is_empty() && line.parts[0].tone == "prompt"
+    let join: Option<str> = .None
+    let gap = ""
     for row in wrap(text,w+4,m,words) {
         let parts: Vec<Fragment> = []
         let left = row.len()
@@ -39,8 +41,10 @@ pub fn flow_text(mut rows: Vec<ChatLine>,line: ChatLine,w: u64,m: ui.tokens.Widt
         }
         // Consume separators that wrap onto a line of their own without
         // adding a blank row between words that exactly fill the column.
-        if words && row.len() < text.len() && row.trim().is_empty() { continue }
-        rows.push(.{block:if prompt { "prompt" } else { line.block.clone() },parts:move parts})
+        if words && row.len() < text.len() && row.trim().is_empty() { gap.push(row); continue }
+        if join.is_some() { join = .Some(std.mem.take(mut gap)) }
+        rows.push(.{join:move join,block:if prompt { "prompt" } else { line.block.clone() },parts:move parts})
+        join = .Some("")
     }
 }
 
@@ -116,6 +120,8 @@ priv fn group_summary(mut rows: Vec<ChatLine>,feed: Feed,group: ToolGroup,w: u64
 }
 
 pub struct FeedLayout {
+    reader: Reader = Reader {}
+    links: Vec<FeedLink> = []
     task: u64 = 0
     width: u64 = 0
     rev: u64 = 0
@@ -144,7 +150,22 @@ pub fn prepare_feed(mut d: Desk,g: terminal.Grid,pixels: bool,registry: Registry
         let group = d.layout.group_hint
         d.layout.custom_help = if feed.cards.is_empty() { "Space shortcuts" } else { "$group tools$outputs" }
     }
-    if d.layout.task == id && d.layout.width == width && d.layout.rev == feed.revision { return }
+    if d.layout.reader.active && !reading(d) { d.layout.reader = Reader {} }
+    let browse = reading(d)
+    if browse {
+        let h = std.num.max(1u64,feed_height(g,d,pixels))
+        d.layout.reader.buffer.modal.height = h
+        d.layout.reader.buffer.modal.top = scroll_row(d.layout.reader.buffer.modal.top,d.layout.reader.buffer.row,h)
+    }
+    // An in-progress selection, search or older snapshot owns its exact
+    // rows through a zoom/resize. Reflow when the interaction ends.
+    if browse && !d.layout.reader.latest && d.reveal.is_empty() &&
+        (d.layout.reader.buffer.modal.visual || !d.layout.reader.buffer.command.is_empty() ||
+         d.layout.rev != feed.revision) { return }
+    if d.layout.task == id && d.layout.width == width && d.reveal.is_empty() && d.layout.rev == feed.revision { return }
+    let member = false
+    if browse && feed_link(d.layout,d.layout.reader.buffer.row) is .Some(link) { member = !link.summary }
+    d.layout.links.clear()
     let rows: Vec<ChatLine> = []
     let show: Option<u64> = .None
     let w = width-4
@@ -165,9 +186,16 @@ pub fn prepare_feed(mut d: Desk,g: terminal.Grid,pixels: bool,registry: Registry
         let group = groups[next]
         let grouped = group.end-group.first > 1
         if feed.cards[card].call.id == d.reveal { show = .Some(rows.len()) }
-        if grouped && card == group.first { group_summary(mut rows,feed,group,w,g.width_method) }
+        if grouped && card == group.first {
+            let first = rows.len()
+            group_summary(mut rows,feed,group,w,g.width_method)
+            d.layout.links.push(.{first,end:rows.len(),id:feed.cards[card].call.id.clone(),summary:true})
+        }
         if !grouped || feed.cards[group.first].group_open {
+            let first = rows.len()
+            if member && feed.cards[card].call.id == d.reveal { show = .Some(first) }
             tool_rows(mut rows,feed.cards[card],w,g.width_method,grouped)
+            d.layout.links.push(.{first,end:rows.len(),id:feed.cards[card].call.id.clone(),summary:false,detail:feed.cards[card].call.detail.clone()})
         }
         card += 1
         if card == group.end { next += 1 }
@@ -178,23 +206,34 @@ pub fn prepare_feed(mut d: Desk,g: terminal.Grid,pixels: bool,registry: Registry
         let height = feed_height(g,d,pixels)
         d.scroll = rows.len()-std.num.min(rows.len(),target+height)
     }
+    let point = if !browse || d.layout.reader.latest { ReaderPoint {row:rows.len()} }
+        else if show is .Some(target) { ReaderPoint {row:target} }
+        else if d.layout.width != width { reflow_point(d.layout,rows) }
+        else { ReaderPoint {row:d.layout.reader.buffer.row} }
     d.reveal.clear()
     d.layout.task = id
     d.layout.width = width
     d.layout.rev = feed.revision
     d.layout.rows = move rows
+    if browse {
+        let top = d.layout.reader.buffer.modal.top
+        let height = d.layout.reader.buffer.modal.height
+        open_reader(mut d.layout,height,point,top)
+    }
 }
 
 pub fn draw_feed(mut g: terminal.Grid,d: Desk,x: u64,y: u64,width: u64,height: u64) {
     let rows = d.layout.rows
     let last = rows.len()-std.num.min(rows.len(),height)
-    let first = last-std.num.min(d.scroll,last)
+    let browse = reading(d)
+    let first = if browse { std.num.min(last,d.layout.reader.buffer.modal.top) } else { last-std.num.min(d.scroll,last) }
     for i in first..std.num.min(rows.len(),first+height) {
         let row = rows[i]
         let at = y+i-first
         let code = row.block == "code"
         let bar = row.block == "detail" || row.block == "member" || code
-        let bg = if row.block == "fence" || row.block == "prompt" || row.block == "table_head" { LINE }
+        let bg = if browse && i == d.layout.reader.buffer.row { LINE }
+            else if row.block == "fence" || row.block == "prompt" || row.block == "table_head" { LINE }
             else if row.block == "card" || row.block == "group" { 0x21161bu32 }
             else if bar { 0x130f13u32 } else { PANEL }
         fill(mut g,x+1,at,width-2,1,if row.block == "table_head" { PANEL } else { bg })
@@ -203,6 +242,10 @@ pub fn draw_feed(mut g: terminal.Grid,d: Desk,x: u64,y: u64,width: u64,height: u
         for span in row.parts {
             if col >= x+width-1 { break }
             col = terminal.put_str_clipped(mut g,col,at,x+width-1-col,span.text,fragment_style(span.tone,bg))
+        }
+        if browse {
+            let start = if bar { x+3 } else { x+1 }
+            draw_history_row(mut g,d.layout.reader,row,i,start,at,x+width-1-start)
         }
         let n = d.layout.group_hint.len()
         if row.block == "group" && col+n+3 <= x+width {

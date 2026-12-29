@@ -46,7 +46,9 @@ def provider(name):
             ask(15, "Next", "custom-15", "custom-15")
             update("both approved")
         elif text == "scroll":
-            update("\n\n".join(f"message {i:02}" for i in range(30)))
+            lines = [f"message {i:02}" for i in range(30)]
+            lines.append("A" * 50 + "NEOBLOOD")
+            update("\n\n".join(lines))
         else:
             raise AssertionError((name, text))
         reply(id=msg["id"], result={"stopReason": "end_turn"})
@@ -104,6 +106,24 @@ def exercise(root):
             send("C-h")
         send(":chat custom scroll", "Enter")
         expect("message 29", "ready")
+        # The dock wraps this word after NEO. A failed review cannot turn
+        # Enter into a send, and zoom must preserve the matched byte.
+        send("C-l", "keep", "Escape")
+        expect("Enter send", "keep", "ANEO", "BLOOD", absent="ANEOBLOOD")
+        send("k", "C-l", "Enter")
+        expect("HISTORY", "keep", absent="> keep")
+        send("/NEOBLOOD", "Enter")
+        expect("HISTORY", "/NEOBLOOD")
+        send("C-g")
+        expect("HISTORY", "Ctrl-G restore", "ANEOBLOOD")
+        send("v7ly")
+        expect("Yanked")
+        send("Escape")
+        expect("Enter send")
+        send("p")
+        expect("keepNEOBLOOD")
+        send("0D", "C-g", "C-h")
+        expect("reply in this session")
         send("Space", "az")
         expect("Ctrl-G restore", "message 29")
         # Plain text keeps the blank lines that Markdown folds between paragraphs.
@@ -114,7 +134,12 @@ def exercise(root):
         send(*(["PageUp"] * 5))
         expect("message 00", absent="message 29")
         send(*(["PageDown"] * 5))
-        expect("message 29", absent="message 00")
+        expect("HISTORY", "message 29", absent="message 00")
+        # Paging to the end stays read-only until an explicit return.
+        send("Enter")
+        expect("HISTORY", "message 29")
+        send("i")
+        expect("INSERT")
         send("many", "Enter", "lines", "Enter", "in", "Enter", "a", "Enter", "single", "Enter", "draft", "Enter", "seventh")
         screen = expect("many", "seventh", "Ctrl-G restore")
         assert " 7  seventh" in screen

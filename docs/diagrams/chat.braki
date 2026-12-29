@@ -5,19 +5,24 @@ picker = [New chat | Pick an ACP provider](round purple 226x72)
 live = [Live chat | Keep the current session](round teal 226x72)
 stopped = [Reopen chat | Keep transcript and draft](round purple 226x72)
 draft = [Local draft | Esc then Enter to send](round red 226x72)
+read = [Read history | Move, search and select](round teal 226x72)
+fold = [Inspect tool | Enter opens output](round purple 226x72)
 fresh = [Fresh connection | Earlier messages stay local](round teal 226x72)
 restore = [Load saved session | Keep draft if load fails](round teal 226x72)
 
 grid(gap 68x68) {
   ., {editor}, .
   {picker}, {live}, {stopped}
-  ., {draft}, .
-  {fresh}, ., {restore}
+  {fold}, {read}, {draft}
+  ., {fresh}, {restore}
 }
 {editor} > {picker}
 {editor} > {live}
 {editor} > {stopped}
 {picker} > {draft}
+{live} > {read}
+{read} -Enter> {fold}
+{read} -i to type> {draft}
 {stopped} > {draft}
 {draft} -No saved session> {fresh}
 {draft} -Saved session> {restore}

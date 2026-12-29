@@ -44,6 +44,8 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
         motion: if (std.sys.Env.var("NEOBLOOD_MOTION") ?? "") == "0" { .Still } else { .Animate } }
     defer { if layer.stream.current != 0 { std.sys.Stdio.write_out(layer.stream.erase()) ?? () } }
     defer { if layer.room.stream.current != 0 { std.sys.Stdio.write_out(layer.room.stream.erase()) ?? () } }
+    let mouse = false
+    defer { if mouse { std.sys.Stdio.write_out("\x1b[?1000l\x1b[?1006l") ?? () } }
     let scr = terminal.Screen.from_caps(caps, .Dark, 80, 24)
     let hub = Hub {}
     let ws = Workspace { registry: defaults(),tree:initial_tree() }
@@ -187,6 +189,13 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
         let beat = page == .Edit && layer.motion == .Animate && w >= 40 && h >= 12 &&
             !ws.desk.pull.open && !ws.desk.full && !ws.viewer.open && !e.review.detail && ws.picker.mode.is_empty() && !ws.desk.diff.open &&
             heartbeat(mut ws.desk,now)
+        let track = page == .Edit && ws.desk.show && !ws.desk.full && !ws.desk.tasks.is_empty() &&
+            ws.desk.tasks[ws.desk.selected].chat && !approving(ws.desk) && !ws.viewer.open && !ws.desk.diff.open &&
+            !ws.desk.pull.open && !e.review.detail && !live_shell(ws,e) && ws.picker.mode.is_empty() && w >= 36 && h >= 10
+        if track != mouse {
+            std.sys.Stdio.write_out(if track { "\x1b[?1006h\x1b[?1000h" } else { "\x1b[?1000l\x1b[?1006l" })?
+            mouse = track
+        }
         if dirty || (changed && !pixels) || resized {
             if e.hunt.game.level > 0 || layer.room.bounds.w > 0 {
                 board = layer.room.redraw(e.hunt.game,w.to_u64(),h.to_u64(),display,layer.action_ms,!overlay)
@@ -215,7 +224,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                     if ws.desk.builder.provider.is_empty() && run_question_fits(t,scr.grid) { ws.desk.visible_ask = t.id }
                 } else if page == .Edit && approving(ws.desk) {
                     ws.desk.approval.shown = approval_end(ws.desk,scr.grid)
-                } else { presented(mut ws.desk,scr.grid,pixels) }
+                } else if !reading(ws.desk) { presented(mut ws.desk,scr.grid,pixels) }
             }
             if ws.picker.mode == "PERMISSION" && page == .Edit && w >= 36 && h >= 10 {
                 ws.picker.scroll = permission_end(ws.picker,scr.grid)
@@ -286,6 +295,10 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                 }
                 continue
             }
+            if ev is .Mouse {kind,col,row,..} && mouse {
+                if history_wheel(mut ws.desk,scr.grid,kind,col.to_u64(),row.to_u64(),pixels) { dirty = true }
+                continue
+            }
             if page == .Edit && live_shell(ws,e) {
                 if ev is .Key {code,kind,mods,..} && kind != terminal.KEY_RELEASE {
                     shell_key(mut e,scr.rx.view_span(scr.keys.last_span),code,mods)
@@ -341,7 +354,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                     continue
                 }
                 if ws.desk.composing {
-                    if !approving(ws.desk) && edit_prompt_key(mut ws.desk.tasks[ws.desk.selected].draft,code,mods) { dirty = true; continue }
+                    if !reading(ws.desk) && !approving(ws.desk) && edit_prompt_key(mut ws.desk.tasks[ws.desk.selected].draft,code,mods) { dirty = true; continue }
                 } else if ws.picker.mode.is_empty() && edit_prompt_key(mut e,code,mods) { dirty = true; continue }
                 // The legacy decoder normalizes both ^H (08) and Backspace (7f).
                 // Distinguish them only for leftward navigation in the chat UI.
@@ -373,6 +386,13 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                         continue
                     }
                     if mods == terminal.MOD_CTRL && code == 'l' && focus_approval(mut ws.desk) { dirty = true; continue }
+                    // Legacy terminals report Ctrl-J as LF and Return as CR.
+                    let down = reading(ws.desk) && code == ENTER && mods == 0 && scr.keys.at > 0 && scr.rx.view_of()[scr.keys.at-1] == 10
+                    if w >= 36 && h >= 10 && feed_cursor_key(mut ws.desk,mut e,scr.grid,
+                        if left { 'h' } else if down { 'j' } else { code },if left || down { terminal.MOD_CTRL } else { mods }) {
+                        dirty = true
+                        continue
+                    }
                     if (code == terminal.KEY_PAGE_UP || code == terminal.KEY_PAGE_DOWN) && h >= 10 && w >= 36 {
                         let height = feed_height(scr.grid,ws.desk,pixels)
                         let step = std.num.max(2u64,height)-1
@@ -510,7 +530,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                 dirty = true
             } else if ev is .Paste { span } && ws.desk.composing {
                 let pasted = std.text.from_utf8_slice(scr.rx.view_span(span)) ?? ""
-                if !approving(ws.desk) { chat_paste(mut ws.desk,pasted) }
+                if !approving(ws.desk) && !reading(ws.desk) { chat_paste(mut ws.desk,pasted) }
                 dirty = true
             } else if ev is .Paste { span } && !ws.desk.full && !ws.viewer.open && ws.picker.mode.is_empty() {
                 let pasted = std.text.from_utf8_slice(scr.rx.view_span(span)) ?? ""

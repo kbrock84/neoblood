@@ -9,7 +9,7 @@ pub fn chat_width(d: Desk,w: u64) -> u64 {
 }
 
 pub fn chat_origin(d: Desk,w: u64,h: u64) -> u64 {
-    if chat_zoomed(d) { 1 } else { dock_top(w,h) }
+    if chat_zoomed(d) || (reading(d) && w < 94 && h < 16) { 1 } else { dock_top(w,h) }
 }
 
 struct DraftRow {
@@ -81,6 +81,9 @@ priv fn draw_draft(mut g: terminal.Grid,v: DraftLayout,x: u64,y: u64,width: u64)
 
 pub fn draw_composer(mut g: terminal.Grid,d: Desk,branch: str) {
     if approving(d) { return }
+    let browse = reading(d)
+    let cx = g.cursor_col
+    let cy = g.cursor_row
     let task = d.tasks[d.selected]
     let draft = task.draft
     let w = g.cols
@@ -101,6 +104,11 @@ pub fn draw_composer(mut g: terminal.Grid,d: Desk,branch: str) {
     label(mut g,x+10,top,width-11,status,TEXT,LINE)
     if d.draft_layout.rows.is_empty() { paint_code(mut g,draft,.{code:width,body:h-top-3},x,top,true,draft.row) }
     else { draw_draft(mut g,d.draft_layout,x,top+1,width) }
+    if browse {
+        draw_reader(mut g,d)
+        terminal.set_cursor(mut g,cx,cy,true)
+        return
+    }
     fill(mut g,0,h-2,w,2,BASE)
     label(mut g,0,h-2,10,"  $mode  ",BASE,tone)
     if !task.attachments.is_empty() {
@@ -114,7 +122,7 @@ pub fn draw_composer(mut g: terminal.Grid,d: Desk,branch: str) {
         else if draft.command.starts_with(":") { "Enter command   Esc cancel" }
         else if !draft.command.is_empty() { "Enter search   Esc cancel" }
         else if !draft.modal.prefix.is_empty() || draft.modal.count > 0 { "Esc cancel motion" }
-        else if w < 48 { "Enter send  Ctrl-H back" } else { "Enter send   i edit   Ctrl-H editor" }
+        else if w < 48 { "Enter send  Ctrl-H back" } else { "Enter send   i edit   k history   Ctrl-H editor" }
     label(mut g,11,h-2,w-11,action,TEXT,BASE)
     if w >= 66 { label(mut g,w-17,h-2,16,if task.zoom { "Ctrl-G restore" } else { "Ctrl-G expand" },GOLD,BASE) }
     let group = d.layout.group_hint
@@ -128,7 +136,7 @@ pub fn draw_composer(mut g: terminal.Grid,d: Desk,branch: str) {
         else if task.state == "draft" && !task.feed.lines.is_empty() {
             if task.resume.is_empty() { "Local history / new session on send" } else { "Reconnect on send" }
         }
-        else if draft.insert { "Ctrl-H editor    / skills    @ files    Esc normal" }
+        else if draft.insert { "Up history    Ctrl-H editor    / skills    @ files    Esc normal" }
         else if custom { d.layout.custom_help.clone() }
         else if task.feed.cards.is_empty() {
             "Space am model  ae effort  az zoom  ay auto-approve  aj chats  ah history  ax context  aw move"
