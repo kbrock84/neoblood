@@ -1,6 +1,7 @@
 namespace neoblood
 
 pub fn draw_trees(mut g: terminal.Grid,p: Picker) {
+    if p.review { draw_removal(mut g,p); return }
     let w = std.num.min(126u64,g.cols-4)
     let rows = std.num.min(17u64,g.rows-8)
     let x = (g.cols-w)/2
@@ -16,7 +17,7 @@ pub fn draw_trees(mut g: terminal.Grid,p: Picker) {
     label(mut g,x+2,y,w-10,p.mode,ROSE,LINE)
     label(mut g,x+w-7,y,6,"$total",TEXT,LINE)
     let query = p.query.clone()
-    let mode = if p.after == "assign" { "Agent target" } else { "Filter" }
+    let mode = if p.after == "assign" { "Agent target" } else if p.after == "remove" { "Remove worktree" } else { "Filter" }
     label(mut g,x+2,y+1,w-3,"$mode  /  $query",TEXT,PANEL)
     label(mut g,x+5,y+2,branch-6,"WORKSPACE",SOFT,PANEL)
     if wide {
@@ -52,8 +53,10 @@ pub fn draw_trees(mut g: terminal.Grid,p: Picker) {
         let detail = "${pick.key}   /   ${pick.detail}   /   ${pick.when}"
         label(mut g,x+2,footer+1,w-3,if p.hint.is_empty() { detail } else { p.hint.clone() },ROSE,PANEL)
     }
-    let hint = if wide { "Enter open    Ctrl-F pin    Ctrl-G local/global    Ctrl-R refresh    Esc back" }
-        else { "Enter open  ^F pin  ^G scope  ^R refresh" }
+    let enter = if p.after == "remove" { "Enter review" } else { "Enter open" }
+    let remove = if p.after == "assign" { "" } else if wide { "  x remove  xx type x" } else { "  x remove" }
+    let hint = if wide { "$enter$remove  ^F pin  ^G scope  ^R refresh  Esc back" }
+        else { "$enter$remove  ^F pin  ^G scope  ^R refresh" }
     label(mut g,x+2,footer+2,w-3,hint,SOFT,PANEL)
 }
 
@@ -93,4 +96,38 @@ pub fn draw_assignment(mut g: terminal.Grid,p: Picker) {
     label(mut g,x+2,row+4,w-3,"Assign allows reads and edits",GOLD,PANEL)
     label(mut g,x+2,row+5,w-3,"Reconnect on send / local history",SOFT,PANEL)
     label(mut g,x+2,row+6,w-3,"Up/Down  Enter select  Esc back",SOFT,PANEL)
+}
+
+priv fn removal_lines(g: terminal.Grid,p: Picker) -> Vec<str> {
+    let pick = p.rows[p.matches[p.index]]
+    let width = std.num.min(g.cols-2,100u64)
+    let lines = wrap(pick.path,width,g.width_method)
+    for line in wrap("Branch / ${pick.key}",width,g.width_method) { lines.push(line.clone()) }
+    lines
+}
+
+pub fn removal_fits(g: terminal.Grid,p: Picker) -> bool {
+    g.cols >= 36 && removal_lines(g,p).len()+6 <= g.rows
+}
+
+priv fn draw_removal(mut g: terminal.Grid,p: Picker) {
+    let w = std.num.min(g.cols-2,100u64)
+    let x = (g.cols-w)/2
+    let lines = removal_lines(g,p)
+    terminal.hide_cursor(mut g)
+    if lines.len()+6 > g.rows {
+        fill(mut g,x,g.rows/2,w,1,LINE)
+        label(mut g,x+1,g.rows/2,w-2,if p.request != 0 { "Removing..." } else { "Widen to confirm / Esc cancel" },GOLD,LINE)
+        return
+    }
+    let y = (g.rows-lines.len()-6)/2
+    fill(mut g,x,y,w,lines.len()+6,PANEL)
+    fill(mut g,x,y,w,1,LINE)
+    fill(mut g,x,y,1,lines.len()+6,CRIMSON)
+    label(mut g,x+2,y,w-3,"REMOVE LINKED WORKTREE?",ROSE,LINE)
+    for i in 0..lines.len() { label(mut g,x+2,y+1+i,w-3,lines[i],TEXT,PANEL) }
+    let row = y+2+lines.len()
+    label(mut g,x+2,row,w-3,"Delete folder / keep branch",GOLD,PANEL)
+    let hint = if w >= 50 { "Ctrl-Y remove    Esc cancel    x type literal x" } else { "Ctrl-Y remove  Esc back  x type" }
+    label(mut g,x+2,row+2,w-3,if p.request != 0 { "Removing..." } else { hint },ROSE,PANEL)
 }

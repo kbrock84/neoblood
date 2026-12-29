@@ -27,6 +27,7 @@ pub fn tree_commands(mut r: Registry) {
     register(mut r,"Chat","ag","Agents in open workspaces",":allchats")
     register(mut r,"Projects","pw","Worktrees below launch folder",":worktrees")
     register(mut r,"Projects","pg","All known worktrees",":worktrees global")
+    register(mut r,"Projects","px","Remove a linked worktree",":worktree remove")
     register(mut r,"Projects","pp","Previous workspace",":treeback")
     register(mut r,"Projects","po","Open workspaces",":workspaces")
 }
@@ -45,6 +46,7 @@ pub fn tree_picker(p: Picker) -> bool {
 }
 
 pub fn tree_reply(mut p: Picker,r: Reply) {
+    if p.review { removal_reply(mut p,r); return }
     if r.tag == "tree" && p.rows.len() < 512 {
         let info = r.after.split("\n")
         if info.len() != 4 || !r.before.starts_with("/") || !is_text(r.before) { return }
@@ -86,11 +88,13 @@ pub fn tree_command(mut ws: Workspace,mut e: Editor,cmd: str) -> bool needs { Ad
         launch(mut ws.desk,mut e,":worktree",cmd[14..cmd.len()].clone())
         return true
     }
-    if cmd != ":worktrees" && !cmd.starts_with(":worktrees ") { return false }
+    if cmd.starts_with(":worktree remove ") { e.note = "Use :worktree remove and select a checkout"; return true }
+    let remove = cmd == ":worktree remove"
+    if !remove && cmd != ":worktrees" && !cmd.starts_with(":worktrees ") { return false }
     if ws.tree.path.is_empty() { e.note = "Cannot identify current directory"; return true }
-    let all = cmd == ":worktrees global"
+    let all = remove || cmd == ":worktrees global"
     let base = if all || cmd == ":worktrees" { ws.tree.base.clone() } else { cmd[11..cmd.len()].clone() }
-    ws.picker = Picker { literal:base }
+    ws.picker = Picker {literal:base,after:if remove { "remove" } else { "" }}
     query_trees(mut ws,all,false,"")
     true
 }
@@ -223,6 +227,7 @@ pub fn hub_key(mut hub: Hub,mut ws: Workspace,mut e: Editor,k: u32) -> bool
         return true
     }
     if tree_picker(ws.picker) || ws.picker.mode == "OPEN WORKSPACES" {
+        if tree_picker(ws.picker) && removal_key(hub,mut ws,e,k) { return true }
         if tree_picker(ws.picker) && (k == 7 || k == 18 || k == 6) {
             let pin = ""
             if k == 6 {

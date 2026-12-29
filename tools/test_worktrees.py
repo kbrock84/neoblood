@@ -69,6 +69,134 @@ def step(want, *keys):
     return expect(want)
 
 
+def removal_checks():
+    old = root / "deep/old checkout"
+    git(a, "worktree", "add", "-qb", "old", str(old))
+    worktrees.listing(dict(base=str(root), global_view=True, refresh=True))
+    selected = dict(path=str(old), identity=worktrees.identity(old), branch="old", open_paths=[])
+
+    def refuse(message, **args):
+        try:
+            worktrees.remove_discovered(dict(selected, **args))
+        except ValueError as error:
+            assert message in str(error), error
+        else:
+            raise AssertionError("Unexpected removal")
+        assert old.exists() and a.exists()
+
+    refuse("linked", path=str(a), identity=worktrees.identity(a), branch="main")
+    refuse("Selection changed", identity="stale")
+    refuse("Close", open_paths=[str(old / "scratch")])
+    git(a, "worktree", "lock", "--reason", "busy", str(old))
+    refuse("Locked")
+    git(a, "worktree", "unlock", str(old))
+    git(old, "switch", "-qc", "another-branch")
+    refuse("Branch changed")
+    git(old, "switch", "-q", "old")
+    for name in ("readme.txt", "untracked"):
+        (old / name).write_text("preserve")
+        refuse("changes")
+        assert (old / name).read_text() == "preserve"
+        if name == "readme.txt":
+            git(old, "restore", name)
+        else:
+            (old / name).unlink()
+    (a / ".git/info/exclude").write_text("local-cache\n")
+    (old / "local-cache").write_text("untracked but important")
+    refuse("ignored")
+    assert (old / "local-cache").read_text() == "untracked but important"
+    (old / "local-cache").unlink()
+    git(old, "update-index", "--assume-unchanged", "readme.txt")
+    refuse("Index hides")
+    git(old, "update-index", "--no-assume-unchanged", "readme.txt")
+    (old / "nested").mkdir()
+    (old / "nested/file").write_text("tracked")
+    git(old, "add", "nested/file")
+    git(old, "commit", "-qm", "tracked directory")
+    git(old, "init", "-qb", "inside", "nested")
+    refuse("nested checkout")
+    (old / "nested/.git").rename(home / "preserved-repository")
+    old.rename(home / "moved")
+    old.symlink_to(home / "moved", target_is_directory=True)
+    refuse("changed")
+    old.unlink()
+    (home / "moved").rename(old)
+    worktrees.remove_discovered(selected)
+    assert not old.exists() and git(a, "branch", "--list", "old").strip() == "old"
+    git(a, "worktree", "add", "--detach", "-q", str(old))
+    git(old, "commit", "-q", "--allow-empty", "-m", "keep this commit")
+    worktrees.listing(dict(base=str(root), global_view=True, refresh=True))
+    selected.update(identity=worktrees.identity(old), branch="@" + git(old, "rev-parse", "HEAD")[:8])
+    refuse("Detached commit")
+    git(old, "branch", "rescued")
+    worktrees.remove_discovered(selected)
+    assert not old.exists()
+
+
+def removal_picker():
+    paths = [root / f"nested/cleanup-{i}" for i in range(3)]
+    for i, path in enumerate(paths):
+        git(a, "worktree", "add", "-qb", f"cleanup-{i}", str(path))
+    start()
+    try:
+        step("cleanup-2", "Space", "pw")
+        step("Filter  /  x", "xx")
+        tm("resize-window", "-x", "44", "-y", "26")
+        dialog = step("Ctrl-Y remove", "C-u", "cleanup", "Down", "x")
+        assert str(paths[1]) in "".join(dialog.split()), dialog
+        tm("resize-window", "-x", "144", "-y", "33")
+        step("x remove", "Escape")
+        assert paths[1].exists()
+        step("Ctrl-Y remove", "x")
+        step("Removed worktree", "C-y")
+        expect("/nested/cleanup-2", "Filter  /  cleanup", absent="cleanup-1")
+        assert not paths[1].exists() and paths[2].exists()
+        step("Ctrl-Y remove", "x")
+        step("Removed worktree", "C-y")
+        expect("/nested/cleanup-0", absent="cleanup-2")
+        assert not paths[2].exists() and paths[0].exists()
+        step("Worktree /", "Enter")
+        step("elsewhere", "Space", "px")
+        step("Ctrl-Y remove", "cleanup", "Enter")
+        step("Close the workspace", "C-y")
+        assert paths[0].exists()
+        send("Escape")
+        expect("NORMAL", absent="WORKTREES")
+        send("Space", "pp")
+        expect("NORMAL", absent="cleanup-0")
+        step("Remove worktree", ":worktree remove", "Enter")
+        expect("elsewhere")
+        step("Ctrl-Y remove", "cleanup", "Enter")
+        step("Close the workspace", "C-y")
+        assert paths[0].exists()
+        step("Ctrl-Y remove", "C-u", "elsewhere", "x")
+        step("Ctrl-U clear filter", "C-y")
+        assert not (home / "extra").exists()
+        assert git(a, "branch", "--list", "elsewhere").strip() == "elsewhere"
+        send("Escape")
+        expect("NORMAL", absent="WORKTREES")
+        step("CLOSED", ":qa", "Enter")
+    finally:
+        tm("kill-server")
+
+    # An unsaved relative buffer can live in a checkout we never switched to.
+    start()
+    try:
+        step("initial", ":e nested/cleanup-0/readme.txt", "Enter")
+        send("A-edit", "Escape")
+        expect("NORMAL", "Modified", "initial-edit")
+        step("x remove", "Space", "pw")
+        expect("feature/back", "nested/cleanup-0")
+        step("Ctrl-Y remove", "cleanup", "x")
+        step("Close the workspace", "C-y")
+        send("Escape")
+        expect("Modified", "initial-edit", absent="WORKTREES")
+        assert (paths[0] / "readme.txt").read_text() == "initial\n"
+        step("CLOSED", ":qa!", "Enter")
+    finally:
+        tm("kill-server")
+
+
 def terminals():
     from time import monotonic, sleep
 
@@ -152,6 +280,7 @@ def sessions():
         step("side tree", "Space", "pw")
         step("Worktree /", "main", "Enter")
         step("echo suggest", ":chat probe suggest", "Enter")
+        expect("/  ready")
         assert "Agent target" in step("feature/back", "Space", "aw")
         step("AGENT WORKTREE", "Enter")
         send("Enter")
@@ -193,6 +322,7 @@ def sessions():
         step("Assigned /", "Down", "Down", "Enter")
         step("Enter send", "Escape")
         step("echo again", "Enter")
+        expect("/  ready")
         assert events.read_text().splitlines() == log + [f"session/load {b}"]
         step("feature/back", "Space", "aw")
         step("AGENT WORKTREE", "main", "Enter")
@@ -236,4 +366,8 @@ with TemporaryDirectory(prefix="nb-tree-") as tmp:
     terminals()
     files()
     sessions()
+    with patch.dict(os.environ, HOME=str(home)):
+        removal_checks()
+    removal_picker()
+    print("Safe linked worktree removal, confirmation, protected open workspaces and repeat cleanup passed")
     print("Worktree discovery, cached global list, creation, isolated edits, ACP handoff and resume passed")

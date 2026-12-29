@@ -1,5 +1,6 @@
 """Flat, local-first worktree discovery. Git owns worktree membership."""
 import asyncio
+import fcntl
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
@@ -34,12 +35,16 @@ def git_env():
     return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 
 
+def run_git(root, *args, timeout=4):
+    return subprocess.run(["git", "--no-optional-locks", "-c", "core.fsmonitor=false",
+                           "-c", "core.hooksPath=/dev/null", *args], cwd=root, env=git_env(),
+                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          timeout=timeout)
+
+
 def git(root, *args):
     try:
-        result = subprocess.run(["git", "--no-optional-locks", "-c", "core.fsmonitor=false",
-                                 "-c", "core.hooksPath=/dev/null", *args], cwd=root, env=git_env(),
-                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                timeout=4)
+        result = run_git(root, *args)
         if not result.returncode:
             return result.stdout.decode(errors="replace")
     except (OSError, subprocess.TimeoutExpired):
@@ -247,3 +252,110 @@ def requested_target(path):
         return
     finally:
         db.close()
+
+
+def removal_root(path, branch):
+    # Match an exact registered path. Git also accepts ambiguous suffixes.
+    records = git(path, "worktree", "list", "--porcelain", "-z").split("\0\0")
+    here = "worktree " + str(path)
+    if records[0].split("\0")[0] == here:
+        raise ValueError("Main checkout / only linked worktrees can be removed")
+    root = Path(records[0].split("\0")[0].removeprefix("worktree "))
+    if not usable(root) or root.resolve(strict=True) != root:
+        raise ValueError("Cannot verify main checkout")
+    # Verify membership from the main repository as well as the target.
+    for record in git(root, "worktree", "list", "--porcelain", "-z").split("\0\0")[1:]:
+        fields = record.split("\0")
+        if fields[0] != here:
+            continue
+        if any(field.startswith(("locked", "prunable")) for field in fields):
+            raise ValueError("Locked or stale worktree / check Git")
+        if "detached" in fields and branch == "@" + fields[1][5:13]:
+            if not git(root, "for-each-ref", "--count=1", "--contains=" + fields[1][5:],
+                       "refs/heads", "refs/remotes", "refs/tags"):
+                raise ValueError("Detached commit / create a branch first")
+        elif "branch refs/heads/" + branch not in fields:
+            raise ValueError("Branch changed / Ctrl-R refresh")
+        return root
+    raise ValueError("Worktree changed / Ctrl-R refresh")
+
+
+def selected_worktree(params):
+    path, key = Path(params["path"]), params["identity"]
+    if not usable(path) or str(path) != params["path"] or path.resolve(strict=True) != path or identity(path) != key:
+        raise ValueError("Worktree changed / Ctrl-R refresh")
+    for raw in [Path.cwd(), *params["open_paths"]]:
+        opened = Path(raw).resolve()
+        # On case-insensitive volumes the same directory can have multiple
+        # spellings. Compare the containing directory by file identity too.
+        prefix = Path(*opened.parts[:len(path.parts)])
+        if opened.is_relative_to(path) or prefix.exists() and prefix.samefile(path):
+            raise ValueError("Close the workspace or its buffers first / Space po")
+    if not (path / ".git").is_file() or (path / ".git").is_symlink():
+        raise ValueError("Only linked worktrees can be removed")
+    return path
+
+
+def raise_scan_error(error):
+    raise error
+
+
+def remove_linked(path, key, branch):
+    root = removal_root(path, branch)
+    # Standard worktree remove silently discards ignored files. Also refuse
+    # index flags which can hide local edits from a normal status check.
+    status = run_git(path, "status", "--porcelain", "-z", "--ignored=matching",
+                     "--untracked-files=normal", "--ignore-submodules=none", timeout=12)
+    if status.returncode or status.stdout:
+        raise ValueError("Check Git status / changes, untracked or ignored files")
+    index = run_git(path, "ls-files", "-v", "-z", timeout=12)
+    if index.returncode or any(row and not row.startswith(b"H ") for row in index.stdout.split(b"\0")):
+        raise ValueError("Index hides files / check Git before removal")
+    # Git can report clean when a tracked subdirectory has its own .git.
+    for folder, dirs, files in os.walk(path, onerror=raise_scan_error):
+        if folder != str(path) and (".git" in dirs or ".git" in files):
+            raise ValueError("Contains a nested checkout / move it first")
+    if root != removal_root(path, branch) or path.resolve(strict=True) != path or identity(path) != key:
+        raise ValueError("Worktree changed / Ctrl-R refresh")
+    result = run_git(root, "worktree", "remove", "--", str(path), timeout=60)
+    if result.returncode:
+        raise ValueError(result.stderr.decode(errors="replace").split("\n")[0][:220] or "Git refused removal")
+
+
+def remove_discovered(params):
+    # A cancelled browse can still be scanning. Never queue an approved
+    # removal behind a long scan after the picker request has timed out.
+    if not SCAN_LOCK.acquire(blocking=False):
+        raise ValueError("Discovery still running / try again shortly")
+    try:
+        db = store()
+        try:
+            target = (params["path"], params["identity"], params["branch"])
+            match = "WHERE path=? AND identity=? AND branch=?"
+            if not db.execute("SELECT 1 FROM trees " + match, target).fetchone():
+                raise ValueError("Selection changed / Ctrl-R refresh")
+            path = selected_worktree(params)
+            # Match the nonblocking lock used by other Neoblood windows.
+            sessions = Path.home() / ".local/share/neoblood/sessions"
+            sessions.mkdir(mode=0o700, exist_ok=True)
+            lock = sessions / (params["identity"] + ".lock")
+            flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK
+            with os.fdopen(os.open(lock, flags, 0o600), "r+") as handle:
+                try:
+                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    raise ValueError("Open in another workspace / close it first") from None
+                remove_linked(path, params["identity"], params["branch"])
+            with db:
+                db.execute("DELETE FROM trees " + match, target)
+                db.execute("DELETE FROM scans")
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise ValueError("Cannot verify worktree / Ctrl-R refresh") from error
+        finally:
+            db.close()
+    finally:
+        SCAN_LOCK.release()
+
+
+async def remove(job):
+    await asyncio.to_thread(remove_discovered, json.loads(job.req["arg"]))

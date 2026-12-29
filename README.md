@@ -52,7 +52,7 @@ Press Esc to return to normal mode. **Space shows the shortcut menu**. Use `Spac
 
 ## Worktrees
 
-Launch from your projects folder. Press **Space pw** for a flat list of nested checkouts, **Space pg** for all known worktrees and **Space pp** to jump back. **Space po** lists open workspaces with their pending work. [Browse, pin and create worktrees](docs/worktrees.md).
+Launch from your projects folder. Press **Space pw** for a flat list of nested checkouts, **Space pg** for all known worktrees and **Space pp** to jump back. **Space po** lists open workspaces with their pending work. Press **x** in the list to review removal of a linked checkout. [Browse, pin, create and remove worktrees](docs/worktrees.md).
 
 Use **Space ag** to follow a chat across workspaces or **Space aw** to move it and choose whether the provider can work in the checkout. [Agent access and local history](docs/worktrees.md#agent-sessions).
 
