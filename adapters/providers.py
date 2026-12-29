@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import quote
 import tempfile
 from controls import Controls
+from permissions import ToolCalls, describe, permission
 from builder import Builder, draft
 from worktrees import requested_target
 from transcript import render, tool_event
@@ -80,34 +81,6 @@ async def check_cursor(job, executable, directory, env):
     raise ValueError("Cursor ACP unavailable / set agents.cursor to the legacy Cursor CLI in tools.json")
 
 
-def permission(params):
-    options = params["options"]
-    ids = [o.get("optionId") for o in options]
-    once = [o for o in options if o.get("kind") == "allow_once"]
-    if (len(once) != 1 or not all(isinstance(i, str) and i.strip() for i in ids)
-            or len(set(ids)) != len(ids)):
-        return None
-    call = params["toolCall"]
-    title = call.get("title")
-    raw = call.get("rawInput")
-    if not isinstance(title, str) or not title.strip():
-        return None
-    if call.get("kind") == "execute":
-        command = raw.get("command") if isinstance(raw, dict) else raw
-        if not isinstance(command, str) or not command.strip():
-            return None
-    if call.get("kind") in ("delete", "move", "edit") and not raw:
-        return None
-    if raw or call.get("locations"):
-        title += " " + json.dumps([raw, call.get("locations")], separators=(",", ":"))
-    option = once[0]
-    label = option.get("name") or option["optionId"]
-    question = f"Allow once? {label} / {title}"
-    if len(title) > 48 or len(question) > 96 or not question.isprintable():
-        return None
-    return option["optionId"], question
-
-
 def prompt_blocks(text, attachments, embedded):
     blocks = [{"type": "text", "text": text}]
     if len(attachments) > 8 or sum(len(a["text"].encode()) for a in attachments) > 65536:
@@ -142,6 +115,7 @@ class Session:
         self.updated = 0
         self.controls = Controls(job)
         self.early = {}
+        self.calls = ToolCalls()
 
     async def flush(self, final=True):
         if not self.streaming:
@@ -268,6 +242,8 @@ class Session:
                 await self.flush(final=False)
             elif kind in ("tool_call", "tool_call_update"):
                 await self.flush()
+                if prompting:
+                    self.calls.resolve(update)
                 payload = tool_event(update)
                 if payload:
                     self.job.emit("", "tool", before=payload)
@@ -280,15 +256,7 @@ class Session:
             await self.send(id=msg["id"], result={"requested": bool(path)})
         elif valid and method == "session/request_permission":
             await self.flush()
-            grant = permission(p) if prompting and not self.reviewing and not self.builder else None
-            outcome = {"outcome": "cancelled"}
-            if grant:
-                option_id, question = grant
-                if await self.job.ask(question):
-                    outcome = {"outcome": "selected", "optionId": option_id}
-            else:
-                self.job.emit("! Denied / details incomplete or too long for review")
-            await self.send(id=msg["id"], result={"outcome": outcome})
+            await self.request_permission(msg["id"], p, prompting)
         elif valid and self.context and p.get("path") == str(self.file) and method == "fs/read_text_file":
             await self.send(id=msg["id"], result={"content": self.snapshot()})
         elif valid and self.context and p.get("path") == str(self.file) and method == "fs/write_text_file":
@@ -297,6 +265,33 @@ class Session:
             await self.send(id=msg["id"], result={})
         else:
             await self.send(id=msg["id"], error={"code": -32601, "message": "Not granted"})
+
+    async def request_permission(self, ident, params, prompting):
+        cancelled = {"outcome": "cancelled"}
+        if not prompting or self.reviewing or self.builder:
+            await self.send(id=ident, result={"outcome": cancelled})
+            self.job.emit("! Denied / no interactive turn")
+            return
+        tool = params.get("toolCall")
+        call = self.calls.resolve(tool) if isinstance(tool, dict) else {}
+        name = describe(call)[:120]
+        try:
+            once, reject, question = permission(params, call)
+            allow = await self.job.ask(question)
+        except ValueError as error:
+            await self.send(id=ident, result={"outcome": cancelled})
+            self.job.emit(f"! Denied / {name} / {error}")
+            return
+        except asyncio.CancelledError:
+            try:
+                await asyncio.wait_for(self.send(id=ident, result={"outcome": cancelled}), .1)
+            except (OSError, asyncio.TimeoutError):
+                pass
+            raise
+        option = once if allow else reject
+        outcome = {"outcome": "selected", "optionId": option} if option else cancelled
+        await self.send(id=ident, result={"outcome": outcome})
+        self.job.emit(("+ Approved once / " if allow else "/ Declined / ") + name)
 
     async def connect(self, name, model):
         info = await self.call("initialize", protocolVersion=1,
@@ -359,6 +354,8 @@ class Session:
             except (OSError, asyncio.TimeoutError):
                 pass
             raise
+        finally:
+            self.calls.pending.clear()
         await self.flush()
         if stop.get("stopReason") != "end_turn":
             raise ValueError("Turn incomplete / changes discarded")
@@ -444,7 +441,7 @@ async def agent(job):
             if text:
                 labels = "".join("  @" + a["name"] for a in attachments)
                 job.emit("> " + text + labels, "prompt")
-                await asyncio.wait_for(session.prompt(text, attachments), 120)
+                await session.prompt(text, attachments)
                 attachments = []
             # A snapshot grants access for a single turn only.
             if r["op"] != ":chat" or session.context:

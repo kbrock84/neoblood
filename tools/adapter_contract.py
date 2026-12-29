@@ -13,7 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "adapters"))
 import language
 from discover import discover
 from main import Job
-from providers import agent, available_providers, permission, Session
+from permissions import ToolCalls, permission
+from providers import agent, available_providers, Session
 
 
 def check_cursor():
@@ -126,7 +127,36 @@ exit {status}
         assert calls.read_text().splitlines() == before + ["acp"] * 4
 
 
+async def check_permission_cancel():
+    writer = Mock()
+    writer.transport.get_write_buffer_size.return_value = 0
+    job = Job(dict(id=13, op=":chat", source=""), writer)
+    job.proc = SimpleNamespace(stdout=asyncio.StreamReader())
+    session = Session(job, ".")
+    session.send = AsyncMock()
+    session.sid = "session"
+    tool = dict(toolCallId="1", kind="execute", title="Run", rawInput={"argv": ["echo", "ok"]})
+    options = [dict(kind="allow_once", optionId="one")]
+    msg = dict(id=7, method="session/request_permission", params=dict(sessionId="session", options=options, toolCall=tool))
+    job.proc.stdout.feed_data(json.dumps(msg).encode() + b"\n")
+    turn = asyncio.create_task(session.prompt("test"))
+    await asyncio.sleep(0)
+    assert job.answer and json.loads(writer.write.call_args.args[0])["tag"] == "ask"
+    turn.cancel()
+    try:
+        await turn
+    except asyncio.CancelledError:
+        pass
+    else:
+        raise AssertionError("Cancellation did not stop the turn")
+    sent = [a.kwargs for a in session.send.await_args_list]
+    assert sent[1:] == [dict(id=7, result={"outcome": {"outcome": "cancelled"}}),
+                        dict(method="session/cancel", params={"sessionId": "session"})]
+    assert job.answer is None and not session.calls.pending
+
+
 async def check():
+    await check_permission_cancel()
     # Assigning or reconnecting to a real checkout must not inherit the
     # temporary workspace's automatic Cursor trust.
     with tempfile.TemporaryDirectory() as tmp, patch.object(Path, "cwd", return_value=Path(tmp)):
@@ -171,11 +201,29 @@ async def check():
 
     once = dict(optionId="one", name="Read this file", kind="allow_once")
     request = dict(options=[once], toolCall=dict(title="Inspect"))
-    option, prompt = permission(request)
+    option, reject, prompt = permission(request, request["toolCall"])
+    assert reject is None
     assert option == "one" and once["name"] in prompt and "Inspect" in prompt
-    assert not permission(dict(request, options=[once, dict(once, optionId="two")]))
-    assert not permission(dict(request, toolCall=dict(kind="execute", title="Run", locations=["a"])))
-    assert not permission(dict(request, options=[dict(once, kind="allow_always")]))
+    for invalid in (dict(request, options=[once, dict(once, optionId="two")]),
+                    dict(request, toolCall=dict(kind="execute", title="Run", locations=["a"])),
+                    dict(request, toolCall=dict(kind="execute", title="Run", rawInput={"cwd": "/tmp"})),
+                    dict(request, options=[once, dict(once, kind="reject_once")]),
+                    dict(request, options=[dict(once, kind="allow_always")])):
+        try:
+            permission(invalid, invalid["toolCall"])
+        except ValueError:
+            continue
+        raise AssertionError("Unreviewable tool request")
+    calls = ToolCalls()
+    first = dict(toolCallId="1", title="One", kind="execute", rawInput={"command": "echo ok"})
+    calls.resolve(first)
+    calls.resolve(dict(first, toolCallId="2", title="Two"))
+    _, _, prompt = permission(request, calls.resolve(dict(toolCallId="1", rawInput={"command": "a\nb\x1b[0m"})))
+    assert prompt.isascii() and prompt.isprintable() and "One" in prompt and "echo ok" not in prompt
+    assert r"a\nb\u001b[0m" in prompt
+    calls.resolve(dict(toolCallId="1", status="completed"))
+    assert not calls.resolve(dict(toolCallId="1"))
+    assert calls.resolve(dict(toolCallId="2"))["title"] == "Two"
     session = Session(job, ".")
     job.req["source"] = "a\nb\n"
     session.context = True
