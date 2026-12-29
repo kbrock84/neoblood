@@ -70,6 +70,7 @@ check: test
 
 smoke: build
 	$(PYTHON) tools/adapter_contract.py
+	$(PYTHON) tools/test_permissions.py
 	$(PYTHON) tools/builder_contract.py
 	$(PYTHON) tools/files.py
 	$(PYTHON) tools/workspace.py

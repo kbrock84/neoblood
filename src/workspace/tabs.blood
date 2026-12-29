@@ -332,6 +332,11 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             return true
         }
         let choice = ws.picker.rows[ws.picker.matches[ws.picker.index]]
+        if choice.command == ":permission" {
+            ws.picker = Picker {}
+            let _ = open_permission(mut ws,mut e,":permission",returning)
+            return true
+        }
         if choice.command == ":tools" { tools_picker(mut ws,returning); return true }
         if choice.command == ":chats" {
             chat_list(mut ws.picker,ws.desk,returning)
@@ -463,6 +468,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
         if cmd == ":focus" { e.command.clear(); e.focus = !e.focus; return true }
         if finder(mut ws,e,cmd) { e.command.clear(); e.modal.count = 0; return true }
         if edit_extension(mut e,cmd) { e.command.clear(); return true }
+        if (cmd == ":permission" || cmd == ":yes") && open_permission(mut ws,mut e,cmd,false) { return true }
         if task_command(mut ws.desk,mut e,cmd) {
             if !ws.desk.show { ws.win.dock = false }
             e.command.clear()

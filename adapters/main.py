@@ -26,6 +26,7 @@ HANDLERS.update({":parallel": parallel, ":builder": agent, ":run-draft": draft})
 HANDLERS.update({":worktrees": worktrees.browse, ":worktree": worktrees.add})
 HANDLERS.update({":library": browse, ":install": manage, ":update": manage, ":uninstall": manage})
 LIMIT = 4 << 20
+INTERACTIVE = (":chat", ":acp", ":opencode")
 
 
 def configured(group):
@@ -68,14 +69,17 @@ class Job:
 
     def emit(self, text, tag="log", at=0, before="", after=""):
         # Bound individual messages and never forward terminal control codes.
-        clean = "".join(c for c in str(text)[:2048] if c.isprintable() or c == "\n")
+        # A permission is a decision about the complete input, never a log excerpt.
+        source = str(text) if tag == "ask" else str(text)[:2048]
+        clean = "".join(c for c in source if c.isprintable() or c == "\n")
         packet = json.dumps(dict(id=self.req["id"], text=clean, tag=tag, at=at,
                                  before=before, after=after), ensure_ascii=False).encode() + b"\n"
         # Cap the encoded frame, including JSON escaping, before it can
         # interrupt unrelated sessions on the same adapter connection.
         if len(packet) > 524288:
             raise ValueError("Response exceeds 512 KiB")
-        if tag in ("preview", "controls"):
+        # Interactive asks are replaced in-place, never appended to the transcript.
+        if tag in ("preview", "controls") or (tag == "ask" and self.req["op"] in INTERACTIVE):
             if self.writer.transport.get_write_buffer_size() > LIMIT:
                 raise ValueError("Task output limit")
         else:
@@ -100,8 +104,10 @@ class Job:
 
     async def ask(self, message):
         self.answer = asyncio.get_running_loop().create_future()
-        self.emit(message, "ask")
         try:
+            self.emit(message, "ask")
+            if self.req["op"] in INTERACTIVE:
+                return await self.answer
             return await asyncio.wait_for(self.answer, 90)
         finally:
             self.answer = None
@@ -127,8 +133,8 @@ class Job:
     async def run(self):
         try:
             op = self.req["op"]
-            # Interactive chats bound each turn and keep the connection between turns.
-            timeout = None if op == ":chat" else 900 if op in (":parallel", ":run-draft", ":install", ":update") else 120
+            # Interactive ACP has a connection timeout. The user owns the turn lifetime.
+            timeout = None if op in INTERACTIVE else 900 if op in (":parallel", ":run-draft", ":install", ":update") else 120
             handler = HANDLERS[op]
             if op == ":update" and self.req["arg"].strip() in ("editor", "all"):
                 handler = update_editor
