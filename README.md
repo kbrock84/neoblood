@@ -414,13 +414,18 @@ Press **`Ctrl+L`** to focus the visible chat and start typing. `Shift+L` keeps t
 
 The picker lists installed clients and runnable `agents` entries from `~/.config/neoblood/tools.json`. Set an entry to `false` to disable it. The picker checks for an executable without starting it or checking sign-in.
 
-- **Insert** — `Enter` adds a line. `Esc` switches to Normal mode.
+- **Expand the chat** with `Ctrl-G` while typing or `Space az` in Normal mode. Press again to restore the split. `:chatzoom` opens the selected chat full screen from the editor. Use `PageUp` and `PageDown` to scroll the transcript.
+- **Insert** — `Enter` adds a line. `Esc` switches to Normal mode. The composer starts at five rows when space permits and grows to 40% of the pane. Long prompts wrap on screen without inserting line breaks.
 - **Normal** — edit with motions and operators, `u` to undo, `Ctrl-R` to redo, or `i` to type again. **`Enter` sends** the draft. If the agent is busy, the draft stays in place.
 - **Return to the editor** with `Ctrl+H` from either mode or `Esc` from chat Normal mode. Each chat keeps its unsent draft in memory. The last window warns before closing with unsent drafts. `:q!` discards them. Press `Space a j` in editor or chat Normal mode to switch open chats. The picker shows session IDs, state and unsent drafts. `:next` still cycles through all tasks.
 
 [![Chat focus, Vim editing and message submission](docs/diagrams/chat.braki.svg)](docs/diagrams/chat.braki)
 
 ### Follow an agent turn
+
+**Auto-approve tools for one chat** with `Space ay` in Normal mode, or set `:autoapprove on` and `:autoapprove off` in the chat or editor. The default is off. You can enable it before sending the first message or while a tool request is pending. **AUTO ON** means the agent can run commands and edit files with its existing access, including the pending request. The toggle applies to the selected connection only. Ending it, reconnecting or moving the chat to another worktree resets the toggle.
+
+Neoblood selects the provider's [one-time ACP approval](https://agentclientprotocol.com/protocol/v1/tool-calls) for each request and logs the result. Ambiguous options or requests offering only permanent access are declined. Claude Code keeps its [own permission rules](https://code.claude.com/docs/en/permissions). The switch leaves workflow runs, patch acceptance, extensions and worktree access prompts unchanged.
 
 A red heartbeat moves while the visible agent works and pauses for decisions. Each ACP tool call has a single folding row with its live status. Press `Space ao` or `:tools` in the editor, or `Space ao` in chat Normal mode. Filter by title, then press `Enter` to expand or collapse its output. The picker opens with the newest call first. Folding a row never grants permission. Review a pending request with `Space ap` in the editor or chat Normal mode. Your draft stays in place.
 
@@ -495,7 +500,7 @@ To connect an existing ChatGPT subscription with OpenCode v2 in WSL, run `openco
 - `:opencode Explain incremental parsing` starts a new turn with just that text. Select a model with `:acp opencode@MODEL prompt`.
 - `:acp local @buffer Review this code` includes up to 64 KiB of the active buffer. Omit `@buffer` to send no file. Check for sensitive data first.
 - Answer a visible tool request with `:yes` for one use or `:no` to decline. If it exceeds the dock, `:yes` opens the full request. Open it directly with `Space ap` or `:permission`. Press `Space` for the next page, `k` to go back, `y` on the last page to allow once, `n` to decline or `Esc` to leave it pending.
-- Neoblood records each decision in chat. New requests need their own decision. Interactive turns and approvals have no countdown. Use `:cancel` to stop a turn and disconnect.
+- Neoblood records each decision in chat. Each request gets its own decision, manually or via `AUTO ON`. Interactive turns and approvals have no countdown. Use `:cancel` to stop a turn and disconnect.
 - A completed turn can offer a change to the staged file. Review it with `:tasks`, then `:accept` or `:reject`. The provider cannot commit edits through this interface. The original document must still match and the entire diff must fit.
 - Start another task to work concurrently, switch with `:next`, or `:cancel`. Run the command again for a fresh connection. These commands end after one turn.
 

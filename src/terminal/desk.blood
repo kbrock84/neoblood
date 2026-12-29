@@ -23,12 +23,17 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
         return
     }
     let wide = w >= 94
-    let width = if wide { std.num.min(66u64,w/2) } else { w }
+    let width = chat_width(d,w)
     let x = w-width
-    let y = dock_top(w,h)
+    let y = chat_origin(d,w,h)
     let bottom = if d.composing { chat_top(g,d)+1 } else { h-2 }
-    fill(mut g,0,1,w,h-3,BASE)
-    code(mut g,e,.{code:if wide { x } else { w },body:if wide { h-3 } else { y-1 }})
+    if chat_zoomed(d) {
+        fill(mut g,0,0,w,h,BASE)
+        label(mut g,1,0,w-2,"NEOBLOOD  /  CHAT    Ctrl-G restore    Ctrl-H editor    PgUp/PgDn scroll",ROSE,BASE)
+    } else {
+        fill(mut g,0,1,w,h-3,BASE)
+        code(mut g,e,.{code:if wide { x } else { w },body:if wide { h-3 } else { y-1 }})
+    }
     fill(mut g,x,y,width,bottom-y,PANEL)
     if tasks == 0 {
         log_line(mut g,x,y,width,"TASKS    /    ready",ROSE)
@@ -46,7 +51,8 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     let question = !task.ask.is_empty()
     let tone = if question || ready { GOLD } else if agent || task.state == "error" { ROSE } else { MINT }
     fill(mut g,x,y,width,1,LINE)
-    label(mut g,x,y,10,"  $count / $tasks   ",BASE,tone)
+    if task.auto_approve { label(mut g,x,y,10," AUTO ON  ",BASE,GOLD) }
+    else { label(mut g,x,y,10,"  $count / $tasks   ",BASE,tone) }
     label(mut g,x+11,y,width-12,"$title  /  $state   $name",TEXT,LINE)
     if (agent || task.management) && !question && task.state == "running" && width >= 40 { draw_beat(mut g,d,x+width-10,y) }
     let room = bottom-y
@@ -126,19 +132,23 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
 
 }
 
-pub fn wrap(line: str,width: u64, method: ui.tokens.WidthMethod) -> Vec<str> {
+pub fn wrap(line: str,width: u64, method: ui.tokens.WidthMethod,words: bool = false) -> Vec<str> {
     let rows: Vec<str> = []
     let start = 0u64
     let used = 0u64
+    let space = 0u64
     let i = 0u64
     while i < line.len() {
         let next = std.text.next_grapheme(line,i)
         let size = ui.tokens.str_width_range_with(line,i,next,method,4)
-        if used+size > width-4 {
+        if used+size > width-4 && i > start {
+            if space > start { i = space }
             rows.push(line[start..i].clone())
             used = 0
             start = i
+            continue
         }
+        if words && line.byte(i) == 32 { space = next }
         used += size
         i = next
     }
@@ -204,7 +214,7 @@ priv fn diff_rows(p: Proposal,w: u64,m: ui.tokens.WidthMethod) -> Vec<str> {
 // Bind an approval to the actual visible task, never the command buffer.
 pub fn presented(mut d: Desk,g: terminal.Grid,pixels: bool) {
     if d.composing { return }
-    let w = if g.cols >= 94 { std.num.min(66u64,g.cols/2) } else { g.cols }
+    let w = chat_width(d,g.cols)
     let y = dock_top(g.cols,g.rows)
     let top = if pixels && pulse(d,g.cols,g.rows).art == .Pulse { y+5 } else { y }
     let t = d.tasks[d.selected]

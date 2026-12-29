@@ -32,7 +32,7 @@ def describe(call):
     return "Tool"
 
 
-def permission(params, call):
+def one_time_options(params):
     options = params.get("options")
     if not isinstance(options, list) or not all(isinstance(o, dict) for o in options):
         raise ValueError("missing permission options")
@@ -45,6 +45,12 @@ def permission(params, call):
             or len(set(ids)) != len(ids)):
         raise ValueError("ambiguous permission options")
 
+    deny = reject[0]["optionId"] if len(reject) == 1 else None
+    return once[0], deny
+
+
+def permission(params, call):
+    option, deny = one_time_options(params)
     title = describe(call)
     raw = call.get("rawInput")
     kind = call.get("kind")
@@ -61,7 +67,7 @@ def permission(params, call):
         raise ValueError("missing tool input")
     if not raw and not (isinstance(call.get("title"), str) and call["title"].strip()):
         raise ValueError("missing tool details")
-    label = once[0].get("name")
+    label = option.get("name")
     parts = ["Allow once?"]
     if label and label != "Allow once":
         parts.append(json.dumps(label) + " /")
@@ -71,5 +77,4 @@ def permission(params, call):
     for key in ("rawInput", "locations"):
         if call.get(key) is not None:
             parts.append(json.dumps(call[key], separators=(",", ":")))
-    deny = reject[0]["optionId"] if len(reject) == 1 else None
-    return once[0]["optionId"], deny, " ".join(parts)
+    return option["optionId"], deny, " ".join(parts)

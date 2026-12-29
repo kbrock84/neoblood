@@ -64,6 +64,7 @@ priv fn resume_history(mut hub: Hub,mut ws: Workspace,mut e: Editor)
             let key = task.id
             if task.reassign && assigned {
                 ws.desk.tasks[at].reassign = false
+                ws.desk.tasks[at].auto_approve = false
                 ws.desk.tasks[at].project = true
                 ws.desk.tasks[at].origin = id.clone()
             }

@@ -1,8 +1,82 @@
 namespace neoblood
 
-pub fn chat_top(g: terminal.Grid,d: Desk) -> u64 {
-    let height = std.num.clamp<u64>(d.tasks[d.selected].draft.doc.line_count(),2,6)
-    g.rows-3-std.num.min(height,g.rows/4)
+pub fn chat_zoomed(d: Desk) -> bool {
+    d.composing && !d.tasks.is_empty() && d.tasks[d.selected].zoom
+}
+
+pub fn chat_width(d: Desk,w: u64) -> u64 {
+    if chat_zoomed(d) || w < 94 { w } else { std.num.min(66u64,w/2) }
+}
+
+pub fn chat_origin(d: Desk,w: u64,h: u64) -> u64 {
+    if chat_zoomed(d) { 1 } else { dock_top(w,h) }
+}
+
+struct DraftRow {
+    number: u64
+    text: str
+}
+
+pub struct DraftLayout {
+    rows: Vec<DraftRow> = []
+    height: u64 = 0
+    gutter: u64 = 0
+    caret: u64 = 0
+    column: u64 = 0
+}
+
+// Wrap the display only. Vim motions, undo and ACP keep the original lines.
+// Visual selections and substitution previews use the editor's own painter.
+pub fn prepare_draft(mut d: Desk,g: terminal.Grid) {
+    let i = d.selected
+    let draft = d.tasks[i].draft
+    let width = chat_width(d,g.cols)
+    let room = g.rows-chat_origin(d,g.cols,g.rows)
+    let limit = std.num.max(1u64,std.num.min(room-5,room*2/5))
+    let count = draft.doc.line_count()
+    let digits = "$count"
+    let view = DraftLayout {gutter:std.num.max(2u64,digits.len())}
+    let wanted = count
+    if !draft.modal.visual && draft.command.is_empty() && !draft.sub.confirming {
+        let lines = draft.doc.to_str().split("\n")
+        let first = draft.row-std.num.min(draft.row,limit-1)
+        for line in first..std.num.min(count,draft.row+limit) {
+            let s = lines[line].replace("\t","    ")
+            let cursor = if line == draft.row { draft.byte+3*std.bytes.count_byte(lines[line][0..draft.byte],9) } else { 0u64 }
+            let offset = 0u64
+            for part in wrap(s,width-view.gutter,g.width_method,true) {
+                if line == draft.row && offset <= cursor && cursor <= offset+part.len() {
+                    view.caret = view.rows.len()
+                    view.column = ui.tokens.str_width_range_with(s,offset,cursor,g.width_method,4)
+                }
+                view.rows.push(.{number:if offset == 0 { line+1 } else { 0u64 },text:part.clone()})
+                offset += part.len()
+            }
+        }
+        wanted = view.rows.len()
+    }
+    view.height = std.num.min(limit,std.num.max(5u64,wanted))
+    d.tasks[i].draft.modal.height = view.height
+    d.draft_layout = move view
+}
+
+pub fn chat_top(g: terminal.Grid,d: Desk) -> u64 { g.rows-3-std.num.min(d.draft_layout.height,g.rows-3) }
+
+priv fn draw_draft(mut g: terminal.Grid,v: DraftLayout,x: u64,y: u64,width: u64) {
+    let first = scroll_row(0,v.caret,v.height)
+    let start = x+v.gutter+3
+    for i in first..std.num.min(v.rows.len(),first+v.height) {
+        let row = y+i-first
+        let active = i == v.caret
+        let bg = if active { LINE } else { BASE }
+        if active { fill(mut g,x,row,width,1,bg) }
+        let n = v.rows[i].number
+        let number = if n == 0 { "·" } else { "$n" }
+        let digits = if n == 0 { 1u64 } else { number.len() }
+        label(mut g,x+1+v.gutter-digits,row,digits,number,if active { ROSE } else { SOFT },bg)
+        label(mut g,start,row,width-v.gutter-4,v.rows[i].text,TEXT,bg)
+        if active { terminal.set_cursor(mut g,start+v.column,row,true) }
+    }
 }
 
 pub fn draw_composer(mut g: terminal.Grid,d: Desk,branch: str) {
@@ -10,20 +84,22 @@ pub fn draw_composer(mut g: terminal.Grid,d: Desk,branch: str) {
     let draft = task.draft
     let w = g.cols
     let h = g.rows
-    let width = if w >= 94 { std.num.min(66u64,w/2) } else { w }
+    let width = chat_width(d,w)
     let x = w-width
     let top = chat_top(g,d)
     let mode = if draft.insert { "INSERT" } else if draft.modal.visual { "VISUAL" } else { "NORMAL" }
     let tone = if draft.insert { CRIMSON } else if draft.modal.visual { GOLD } else { MINT }
     fill(mut g,x,top,width,h-2-top,BASE)
     fill(mut g,x,top,width,1,LINE)
-    label(mut g,x,top,9,"  CHAT   ",BASE,tone)
+    if task.auto_approve { label(mut g,x,top,9," AUTO ON ",BASE,GOLD) }
+    else { label(mut g,x,top,9,"  CHAT   ",BASE,tone) }
     let status = "${task.title}  /  ${task.state}"
     if task.project { status.push("  / WORKTREE") }
     if !branch.is_empty() { status.push("  / $branch") }
     for opt in task.controls { if opt.active { status.push("   ${opt.title}") } }
     label(mut g,x+10,top,width-11,status,TEXT,LINE)
-    paint_code(mut g,draft,.{code:width,body:h-top-3},x,top,true,draft.row)
+    if d.draft_layout.rows.is_empty() { paint_code(mut g,draft,.{code:width,body:h-top-3},x,top,true,draft.row) }
+    else { draw_draft(mut g,d.draft_layout,x,top+1,width) }
     fill(mut g,0,h-2,w,2,BASE)
     label(mut g,0,h-2,10,"  $mode  ",BASE,tone)
     if !task.attachments.is_empty() {
@@ -38,6 +114,7 @@ pub fn draw_composer(mut g: terminal.Grid,d: Desk,branch: str) {
         else if !draft.modal.prefix.is_empty() || draft.modal.count > 0 { "Esc cancel motion" }
         else if w < 48 { "Enter send  Ctrl-H back" } else { "Enter send   i edit   Ctrl-H editor" }
     label(mut g,11,h-2,w-11,action,TEXT,BASE)
+    if w >= 66 { label(mut g,w-17,h-2,16,if task.zoom { "Ctrl-G restore" } else { "Ctrl-G expand" },GOLD,BASE) }
     let help = if !task.ask.is_empty() {
         if draft.insert { "Esc  Space ap  review tool" } else { "Space ap  review tool" }
     }
@@ -48,7 +125,7 @@ pub fn draw_composer(mut g: terminal.Grid,d: Desk,branch: str) {
             if task.resume.is_empty() { "Local history / new session on send" } else { "Reconnect on send" }
         }
         else if draft.insert { "Ctrl-H editor    / skills    @ files    Esc normal" }
-        else { "Space am model  ae effort  ah history  aj chats  ax context  ag all  aw move  ao tools" }
+        else { "Space am model  ae effort  az zoom  ay auto-approve  aj chats  ah history  ax context  aw move  ao tools" }
     label(mut g,1,h-1,w-2,help,if d.feedback.is_empty() { SOFT } else { GOLD },BASE)
     if draft.sub.confirming { confirm_bar(mut g,draft) }
     else if !draft.command.is_empty() { command_line(mut g,draft) }

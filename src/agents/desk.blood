@@ -15,6 +15,7 @@ pub extern service Adapter {
 @derive(std.Json)
 struct Request {
     id: u64
+    auto_approve: bool = false
     project: bool = false
     resume: str = ""
     origin: str = ""
@@ -57,6 +58,8 @@ pub struct Task {
     provider: str = ""
     management: bool = false
     chat: bool = false
+    zoom: bool = false
+    auto_approve: bool = false
     reassign: bool = false
     project: bool = false
     resume: str = ""
@@ -79,6 +82,7 @@ pub struct Desk {
     composing: bool = false
     feedback: str = ""
     layout: FeedLayout = FeedLayout {}
+    draft_layout: DraftLayout = DraftLayout {}
     beat: u64 = 0
     reveal: str = ""
     tasks: Vec<Task> = []
@@ -137,6 +141,7 @@ priv fn disconnect(mut d: Desk) needs { Adapter } {
             restore_prompt(mut d.tasks[i])
             finish_feed(mut d.tasks[i].feed)
             d.tasks[i].state = "disconnected"
+            d.tasks[i].auto_approve = false
             d.tasks[i].ask.clear()
             d.tasks[i].done = true
         }
@@ -158,6 +163,7 @@ priv fn event(mut d: Desk, r: Reply) {
             restore_prompt(mut d.tasks[i])
             finish_feed(mut d.tasks[i].feed)
             d.tasks[i].state = r.tag.clone()
+            d.tasks[i].auto_approve = false
             d.tasks[i].done = true
             d.tasks[i].ask.clear()
         }
@@ -184,6 +190,11 @@ priv fn event(mut d: Desk, r: Reply) {
             d.tasks[i].attachments.clear()
         }
         if r.tag == "ready" { d.tasks[i].state = "ready" }
+        if r.tag == "answered" && agent_task(d.tasks[i]) {
+            d.tasks[i].ask.clear()
+            if i == d.selected { d.visible_ask = 0 }
+            return
+        }
         if r.tag == "ask" {
             if i == d.selected { d.visible_ask = 0; d.armed = 0 }
             d.tasks[i].ask = r.text.clone()
@@ -236,6 +247,33 @@ pub fn poll_desk(mut d: Desk,mut picker: Picker) -> bool needs { Adapter } {
     }
     d.incoming.push_bytes(d.buffer.view_of()[start..n.to_u64()])
     if d.incoming.len() > 524288 { disconnect(mut d) }
+    true
+}
+
+pub fn chat_control(mut d: Desk,cmd: str,from_chat: bool) -> bool {
+    let zoom = cmd == ":chatzoom"
+    if !zoom && cmd != ":autoapprove" && cmd != ":autoapprove on" && cmd != ":autoapprove off" { return false }
+    let i = d.selected
+    if d.tasks.is_empty() || !agent_task(d.tasks[i]) || (zoom && !d.tasks[i].chat) { return false }
+    d.show = true
+    d.composing = from_chat
+    if zoom {
+        d.tasks[i].zoom = !from_chat || !d.tasks[i].zoom
+        d.composing = true
+        d.feedback.clear()
+        return true
+    }
+    if d.tasks[i].done { d.feedback = "Reopen chat first"; return true }
+    let enabled = if cmd == ":autoapprove" { !d.tasks[i].auto_approve } else { cmd == ":autoapprove on" }
+    d.tasks[i].auto_approve = enabled
+    let mode = if enabled { "on" } else { "off" }
+    let id = d.tasks[i].id
+    if d.tasks[i].state != "draft" {
+        enqueue(mut d,.{id,op:":autoapprove",arg:mode.clone(),path:"",source:"",rev:0,at:0})
+    }
+    let notice = if enabled { "Auto-approve ON / tools can run commands and edit files" } else { "Auto-approve OFF / ask each time" }
+    if d.tasks[i].state != "draft" { append_log(mut d.tasks[i],notice) }
+    d.feedback = notice.clone()
     true
 }
 
@@ -316,6 +354,7 @@ priv fn decide(mut t: Task,mut e: Editor,accept: bool) {
 pub fn task_command(mut d: Desk,mut e: Editor,cmd: str) -> bool needs { Adapter } {
     let op = cmd.split(" ")[0].clone()
     let arg = if cmd.len() > op.len() { cmd[op.len()+1..cmd.len()].clone() } else { "" }
+    if chat_control(mut d,cmd,false) { return true }
     if op == ":agents" {
         d.full = true
         d.show = true
@@ -378,6 +417,7 @@ pub fn task_command(mut d: Desk,mut e: Editor,cmd: str) -> bool needs { Adapter 
         if d.tasks[i].done { e.note = "Already finished"; return true }
         if op == ":cancel" && d.tasks[i].state == "draft" {
             d.tasks[i].state = "cancelled"
+            d.tasks[i].auto_approve = false
             d.tasks[i].chat = false
             d.tasks[i].done = true
             d.tasks[i].attachments.clear()
@@ -484,7 +524,7 @@ pub fn queue_message(mut d: Desk,op: str,text: str,attach: bool = false) {
     }
     let resume = if op == ":chat" { d.tasks[d.selected].resume.clone() } else { "" }
     enqueue(mut d,.{id,op:op.clone(),arg:text.clone(),path:"",source:"",rev:0,at:0,attachments:move refs,
-        project:d.tasks[d.selected].project,origin:d.tasks[d.selected].origin.clone(),resume})
+        auto_approve:d.tasks[d.selected].auto_approve,project:d.tasks[d.selected].project,origin:d.tasks[d.selected].origin.clone(),resume})
 }
 
 pub fn send_chat(mut d: Desk) needs { Adapter } {
