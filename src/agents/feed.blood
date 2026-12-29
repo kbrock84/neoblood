@@ -36,7 +36,10 @@ priv fn cost(line: ChatLine) -> u64 {
 priv fn push_line(mut f: Feed,move row: ChatLine) {
     let n = cost(row)
     while !f.lines.is_empty() && (f.lines.len() >= 192 || f.size+n > 131072) {
-        let old = f.lines.remove(0) ?? return
+        // Preserve the labels used by the table layout when a receipt or
+        // end-of-turn message pushes the oldest table rows out of history.
+        let header = f.lines.len() > 1 && f.lines[0].block == "table_head" && f.lines[1].block == "table"
+        let old = f.lines.remove(if header { 1u64 } else { 0u64 }) ?? return
         f.size -= cost(old)
         if old.block == "tool" && !f.cards.is_empty() && old.parts[0].text == f.cards[0].call.id {
             let _ = f.cards.remove(0) ?? return

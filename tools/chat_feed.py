@@ -43,6 +43,10 @@ def peer():
     event("agent_message_chunk", content=dict(type="text", text="Saving the retry result."))
     event("tool_call", toolCallId="def", title="Save report", status="in_progress")
     reply(again, stopReason="end_turn")
+    large = json.loads(input())
+    text = "| Column | Total |\n|---|---:|\n" + "".join(f"| {j} | x |\n" for j in range(280))
+    event("agent_message_chunk", content=dict(type="text", text=text))
+    reply(large, stopReason="end_turn")
     sys.stdin.readline()
 
 
@@ -150,6 +154,12 @@ with TemporaryDirectory(prefix="nb-feed-") as tmp:
         expect("Collapse 2 tool calls", "Expand 3 tool calls")
         send("read", "Enter")
         expect("Read 12 lines / no changes", "Retry checks", absent="Retry output")
+        send(":say table", "Enter")
+        expect("279", "╯", "reply in this session", absent="Save report")
+        send("C-l")
+        expect("INSERT", "279")
+        send(*(["PageUp"] * 16))
+        expect("Column", "Total", "┼", "╭", absent="279")
     finally:
         tm("kill-server")
 print("Streaming Markdown, table reflow, tool groups, repeated IDs and individual output passed.")
