@@ -116,6 +116,8 @@ class Session:
         self.controls = Controls(job)
         self.early = {}
         self.calls = ToolCalls()
+        self.display_scopes = {}
+        self.tool_scope = time.monotonic_ns()
 
     async def flush(self, final=True):
         if not self.streaming:
@@ -128,7 +130,8 @@ class Session:
             chunk = self.streaming[:32768]
             commit = final or len(chunk) == 32768
             packet = await asyncio.to_thread(render, chunk)
-            self.job.emit("", "markdown" if commit else "preview", before=packet)
+            self.job.emit("", "markdown" if commit else "preview", before=packet,
+                          markdown_bytes=len(chunk.encode()))
             if not commit:
                 break
             self.streaming = self.streaming[len(chunk):]
@@ -244,7 +247,7 @@ class Session:
                 await self.flush()
                 if prompting:
                     self.calls.resolve(update)
-                payload = tool_event(update)
+                payload = tool_event(update, self.tool_scope, self.display_scopes)
                 if payload:
                     self.job.emit("", "tool", before=payload)
             return
@@ -355,6 +358,9 @@ class Session:
                 self.job.emit(identifier)
 
     async def prompt(self, text, attachments=()):
+        # Keep the ACP ID intact for permissions. A provider can reuse the
+        # same ID in a later turn without replacing earlier display cards.
+        self.tool_scope = time.monotonic_ns()
         before = self.job.req["source"]
         if self.context:
             text += f"\n\nSelected snapshot: {self.file}\n{before}"

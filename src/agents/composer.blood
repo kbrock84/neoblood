@@ -138,6 +138,10 @@ pub fn chat_key(mut d: Desk,code: u32,mods: u8) needs { Adapter, std.sys.Fs, std
             return
         }
         let _ = press(mut d.tasks[i].draft,ESC)
+        if cmd == ":toolgroup" {
+            if !latest_tools(mut d) { d.feedback = "No tool calls yet" }
+            return
+        }
         if chat_control(mut d,cmd,true) { return }
         if cmd == ":q" { d.composing = false }
         else { d.feedback = "Use Ctrl-H to run commands in the editor" }
@@ -194,7 +198,7 @@ pub fn chat_leader(mut ws: Workspace) -> bool {
     ws.picker = Picker {mode:"SPACE",from_chat:true}
     for a in ws.registry.actions {
         if (a.command == ":cloud" || a.command == ":history" || a.command == ":chats" || a.command == ":agentmove" || a.command == ":allchats" ||
-            a.command == ":worktrees global" || a.command == ":treeback" || a.command == ":worktrees" || a.command == ":workspaces" || is_control(a.command) || a.command == ":attachments" || a.command == ":tools" || a.command == ":permission" ||
+            a.command == ":worktrees global" || a.command == ":treeback" || a.command == ":worktrees" || a.command == ":workspaces" || is_control(a.command) || a.command == ":attachments" || a.command == ":tools" || a.command == ":toolgroup" || a.command == ":permission" ||
             a.command == ":chatzoom" || a.command == ":autoapprove") && !a.keys.is_empty() {
             ws.picker.rows.push(.{key:a.keys.clone(),title:a.title.clone(),command:a.command.clone()})
         }

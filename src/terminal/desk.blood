@@ -8,6 +8,50 @@ pub fn dock_top(cols: u64,rows: u64) -> u64 {
     if cols >= 94 { 1 } else { std.num.max(6u64,rows/2)-2 }
 }
 
+struct DeskBody {
+    top: u64
+    bottom: u64
+    height: u64 = 0
+    question: Vec<str> = []
+    patch: Vec<str> = []
+    patch_rows: u64 = 0
+}
+
+// Paging, revealing a tool and drawing must agree about the space
+// occupied by the composer, attachments, question and proposed edits.
+priv fn desk_body(g: terminal.Grid,d: Desk,pixels: bool) -> DeskBody {
+    let width = chat_width(d,g.cols)
+    let y = chat_origin(d,g.cols,g.rows)
+    let bottom = if d.composing && !approving(d) {
+        chat_top(g,d) + if d.tasks[d.selected].attachments.is_empty() { 1u64 } else { 0u64 }
+    } else { g.rows-2 }
+    let top = if pixels && pulse(d,g.cols,g.rows).art == .Pulse { y+5 } else { y }
+    let body = DeskBody {top,bottom}
+    if d.tasks.is_empty() || approving(d) || bottom < top+4 { return body }
+    let task = d.tasks[d.selected]
+    body.height = bottom-top-2
+    if !task.ask.is_empty() {
+        let agent = agent_task(task)
+        if !agent || task.ask.len() <= (width-4)*body.height {
+            body.question = wrap(task.ask,width,g.width_method)
+        }
+        if body.question.is_empty() || body.question.len() > body.height {
+            body.question = [if agent { ":permission review / :no deny" } else { "Expand to answer / :no deny" }]
+        }
+        body.height -= body.question.len()
+    }
+    if !task.edits.is_empty() && body.height > 1 {
+        body.patch = diff_rows(task.edits[0],width,g.width_method)
+        body.patch_rows = std.num.min(body.patch.len(),body.height-1)
+        body.height -= body.patch_rows+1
+    }
+    body
+}
+
+pub fn feed_height(g: terminal.Grid,d: Desk,pixels: bool) -> u64 {
+    desk_body(g,d,pixels).height
+}
+
 // Keep the input cursor with the editor. Background events only update
 // their own task and an unobtrusive count when the dock is folded.
 pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
@@ -26,12 +70,14 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     let width = chat_width(d,w)
     let x = w-width
     let y = chat_origin(d,w,h)
-    let bottom = if d.composing && !approving(d) {
-        chat_top(g,d) + if d.tasks[d.selected].attachments.is_empty() { 1u64 } else { 0u64 }
-    } else { h-2 }
+    let body = desk_body(g,d,pixels)
+    let bottom = body.bottom
     if chat_zoomed(d) {
         fill(mut g,0,0,w,h,BASE)
-        label(mut g,1,0,w-2,"NEOBLOOD  /  CHAT    Ctrl-G restore    Ctrl-H editor    PgUp/PgDn scroll",ROSE,BASE)
+        let hints = if w < 54 { "NEOBLOOD  /  CHAT  Ctrl-G restore" }
+            else if w < 74 { "NEOBLOOD  /  CHAT    Ctrl-G restore    Ctrl-H editor" }
+            else { "NEOBLOOD  /  CHAT    Ctrl-G restore    Ctrl-H editor    PgUp/PgDn scroll" }
+        label(mut g,1,0,w-2,hints,ROSE,BASE)
     } else {
         fill(mut g,0,1,w,h-3,BASE)
         code(mut g,e,.{code:if wide { x } else { w },body:if wide { h-3 } else { y-1 }})
@@ -55,7 +101,8 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     fill(mut g,x,y,width,1,LINE)
     if task.auto_approve { label(mut g,x,y,10," AUTO ON  ",BASE,GOLD) }
     else { label(mut g,x,y,10,"  $count / $tasks   ",BASE,tone) }
-    label(mut g,x+11,y,width-12,"$title  /  $state   $name",TEXT,LINE)
+    let caption = if agent && width < 42 { "$title  /  $state" } else { "$title  /  $state   $name" }
+    label(mut g,x+11,y,width-12,caption,TEXT,LINE)
     if (agent || task.management) && !question && task.state == "running" && width >= 40 { draw_beat(mut g,d,x+width-10,y) }
     if approving(d) {
         draw_approval(mut g,d,x,y,width)
@@ -72,34 +119,22 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
         else if task.done { ":next    dock j/k    :tasks hide" }
         else { ":cancel    :next    :tasks hide" }
     if !d.composing { log_line(mut g,x,bottom-1,width,footer,tone) }
-    let end = bottom-2
-    let top = if pixels && pulse(d,w,h).art == .Pulse { y+5 } else { y }
-    if question {
-        let lines = if agent && task.ask.len() > (width-4)*(end-top) { [] } else { wrap(task.ask,width,g.width_method) }
-        if !lines.is_empty() && lines.len() <= end-top {
-            end -= lines.len()
-            for j in 0..lines.len() { log_line(mut g,x,end+1+j,width,lines[j],GOLD) }
-        } else {
-            let hint = if agent { ":permission review / :no deny" } else { "Expand to answer / :no deny" }
-            log_line(mut g,x,end,width,hint,GOLD)
-            end -= 1
-        }
+    let top = body.top
+    let height = body.height
+    for j in 0..body.question.len() {
+        log_line(mut g,x,bottom-1-body.question.len()+j,width,body.question[j],GOLD)
     }
-    if ready && end > top+1 {
-        let lines = diff_rows(task.edits[0],width,g.width_method)
-        let count_rows = std.num.min(lines.len(),end-top-1)
-        for j in 0..count_rows {
-            let minus = lines[j].starts_with("-")
-            let line = lines[j]
-            label(mut g,x,end-count_rows+j+1,width,line,if minus { ROSE } else { MINT },if minus { 0x361f2d } else { 0x16302e })
+    if !body.patch.is_empty() {
+        let at = top+height+1
+        for j in 0..body.patch_rows {
+            let line = body.patch[j]
+            let minus = line.starts_with("-")
+            label(mut g,x,at+1+j,width,line,if minus { ROSE } else { MINT },if minus { 0x361f2d } else { 0x16302e })
         }
-        end -= count_rows
-        let note = if lines.len() > count_rows { "Expand to review   /   :reject" }
+        let note = if body.patch.len() > body.patch_rows { "Expand to review   /   :reject" }
             else if stale { "STALE  /  check buffer" } else { "PATCH   /   review" }
-        log_line(mut g,x,end,width,note,GOLD)
-        end -= 1
+        log_line(mut g,x,at,width,note,GOLD)
     }
-    let height = end-top
     if !task.branches.is_empty() && height >= task.branches.len()+2 && !d.detail && task.state != "error" {
         log_line(mut g,x,top+1,width,"BRAKI    /    Space a f   full view",ROSE)
         for i in 0..task.branches.len() {

@@ -72,8 +72,10 @@ priv fn customize(mut r: Registry, data: str) -> bool {
         }
         register(mut r,"User",item.keys,item.title,cmd)
     }
+    let group_bound = false
     for n in 0..settings.bindings.len() {
         let item = settings.bindings[n]
+        if item.command == ":toolgroup" { group_bound = true }
         for prior in 0..n {
             if settings.bindings[prior].command == item.command { return false }
         }
@@ -90,6 +92,20 @@ priv fn customize(mut r: Registry, data: str) -> bool {
         if !found && !item.command.starts_with(":extension ") { return false }
     }
     r.custom_keys = !settings.bindings.is_empty()
+    // Existing shortcuts may already own av or a longer sequence. Yield
+    // only the new default, never silently override an explicit binding.
+    if !group_bound {
+        let taken = false
+        for action in r.actions {
+            if action.command != ":toolgroup" && action.keys.starts_with("av") { taken = true }
+        }
+        if taken {
+            for action in mut r.actions {
+                if action.command == ":toolgroup" { action.keys.clear() }
+            }
+            r.custom_keys = true
+        }
+    }
     validate(r)
 }
 
@@ -150,4 +166,19 @@ test "default commands are unique, reachable and customizable" {
     assert validate(r)
     assert customize(mut r,"{\"bindings\":[{\"command\":\":files\",\"keys\":\"u\"}],\"extensions\":[{\"name\":\"notes\",\"keys\":\"xn\",\"title\":\"Open notes\"}]}")
     assert !customize(mut r,"{\"bindings\":[{\"command\":\":files\",\"keys\":\"x\"}],\"extensions\":[]}")
+}
+
+test "the new tool group shortcut yields to earlier user extensions" {
+    for keys in ["av","avx"] {
+        let r = defaults()
+        assert customize(mut r,"{\"bindings\":[{\"command\":\":files\",\"keys\":\"u\"}],\"extensions\":[{\"name\":\"review\",\"title\":\"Show report\",\"keys\":\"$keys\"}]}")
+        assert r.custom_keys
+        for a in r.actions {
+            if a.command == ":toolgroup" { assert a.keys.is_empty() }
+            if a.command == ":files" { assert a.keys == "u" }
+            if a.command == ":extension review" { assert a.keys == keys }
+        }
+    }
+    let r = defaults()
+    assert !customize(mut r,"{\"bindings\":[{\"command\":\":toolgroup\",\"keys\":\"av\"},{\"command\":\":files\",\"keys\":\"av\"}],\"extensions\":[]}")
 }

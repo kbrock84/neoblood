@@ -1,6 +1,8 @@
 """Parse provider content into inert styled text. No HTML, ANSI or link actions."""
+from collections import deque
 from functools import lru_cache
 import json
+import re
 
 
 def clean(text):
@@ -55,8 +57,14 @@ def lexer(language):
 
 
 def code_lines(source, language):
-    from pygments.token import Comment, Keyword, Literal, Name, Operator, String
-    rows = [line("◆ "+(language or "code"), "head", "fence"), line(block="code")]
+    rows = [line("◆ "+(language or "code"), "head", "fence")]
+    try:
+        from pygments.token import Comment, Keyword, Literal, Name, Operator, String
+    except ImportError:
+        # Let the editor use its native source highlighter.
+        rows.extend(line(s, block="source:"+language) for s in source.splitlines())
+        return rows
+    rows.append(line(block="code"))
     parser = lexer(language)
     tokens = parser.get_tokens(source) if parser else [(None, source)]
     colors = [(Comment, "dim"), (Keyword, "key"), (String, "green"), (Literal, "gold"),
@@ -79,8 +87,36 @@ def parser():
     return MarkdownIt("commonmark", {"html": False}).enable(["table", "strikethrough"])
 
 
+def start_cell(row, align):
+    # Boundaries are explicit even for empty cells. Text-only history exports
+    # keep a readable separator without exposing the formatting metadata.
+    row["parts"].append(dict(text=" | " if row["parts"] else "", tone="cell:"+align))
+
+
+class Rows(deque):
+    """Retain one transcript window, including the header of a clipped table."""
+
+    def append(self, row):
+        if len(self) == 192:
+            self.trim()
+        super().append(row)
+
+    def trim(self):
+        # Keep a header only while its own body rows survive. This works
+        # across prose and any number of tables, for both size limits.
+        if len(self) > 1 and self[0]["block"] == "table_head" and self[1]["block"] == "table":
+            row = self[1]
+            del self[1]
+            return row
+        return self.popleft()
+
+    def extend(self, rows):
+        for row in rows:
+            self.append(row)
+
+
 def markdown(source):
-    rows, lists, tones = [], [], []
+    rows, lists, tones = Rows(), [], []
     quote = 0
     prefix = ""
     heading = False
@@ -111,21 +147,24 @@ def markdown(source):
             if lists[-1] is not None:
                 lists[-1] += 1
         elif kind == "tr_open":
-            rows.append(line())
+            rows.append(line(block="table"))
             cell = True
+        elif kind in ("th_open", "td_open"):
+            if kind == "th_open":
+                rows[-1]["block"] = "table_head"
+            align = (t.attrGet("style") or "").removeprefix("text-align:")
+            start_cell(rows[-1], align or "left")
         elif kind == "tr_close":
             cell = False
         elif kind == "inline":
             if not cell:
-                rows.append(line("│ "*quote + ("▸ " if heading else prefix), "rose"))
+                rows.append(line("│ "*quote + ("▸ " if heading else prefix), "rose", "prose"))
                 prefix = ""
-            elif rows[-1]["parts"]:
-                add(rows[-1], "  │  ", "dim")
-            base = "head" if heading else "dim" if quote else ""
+            base = "head" if heading or rows[-1]["block"] == "table_head" else "dim" if quote else ""
             link = ""
             for item in t.children:
                 if item.type in ("softbreak", "hardbreak"):
-                    rows.append(line("│ "*quote, "dim"))
+                    rows.append(line("│ "*quote, "dim", "prose"))
                 elif item.type.endswith("_open"):
                     if item.type == "link_open":
                         link = clean(item.attrGet("href") or "")
@@ -139,7 +178,7 @@ def markdown(source):
                         link = ""
                 else:
                     tone = "green" if item.type == "code_inline" else tones[-1] if tones else base
-                    add(rows[-1], clean(item.content), tone)
+                    add(rows[-1], clean(item.content).replace("\n", " "), tone)
     return rows
 
 
@@ -147,20 +186,37 @@ def render(source):
     # A single long fence or highly fragmented message must not interrupt the session.
     source = clean(source)
     try:
-        rows = markdown(source)[-192:]
-        data = json.dumps(rows, separators=(",", ":"), ensure_ascii=False)
-        if len(data.encode()) <= 190000:
+        try:
+            rows = markdown(source)
+        except ImportError:
+            rows = basic_markdown(source)
+        data = json.dumps(list(rows), separators=(",", ":"), ensure_ascii=False)
+        size = len(data.encode())
+        if size <= 190000:
             return data
+        # Only trim table bodies. If prose or code styling alone exceeds
+        # the packet budget, preserve the original text below.
+        while size > 190000 and len(rows) > 1 and rows[0]["block"] == "table_head":
+            size -= len(json.dumps(rows.trim(), separators=(",", ":"), ensure_ascii=False).encode())+1
+        if size <= 190000:
+            return json.dumps(list(rows), separators=(",", ":"), ensure_ascii=False)
     except Exception:
-        # Missing optional packages and unsupported grammars degrade to plain text.
+        # Unsupported grammars degrade to plain text.
         pass
-    return json.dumps([line(s) for s in source.split("\n")[-192:]], ensure_ascii=False)
+    return json.dumps([line(s, block="prose") for s in source.split("\n")[-192:]], ensure_ascii=False)
 
 
-def tool_event(update):
+def tool_event(update, scope, scopes):
     ident = update.get("toolCallId")
     if not isinstance(ident, str) or not ident or len(ident) > 256 or not ident.isprintable():
         return None
+    # A late update belongs to the original display card. A fresh call
+    # may reuse the same ACP ID in a later turn. Match the feed's 48 cards.
+    if update.get("sessionUpdate") == "tool_call" or ident not in scopes:
+        scopes.pop(ident, None)
+        if len(scopes) >= 48:
+            scopes.pop(next(iter(scopes)))
+        scopes[ident] = scope
     status = update.get("status", "")
     if status not in ("pending", "in_progress", "completed", "failed"):
         status = ""
@@ -180,5 +236,98 @@ def tool_event(update):
             details.append("Diff  " + str(block.get("path", ""))[:200])
         elif block.get("type") == "terminal":
             details.append("Terminal  " + str(block.get("terminalId", ""))[:120])
-    return json.dumps(dict(id=ident, title=title, state=status, detail=clean("\n".join(details))[:2048]),
+    return json.dumps(dict(id=f"{scopes[ident]}:{ident}", title=title, state=status, detail=clean("\n".join(details))[:2048]),
                       ensure_ascii=False)
+
+
+# System Python on macOS generally has neither Markdown-It nor Pygments.
+# Keep the common chat blocks available without installing packages at runtime.
+_INLINE = re.compile(
+    r"\\([*~`\\])|`([^`]+)`|\*\*(?!\s)([^*]+)(?<![\s\\])\*\*|"
+    r"~~(?!\s)([^~]+)(?<![\s\\])~~|\*(?!\s)([^*]+)(?<![\s\\])\*"
+)
+_MARKER = re.compile(r"^ {0,3}(>|(?:#{1,6}|[-+*]|\d{1,9}[.)])(?=\s))\s*")
+_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)")
+
+
+def basic_inline(row, text, base=""):
+    start = 0
+    for match in _INLINE.finditer(text):
+        add(row, text[start:match.start()], base)
+        add(row, match.group(match.lastindex), ("", base, "green", "bold", "strike", "em")[match.lastindex])
+        start = match.end()
+    add(row, text[start:], base)
+
+
+def split_cells(text):
+    cells = re.split(r"(?<!\\)\|", text.strip())
+    if not cells[0]:
+        cells.pop(0)
+    if cells and not cells[-1]:
+        cells.pop()
+    return [s.strip().replace(r"\|", "|") for s in cells]
+
+
+def basic_markdown(source):
+    rows = Rows()
+    lines = source.splitlines()
+    i = 0
+    while i < len(lines):
+        text = lines[i]
+        i += 1
+        if not text.strip():
+            continue
+        fence = _FENCE.match(text)
+        if fence:
+            marker, info = fence.groups()
+            language = (info.split() or [""])[0][:48].lower()
+            start = i
+            while i < len(lines) and not (lines[i].strip().startswith(marker) and
+                                          not lines[i].strip().strip(marker[0])):
+                i += 1
+            rows.extend(code_lines("\n".join(lines[start:i]), language))
+            i += 1
+            continue
+        if "|" in text and i < len(lines) and "-" in lines[i]:
+            header, separators = split_cells(text), split_cells(lines[i])
+            if (0 < len(header) == len(separators) <= 32 and
+                    all(re.fullmatch(r":?-+:?", cell) for cell in separators)):
+                align = [("center" if c.startswith(":") else "right") if c.endswith(":")
+                         else "left" for c in separators]
+                cells = header
+                i += 1
+                end = i
+                while end < len(lines) and "|" in lines[end]:
+                    if _MARKER.match(lines[end]) or _FENCE.match(lines[end]):
+                        break
+                    end += 1
+                i = max(i, end-191)
+                while True:
+                    row = line(block="table_head" if cells is header else "table")
+                    for j, side in enumerate(align):
+                        start_cell(row, side)
+                        if j < len(cells):
+                            basic_inline(row, cells[j], "head" if cells is header else "")
+                    rows.append(row)
+                    if i == end:
+                        break
+                    cells = split_cells(lines[i])
+                    i += 1
+                continue
+        marker = _MARKER.match(text)
+        prefix, base = "", ""
+        if marker:
+            token = marker[1]
+            text = text[marker.end():]
+            if token.startswith("#"):
+                prefix, base = "▸ ", "head"
+            elif token == ">":
+                prefix, base = "│ ", "dim"
+            elif token[0].isdigit():
+                prefix = token + " "
+            else:
+                prefix = "• "
+        row = line(prefix, "rose", "prose")
+        basic_inline(row, text, base)
+        rows.append(row)
+    return rows

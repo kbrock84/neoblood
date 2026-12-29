@@ -74,7 +74,7 @@ Neoblood owns editing, window focus and drawing. External tools propose changes 
 
 [![Attach a file, selection or line to a draft before sending it.](context.braki.svg)](context.braki)
 
-[![Stream text and tool calls into the transcript, highlight code and fold tool details.](transcript.braki.svg)](transcript.braki)
+[![Format Markdown tables and code, fold each turn and inspect individual tool results.](transcript.braki.svg)](transcript.braki)
 
 ## Blood Hunt
 

@@ -447,9 +447,14 @@ For long requests, press `Space` to read the next page, `k` to go back and `y` o
 
 Neoblood selects the provider's [one-time ACP approval](https://agentclientprotocol.com/protocol/v1/tool-calls) for each request and logs the result. Ambiguous options or requests offering only permanent access are declined. Claude Code keeps its [own permission rules](https://code.claude.com/docs/en/permissions). The switch leaves workflow runs, patch acceptance, extensions and worktree access prompts unchanged.
 
-A red heartbeat moves while the visible agent works and pauses for decisions. Each ACP tool call has a single folding row with its live status. Press `Space ao` or `:tools` in the editor, or `Space ao` in chat Normal mode. Filter by title, then press `Enter` to expand or collapse its output. The picker opens with the newest call first. Folding a row never grants permission. Review a pending request with `Space ap` in the editor or chat Normal mode. Your draft stays in place.
+**Inspect tools.** A red heartbeat runs while the agent works and pauses for decisions. Each turn starts with its tools collapsed. The summary shows how many calls are running, pending, done, stopped or failed. Approval requests and your decisions stay visible.
 
-The transcript formats streamed Markdown with headings, emphasis, lists, tables, quotes, inline code and fenced source. On Ubuntu use `sudo apt install python3-markdown-it python3-pygments` for rich text. Neoblood uses the language after the opening fence to choose a lexer. Unrecognized languages stay in a plain code block. With missing dependencies, the agent remains usable in plain text. The terminal never executes embedded links, HTML or control codes.
+- `Space av` or `:toolgroup` toggles the latest group. A single call expands straight to its output. If your extensions already use `av` or a longer sequence starting with it, your binding wins. Use `:toolgroup` or bind another key.
+- `Space ao` or `:tools` lists groups and calls, newest first. Filter by title and press `Enter` to open an individual output, even inside a collapsed group. The same shortcuts work in chat Normal mode. Folding never answers a request.
+
+**Read the response.** Streamed Markdown supports headings, emphasis, lists, quotes, inline code and highlighted code blocks. Tables align by terminal cell width, wrap long values and switch to labeled records in narrow panes. Press `Ctrl-G` in chat to see the table full width.
+
+Core formatting works with the system Python. For broader Markdown and code language coverage on Ubuntu, install `python3-markdown-it` and `python3-pygments`. The terminal never executes embedded links, HTML or control codes.
 
 [![Agent transcript](docs/diagrams/transcript.braki.svg)](docs/diagrams/transcript.braki)
 
