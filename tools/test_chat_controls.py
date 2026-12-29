@@ -114,7 +114,12 @@ def exercise(root):
         send(*(["PageUp"] * 5))
         expect("message 00", absent="message 29")
         send(*(["PageDown"] * 5))
-        expect("message 29", absent="message 00")
+        expect("HISTORY", "message 29", absent="message 00")
+        # Paging to the end stays read-only until an explicit return.
+        send("Enter")
+        expect("HISTORY", "message 29")
+        send("i")
+        expect("INSERT")
         send("many", "Enter", "lines", "Enter", "in", "Enter", "a", "Enter", "single", "Enter", "draft", "Enter", "seventh")
         screen = expect("many", "seventh", "Ctrl-G restore")
         assert " 7  seventh" in screen

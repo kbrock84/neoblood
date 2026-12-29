@@ -22,7 +22,8 @@ struct DeskBody {
 priv fn desk_body(g: terminal.Grid,d: Desk,pixels: bool) -> DeskBody {
     let width = chat_width(d,g.cols)
     let y = chat_origin(d,g.cols,g.rows)
-    let bottom = if d.composing && !approving(d) {
+    let bottom = if reading(d) { chat_top(g,d)+1 }
+        else if d.composing && !approving(d) {
         chat_top(g,d) + if d.tasks[d.selected].attachments.is_empty() { 1u64 } else { 0u64 }
     } else { g.rows-2 }
     let top = if pixels && pulse(d,g.cols,g.rows).art == .Pulse { y+5 } else { y }
@@ -30,7 +31,7 @@ priv fn desk_body(g: terminal.Grid,d: Desk,pixels: bool) -> DeskBody {
     if d.tasks.is_empty() || approving(d) || bottom < top+4 { return body }
     let task = d.tasks[d.selected]
     body.height = bottom-top-2
-    if !task.ask.is_empty() {
+    if !task.ask.is_empty() && !reading(d) {
         let agent = agent_task(task)
         if !agent || task.ask.len() <= (width-4)*body.height {
             body.question = wrap(task.ask,width,g.width_method)
@@ -40,7 +41,7 @@ priv fn desk_body(g: terminal.Grid,d: Desk,pixels: bool) -> DeskBody {
         }
         body.height -= body.question.len()
     }
-    if !task.edits.is_empty() && body.height > 1 {
+    if !reading(d) && !task.edits.is_empty() && body.height > 1 {
         body.patch = diff_rows(task.edits[0],width,g.width_method)
         body.patch_rows = std.num.min(body.patch.len(),body.height-1)
         body.height -= body.patch_rows+1
@@ -72,7 +73,7 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     let y = chat_origin(d,w,h)
     let body = desk_body(g,d,pixels)
     let bottom = body.bottom
-    if chat_zoomed(d) {
+    if chat_zoomed(d) || (reading(d) && !wide && y == 1) {
         fill(mut g,0,0,w,h,BASE)
         let hints = if w < 54 { "NEOBLOOD  /  CHAT  Ctrl-G restore" }
             else if w < 74 { "NEOBLOOD  /  CHAT    Ctrl-G restore    Ctrl-H editor" }
@@ -106,6 +107,10 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     if (agent || task.management) && !question && task.state == "running" && width >= 40 { draw_beat(mut g,d,x+width-10,y) }
     if approving(d) {
         draw_approval(mut g,d,x,y,width)
+        return
+    }
+    if reading(d) {
+        draw_feed(mut g,d,x,body.top+1,width,body.height)
         return
     }
     let room = bottom-y

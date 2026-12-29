@@ -1,0 +1,318 @@
+namespace neoblood
+
+// The visible transcript is a read-only snapshot. Never reinterpret a key
+// against a new reply or a different tool while the user selects text.
+pub struct FeedLink {
+    first: u64
+    end: u64
+    id: str
+    summary: bool
+    detail: str = ""
+}
+
+pub struct Reader {
+    active: bool = false
+    latest: bool = false
+    buffer: Editor = chat_draft()
+    starts: Vec<u64> = []
+}
+
+pub fn reading(d: Desk) -> bool {
+    d.composing && !d.tasks.is_empty() && d.layout.task == d.tasks[d.selected].id && d.layout.reader.active
+}
+
+priv fn feed_text(line: ChatLine) -> str {
+    let text = ""
+    for part in line.parts { text.push(part.text) }
+    text
+}
+
+pub fn open_reader(mut layout: FeedLayout,height: u64,row: u64,top: u64) {
+    if layout.rows.is_empty() { layout.reader = Reader {}; return }
+    let starts: Vec<u64> = []
+    let text = ""
+    for line in layout.rows {
+        if !starts.is_empty() { text.push("\n") }
+        starts.push(text.len())
+        text.push(feed_text(line))
+    }
+    let at = std.num.min(row,layout.rows.len()-1)
+    let view = std.num.max(height,1u64)
+    let buffer = Editor {doc:ui.doc.Document.new(move text,.{edits:0,bytes:0}),row:at,focus:true}
+    buffer.modal.find = layout.reader.buffer.modal.find.clone()
+    buffer.modal.reverse_search = layout.reader.buffer.modal.reverse_search
+    buffer.modal.height = view
+    buffer.modal.top = scroll_row(top,at,view)
+    layout.reader = Reader {active:true,buffer:move buffer,starts:move starts}
+}
+
+// Translate the cursor through soft wraps when the pane width changes.
+// Tables can reformat completely, so never move a live selection this way.
+pub fn reflow_row(layout: FeedLayout,rows: Vec<ChatLine>) -> u64 {
+    let row = layout.reader.buffer.row
+    let line = 0u64
+    let byte = layout.reader.buffer.byte
+    for i in 1..row+1 {
+        if !layout.rows[i].join.is_some() { line += 1 }
+    }
+    let first = row
+    while first > 0 && layout.rows[first].join.is_some() {
+        byte += (layout.rows[first].join ?? "").len()+feed_text(layout.rows[first-1]).len()
+        first -= 1
+    }
+    let at = 0u64
+    for i in 0..rows.len() {
+        if i > 0 && !rows[i].join.is_some() { at += 1 }
+        if at < line { continue }
+        let length = feed_text(rows[i]).len()+(rows[i].join ?? "").len()
+        if byte < length || i+1 == rows.len() || !rows[i+1].join.is_some() { return i }
+        byte -= length
+    }
+    rows.len()
+}
+
+priv fn leave_reader(mut d: Desk,insert: bool) {
+    d.layout.reader = Reader {}
+    d.feedback.clear()
+    d.scroll = 0
+    if insert && !d.tasks[d.selected].draft.insert { let _ = press(mut d.tasks[d.selected].draft,'i') }
+}
+
+pub fn feed_link(layout: FeedLayout,row: u64) -> Option<FeedLink> {
+    for link in layout.links {
+        if row >= link.first && row < link.end { return .Some(link.clone()) }
+    }
+    .None
+}
+
+priv fn fold_here(mut d: Desk,row: u64) {
+    let link = feed_link(d.layout,row) ?? { d.feedback = "[ / ]  jump to a tool"; return }
+    let feed = d.tasks[d.selected].feed
+    for group in tool_groups(feed) {
+        for j in group.first..group.end {
+            if feed.cards[j].call.id == link.id {
+                toggle_tools(mut d,group,j,link.summary)
+                return
+            }
+        }
+    }
+    d.feedback = "Call expired / G for latest"
+}
+
+// Preserve source newlines without turning terminal wraps into newlines.
+priv fn copy_rows(rows: Vec<ChatLine>,row: u64,selection: Option<str>) -> str {
+    let text = ""
+    let i = row
+    if selection is .Some(s) {
+        let parts = s.split("\n")
+        for j in 0..parts.len() {
+            if j > 0 {
+                if i < rows.len() && (j+1 < parts.len() || !parts[j].is_empty()) {
+                    text.push(rows[i].join ?? "\n")
+                } else { text.push("\n") }
+            }
+            text.push(parts[j])
+            i += 1
+        }
+        return text
+    }
+    while i > 0 && rows[i].join.is_some() { i -= 1 }
+    text.push(feed_text(rows[i]))
+    i += 1
+    while i < rows.len() && rows[i].join.is_some() {
+        text.push(rows[i].join ?? "")
+        text.push(feed_text(rows[i]))
+        i += 1
+    }
+    text
+}
+
+priv fn yank_history(mut d: Desk,mut file: Editor,clipboard: bool) needs { std.sys.Stdio } {
+    let t = d.selected
+    let row = d.layout.reader.buffer.row
+    let text = ""
+    if d.layout.reader.buffer.modal.visual {
+        let first = row
+        while first > 0 && d.layout.reader.starts[first] > d.layout.reader.buffer.modal.anchor { first -= 1 }
+        let _ = press(mut d.layout.reader.buffer,'y')
+        let selected = std.mem.take(mut d.layout.reader.buffer.modal.register)
+        text = copy_rows(d.layout.rows,first,.Some(move selected))
+    } else if feed_link(d.layout,row) is .Some(link) && !link.summary {
+        text = link.detail.clone()
+    } else { text = copy_rows(d.layout.rows,row,.None) }
+    if text.is_empty() { d.feedback = "No output to copy"; return }
+    d.tasks[t].draft.modal.register = text.clone()
+    file.modal.register = text.clone()
+    d.feedback = "Yanked / p in draft or file"
+    if clipboard {
+        let data = std.enc.base64_str(text,.Standard)
+        std.sys.Stdio.write_out("\x1b]52;c;$data\x07") ?? { d.feedback = "Yanked / clipboard unavailable"; return }
+        d.feedback = "Yanked / clipboard requested"
+    }
+}
+
+priv fn reader_move(mut r: Reader,down: bool,count: u64) {
+    let last = r.starts.len()-1
+    let row = r.buffer.row
+    r.buffer.row = if down { std.num.min(last,row+count) } else { row-std.num.min(row,count) }
+    r.buffer.byte = 0
+    let top = r.buffer.modal.top
+    let last_top = r.starts.len()-std.num.min(r.starts.len(),r.buffer.modal.height)
+    r.buffer.modal.top = if down { std.num.min(last_top,top+count) } else { top-std.num.min(top,count) }
+}
+
+// Return false for ordinary draft input. Up crosses the boundary only on
+// the first logical line, with no pending operator, selection or command.
+pub fn feed_cursor_key(mut d: Desk,mut e: Editor,g: terminal.Grid,code: u32,mods: u8) -> bool needs { std.sys.Stdio, std.sys.Fs, std.os.Libc, Linux } {
+    let i = d.selected
+    let ctrl = mods == terminal.MOD_CTRL
+    let key = if code == terminal.KEY_UP { 'k' } else if code == terminal.KEY_DOWN { 'j' }
+        else if code == terminal.KEY_LEFT { 'h' } else if code == terminal.KEY_RIGHT { 'l' } else { code }
+    let up = code == terminal.KEY_PAGE_UP || (ctrl && code == 'u')
+    let down = code == terminal.KEY_PAGE_DOWN || (ctrl && code == 'd')
+    if !reading(d) {
+        let draft = d.tasks[i].draft
+        if draft.modal.visual || !draft.command.is_empty() || !draft.modal.prefix.is_empty() || draft.modal.count > 0 { return false }
+        let cross = draft.row == 0 && (code == terminal.KEY_UP || (!draft.insert && key == 'k' && mods == 0))
+        if !cross && !up && !(ctrl && code == 'k') {
+            if draft.insert && mods == 0 && (code == terminal.KEY_UP || code == terminal.KEY_DOWN) {
+                let rows = draft.doc.to_str().split("\n")
+                let at = if code == terminal.KEY_UP { draft.row-1 } else { std.num.min(draft.row+1,rows.len()-1) }
+                let col = ui.doc.boundary(rows[at],std.num.min(draft.byte,rows[at].len()),.Before)
+                d.tasks[i].draft.row = at
+                d.tasks[i].draft.byte = col
+                return true
+            }
+            return false
+        }
+        let n = d.layout.rows.len()
+        if n == 0 || d.layout.task != d.tasks[i].id { return false }
+        let h = std.num.max(1u64,feed_height(g,d,false))
+        let last = n-std.num.min(n-1,d.scroll)-1
+        open_reader(mut d.layout,h,last,last+1-std.num.min(last+1,h))
+        d.feedback.clear()
+        if !up { return true }
+    }
+    let row = d.layout.reader.buffer.row
+    let n = d.layout.rows.len()
+    let visual = d.layout.reader.buffer.modal.visual
+    let prefix = !d.layout.reader.buffer.modal.prefix.is_empty()
+    d.feedback.clear()
+    if !d.layout.reader.buffer.command.is_empty() || (!ctrl && (key == '/' || key == '?')) {
+        if prefix && d.layout.reader.buffer.command.is_empty() { d.layout.reader.buffer.modal.prefix.clear() }
+        if edit_prompt_key(mut d.layout.reader.buffer,code,mods) { return true }
+        if ctrl && code == 'c' { d.layout.reader.buffer.command.clear() }
+        else if mods == 0 || mods == terminal.MOD_SHIFT {
+            let _ = dispatch(mut d.layout.reader.buffer,code)
+            d.feedback = d.layout.reader.buffer.note.clone()
+        }
+        return true
+    }
+    if !ctrl && key == ':' {
+        leave_reader(mut d,false)
+        let _ = press(mut d.tasks[i].draft,ESC)
+        return false
+    }
+    if ctrl && (code == 'h' || code == 'g' || code == 'l') {
+        if code != 'g' { leave_reader(mut d,false) }
+        return false
+    }
+    if up || down {
+        let h = d.layout.reader.buffer.modal.height
+        reader_move(mut d.layout.reader,down,std.num.max(1u64,if ctrl { h/2 } else { h-1 }))
+    } else if ctrl && code == 'j' { leave_reader(mut d,false) }
+    else if ctrl && code == 'c' { leave_reader(mut d,false) }
+    else if mods != 0 && mods != terminal.MOD_SHIFT { return true }
+    else if !visual && key == 'i' { leave_reader(mut d,true) }
+    else if !visual && !prefix && (key == ESC || (key == 'j' && row+1 == n)) { leave_reader(mut d,false) }
+    else if !visual && key == ENTER { fold_here(mut d,row) }
+    else if key == 'y' || key == 'Y' { yank_history(mut d,mut e,key == 'Y') }
+    else if key == ']' || key == '[' {
+        let target = if key == ']' { n } else { 0u64 }
+        for link in d.layout.links {
+            if key == ']' && link.first > row { target = link.first; break }
+            if key == '[' && link.first < row { target = link.first }
+        }
+        if target < n {
+            reader_move(mut d.layout.reader,target > row,std.num.max(row,target)-std.num.min(row,target))
+        }
+    } else if key == 'G' && !visual && d.layout.rev != d.tasks[i].feed.revision {
+        d.layout.reader.latest = true
+    } else if key == ESC || (visual && (key == 'i' || key == 'a')) ||
+        (key < 128 && "hjklwbWeEBgG0^$123456789vV{}%nN".contains(std.text.from_scalar(key))) {
+        let _ = press(mut d.layout.reader.buffer,key)
+    }
+    true
+}
+
+pub fn draw_reader(mut g: terminal.Grid,d: Desk) {
+    let r = d.layout.reader.buffer
+    let n = d.layout.rows.len()
+    let pos = r.row+1
+    let mode = if r.modal.visual { "VISUAL" } else { "HISTORY" }
+    let state = if !d.tasks[d.selected].ask.is_empty() { "Ctrl-L review" }
+        else if d.layout.rev != d.tasks[d.selected].feed.revision { "G latest" } else { "i type" }
+    fill(mut g,0,g.rows-2,g.cols,2,BASE)
+    label(mut g,0,g.rows-2,10," $mode ",BASE,MINT)
+    let zoom = if chat_zoomed(d) { "Ctrl-G restore" } else { "Ctrl-G expand" }
+    label(mut g,11,g.rows-2,g.cols-11,"$pos/$n   $state   Enter fold   [ ] tools   Ctrl-J draft   $zoom",TEXT,BASE)
+    let hint = if !r.command.is_empty() { r.command.clone() }
+        else if !d.feedback.is_empty() { d.feedback.clone() }
+        else { "j/k move   / search   v select   y yank   Y clipboard   Esc back" }
+    label(mut g,1,g.rows-1,g.cols-2,hint,GOLD,BASE)
+}
+
+pub fn draw_history_row(mut g: terminal.Grid,r: Reader,line: ChatLine,i: u64,x: u64,y: u64,w: u64) {
+    let e = r.buffer
+    if !e.modal.visual && e.row != i { return }
+    let text = feed_text(line)
+    if e.row == i {
+        let column = ui.tokens.str_width_range_with(text,0,e.byte,g.width_method,4)
+        terminal.set_cursor(mut g,x+std.num.min(w-1,column),y,true)
+    }
+    if !e.modal.visual { return }
+    let base = r.starts[i]
+    let pos = r.starts[e.row]+e.byte
+    let lo = std.num.min(e.modal.anchor,pos)
+    let hi = std.num.max(e.modal.anchor,pos)
+    if hi < base || lo > base+text.len() { return }
+    let start = if e.modal.linewise { 0u64 } else { std.num.max(lo,base)-base }
+    let stop = if e.modal.linewise || hi >= base+text.len() { text.len() } else { std.text.next_grapheme(text,hi-base) }
+    let cells = ui.tokens.str_width_range_with(text,0,start,g.width_method,4)
+    if cells < w { let _ = terminal.put_str_range(mut g,x+cells,y,w-cells,text,start,stop,ink(BASE,GOLD)) }
+}
+
+pub fn history_wheel(mut d: Desk,g: terminal.Grid,kind: u8,x: u64,y: u64,pixels: bool) -> bool {
+    if (kind != terminal.MOUSE_SCROLL_UP && kind != terminal.MOUSE_SCROLL_DOWN) ||
+        !d.show || d.tasks.is_empty() || d.tasks[d.selected].id != d.layout.task ||
+        x < g.cols-chat_width(d,g.cols) || y < chat_origin(d,g.cols,g.rows) || approving(d) { return false }
+    let down = kind == terminal.MOUSE_SCROLL_DOWN
+    if reading(d) { reader_move(mut d.layout.reader,down,3); return true }
+    let n = d.layout.rows.len()
+    let limit = n-std.num.min(n,feed_height(g,d,pixels))
+    d.scroll = if down { d.scroll-std.num.min(3u64,d.scroll) } else { std.num.min(limit,d.scroll+3) }
+    true
+}
+
+test "yanking wrapped output keeps source line endings and word separators" {
+    let rows: Vec<ChatLine> = []
+    flow_text(mut rows,.{block:"code",parts:[.{text:"let a = 42",tone:""}]},5,.Unicode)
+    flow_text(mut rows,.{block:"",parts:[.{text:"alpha bravo gamma",tone:""}]},5,.Unicode)
+    assert rows.len() == 5
+    assert copy_rows(rows,1,.None) == "let a = 42"
+    assert copy_rows(rows,3,.None) == "alpha bravo gamma"
+    assert copy_rows(rows,0,.Some("a\n = 42\nalpha\nbravo\ngam")) == "a = 42\nalpha bravo gam"
+    assert copy_rows(rows,2,.Some("alpha\nbravo\n")) == "alpha bravo\n"
+}
+
+test "zoom keeps the selected logical line when earlier code reflows" {
+    let layout = FeedLayout {}
+    let rows: Vec<ChatLine> = []
+    for s in ["long_statement", "second_line", "final"] {
+        let line = ChatLine {block:"code",parts:[.{text:s.clone(),tone:""}]}
+        flow_text(mut layout.rows,line,6,.Unicode)
+        flow_text(mut rows,line,24,.Unicode)
+    }
+    open_reader(mut layout,5,4,0)
+    assert reflow_row(layout,rows) == 1
+}

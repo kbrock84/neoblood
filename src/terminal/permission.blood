@@ -101,6 +101,7 @@ pub fn focus_approval(mut d: Desk) -> bool {
     if d.tasks.is_empty() { return false }
     let t = d.tasks[d.selected]
     if !t.chat || t.ask.is_empty() || t.done { return false }
+    d.layout.reader = Reader {}
     d.approval = ChatApproval {task:t.id}
     d.composing = true
     d.feedback.clear()

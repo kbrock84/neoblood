@@ -225,18 +225,35 @@ def tool_event(update, scope, scopes):
     for loc in (update.get("locations") or [])[:6]:
         if isinstance(loc, dict) and loc.get("path"):
             details.append(str(loc["path"])[:240])
+    has_text = False
     for block in (update.get("content") or [])[:8]:
         if not isinstance(block, dict):
             continue
         if block.get("type") == "content":
             value = block.get("content", {})
             if isinstance(value, dict) and value.get("type") == "text":
-                details.append(str(value.get("text", ""))[:2048])
+                text = str(value.get("text") or "")[:2049]
+                if text.strip():
+                    has_text = True
+                    details.append(text)
         elif block.get("type") == "diff":
             details.append("Diff  " + str(block.get("path", ""))[:200])
         elif block.get("type") == "terminal":
             details.append("Terminal  " + str(block.get("terminalId", ""))[:120])
-    return json.dumps(dict(id=f"{scopes[ident]}:{ident}", title=title, state=status, detail=clean("\n".join(details))[:2048]),
+    # Some ACPs only populate rawOutput. Keep text streams, never the
+    # invocation object, environment or arbitrary provider metadata.
+    if not has_text:
+        raw = update.get("rawOutput")
+        if isinstance(raw, str):
+            details.append(raw[:2049])
+        elif isinstance(raw, dict):
+            for key in ("stdout", "stderr", "output"):
+                if isinstance(raw.get(key), str):
+                    details.append(raw[key][:2049])
+    detail = clean("\n".join(details))
+    if len(detail) > 2048:
+        detail = detail[:2028] + "\n[output truncated]"
+    return json.dumps(dict(id=f"{scopes[ident]}:{ident}", title=title, state=status, detail=detail),
                       ensure_ascii=False)
 
 

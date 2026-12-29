@@ -447,6 +447,12 @@ For long requests, press `Space` to read the next page, `k` to go back and `y` o
 
 Neoblood selects the provider's [one-time ACP approval](https://agentclientprotocol.com/protocol/v1/tool-calls) for each request and logs the result. Ambiguous options or requests offering only permanent access are declined. Claude Code keeps its [own permission rules](https://code.claude.com/docs/en/permissions). The switch leaves workflow runs, patch acceptance, extensions and worktree access prompts unchanged.
 
+**Read chat like a buffer.** From the first draft line press `Up` or Normal `k`, or use `Ctrl-K` anywhere in the draft. `PageUp` also enters history. The mouse wheel scrolls over chat without moving focus. Use `hjkl`, `gg`, `G`, `/`, `?`, `n`, `N` and page keys. New replies wait behind a `G latest` hint while you read.
+
+- Press `i` in history to type in the same draft. `j` or `Down` past the last row, `Ctrl-J` or `Esc` returns to the draft. `Ctrl-H` returns to the file.
+- Use `[` and `]` to jump between tool calls. `Enter` opens or closes a group or an individual output.
+- Press `y` for the line or a tool's retained output. Use `v` or `V` then `y` for a selection. Paste with `p` in Normal mode in the draft or file. `Y` also asks the terminal to copy via OSC 52, where supported.
+
 **Inspect tools.** A red heartbeat runs while the agent works and pauses for decisions. Each turn starts with its tools collapsed. The summary shows how many calls are running, pending, done, stopped or failed. Approval requests and your decisions stay visible.
 
 - `Space av` or `:toolgroup` toggles the latest group. A single call expands straight to its output. If your extensions already use `av` or a longer sequence starting with it, your binding wins. Use `:toolgroup` or bind another key.
