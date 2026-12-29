@@ -1,0 +1,77 @@
+namespace neoblood
+
+// The adapter sends a single ASCII line with escaped controls. Byte offsets
+// preserve the next unread character even if the terminal changes size.
+pub fn open_permission(mut ws: Workspace,mut e: Editor,cmd: str,from_chat: bool) -> bool {
+    let d = ws.desk
+    if !d.tasks.is_empty() {
+        let t = d.tasks[d.selected]
+        if cmd == ":yes" && (!d.show || d.visible_ask == t.id) { return false }
+        if agent_task(t) && !t.ask.is_empty() {
+            ws.picker = Picker { mode:"PERMISSION",from_chat,session:t.id,literal:t.ask.clone(),hint:t.title.clone() }
+            ws.desk.show = true
+            e.command.clear()
+            return true
+        }
+    }
+    if cmd != ":permission" { return false }
+    e.command.clear()
+    ws.desk.composing = from_chat
+    if from_chat { ws.desk.feedback = "No pending tool request" }
+    else { e.note = "No pending tool request" }
+    true
+}
+
+pub fn permission_end(p: Picker,g: terminal.Grid) -> u64 {
+    std.num.min(p.literal.len(),p.index+(g.cols-6)*(g.rows-6))
+}
+
+pub fn draw_permission(mut g: terminal.Grid,p: Picker) {
+    terminal.hide_cursor(mut g)
+    fill(mut g,1,1,g.cols-2,g.rows-2,PANEL)
+    fill(mut g,1,1,1,g.rows-2,CRIMSON)
+    let end = permission_end(p,g)
+    let title = p.hint
+    let total = p.literal.len()
+    label(mut g,3,1,g.cols-6,"PERMISSION  /  $title  /  $end of $total",ROSE,PANEL)
+    let start = p.index
+    let row = 3u64
+    while start < end {
+        let stop = std.num.min(end,start+g.cols-6)
+        label(mut g,3,row,g.cols-6,p.literal[start..stop],TEXT,PANEL)
+        row += 1
+        start = stop
+    }
+    let action = if end == total { "y allow once" } else { "Space next" }
+    label(mut g,3,g.rows-2,g.cols-6,"$action  n deny  k back  Esc",GOLD,PANEL)
+}
+
+pub fn permission_key(mut ws: Workspace,mut e: Editor,g: terminal.Grid,key: u32) needs { Adapter } {
+    if key == ESC || ws.desk.tasks.is_empty() {
+        ws.desk.composing = ws.picker.from_chat && !ws.desk.tasks.is_empty()
+        ws.picker = Picker {}
+        return
+    }
+    let t = ws.desk.tasks[ws.desk.selected]
+    if t.id != ws.picker.session || t.ask != ws.picker.literal || t.done {
+        ws.picker = Picker {}
+        e.note = "Request changed"
+        return
+    }
+    // Only advance through text actually presented. Buffered keys cannot
+    // skip a page or answer a second provider request.
+    let shown = ws.picker.scroll
+    if shown == 0 { return }
+    if key == 'k' {
+        ws.picker.index -= std.num.min(ws.picker.index,(g.cols-6)*(g.rows-6))
+        ws.picker.scroll = 0
+    } else if (key == ' ' || key == 'j') && shown < t.ask.len() {
+        ws.picker.index = shown
+        ws.picker.scroll = 0
+    } else if key == 'n' || (key == 'y' && shown == t.ask.len()) {
+        ws.desk.visible_ask = t.id
+        ws.desk.composing = ws.picker.from_chat
+        ws.picker = Picker {}
+        let _ = task_command(mut ws.desk,mut e,if key == 'y' { ":yes" } else { ":no" })
+    }
+}

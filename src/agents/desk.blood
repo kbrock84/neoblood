@@ -189,6 +189,7 @@ priv fn event(mut d: Desk, r: Reply) {
         if r.tag == "ask" {
             if i == d.selected { d.visible_ask = 0; d.armed = 0 }
             d.tasks[i].ask = r.text.clone()
+            if agent_task(d.tasks[i]) { return }
         }
         if r.tag == "patch" && d.tasks[i].edits.len() < 8 &&
             is_text(r.after) && is_text(r.before) && r.before != r.after {
@@ -230,7 +231,7 @@ pub fn poll_desk(mut d: Desk,mut picker: Picker) -> bool needs { Adapter } {
         else if d.diff.request != 0 && d.diff.request == r.id { diff_reply(mut d.diff,r) }
         else if picker.request == r.id { search_reply(mut picker,r) } else {
             event(mut d,r)
-            if picker.session == r.id && !d.tasks.is_empty() && d.tasks[d.selected].id == r.id &&
+            if picker.mode != "PERMISSION" && picker.session == r.id && !d.tasks.is_empty() && d.tasks[d.selected].id == r.id &&
                 (r.tag == "controls" || r.tag == "ready" || d.tasks[d.selected].done) {
                 option_rows(mut picker,d.tasks[d.selected])
             }

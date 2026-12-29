@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "adapters"))
 import library
@@ -22,6 +22,70 @@ class Probe:
 
     def emit(self, *args):
         self.events.append(args)
+
+
+async def go_installer():
+    module = "golang.org/x/tools/gopls"
+    pinned = "v" + library.catalog()["go"]["version"]
+    alt = "v0.23.0"
+    missing = library.CommandError("go", b"reading " + b"x" * 150 + b": 404 Not Found")
+    commands = []
+
+    async def execute(job, args, cwd, *, env=None):
+        commands.append(args)
+        if args[0] == "go":
+            assert env["GOWORK"] == "off" and env["GOPROXY"] == "https://proxy.invalid"
+        if args[1] == "mod":
+            if args[-1] == module + "@" + pinned:
+                raise missing
+            assert args == ["go", "mod", "download", module + "@" + alt]
+        elif args[1] == "list":
+            assert args[-1] == module + "@latest" and "-m" in args
+            return alt
+        elif args[1] == "install":
+            assert args == ["go", "install", module + "@" + alt]
+            assert env["GOBIN"] == str(cwd)
+            (cwd / "gopls").touch(mode=0o755)
+        else:
+            assert args == [str(cwd / "gopls"), "version"]
+            return f"{module} {alt}"
+
+    with patch.dict(os.environ, GOPROXY="https://proxy.invalid"), patch.object(library, "run", execute):
+        job = Probe(":install", "go")
+        job.ask = AsyncMock(side_effect=[True, False])
+        await library.manage(job)
+        assert alt in job.ask.await_args.args[0] and len(commands) == 2
+        assert library.current("go") is None
+        job.ask = AsyncMock(side_effect=[True, True])
+        await library.manage(job)
+        active = library.current("go")
+        assert library.version(active) == alt[1:]
+        assert language.preset("go") == [str(active / "gopls")]
+        job = Probe(":update", "go")
+        job.ask = AsyncMock(side_effect=[True])
+        await library.manage(job)
+        assert "Keeping gopls" in job.events[-1][0] and library.current("go") == active
+
+    for failure in (library.CommandError("go", b"verifying module checksum: 404 Not Found"), library.CommandError("go", b"403 Forbidden")):
+        with patch.object(library, "run", side_effect=failure) as run:
+            try:
+                await library.manage(Probe(":update", "go"))
+            except library.CommandError as error:
+                assert error is failure
+            else:
+                raise AssertionError("unexpected fallback")
+            assert run.await_count == 1
+
+    with patch.object(library, "run", side_effect=["", "", f"{module} {alt}"]) as run:
+        try:
+            await library.manage(Probe(":update", "go"))
+        except ValueError as error:
+            assert "Unexpected gopls version" in str(error)
+        else:
+            raise AssertionError("wrong gopls activated")
+        assert run.await_args_list[0].args[1] == ["go", "mod", "download", module + "@" + pinned]
+        assert run.await_args_list[1].args[1] == ["go", "install", module + "@" + pinned]
+    assert library.current("go") == active
 
 
 async def check():
@@ -89,4 +153,6 @@ async def check():
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, HOME=home):
         asyncio.run(check())
-    print("Library overrides, isolation, repair, failed updates and locks passed.")
+    with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, HOME=home):
+        asyncio.run(go_installer())
+    print("Library overrides, isolation, repair, failed updates, Go resolution and locks passed.")

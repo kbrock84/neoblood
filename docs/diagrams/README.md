@@ -58,6 +58,10 @@ Neoblood owns editing, window focus and drawing. External tools propose changes 
 
 [![Line notes and the unified or split diff use a buffer snapshot without writing annotations to the file.](line-review.braki.svg)](line-review.braki)
 
+## Cloud agents
+
+[![Sign in, hand off a task or browse recent Grok Build agents.](cloud.braki.svg)](cloud.braki)
+
 ## Agent conversations
 
 [![Find old conversations, resume a session or bring its transcript into a new chat.](history.braki.svg)](history.braki)

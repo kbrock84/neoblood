@@ -70,6 +70,7 @@ check: test
 
 smoke: build
 	$(PYTHON) tools/adapter_contract.py
+	$(PYTHON) tools/test_permissions.py
 	$(PYTHON) tools/builder_contract.py
 	$(PYTHON) tools/files.py
 	$(PYTHON) tools/workspace.py
@@ -84,6 +85,7 @@ smoke: build
 	$(PYTHON) tools/quick_runner.py
 	$(PYTHON) tools/windows.py
 	$(PYTHON) tools/test_terminal.py
+	$(PYTHON) tools/test_cloud.py
 	$(PYTHON) tools/vim.py
 	$(PYTHON) tools/test_substitute.py
 	$(PYTHON) tools/integrations.py

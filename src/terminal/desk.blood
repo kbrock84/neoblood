@@ -62,12 +62,13 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     let end = bottom-2
     let top = if pixels && pulse(d,w,h).art == .Pulse { y+5 } else { y }
     if question {
-        let lines = wrap(task.ask,width,g.width_method)
-        if lines.len() <= end-top {
+        let lines = if agent && task.ask.len() > (width-4)*(end-top) { [] } else { wrap(task.ask,width,g.width_method) }
+        if !lines.is_empty() && lines.len() <= end-top {
             end -= lines.len()
             for j in 0..lines.len() { log_line(mut g,x,end+1+j,width,lines[j],GOLD) }
         } else {
-            log_line(mut g,x,end,width,"Expand to answer / :no deny",GOLD)
+            let hint = if agent { ":permission review / :no deny" } else { "Expand to answer / :no deny" }
+            log_line(mut g,x,end,width,hint,GOLD)
             end -= 1
         }
     }
@@ -209,6 +210,7 @@ pub fn presented(mut d: Desk,g: terminal.Grid,pixels: bool) {
     let t = d.tasks[d.selected]
     if g.rows < top+6 { return }
     if !t.ask.is_empty() {
+        if agent_task(t) && t.ask.len() > (w-4)*(g.rows-top-4) { return }
         if !t.ask.contains("\n") && wrap(t.ask,w,g.width_method).len() <= g.rows-top-4 {
             d.visible_ask = t.id
         }

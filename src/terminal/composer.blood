@@ -38,7 +38,9 @@ pub fn draw_composer(mut g: terminal.Grid,d: Desk,branch: str) {
         else if !draft.modal.prefix.is_empty() || draft.modal.count > 0 { "Esc cancel motion" }
         else if w < 48 { "Enter send  Ctrl-H back" } else { "Enter send   i edit   Ctrl-H editor" }
     label(mut g,11,h-2,w-11,action,TEXT,BASE)
-    let help = if !task.ask.is_empty() { "Permission pending / Ctrl-H to review" }
+    let help = if !task.ask.is_empty() {
+        if draft.insert { "Esc  Space ap  review tool" } else { "Space ap  review tool" }
+    }
         else if !d.feedback.is_empty() { d.feedback.clone() }
         else if task.done { "Session closed / reconnect on send" }
         else if task.reassign { "Confirm access / Esc then Space a w" }

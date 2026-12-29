@@ -213,6 +213,9 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                     if ws.desk.builder.provider.is_empty() && run_question_fits(t,scr.grid) { ws.desk.visible_ask = t.id }
                 } else { presented(mut ws.desk,scr.grid,pixels) }
             }
+            if ws.picker.mode == "PERMISSION" && page == .Edit && w >= 36 && h >= 10 {
+                ws.picker.scroll = permission_end(ws.picker,scr.grid)
+            }
             if ws.desk.armed != ws.desk.visible_ask { ws.desk.armed = 0 }
             dirty = false
         } else if beat {
@@ -363,6 +366,11 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                             else if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) != 0 { continue }
                             else { code }
                         if ws.picker.mode == "RESUME CHAT" && key == 'y' && !assignment_fits(scr.grid,ws.picker) { continue }
+                        if ws.picker.mode == "PERMISSION" {
+                            if kind != terminal.KEY_REPEAT { permission_key(mut ws,mut e,scr.grid,key) }
+                            dirty = true
+                            continue
+                        }
                         if ws.picker.mode == "TRANSCRIPT" { scroll_history(mut ws.picker,scr.grid,key) }
                         if ws.picker.mode == "AGENT WORKTREE" && key == ENTER &&
                             ws.picker.index != 0 && !assignment_fits(scr.grid,ws.picker) { continue }

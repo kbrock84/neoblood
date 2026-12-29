@@ -1,6 +1,7 @@
 namespace neoblood
 
 pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
+    if p.mode == "PERMISSION" { draw_permission(mut g,p); return }
     if p.mode == "AGENT WORKTREE" { draw_assignment(mut g,p); return }
     if history_picker(p) { draw_history(mut g,p); return }
     if tree_picker(p) { draw_trees(mut g,p); return }
