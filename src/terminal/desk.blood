@@ -26,7 +26,7 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     let width = chat_width(d,w)
     let x = w-width
     let y = chat_origin(d,w,h)
-    let bottom = if d.composing { chat_top(g,d)+1 } else { h-2 }
+    let bottom = if d.composing && !approving(d) { chat_top(g,d)+1 } else { h-2 }
     if chat_zoomed(d) {
         fill(mut g,0,0,w,h,BASE)
         label(mut g,1,0,w-2,"NEOBLOOD  /  CHAT    Ctrl-G restore    Ctrl-H editor    PgUp/PgDn scroll",ROSE,BASE)
@@ -55,9 +55,14 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     else { label(mut g,x,y,10,"  $count / $tasks   ",BASE,tone) }
     label(mut g,x+11,y,width-12,"$title  /  $state   $name",TEXT,LINE)
     if (agent || task.management) && !question && task.state == "running" && width >= 40 { draw_beat(mut g,d,x+width-10,y) }
+    if approving(d) {
+        draw_approval(mut g,d,x,y,width)
+        return
+    }
     let room = bottom-y
     if room < 4 { return }
-    let footer = if question { ":yes  once      :no  decline" }
+    let footer = if question && task.chat { "Ctrl-L review    :yes    :no" }
+        else if question { ":yes  once      :no  decline" }
         else if ready { ":accept    :reject    :next" }
         else if task.done && task.chat { "Ctrl-L reopen chat    Space aj chats" }
         else if task.state == "draft" { "Ctrl-L resume draft    :cancel    :next" }

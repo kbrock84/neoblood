@@ -146,6 +146,7 @@ pub fn pane_key(mut ws: Workspace,mut e: Editor,key: u32) needs { std.sys.Fs, st
         if toggle { ws.win.dock = !ws.win.dock }
         else if next { ws.win.dock = true }
         else if prev { ws.win.dock = false }
+        if ws.win.dock && focus_approval(mut ws.desk) { ws.win.dock = false }
     } else if ws.split {
         if toggle || (next && !ws.win.lower) || (prev && ws.win.lower) { swap_window(mut ws,mut e) }
     } else if k != ESC { e.note = "Space w v or s to split" }

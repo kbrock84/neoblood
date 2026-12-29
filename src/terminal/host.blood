@@ -193,7 +193,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
             }
             scr.fit(w, h)
             if sixel && image.moved(image_region(layer)) { terminal.invalidate(mut scr.grid) }
-            if ws.desk.composing && w >= 36 && h >= 10 { prepare_draft(mut ws.desk,scr.grid) }
+            if ws.desk.composing && !approving(ws.desk) && w >= 36 && h >= 10 { prepare_draft(mut ws.desk,scr.grid) }
             if ws.picker.mode == "HOVER" && w >= 36 && h >= 10 { prepare_hover(mut ws.picker,scr.grid) }
             if ws.picker.mode == "ATTACH FILE" { preview_context(mut ws,e) }
             else if w >= 88 { finder_preview(mut ws.picker) }
@@ -206,12 +206,15 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                 ws.picker.request == 0 && w >= 36 && h >= 10 && removal_fits(scr.grid,ws.picker)
             ws.desk.visible = 0
             ws.desk.visible_ask = 0
+            ws.desk.approval.shown = 0
             ws.desk.pull.consent_visible = ws.desk.pull.open && !ws.desk.pull.provider.is_empty() &&
                 ws.picker.mode.is_empty() && page == .Edit && w >= 36 && h >= 10
             if !ws.desk.pull.open && !e.review.detail && !ws.desk.diff.open && !ws.viewer.open && ws.picker.mode.is_empty() && ws.desk.show && !ws.desk.tasks.is_empty() && w >= 36 && h >= 10 {
                 if ws.desk.full {
                     let t = ws.desk.tasks[ws.desk.selected]
                     if ws.desk.builder.provider.is_empty() && run_question_fits(t,scr.grid) { ws.desk.visible_ask = t.id }
+                } else if page == .Edit && approving(ws.desk) {
+                    ws.desk.approval.shown = approval_end(ws.desk,scr.grid)
                 } else { presented(mut ws.desk,scr.grid,pixels) }
             }
             if ws.picker.mode == "PERMISSION" && page == .Edit && w >= 36 && h >= 10 {
@@ -338,13 +341,24 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                     continue
                 }
                 if ws.desk.composing {
-                    if edit_prompt_key(mut ws.desk.tasks[ws.desk.selected].draft,code,mods) { dirty = true; continue }
+                    if !approving(ws.desk) && edit_prompt_key(mut ws.desk.tasks[ws.desk.selected].draft,code,mods) { dirty = true; continue }
                 } else if ws.picker.mode.is_empty() && edit_prompt_key(mut e,code,mods) { dirty = true; continue }
                 // The legacy decoder normalizes both ^H (08) and Backspace (7f).
                 // Distinguish them only for leftward navigation in the chat UI.
                 let left = (mods == terminal.MOD_CTRL && code == 'h') ||
                     (code == BACKSPACE && mods == 0 && scr.keys.at > 0 && scr.rx.view_of()[scr.keys.at-1] == 8)
                 if ws.desk.composing {
+                    if approving(ws.desk) {
+                        if kind == terminal.KEY_REPEAT { continue }
+                        let key = if left { 8u32 }
+                            else if mods == terminal.MOD_CTRL && code == 'c' { ESC }
+                            else if mods == terminal.MOD_CTRL && code == 'g' { 7u32 }
+                            else if mods != 0 { continue } else { code }
+                        chat_approval_key(mut ws.desk,mut e,scr.grid,key)
+                        dirty = true
+                        continue
+                    }
+                    if mods == terminal.MOD_CTRL && code == 'l' && focus_approval(mut ws.desk) { dirty = true; continue }
                     if (code == terminal.KEY_PAGE_UP || code == terminal.KEY_PAGE_DOWN) && h >= 10 && w >= 36 {
                         let room = chat_top(scr.grid,ws.desk)
                         let top = chat_origin(ws.desk,scr.grid.cols,scr.grid.rows)+2
@@ -484,7 +498,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                 dirty = true
             } else if ev is .Paste { span } && ws.desk.composing {
                 let pasted = std.text.from_utf8_slice(scr.rx.view_span(span)) ?? ""
-                chat_paste(mut ws.desk,pasted)
+                if !approving(ws.desk) { chat_paste(mut ws.desk,pasted) }
                 dirty = true
             } else if ev is .Paste { span } && !ws.desk.full && !ws.viewer.open && ws.picker.mode.is_empty() {
                 let pasted = std.text.from_utf8_slice(scr.rx.view_span(span)) ?? ""

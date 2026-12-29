@@ -26,6 +26,13 @@ pub fn permission_end(p: Picker,g: terminal.Grid) -> u64 {
     std.num.min(p.literal.len(),p.index+(g.cols-6)*(g.rows-6))
 }
 
+priv fn permission_text(mut g: terminal.Grid,text: str,start: u64,end: u64,x: u64,y: u64,w: u64,bg: u32) {
+    for row in 0..(end-start+w-1)/w {
+        let at = start+row*w
+        label(mut g,x,y+row,w,text[at..std.num.min(at+w,end)],TEXT,bg)
+    }
+}
+
 pub fn draw_permission(mut g: terminal.Grid,p: Picker) {
     terminal.hide_cursor(mut g)
     fill(mut g,1,1,g.cols-2,g.rows-2,PANEL)
@@ -34,14 +41,7 @@ pub fn draw_permission(mut g: terminal.Grid,p: Picker) {
     let title = p.hint
     let total = p.literal.len()
     label(mut g,3,1,g.cols-6,"PERMISSION  /  $title  /  $end of $total",ROSE,PANEL)
-    let start = p.index
-    let row = 3u64
-    while start < end {
-        let stop = std.num.min(end,start+g.cols-6)
-        label(mut g,3,row,g.cols-6,p.literal[start..stop],TEXT,PANEL)
-        row += 1
-        start = stop
-    }
+    permission_text(mut g,p.literal,p.index,end,3,3,g.cols-6,PANEL)
     let action = if end == total { "y allow once" } else { "Space next" }
     label(mut g,3,g.rows-2,g.cols-6,"$action  n deny  k back  Esc",GOLD,PANEL)
 }
@@ -58,20 +58,105 @@ pub fn permission_key(mut ws: Workspace,mut e: Editor,g: terminal.Grid,key: u32)
         e.note = "Request changed"
         return
     }
-    // Only advance through text actually presented. Buffered keys cannot
-    // skip a page or answer a second provider request.
-    let shown = ws.picker.scroll
-    if shown == 0 { return }
-    if key == 'k' {
-        ws.picker.index -= std.num.min(ws.picker.index,(g.cols-6)*(g.rows-6))
-        ws.picker.scroll = 0
-    } else if (key == ' ' || key == 'j') && shown < t.ask.len() {
-        ws.picker.index = shown
-        ws.picker.scroll = 0
-    } else if key == 'n' || (key == 'y' && shown == t.ask.len()) {
+    let page = ChatApproval {task:t.id,start:ws.picker.index,shown:ws.picker.scroll}
+    if !decide_permission(mut page,key,(g.cols-6)*(g.rows-6),t.ask.len()) {
+        ws.picker.index = page.start
+        ws.picker.scroll = page.shown
+    } else {
         ws.desk.visible_ask = t.id
         ws.desk.composing = ws.picker.from_chat
         ws.picker = Picker {}
         let _ = task_command(mut ws.desk,mut e,if key == 'y' { ":yes" } else { ":no" })
+    }
+}
+
+// Focus belongs to the requested chat. An arriving question never takes
+// keystrokes from the draft. Only a presented page can advance or approve.
+@derive(Copy)
+pub struct ChatApproval {
+    task: u64 = 0
+    start: u64 = 0
+    shown: u64 = 0
+}
+
+// The inline control and the full review use the same paging and decision rules.
+priv fn decide_permission(mut page: ChatApproval,key: u32,size: u64,total: u64) -> bool {
+    if page.shown == 0 { return false }
+    if key == 'k' || key == terminal.KEY_PAGE_UP {
+        page.start -= std.num.min(page.start,size)
+        page.shown = 0
+    } else if (key == ' ' || key == 'j' || key == terminal.KEY_PAGE_DOWN) && page.shown < total {
+        page.start = page.shown
+        page.shown = 0
+    }
+    key == 'n' || (key == 'y' && page.shown == total)
+}
+
+pub fn approving(d: Desk) -> bool {
+    d.composing && d.approval.task != 0 && !d.tasks.is_empty() &&
+        d.tasks[d.selected].id == d.approval.task && !d.tasks[d.selected].ask.is_empty()
+}
+
+pub fn focus_approval(mut d: Desk) -> bool {
+    if d.tasks.is_empty() { return false }
+    let t = d.tasks[d.selected]
+    if !t.chat || t.ask.is_empty() || t.done { return false }
+    d.approval = ChatApproval {task:t.id}
+    d.composing = true
+    d.feedback.clear()
+    true
+}
+
+priv fn approval_size(d: Desk,g: terminal.Grid) -> u64 {
+    (chat_width(d,g.cols)-4)*(g.rows-chat_origin(d,g.cols,g.rows)-4)
+}
+
+pub fn approval_end(d: Desk,g: terminal.Grid) -> u64 {
+    std.num.min(d.tasks[d.selected].ask.len(),d.approval.start+approval_size(d,g))
+}
+
+pub fn draw_approval(mut g: terminal.Grid,d: Desk,x: u64,y: u64,width: u64) {
+    let text = d.tasks[d.selected].ask
+    let start = d.approval.start
+    let end = approval_end(d,g)
+    let w = width-4
+    let action = g.rows-3
+    let top = action-(end-start+w-1)/w
+    draw_feed(mut g,d,x,y+1,width,top-y-1)
+    fill(mut g,x,top,width,action-top,LINE)
+    fill(mut g,x,top,1,action-top,GOLD)
+    permission_text(mut g,text,start,end,x+2,top,w,LINE)
+    let next = end < text.len()
+    fill(mut g,x,action,width,1,PANEL)
+    label(mut g,x+1,action,14,if next { " Space next  " } else { " y Allow once " },BASE,if next { GOLD } else { MINT })
+    label(mut g,x+16,action,8," n Deny ",BASE,ROSE)
+    label(mut g,x+25,action,width-25,"Esc draft",SOFT,PANEL)
+    fill(mut g,0,g.rows-2,g.cols,2,BASE)
+    label(mut g,0,g.rows-2,10," APPROVAL ",BASE,GOLD)
+    let total = text.len()
+    let hint = if start != 0 || next { "$end / $total   k back" } else { "This request only" }
+    label(mut g,11,g.rows-2,g.cols-12,hint,TEXT,BASE)
+    label(mut g,1,g.rows-1,g.cols-2,"Ctrl-H editor    Ctrl-G zoom",SOFT,BASE)
+    terminal.set_cursor(mut g,x+2,action,true)
+}
+
+pub fn chat_approval_key(mut d: Desk,mut e: Editor,g: terminal.Grid,key: u32) needs { Adapter } {
+    if key == ESC || key == 8 {
+        d.approval = ChatApproval {}
+        d.composing = key == ESC
+        return
+    }
+    if key == 7 {
+        d.approval.shown = 0
+        let _ = chat_control(mut d,":chatzoom",true)
+        return
+    }
+    if d.approval.shown == 0 { return }
+    let size = approval_size(d,g)
+    let total = d.tasks[d.selected].ask.len()
+    if decide_permission(mut d.approval,key,size,total) {
+        d.visible_ask = d.approval.task
+        d.approval = ChatApproval {}
+        let _ = task_command(mut d,mut e,if key == 'y' { ":yes" } else { ":no" })
     }
 }

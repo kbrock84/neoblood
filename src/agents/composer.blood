@@ -68,6 +68,7 @@ priv fn enter_chat(mut d: Desk) {
     d.feedback.clear()
     d.visible = 0
     d.visible_ask = 0
+    if focus_approval(mut d) { return }
     let i = d.selected
     if !d.tasks[i].draft.insert { let _ = press(mut d.tasks[i].draft,'a') }
 }

@@ -426,7 +426,7 @@ Press the keys in sequence from normal mode. Each shortcut opens a separate conv
 | Claude Code | `Space a l` (lowercase L) | `:chat claude` | `:acp claude` |
 | [Cursor Agent](#cursor-agent) | `Space a u` | `:chat cursor` | `:acp cursor` |
 
-Press **`Ctrl+L`** to focus the visible chat and start typing. `Shift+L` keeps the Vim motion to the bottom of the window. If there is no selected conversation or live chat, choose an ACP provider. Type to filter, use the arrow keys or `Ctrl+N` / `Ctrl+P` to move and press `Enter` to start a draft. The provider starts when you send.
+Press **`Ctrl+L`** to focus the visible chat. The cursor lands on a pending tool request or, if none is waiting, in your draft. `Shift+L` keeps the Vim motion to the bottom of the window. If there is no selected conversation or live chat, choose an ACP provider. Type to filter, use the arrow keys or `Ctrl+N` / `Ctrl+P` to move and press `Enter` to start a draft. The provider starts when you send.
 
 The picker lists installed clients and runnable `agents` entries from `~/.config/neoblood/tools.json`. Set an entry to `false` to disable it. The picker checks for an executable without starting it or checking sign-in.
 
@@ -438,6 +438,10 @@ The picker lists installed clients and runnable `agents` entries from `~/.config
 [![Chat focus, Vim editing and message submission](docs/diagrams/chat.braki.svg)](docs/diagrams/chat.braki)
 
 ### Follow an agent turn
+
+**Answer in chat.** Press `Ctrl-L` to focus a pending request, then `y` to allow it once or `n` to deny it. Entering a chat from `Space aj` or moving into its pane also focuses the request. `Esc` returns to the draft and `Ctrl-H` returns to the editor without answering. If a request arrives while you type, keep typing or press `Ctrl-L` to review it.
+
+For long requests, press `Space` to read the next page, `k` to go back and `y` on the last page to approve. `Ctrl-G` toggles full width. You can decline from any page.
 
 **Auto-approve tools for one chat** with `Space ay` in Normal mode, or set `:autoapprove on` and `:autoapprove off` in the chat or editor. The default is off. You can enable it before sending the first message or while a tool request is pending. **AUTO ON** means the agent can run commands and edit files with its existing access, including the pending request. The toggle applies to the selected connection only. Ending it, reconnecting or moving the chat to another worktree resets the toggle.
 

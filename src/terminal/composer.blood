@@ -80,6 +80,7 @@ priv fn draw_draft(mut g: terminal.Grid,v: DraftLayout,x: u64,y: u64,width: u64)
 }
 
 pub fn draw_composer(mut g: terminal.Grid,d: Desk,branch: str) {
+    if approving(d) { return }
     let task = d.tasks[d.selected]
     let draft = task.draft
     let w = g.cols
@@ -116,7 +117,7 @@ pub fn draw_composer(mut g: terminal.Grid,d: Desk,branch: str) {
     label(mut g,11,h-2,w-11,action,TEXT,BASE)
     if w >= 66 { label(mut g,w-17,h-2,16,if task.zoom { "Ctrl-G restore" } else { "Ctrl-G expand" },GOLD,BASE) }
     let help = if !task.ask.is_empty() {
-        if draft.insert { "Esc  Space ap  review tool" } else { "Space ap  review tool" }
+        if draft.insert { "Ctrl-L review tool" } else { "Ctrl-L review tool    Space ap details" }
     }
         else if !d.feedback.is_empty() { d.feedback.clone() }
         else if task.done { "Session closed / reconnect on send" }
