@@ -101,6 +101,16 @@ with TemporaryDirectory(prefix="nb-context-") as tmp:
         expect("OPEN CHATS", "+draft", "ready", "New chat")
         send("Enter")
         expect("context ok 1", "INSERT", absent="draft two")
+        # The file can still be in Insert when chat takes focus. If quit is
+        # refused, the retry must be a command, never literal file contents.
+        send("C-h", "i")
+        expect("INSERT", "café changed", absent="Ctrl-H editor")
+        send("C-l", "keep", "Escape")
+        expect("Enter send", "keep")
+        send(":qa", "Enter")
+        expect("Unsent chat", "NORMAL", absent="Modified")
+        send(":qa!", "Enter")
+        expect("CLOSED")
     finally:
         tm("kill-server")
     assert (root / "file.c").read_text() == "one\ncafé changed\n"

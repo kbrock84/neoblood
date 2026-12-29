@@ -360,6 +360,9 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                     }
                     if w >= 36 && h >= 10 && code == ENTER && mods == 0 && kind != terminal.KEY_REPEAT && quits_all(ws.desk.tasks[ws.desk.selected].draft.command) {
                         let i = ws.desk.selected
+                        // Ctrl-L can leave the file in Insert. A refused quit
+                        // returns focus there, where the next key is a command.
+                        let _ = press(mut e,ESC)
                         e.command = std.mem.take(mut ws.desk.tasks[i].draft.command)
                         ws.desk.tasks[i].draft.edit = CommandEdit {}
                         let _ = press(mut ws.desk.tasks[i].draft,ESC)
