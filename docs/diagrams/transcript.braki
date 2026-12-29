@@ -1,24 +1,24 @@
-diagram[Neoblood   /   Agent activity](down dark)
-session = [ACP session | One conversation](round red 195x72)
-message = [Message chunks | Markdown and syntax](round purple 195x72)
-tool = [Tool updates | Merge by call ID](round purple 195x72)
-feed = [Terminal transcript | Space ao folds tools](round teal 195x72)
-permission = [Tool request | Current turn only](round red 195x72)
-review = [Full request | Space ap to review](round orange 195x72)
-decision = [One decision | Allow or decline](round teal 195x72)
-receipt = [Chat receipt | Action and outcome](round teal 195x72)
-grid(gap 120x75) {
-  {session}, {message}, {feed}
-  {permission}, {tool}
-  {review}, {decision}, {receipt}
+diagram[Neoblood   /   Agent chat](down dark)
+draft = [Wrapping draft | Ctrl-G to expand](round purple 205x72)
+session = [ACP session | One connection](round red 205x72)
+tool = [Tool updates | Merge by call ID](round purple 205x72)
+feed = [Transcript | PgUp and PgDn](round teal 205x72)
+permission = [Tool request | One-time options](round red 205x72)
+review = [Manual review | Space ap for details](round orange 205x72)
+policy = [This chat only | Reset on reconnect](round purple 205x72)
+auto = [Auto-approve | Space ay to toggle](round orange 205x72)
+receipt = [Decision | Log each result](round teal 205x72)
+grid(gap 112x66) {
+  {draft}, {session}, {feed}
+  {tool}, {permission}, {receipt}
+  {review}, {policy}, {auto}
 }
-{session} -Text> {message}
-{message} -Spans> {feed}
-{session} -Activity> {tool}
-{tool} -Status> {feed}
+{draft} -Send> {session}
+{session} -Messages> {feed}
 {session} -Ask> {permission}
-{tool} -Input> {permission}
-{permission} -Details> {review}
-{review} -Answer> {decision}
-{decision} -Result> {receipt}
-{receipt} -Log> {feed}
+{tool} -Details> {permission}
+{review} -Default> {policy}
+{auto} -Opt in> {policy}
+{policy} -Mode> {permission}
+{permission} -Answer> {receipt}
+{receipt} -Status> {feed}

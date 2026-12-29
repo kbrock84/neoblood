@@ -332,6 +332,12 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             return true
         }
         let choice = ws.picker.rows[ws.picker.matches[ws.picker.index]]
+        if choice.command == ":chatzoom" || choice.command == ":autoapprove" {
+            let action = choice.command.clone()
+            ws.picker = Picker {}
+            if !chat_control(mut ws.desk,action,returning) { e.note = "Select an agent chat first" }
+            return true
+        }
         if choice.command == ":permission" {
             ws.picker = Picker {}
             let _ = open_permission(mut ws,mut e,":permission",returning)

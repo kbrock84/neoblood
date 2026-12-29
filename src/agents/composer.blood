@@ -50,6 +50,7 @@ pub fn reopen_chat(mut d: Desk) {
     d.next += 1
     d.tasks[i].done = false
     d.tasks[i].state = "draft"
+    d.tasks[i].auto_approve = false
     d.tasks[i].controls.clear()
     d.tasks[i].ask.clear()
     d.armed = 0
@@ -89,6 +90,10 @@ pub fn chat_paste(mut d: Desk,text: str) {
 pub fn chat_key(mut d: Desk,code: u32,mods: u8) needs { Adapter, std.sys.Fs, std.os.Libc, Linux } {
     let i = d.selected
     d.feedback.clear()
+    if mods == terminal.MOD_CTRL && code == 'g' {
+        let _ = chat_control(mut d,":chatzoom",true)
+        return
+    }
     if mods == terminal.MOD_CTRL && (code == 'c' || code == 'h') {
         if code == 'h' {
             d.composing = false
@@ -129,6 +134,7 @@ pub fn chat_key(mut d: Desk,code: u32,mods: u8) needs { Adapter, std.sys.Fs, std
             return
         }
         let _ = press(mut d.tasks[i].draft,ESC)
+        if chat_control(mut d,cmd,true) { return }
         if cmd == ":q" { d.composing = false }
         else { d.feedback = "Use Ctrl-H to run commands in the editor" }
         return
@@ -145,8 +151,9 @@ pub fn chat_list(mut p: Picker,d: Desk,from_chat: bool) {
         if !t.chat { continue }
         let mark = if i == d.selected { "*" } else { " " }
         let draft = if has_draft(t) { "  +draft" } else { "" }
+        let approval = if t.auto_approve { "  AUTO" } else { "" }
         let state = if t.done { "${t.state} / reopen" } else { t.state.clone() }
-        p.rows.push(.{key:"$mark #${t.id}",title:t.provider.clone(),detail:"$state$draft",index:t.id})
+        p.rows.push(.{key:"$mark #${t.id}",title:t.provider.clone(),detail:"$state$approval$draft",index:t.id})
     }
     filter_picker(mut p)
     if p.matches.len() > 1 { p.index = 1 }
@@ -183,7 +190,8 @@ pub fn chat_leader(mut ws: Workspace) -> bool {
     ws.picker = Picker {mode:"SPACE",from_chat:true}
     for a in ws.registry.actions {
         if (a.command == ":cloud" || a.command == ":history" || a.command == ":chats" || a.command == ":agentmove" || a.command == ":allchats" ||
-            a.command == ":worktrees global" || a.command == ":treeback" || a.command == ":worktrees" || a.command == ":workspaces" || is_control(a.command) || a.command == ":attachments" || a.command == ":tools" || a.command == ":permission") && !a.keys.is_empty() {
+            a.command == ":worktrees global" || a.command == ":treeback" || a.command == ":worktrees" || a.command == ":workspaces" || is_control(a.command) || a.command == ":attachments" || a.command == ":tools" || a.command == ":permission" ||
+            a.command == ":chatzoom" || a.command == ":autoapprove") && !a.keys.is_empty() {
             ws.picker.rows.push(.{key:a.keys.clone(),title:a.title.clone(),command:a.command.clone()})
         }
     }

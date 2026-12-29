@@ -68,7 +68,7 @@ pub fn prepare_feed(mut d: Desk,g: terminal.Grid,pixels: bool) {
     if !d.show || d.tasks.is_empty() || !agent_task(d.tasks[d.selected]) { return }
     let id = d.tasks[d.selected].id
     let feed = d.tasks[d.selected].feed
-    let width = if g.cols >= 94 { std.num.min(66u64,g.cols/2) } else { g.cols }
+    let width = chat_width(d,g.cols)
     if d.layout.task == id && d.layout.width == width && d.layout.rev == feed.revision { return }
     let rows: Vec<ChatLine> = []
     let show: Option<u64> = .None
@@ -85,7 +85,7 @@ pub fn prepare_feed(mut d: Desk,g: terminal.Grid,pixels: bool) {
     }
     for line in feed.preview { flow_text(mut rows,line,w,g.width_method) }
     if show is .Some(target) {
-        let y = if g.cols >= 94 { 1u64 } else { std.num.max(4u64,g.rows/2-2) }
+        let y = chat_origin(d,g.cols,g.rows)
         let top = if pixels && pulse(d,g.cols,g.rows).art == .Pulse { y+5 } else { y }
         let end = if d.composing { chat_top(g,d)-1 } else { g.rows-4 }
         let height = end-std.num.min(end,top)

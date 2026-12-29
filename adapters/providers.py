@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.parse import quote
 import tempfile
 from controls import Controls
-from permissions import ToolCalls, describe, permission
+from permissions import ToolCalls, describe, one_time_options, permission
 from builder import Builder, draft
 from worktrees import requested_target
 from transcript import render, tool_event
@@ -276,8 +276,18 @@ class Session:
         call = self.calls.resolve(tool) if isinstance(tool, dict) else {}
         name = describe(call)[:120]
         try:
-            once, reject, question = permission(params, call)
-            allow = await self.job.ask(question)
+            # ACP owns the IDs. Never remember a provider rule or change its mode.
+            automatic = self.job.req.get("auto_approve") is True
+            if automatic:
+                if not isinstance(tool, dict) or not tool:
+                    raise ValueError("missing tool request")
+                option, reject = one_time_options(params)
+                once = option["optionId"]
+                allow = True
+            else:
+                once, reject, question = permission(params, call)
+                allow = await self.job.ask(question)
+                automatic = allow == "auto"
         except ValueError as error:
             await self.send(id=ident, result={"outcome": cancelled})
             self.job.emit(f"! Denied / {name} / {error}")
@@ -291,7 +301,10 @@ class Session:
         option = once if allow else reject
         outcome = {"outcome": "selected", "optionId": option} if option else cancelled
         await self.send(id=ident, result={"outcome": outcome})
-        self.job.emit(("+ Approved once / " if allow else "/ Declined / ") + name)
+        if automatic:
+            self.job.emit("+ Auto-approved / " + name)
+        else:
+            self.job.emit(("+ Approved once / " if allow else "/ Declined / ") + name)
 
     async def connect(self, name, model):
         info = await self.call("initialize", protocolVersion=1,

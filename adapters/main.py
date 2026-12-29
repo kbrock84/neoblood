@@ -113,6 +113,15 @@ class Job:
         finally:
             self.answer = None
 
+    def set_approval(self, mode):
+        if self.req["op"] not in INTERACTIVE or mode not in ("on", "off"):
+            return
+        self.req["auto_approve"] = mode == "on"
+        if mode == "on" and self.answer and not self.answer.done():
+            # The request already passed one_time_options before reaching ask().
+            self.answer.set_result("auto")
+            self.emit("", "answered")
+
     async def start(self, args, **kwargs):
         # A persistent worker may predate make. Resolve our bundle on each
         # launch, independently of the caller's PATH and the demo's cwd.
@@ -184,6 +193,10 @@ async def main():
                 job = jobs.get(n)
                 if job and job.followup and not job.followup.done():
                     job.followup.set_result(request)
+            elif op == ":autoapprove":
+                job = jobs.get(n)
+                if job:
+                    job.set_approval(request.get("arg"))
             elif op in (":cancel", ":yes", ":no"):
                 job = jobs.get(n)
                 if job and op == ":cancel":

@@ -45,6 +45,7 @@ priv fn relocate(mut src: Desk,mut dest: Desk,project: bool) needs { Adapter } {
 
 priv fn reset_chat(mut t: Task,project: bool,id: u64,same: bool = false) {
     t.state = "draft"
+    t.auto_approve = false
     t.id = id
     t.owner = 0
     t.rev = 0
@@ -103,4 +104,13 @@ pub fn agent_select(mut hub: Hub,mut ws: Workspace,mut e: Editor) needs { Adapte
     let id = ws.desk.tasks[ws.desk.selected].id
     switch_chat(mut ws,id)
     ws.desk.feedback = if index == 2 { "Assigned / $path" } else { "Moved / $path" }
+}
+
+test "approval belongs to one connection even when the destination is the same worktree" {
+    let t = Task {id:1,owner:1,rev:0,title:"ACP test",path:"",chat:true,auto_approve:true}
+    reset_chat(mut t,true,2,true)
+    assert t.project && !t.auto_approve
+    t.auto_approve = true
+    reset_chat(mut t,false,3)
+    assert !t.project && !t.auto_approve
 }

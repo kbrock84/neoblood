@@ -85,6 +85,11 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,layer: Pictu
         draw_files(mut g,ws.viewer)
         return
     }
+    if chat_zoomed(ws.desk) {
+        draw_desk(mut g,e,ws.desk,pixels)
+        draw_composer(mut g,ws.desk,ws.tree.label)
+        return
+    }
     let divided = divide_windows(ws,w,h)
     if e.hunt.game.level != 0 && !ws.desk.show && !ws.split { dungeon_view(mut g,e.hunt.game,layer,display) }
     else if e.tutorial && e.hunt.game.level == 0 && !ws.desk.show { hunt_view(mut g,e,ws,layer,display) }

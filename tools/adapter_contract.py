@@ -127,6 +127,36 @@ exit {status}
         assert calls.read_text().splitlines() == before + ["acp"] * 4
 
 
+async def check_auto_approval():
+    job = Job(dict(id=7, op=":chat", source=""), None)
+    job.emit = Mock()
+    job.ask = AsyncMock()
+    session = Session(job, ".")
+    session.sid = "local"
+    session.send = AsyncMock()
+    job.set_approval("on")
+    # The caller can authorize opaque inputs. Match the option kind rather
+    # than a particular provider ID, order, display label or input schema.
+    once = dict(kind="allow_once", optionId="exit-plan-default")
+    request = dict(id=5, method="session/request_permission", params=dict(
+        sessionId="local", toolCall=dict(toolCallId="42"),
+        options=[dict(kind="allow_always", optionId="exit-plan-bypass"), once]))
+    await session.update(request, prompting=True)
+    session.send.assert_awaited_with(id=5, result={"outcome": {"outcome": "selected", "optionId": "exit-plan-default"}})
+    for prompting, overrides in [(False, {}), (True, {"sessionId": "foreign"}), (True, {"toolCall": None}),
+                                 (True, {"options": [once, dict(once, optionId="second")]})]:
+        await session.update(dict(request, params=request["params"] | overrides), prompting=prompting)
+        if "sessionId" in overrides:
+            assert "error" in session.send.await_args.kwargs
+        else:
+            session.send.assert_awaited_with(id=5, result={"outcome": {"outcome": "cancelled"}})
+    job.ask.assert_not_awaited()
+    for op in (":review", ":builder", ":parallel", ":install", ":worktree"):
+        other = Job(dict(id=8, op=op), None)
+        other.set_approval("on")
+        assert not other.req.get("auto_approve")
+
+
 async def check_permission_cancel():
     writer = Mock()
     writer.transport.get_write_buffer_size.return_value = 0
@@ -156,6 +186,7 @@ async def check_permission_cancel():
 
 
 async def check():
+    await check_auto_approval()
     await check_permission_cancel()
     # Assigning or reconnecting to a real checkout must not inherit the
     # temporary workspace's automatic Cursor trust.

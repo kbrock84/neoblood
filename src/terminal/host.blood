@@ -193,10 +193,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
             }
             scr.fit(w, h)
             if sixel && image.moved(image_region(layer)) { terminal.invalidate(mut scr.grid) }
-            if ws.desk.composing && h >= 10 {
-                let body = h.to_u64()-3-chat_top(scr.grid,ws.desk)
-                ws.desk.tasks[ws.desk.selected].draft.modal.height = body
-            }
+            if ws.desk.composing && w >= 36 && h >= 10 { prepare_draft(mut ws.desk,scr.grid) }
             if ws.picker.mode == "HOVER" && w >= 36 && h >= 10 { prepare_hover(mut ws.picker,scr.grid) }
             if ws.picker.mode == "ATTACH FILE" { preview_context(mut ws,e) }
             else if w >= 88 { finder_preview(mut ws.picker) }
@@ -223,7 +220,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
             if ws.desk.armed != ws.desk.visible_ask { ws.desk.armed = 0 }
             dirty = false
         } else if beat {
-            let y = if w >= 94 { 1u64 } else { std.num.max(4u64,h.to_u64()/2-2) }
+            let y = chat_origin(ws.desk,w.to_u64(),h.to_u64())
             draw_beat(mut scr.grid,ws.desk,w.to_u64()-10,y)
             frame += 1
             if scr.present(frame) > 0 { std.sys.Stdio.write_out(scr.out)? }
@@ -348,6 +345,17 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                 let left = (mods == terminal.MOD_CTRL && code == 'h') ||
                     (code == BACKSPACE && mods == 0 && scr.keys.at > 0 && scr.rx.view_of()[scr.keys.at-1] == 8)
                 if ws.desk.composing {
+                    if (code == terminal.KEY_PAGE_UP || code == terminal.KEY_PAGE_DOWN) && h >= 10 && w >= 36 {
+                        let room = chat_top(scr.grid,ws.desk)
+                        let top = chat_origin(ws.desk,scr.grid.cols,scr.grid.rows)+2
+                        let step = std.num.max(1u64,room-std.num.min(room,top))
+                        let height = step+1
+                        let max_scroll = ws.desk.layout.rows.len()-std.num.min(ws.desk.layout.rows.len(),height)
+                        if code == terminal.KEY_PAGE_UP { ws.desk.scroll = std.num.min(max_scroll,ws.desk.scroll+step) }
+                        else { ws.desk.scroll -= std.num.min(step,ws.desk.scroll) }
+                        dirty = true
+                        continue
+                    }
                     if w >= 36 && h >= 10 && chat_completion(mut ws,code,mods) { dirty = true; continue }
                     if code == ' ' && mods == 0 && w >= 36 && h >= 10 && chat_leader(mut ws) { dirty = true; continue }
                     if left { chat_key(mut ws.desk,'h',terminal.MOD_CTRL) }
