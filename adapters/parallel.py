@@ -158,6 +158,8 @@ async def relay(job, proc, demo):
                     if event.get("agent") != agent["what"] or event.get("edits") is not agent["edits"]:
                         raise ValueError("Agent scope changed")
                     model = event["model"] or "default"
+                    if event.get("effort"):
+                        model += " / effort " + event["effort"]
                     scope = "can edit the Git worktree" if agent["edits"] else "read only"
                     prompt = f'{agent["what"]}@{model} / {scope}. May send files (billable). Send once? ' + event["prompt"]
                 else:

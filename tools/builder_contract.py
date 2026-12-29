@@ -6,7 +6,8 @@ import sys
 from unittest.mock import AsyncMock, Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "adapters"))
-from builder import Builder
+from builder import Builder, draft
+from builder_settings import configure_designer, harnesses
 from providers import Session
 
 
@@ -14,9 +15,10 @@ def row(index, **overrides):
     return json.dumps(dict(stage=1, id=f"s{index}", name=f"Task {index}", tool="run", text="git status") | overrides)
 
 
-def reject(reply):
+def reject(reply, available=None):
     try:
-        builder = Builder(Mock())
+        builder = Builder(Mock(req={}))
+        builder.available = available or {}
         builder.feed(reply)
         builder.source()
     except ValueError:
@@ -27,6 +29,7 @@ def reject(reply):
 async def check():
     job = Mock(req={"op": ":builder", "source": ""})
     s = Session(job, Path.cwd())
+    s.builder.available = {"claude": [], "gpt": []}
     s.sid = "here"
     s.send = AsyncMock()
     updates = dict(sessionId="here", update=dict(sessionUpdate="agent_message_chunk",
@@ -44,6 +47,17 @@ async def check():
     source = s.builder.source()
     assert 's2 = claude("Task 2", "git status")(can edit)' in source
     assert "{s1}, {s2} > {s3}" in source
+    # A question never promotes an older graph or a partial plan to a runnable draft.
+    ask = Builder(Mock(req={"source": source, "builder": {"history": [
+        {"user": "Review only", "assistant": "Which branch?"}]}}))
+    prompt = ask.prompt("main")
+    assert "Review only" in prompt and "Which branch?" in prompt and source in prompt and prompt.endswith("main")
+    ask.feed('{"message":"Should I add a check?"}')
+    assert ask.source() is None
+    reject('{"message":""}')
+    reject('{"message":"Why?", "stage":1}')
+    reject(row(1) + '\n{"message":"after steps"}')
+    reject('{"message":"one"}\n{"message":"two"}')
     reject("")
     reject("not JSON")
     reject("x" * 32769)
@@ -59,5 +73,65 @@ async def check():
     reject("\n".join(row(i, stage=i+1) for i in range(6)))
 
 
+async def settings():
+    catalog = {"gpt": [{"id": "test-gpt", "efforts": ["high"]}]}
+    reject(row(1, model="test-gpt"))
+    reject(row(1, tool="gpt"))
+    reject(row(1, tool="gpt", effort="high"), catalog)
+    reject(row(1, tool="gpt", model="missing"), catalog)
+    reject(row(1, tool="gpt", model="test-gpt", effort="low"), catalog)
+    reject(row(1, tool="opencode", model="tiny"), {"opencode": [{"id": "tiny", "efforts": []}]})
+    sentence = "Use gpt (model test-gpt, effort high)."
+    job = Mock(req={"builder": {"choices": [sentence]}, "op": ":builder"})
+    for use in (True, False):
+        builder = Builder(job)
+        builder.available = catalog
+        assert "test-gpt" in builder.prompt(sentence)
+        if use:
+            builder.feed(row(1, tool="gpt", model="test-gpt", effort="high", edit=True))
+            assert "(model test-gpt, effort high, can edit)" in builder.source()
+        else:
+            builder.feed(row(1, tool="gpt"))
+            try:
+                builder.source()
+            except ValueError as error:
+                assert "Missing selected" in str(error)
+            else:
+                raise AssertionError("Silently dropped an explicit picker choice")
+
+    session = Session(job, Path.cwd())
+    opts = [dict(type="select", id="model", currentValue="old",
+                 options=[dict(value="old"), dict(value="selected")])]
+    session.controls.configure(opts)
+    session.call = AsyncMock(return_value={"configOptions": opts})
+    session.builder.config["model"] = "selected"
+    try:
+        await configure_designer(session, session.builder)
+    except ValueError as error:
+        assert "did not confirm model" in str(error)
+    else:
+        raise AssertionError("ACP did not apply the selected model")
+
+    # A legacy Braki binary or failed verification cannot reach run --stdio.
+    job.start = AsyncMock(return_value=Mock(returncode=1, communicate=AsyncMock(
+        return_value=(b"", b"Unsupported option"))))
+    try:
+        await harnesses(job)
+    except ValueError as error:
+        assert "braki harnesses" in str(error)
+    else:
+        raise AssertionError("Accepted unavailable discovery")
+    job.start.reset_mock()
+    job.req = {"op": ":run-draft", "source": 'run("Safe", "echo hello")'}
+    try:
+        await draft(job)
+    except ValueError as error:
+        assert "Unsupported option" in str(error)
+    else:
+        raise AssertionError("Started a run after failed verification")
+    assert job.start.await_count == 1 and job.start.call_args.args[0][-2:] == ["--plan", "--verify"]
+
+
 asyncio.run(check())
+asyncio.run(settings())
 print("Builder stream boundaries, prompt isolation, invalid stages and edit scopes passed.")

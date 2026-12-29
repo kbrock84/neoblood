@@ -13,6 +13,7 @@ import tempfile
 from controls import Controls
 from permissions import ToolCalls, describe, one_time_options, permission
 from builder import Builder, draft
+from builder_settings import configure_designer, confirmed_settings, harnesses
 from worktrees import requested_target
 from transcript import render, tool_event
 from review import parse_notes, review_prompt
@@ -109,7 +110,7 @@ class Session:
         self.context = False
         self.embedded = False
         self.reviewing = job.req.get("op") == ":review"
-        self.builder = Builder(job) if self.job.req.get("op") == ":builder" else None
+        self.builder = Builder(job) if self.job.req.get("op") in (":builder", ":builder-options") else None
         self.answer = ""
         self.streaming = ""
         self.updated = 0
@@ -217,7 +218,7 @@ class Session:
         method = msg["method"]
         valid = self.sid and p.get("sessionId") == self.sid
         if "id" not in msg:
-            if method == "session/update" and self.job.req.get("op") == ":chat":
+            if method == "session/update" and (self.job.req.get("op") == ":chat" or self.builder):
                 data = p.get("update", {})
                 kind = data.get("sessionUpdate")
                 if kind in ("available_commands_update", "config_option_update"):
@@ -352,7 +353,7 @@ class Session:
         ids = self.controls.selects.get("model", (None, None, {}))[2]
         if model:
             await self.controls.choose(self, "model", model)
-        elif ids and self.job.req["op"] != ":chat":
+        elif ids and not self.builder and self.job.req["op"] != ":chat":
             self.job.emit("/ Models")
             for identifier in list(ids)[:18]:
                 self.job.emit(identifier)
@@ -445,14 +446,21 @@ async def agent(job, inspection=None):
                 raise ValueError("Snapshot commands require an isolated session")
             text = text[len("@buffer "):]
             session.stage(r["source"])
+        if session.builder and r["op"] == ":builder":
+            session.builder.available = await harnesses(job)
         await job.start(args, cwd=directory, env=env)
         await asyncio.wait_for(session.connect(name, model), 60)
         if session.builder:
+            await configure_designer(session, session.builder)
+            if r["op"] == ":builder-options":
+                return
             await session.prompt(session.builder.prompt(text))
+            confirmed_settings(session.controls, session.builder.config)
             source = session.builder.source()
             await job.stop()
             job.proc = None
-            await draft(job, source)
+            if source:
+                await draft(job, source)
             return
         if session.reviewing:
             await asyncio.wait_for(session.prompt(text), 120)

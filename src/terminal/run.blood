@@ -127,8 +127,7 @@ pub fn draw_run(mut g: terminal.Grid,d: Desk,e: Editor,art: bool = false) {
     label(mut g,14,0,w-14,"AGENTS  /  BRAKI",TEXT,LINE)
     let bar = h-2
     fill(mut g,0,bar,w,1,LINE)
-    if !d.builder.provider.is_empty() { draw_builder_prompt(mut g,d,e); return }
-    if !d.tasks.is_empty() && d.tasks[d.selected].title == ":builder" { draw_builder(mut g,d,e,art); return }
+    if builder_selected(d) { draw_builder(mut g,d,e,art); return }
     if w >= 65 { label(mut g,w-34,0,34,"g Graph    t Timeline    e Editor",SOFT,LINE) }
     label(mut g,1,h-1,w-2,"b build   Esc editor  n next  r demo  t time  x cancel  hjkl select  w run saved .braki",SOFT,PANEL)
     if d.tasks.is_empty() {
@@ -147,6 +146,10 @@ pub fn draw_run(mut g: terminal.Grid,d: Desk,e: Editor,art: bool = false) {
         return
     }
     let t = d.tasks[d.selected]
+    if t.done && t.title == ":parallel" && t.builder.previous > 0 {
+        fill(mut g,0,h-1,w,1,PANEL)
+        label(mut g,1,h-1,w-2,"i refine draft   b build   Esc editor   n next   t time   hjkl select",SOFT,PANEL)
+    }
     let total = t.branches.len()
     let done = 0u64
     let live = 0u64

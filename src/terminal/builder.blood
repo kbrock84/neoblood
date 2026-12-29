@@ -1,44 +1,15 @@
 namespace neoblood
 
-pub fn draw_builder_prompt(mut g: terminal.Grid,d: Desk,e: Editor) {
-    let w = g.cols
-    let h = g.rows
-    let width = std.num.min(90u64,w-4)
-    let x = (w-width)/2
-    let top = if h >= 20 { (h-12)/2 } else { 2u64 }
-    let rows = std.num.min(5u64,h-top-5)
-    let draft = d.builder.prompt
-    let revise = !d.builder.prior.is_empty()
-    let title = if revise { "What should change?" } else { "Describe a workflow" }
-    label(mut g,14,0,w-14,"BRAKI  /  BUILDER",TEXT,LINE)
-    label(mut g,x,top,width,title,TEXT,PANEL)
-    fill(mut g,x,top+1,width,1,LINE)
-    label(mut g,x,top+1,width," ◆  ${d.builder.provider}   /   ACP",ROSE,LINE)
-    fill(mut g,x,top+2,width,rows,BASE)
-    paint_code(mut g,draft,.{code:width,body:rows},x,top+1,true,draft.row)
-    if h >= 20 {
-        let y = top+rows+3
-        let sample = builder_example(revise)
-        label(mut g,x,y,width,"Tab   $sample",SOFT,PANEL)
-        if h >= 25 {
-            label(mut g,x,y+2,width,"01  DESCRIBE        02  REVIEW THE GRAPH        03  APPROVE EACH STEP",ROSE,PANEL)
-        }
-    }
-    let mode = if draft.insert { "  INSERT  " } else { "  NORMAL  " }
-    label(mut g,0,h-2,10,mode,BASE,if draft.insert { CRIMSON } else { MINT })
-    let hint = if !draft.command.is_empty() { draft.command.clone() } else if draft.insert { "Enter build   Esc normal   Tab example" } else { "Enter build   i edit   Esc back" }
-    label(mut g,12,h-2,w-12,hint,TEXT,LINE)
-    let context = if revise { "Sends your request and this draft. The previous version stays in the workspace." }
-        else { "Only your request goes to the agent. Review the plan before running it." }
-    label(mut g,1,h-1,w-2,if e.note.is_empty() { context } else { e.note },if e.note.is_empty() { SOFT } else { GOLD },PANEL)
+// Keep the prompt outside both the graphics placement and the text graph.
+pub fn builder_rows(h: u64) -> u64 {
+    if h >= 32 { 3u64 } else if h >= 16 { 2u64 } else { 1u64 }
 }
 
-priv fn builder_lines(mut g: terminal.Grid,x: u64,y: u64,width: u64,count: u64,text: str) {
-    let lines = wrap(text.replace("\n"," "),width+4,g.width_method)
-    for i in 0..std.num.min(lines.len(),count) { label(mut g,x,y+i,width,lines[i],TEXT,PANEL) }
+pub fn builder_bottom(h: u64) -> u64 {
+    let details = if h >= 32 { 5u64 } else if h >= 18 { 4u64 } else if h >= 12 { 2u64 } else { 1u64 }
+    h-builder_rows(h)-3-details
 }
 
-// Compact screens keep the selected step visible without showing invented timing.
 priv fn builder_list(mut g: terminal.Grid,t: Task,bottom: u64) {
     let n = bottom-4
     let skip = std.num.max(n,t.cursor+1)-n
@@ -55,43 +26,114 @@ priv fn builder_list(mut g: terminal.Grid,t: Task,bottom: u64) {
     }
 }
 
+priv fn builder_transcript(mut g: terminal.Grid,t: Task,x: u64,y: u64,width: u64,height: u64) {
+    let lines: Vec<str> = []
+    let history = t.builder.config.history
+    let skip = if height <= 5 && !t.builder.conversation { history.len() } else { 0u64 }
+    for j in skip..history.len() {
+        lines.push("You  ${history[j].user}")
+        lines.push("Agent  ${history[j].assistant}")
+    }
+    if !t.goal.is_empty() { lines.push("You  ${t.goal}") }
+    let response = builder_answer(t)
+    if !response.is_empty() { lines.push("Agent  $response") }
+    if t.done && t.state != "done" && !t.log.is_empty() { lines.push(t.log[t.log.len()-1].clone()) }
+    let rows: Vec<str> = []
+    for line in lines {
+        for part in wrap(line.replace("\n"," "),width+4,g.width_method,true) { rows.push(part.clone()) }
+    }
+    let start = std.num.max(rows.len(),height)-height
+    start -= std.num.min(start,t.builder.scroll)
+    for j in start..std.num.min(rows.len(),start+height) {
+        let tone = if rows[j].starts_with("You  ") { ROSE } else if rows[j].starts_with("! ") { GOLD } else { TEXT }
+        label(mut g,x,y+j-start,width,rows[j],tone,PANEL)
+    }
+}
+
+priv fn builder_composer(mut g: terminal.Grid,d: Desk,top: u64) {
+    let t = d.tasks[d.selected]
+    let focused = t.builder.focused
+    let draft = t.draft
+    let title = if t.state == "new" || (t.done && t.state != "done" && t.prior.is_empty()) { "Describe a workflow" }
+        else if !t.done { "Draft a follow-up" } else if built(t) { "What should change?" } else { "Reply to the agent" }
+    let mode = if !focused { "i CHAT" } else if draft.insert { "INSERT" } else { "NORMAL" }
+    let tone = if !focused { ROSE } else if draft.insert { CRIMSON } else { MINT }
+    fill(mut g,0,top,g.cols,g.rows-top-2,BASE)
+    fill(mut g,0,top,g.cols,1,LINE)
+    label(mut g,0,top,10,"  $mode  ",BASE,tone)
+    label(mut g,11,top,21,title,TEXT,LINE)
+    let config = t.builder.config
+    let model = if config.model.is_empty() { "default" } else { config.model.clone() }
+    let effort = if config.effort.is_empty() { "default" } else { config.effort.clone() }
+    if g.cols >= 48 { label(mut g,32,top,g.cols-32,"Next   $model  /  effort $effort",SOFT,LINE) }
+    if d.draft_layout.rows.is_empty() {
+        paint_code(mut g,draft,.{code:g.cols,body:builder_rows(g.rows)},0,top,focused,draft.row)
+    } else { draw_draft(mut g,d.draft_layout,0,top+1,g.cols) }
+    if !focused { terminal.hide_cursor(mut g) }
+}
+
 pub fn draw_builder(mut g: terminal.Grid,d: Desk,e: Editor,art: bool) {
     let w = g.cols
     let h = g.rows
     let bar = h-2
     let t = d.tasks[d.selected]
     let ready = built(t)
-    let n = t.branches.len()
-    let bottom = if h >= 18 { h-7 } else { h-5 }
-    let stage = if n > 0 { t.branches[n-1].stage+1 } else { 0u64 }
-    let state = if ready { "Plan ready" } else if !t.done { "Building" } else { t.state.clone() }
+    let new = t.state == "new"
+    let failed = t.done && !ready && !new && t.state != "done"
+    let top = h-builder_rows(h)-3
+    let bottom = builder_bottom(h)
+    let state = if ready { "Plan ready" } else if !t.done { "Building" }
+        else if new { "New workflow" } else if !failed { "Agent reply" } else { t.state.clone() }
     label(mut g,14,0,w-14,"BRAKI  /  BUILDER",TEXT,LINE)
-    if w >= 66 { label(mut g,w-32,0,32,"b New    n Next    Esc Editor",SOFT,LINE) }
-    label(mut g,2,2,w-4,"$state   /   ${t.provider}   /   draft ${t.id}",if ready { MINT } else { ROSE },PANEL)
-    if w >= 70 { label(mut g,w-26,2,25,"STAGES $stage   /   STEPS $n",TEXT,PANEL) }
-    if n > 0 {
-        if w >= 108 && h >= 28 {
+    if w >= 82 { label(mut g,w-48,0,48,"m Model  f Effort  v Harnesses  b New  n Next",SOFT,LINE) }
+    let actual = if t.builder.active.is_empty() { "" } else { "   /   ${t.builder.active}" }
+    label(mut g,2,1,w-4,"$state   /   ${t.provider}$actual",if ready { MINT } else { ROSE },PANEL)
+    let previous = if t.builder.previous > 0 { "    p Previous plan #${t.builder.previous}" } else { "" }
+    let count = t.builder.turn
+    let status = if new { "Private ACP session   /   No buffer attached" }
+        else { "Turn $count   /   Draft #${t.id}$previous" }
+    label(mut g,2,2,w-4,status,SOFT,PANEL)
+    if !t.done && w >= 55 { draw_beat(mut g,d,w-10,2) }
+    if new {
+        if h >= 13 {
+            label(mut g,2,4,w-4,"Tab   ${builder_example(false)}",TEXT,PANEL)
+            label(mut g,2,5,w-4,"Ask a question or describe a plan. Review each step before it runs.",SOFT,PANEL)
+        }
+    } else if t.branches.is_empty() || t.builder.conversation {
+        builder_transcript(mut g,t,2,3,w-4,top-3)
+    } else {
+        if w >= 108 && h >= 32 {
             if !art { run_graph(mut g,t,bottom) }
         } else { builder_list(mut g,t,bottom) }
         let b = t.branches[t.cursor]
-        let span = if w >= 110 && h >= 18 { w/2-3 } else { w-4 }
-        label(mut g,2,bottom,span,"${b.name}  /  ${b.tool}",GOLD,PANEL)
-        builder_lines(mut g,2,bottom+1,span,bar-bottom-1,b.output)
-        if span < w-4 {
-            label(mut g,w/2+1,bottom,span,"REQUEST",ROSE,PANEL)
-            builder_lines(mut g,w/2+1,bottom+1,span,bar-bottom-1,t.goal)
+        let split = w >= 88 && top-bottom >= 4
+        if !split {
+            let reply = builder_answer(t)
+            let recent = if reply.is_empty() { "You  ${t.goal}" } else { "Agent  $reply" }
+            label(mut g,2,3,w-4,recent.replace("\n"," "),TEXT,PANEL)
         }
-    } else if h >= 14 {
-        label(mut g,2,4,w-4,"REQUEST",ROSE,PANEL)
-        builder_lines(mut g,2,5,w-4,3,t.goal)
+        let span = if split { w/2-3 } else { w-4 }
+        label(mut g,2,bottom,span,"${b.name}  /  ${b.tool}",GOLD,PANEL)
+        let lines = wrap(b.output,span+4,g.width_method,true)
+        for j in 0..std.num.min(top-bottom-1,lines.len()) { label(mut g,2,bottom+1+j,span,lines[j],TEXT,PANEL) }
+        if split { builder_transcript(mut g,t,w/2+1,bottom,span,top-bottom) }
     }
+    builder_composer(mut g,d,top)
     let message = if !e.note.is_empty() { e.note.clone() }
         else if ready { "Checked by Braki   /   No steps executed" }
+        else if new { "Esc then :model or :effort to configure the designer" }
+        else if t.done && !failed { "No graph change   /   i reply" }
         else if !t.log.is_empty() { t.log[t.log.len()-1].clone() }
-        else { "Connecting to ACP" }
-    label(mut g,1,bar,w-2,message,if ready { MINT } else { GOLD },LINE)
-    if !t.done && w >= 55 { draw_beat(mut g,d,w-10,bar) }
-    let keys = if ready { "r run draft   e edit copy   i revise   hjkl inspect   w run saved   b new   n next   Esc editor" }
-        else if !t.done { "x cancel   hjkl inspect   Esc editor" } else { "i retry   b new   n next   Esc editor" }
+        else { "Checking harnesses and ACP settings" }
+    label(mut g,1,bar,w-2,message,if ready && e.note.is_empty() { MINT } else { GOLD },LINE)
+    let keys = if builder_focused(d) {
+        if !t.draft.command.is_empty() { t.draft.command.clone() }
+        else if t.draft.insert { "Enter send   Ctrl-O newline   Esc normal   Tab example   Ctrl-G chat   Ctrl-H review" }
+        else { "Enter send   i edit   Esc review   :model   :effort   :harnesses" }
+    } else if t.builder.conversation { "c graph   PgUp/PgDn scroll   i reply   Esc editor" }
+        else if ready { "i revise   c chat   r run draft   e edit copy   hjkl inspect   w run saved   Esc editor" }
+        else if !t.done { "i follow-up   x cancel   c chat   hjkl inspect   Esc editor" }
+        else if failed { "i retry   c chat   b new   n next   Esc editor" }
+        else { "i reply   m model   f effort   n next   Esc editor" }
     label(mut g,1,h-1,w-2,keys,SOFT,PANEL)
 }

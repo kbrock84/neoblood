@@ -17,19 +17,64 @@ def peer():
         print(json.dumps(dict(jsonrpc="2.0", method="session/update",
                               params=dict(sessionId="local", update=update))), flush=True)
 
-    def step(stage, key, name, tool, text):
-        line = json.dumps(dict(stage=stage, id=key, name=name, tool=tool, text=text)) + "\n"
+    def step(stage, key, name, tool, text, **options):
+        line = json.dumps(dict(stage=stage, id=key, name=name, tool=tool, text=text, **options)) + "\n"
         chunk(line[:9])
         chunk(line[9:])
 
     reply(json.loads(input()), protocolVersion=1, agentCapabilities={})
     req = json.loads(input())
     assert Path(req["params"]["cwd"]).resolve() == Path.cwd().resolve() != Path.home().resolve()
-    reply(req, sessionId="local")
-    req = json.loads(input())
+    model, effort = "fast", "low"
+
+    def options():
+        models = ["fast"] if (Path.home() / "unavailable").exists() else ["fast", "deliberate"]
+        rows = [dict(type="select", id="model", currentValue=model,
+                     options=[dict(value=choice) for choice in models])]
+        if model == "deliberate":
+            rows.append(dict(type="select", id="depth", category="thought_level", currentValue=effort,
+                             options=[dict(value="low"), dict(value="high")]))
+        return rows
+
+    reply(req, sessionId="local", configOptions=options())
+    while (line := sys.stdin.readline()):
+        req = json.loads(line)
+        if req["method"] != "session/set_config_option":
+            break
+        params = req["params"]
+        if params["configId"] == "model":
+            model = params["value"]
+        else:
+            assert params["configId"] == "depth" and model == "deliberate"
+            effort = params["value"]
+        reply(req, configOptions=options())
+    else:
+        return
+    assert req["method"] == "session/prompt"
     prompt = req["params"]["prompt"][0]["text"]
     assert "private buffer" not in prompt
-    if prompt.endswith("rework"):
+    assert "test/model" in prompt
+    if (Path.home() / "unavailable").exists():
+        (Path.home() / "unexpected-prompt").touch()
+    if model == "deliberate":
+        assert effort == "high"
+        if prompt.endswith("explain\nthis flow"):
+            chunk(json.dumps({"message": "Which files should I review?"}))
+        elif prompt.endswith("Use opencode (model test/model, effort high)."):
+            assert "Which files should I review?" in prompt and "changed files" in prompt
+            chunk(json.dumps({"message": "I added a read-only review."}) + "\n")
+            step(1, "read", "Check edits", "opencode", "Review changes", model="test/model", effort="high")
+            while not (Path.home() / "finish-turn").exists():
+                sleep(.04)
+        elif prompt.endswith("try a bad step"):
+            assert 'opencode("Check edits"' in prompt
+            step(1, "bad", "Bad step", "gpt", "Review changes", model="unlisted")
+        else:
+            assert prompt.endswith("keep the review")
+            assert 'opencode("Check edits"' in prompt and "Which files should I review?" in prompt
+            assert "I added a read-only review." in prompt and "try a bad step" not in prompt
+            step(1, "read", "Revised review", "opencode", "Review diff", model="test/model", effort="high")
+    elif prompt.endswith("rework"):
         assert 'opencode("Review"' in prompt and "Previous draft:" in prompt
         step(1, "save", "Record result", "run", "touch marker")
     elif prompt.endswith("invalid"):
@@ -158,6 +203,89 @@ def check(root):
         tm("kill-server")
 
 
+def dialogue(root):
+    tm("new-session", "-d", "-x", "120", "-y", "32",
+       f"HOME={quote(str(root))} {quote(str(repo / 'neoblood'))} note.txt; echo CLOSED; sleep 4")
+    try:
+        expect("private buffer")
+        send("Space", "wb")
+        choose()
+        send("explain", "C-o", "this flow", "Escape")
+        expect("NORMAL", "explain", "this flow")
+        send(":model", "Enter")
+        expect("BUILDER MODELS", "deliberate", "Provider default")
+        send("deliberate", "Enter")
+        expect("Next   deliberate", "this flow")
+        send(":effort", "Enter")
+        expect("BUILDER EFFORT", "low", "high")
+        send("high", "Enter")
+        expect("effort high", "this flow")
+        send("Enter")
+        expect("Agent reply", "Which files should I review?", "deliberate / high", "i reply")
+        send("r")
+        expect("Agent reply", absent="Start project workflow")
+        send("ichanged files", "Escape")
+        expect("NORMAL", "changed files")
+        send(":harnesses", "Enter")
+        expect("WORKFLOW HARNESSES", "test/model, effort high")
+        send("high", "Enter")
+        expect("changed files Use opencode", "INSERT")
+        send("Enter")
+        expect("Building", "Check edits", "I added a read-only review.", "i follow-up")
+        send("itry a bad step", "Enter")
+        expect("message kept", "try a bad step", "INSERT")
+        send("C-g")
+        expect("Which files should I review?", "I added a read-only review.", "try a bad step")
+        send("C-g")
+        (root / "finish-turn").touch()
+        expect("Plan ready", "test/model / high", "try a bad step", "INSERT")
+        send("Enter")
+        expect("Choose a catalog model", "i retry", "Previous plan")
+        send("r")
+        expect("i retry", absent="Start project workflow")
+        send("p")
+        expect("Plan ready", "Check edits")
+        send("n")
+        expect("Choose a catalog model")
+        (root / "unavailable").touch()
+        send("i", "Escape")
+        expect("NORMAL", "try a bad step")
+        send("dd", "ikeep the review", "Enter")
+        expect("Model unavailable", "i retry")
+        assert not (root / "unexpected-prompt").exists()
+        (root / "unavailable").unlink()
+        send("i")
+        expect("INSERT", "keep the review")
+        send("Enter")
+        expect("Plan ready", "Revised review", "test/model / high")
+        send("c")
+        expect("Which files should I review?", "changed files", "I added a read-only review.", "keep the review")
+        send("c", "r")
+        expect("Start project workflow")
+        send("y", "Enter")
+        expect("opencode@test/model", "effort high", "Review diff")
+        send("d")
+        expect("Declined", "i refine draft")
+        send("i")
+        expect("What should change?", "INSERT", "Revised review")
+        send("Escape")
+        expect("NORMAL", "Revised review")
+        send("Escape")
+        expect("i revise")
+        catalog = root / "catalog/models.json"
+        contents = catalog.read_text()
+        catalog.write_text("{}")
+        send("r")
+        expect("Braki /", "i refine draft", absent="Start project workflow")
+        catalog.write_text(contents)
+        send("Escape")
+        expect("NORMAL")
+        send(":qa!", "Enter")
+        expect("CLOSED")
+    finally:
+        tm("kill-server")
+
+
 def graphics(root):
     from graphics_pty import frames, session, wait_for
 
@@ -184,6 +312,21 @@ def graphics(root):
 
 with TemporaryDirectory(prefix="nb-builder-ui-") as tmp:
     extensions.root = Path(tmp)
+    root = extensions.root
+    os.environ["PATH"] = str(root) + os.pathsep + os.environ["PATH"]
+    os.environ["BRAKI_HOME"] = str(root / "catalog")
+    (root / "catalog").mkdir()
+    (root / "catalog/models.json").write_text(json.dumps({"opencode": [{"id": "test/model", "efforts": ["high"]}]}))
+    for name in ("opencode", "claude", "codex", "grok"):
+        tool = root / name
+        tool.write_text(f"""#!/bin/sh
+if [ "$1" = --version ]; then echo '{name} v2.6.7'; exit 0; fi
+touch "$HOME/agent-started"
+exit 13
+""")
+        tool.chmod(0o755)
     check(extensions.root)
+    dialogue(root)
     graphics(extensions.root)
+    assert not (root / "agent-started").exists()
     print("Streaming builder, graph review, source, revision, approval, execution and retry passed.")
