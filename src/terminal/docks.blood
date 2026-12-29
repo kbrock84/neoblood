@@ -64,11 +64,6 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,layer: Pictu
     let w = g.cols
     let h = g.rows
     if w < 36 || h < 10 { paint(mut g,e,false); return }
-    if chat_zoomed(ws.desk) {
-        draw_desk(mut g,e,ws.desk,pixels)
-        draw_composer(mut g,ws.desk,ws.tree.label)
-        return
-    }
     if ws.desk.full {
         draw_run(mut g,ws.desk,e,layer.place.art == .Run)
         if !ws.picker.mode.is_empty() { draw_picker(mut g,ws.picker) }
@@ -83,6 +78,11 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,layer: Pictu
     if ws.viewer.open {
         terminal.hide_cursor(mut g)
         draw_files(mut g,ws.viewer)
+        return
+    }
+    if chat_zoomed(ws.desk) {
+        draw_desk(mut g,e,ws.desk,pixels)
+        draw_composer(mut g,ws.desk,ws.tree.label)
         return
     }
     let divided = divide_windows(ws,w,h)

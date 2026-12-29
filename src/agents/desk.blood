@@ -250,6 +250,11 @@ pub fn poll_desk(mut d: Desk,mut picker: Picker) -> bool needs { Adapter } {
     true
 }
 
+priv fn enqueue(mut d: Desk,req: Request) {
+    d.pending.push_str(std.json.encode(req))
+    d.pending.push_byte(10)
+}
+
 pub fn chat_control(mut d: Desk,cmd: str,from_chat: bool) -> bool {
     let zoom = cmd == ":chatzoom"
     if !zoom && cmd != ":autoapprove" && cmd != ":autoapprove on" && cmd != ":autoapprove off" { return false }
@@ -275,11 +280,6 @@ pub fn chat_control(mut d: Desk,cmd: str,from_chat: bool) -> bool {
     if d.tasks[i].state != "draft" { append_log(mut d.tasks[i],notice) }
     d.feedback = notice.clone()
     true
-}
-
-priv fn enqueue(mut d: Desk,req: Request) {
-    d.pending.push_str(std.json.encode(req))
-    d.pending.push_byte(10)
 }
 
 pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str,workflow: str = "") needs { Adapter } {
