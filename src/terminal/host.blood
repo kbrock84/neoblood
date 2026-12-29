@@ -11,6 +11,21 @@ priv fn partial_size(scr: terminal.Screen) -> bool {
         (bytes.len == i+2 || ((bytes[i+2] == '6' || bytes[i+2] == '4') && (bytes.len == i+3 || bytes[i+3] == ';')))
 }
 
+// Use one editor command path for chat and builder prompts, including parked worktrees.
+priv fn quit_from_prompt(mut hub: Hub,mut ws: Workspace,mut e: Editor) -> bool
+    needs { Adapter, Linux, std.sys.Fs, std.os.Libc } {
+    let i = ws.desk.selected
+    // Ctrl-L can leave the file in Insert. A refused quit
+    // returns focus there, where the next key is a command.
+    let _ = press(mut e,ESC)
+    e.command = std.mem.take(mut ws.desk.tasks[i].draft.command)
+    ws.desk.tasks[i].draft.edit = CommandEdit {}
+    let _ = press(mut ws.desk.tasks[i].draft,ESC)
+    ws.desk.composing = false
+    ws.win.dock = false
+    hub_key(mut hub,mut ws,mut e,ENTER)
+}
+
 // Linux host. An external Blood 0.0.19 package cannot provide the
 // terminal.HostSys service. Retain Screen's decoder, grid and diff encoder.
 pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) needs { std.sys.Tty, std.os.Libc, std.sys.Stdio, std.sys.Env, std.sys.Fs, Linux, Adapter } fails { std.sys.IoError } {
@@ -313,6 +328,12 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                     (code == BACKSPACE && mods == 0 && scr.keys.at > 0 && scr.rx.view_of()[scr.keys.at-1] == 8)
                 if ws.desk.full && ws.picker.mode.is_empty() {
                     if (!builder_focused(ws.desk) || code == ENTER) && kind == terminal.KEY_REPEAT && code != 'h' && code != 'j' && code != 'k' && code != 'l' { continue }
+                    if code == ENTER && mods == 0 && w >= 36 && h >= 10 && builder_focused(ws.desk) &&
+                        quits_all(ws.desk.tasks[ws.desk.selected].draft.command) {
+                        if !quit_from_prompt(mut hub,mut ws,mut e) { return }
+                        dirty = true
+                        continue
+                    }
                     if builder_selected(ws.desk) && left { workspace_run_key(mut ws,mut e,8) }
                     else if mods == terminal.MOD_CTRL && builder_selected(ws.desk) && (code == 'g' || code == 'o') {
                         workspace_run_key(mut ws,mut e,code-'a'+1)
@@ -362,16 +383,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                         continue
                     }
                     if w >= 36 && h >= 10 && code == ENTER && mods == 0 && kind != terminal.KEY_REPEAT && quits_all(ws.desk.tasks[ws.desk.selected].draft.command) {
-                        let i = ws.desk.selected
-                        // Ctrl-L can leave the file in Insert. A refused quit
-                        // returns focus there, where the next key is a command.
-                        let _ = press(mut e,ESC)
-                        e.command = std.mem.take(mut ws.desk.tasks[i].draft.command)
-                        ws.desk.tasks[i].draft.edit = CommandEdit {}
-                        let _ = press(mut ws.desk.tasks[i].draft,ESC)
-                        ws.desk.composing = false
-                        ws.win.dock = false
-                        if !hub_key(mut hub,mut ws,mut e,ENTER) { return }
+                        if !quit_from_prompt(mut hub,mut ws,mut e) { return }
                         dirty = true
                         continue
                     }

@@ -14,6 +14,16 @@ pub fn unsent_chat(d: Desk) -> bool {
     false
 }
 
+pub fn unsent_note(d: Desk,force: str) -> str {
+    for i in 0..d.tasks.len() {
+        if d.tasks[i].title == ":builder" && has_draft(d.tasks[i]) {
+            if d.full && d.selected == i { return "Unsent builder prompt / $force discard" }
+            return "Unsent builder prompt / Space af, n select, i resume"
+        }
+    }
+    "Unsent chat / Ctrl-L resume or $force discard"
+}
+
 // A conversation outlives its ACP process. Keep the visible chat selected,
 // even if another provider still has a live connection.
 pub fn focus_chat(mut d: Desk,mut p: Picker,review: bool = false) needs { Adapter } {

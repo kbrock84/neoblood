@@ -531,7 +531,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
         return true
     }
     if ws.tabs.is_empty() {
-        if !discard && unsent_chat(ws.desk) { e.note = "Unsent chat / Ctrl-L resume or :q! discard"; return true }
+        if !discard && unsent_chat(ws.desk) { e.note = unsent_note(ws.desk,":q!"); return true }
         return false
     }
     unlock(mut e)

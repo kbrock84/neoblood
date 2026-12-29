@@ -2,6 +2,8 @@
 
 [Back to Neoblood](../README.md#build-a-workflow-with-an-agent) · [Builder diagram](diagrams/builder.braki.svg) · [Diagram source](diagrams/builder.braki)
 
+Use **Ctrl-H** to leave the prompt and **i** to return. In Normal mode, `:q` protects unsent text and `:q!` discards the current prompt. The editor's `:qa` and `:wqa` also work here. Both keep unsent drafts open. From the editor, use **Space af** to reopen the workspace, **n** to cycle to the draft and **i** to resume.
+
 ## Designer and workflow models
 
 The **designer** is the ACP process you choose after **Space wb**. Its job is to answer questions and propose workflows. Configure ACP commands in `~/.config/neoblood/tools.json` under `agents`. With the prompt in Normal mode, use `:model` or `:effort`. The picker opens a private ACP session to read the advertised values without sending a prompt. Selecting a model clears the effort. Ask for effort again to see the new model’s choices. Select **Provider default** to clear a selection.

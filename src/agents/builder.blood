@@ -176,10 +176,20 @@ priv fn builder_input(mut ws: Workspace,mut e: Editor,k: u32) needs { Adapter, s
         if k != ENTER { let _ = dispatch(mut ws.desk.tasks[i].draft,k); return }
         let cmd = std.mem.take(mut ws.desk.tasks[i].draft.command)
         if cmd == ":q" || cmd == ":q!" {
+            if cmd == ":q" && has_draft(ws.desk.tasks[i]) {
+                e.note = "Unsent builder prompt / :q! discard"
+                return
+            }
             if ws.desk.tasks[i].state == "new" {
                 let _ = ws.desk.tasks.remove(i) ?? return
                 ws.desk.selected = i-std.num.min(i,1u64)
-            } else { ws.desk.tasks[i].builder.focused = false }
+            } else {
+                if cmd == ":q!" {
+                    ws.desk.tasks[i].draft = chat_draft()
+                    ws.desk.tasks[i].builder.config.choices.clear()
+                }
+                ws.desk.tasks[i].builder.focused = false
+            }
         } else if cmd == ":model" || cmd == ":effort" || cmd == ":harnesses" {
             builder_options(mut ws,cmd)
         } else { e.note = "Use :model, :effort, :harnesses or :q in this prompt" }

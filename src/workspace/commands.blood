@@ -120,7 +120,7 @@ pub fn all_buffers(mut ws: Workspace,mut e: Editor,cmd: str,root: str = "") -> b
         return true
     }
     if !quit { e.note = "Saved all"; return true }
-    if unsent_chat(ws.desk) { e.note = "Unsent chat / Ctrl-L resume or :qa! discard"; return true }
+    if unsent_chat(ws.desk) { e.note = unsent_note(ws.desk,":qa!"); return true }
     false
 }
 
