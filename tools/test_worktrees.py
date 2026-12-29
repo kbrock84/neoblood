@@ -268,7 +268,22 @@ def files():
         step("main/new-tree", "Space", "pw")
         send("Escape")
         expect("Created new-tree", absent="WORKTREES")
-        step("CLOSED", ":qa", "Enter")
+        # Two relative names in different workspaces must not alias. Block a
+        # stale parked write and retry without switching away from the editor.
+        step("initial1", ":e readme.txt", "Enter")
+        send("A-main", "Escape")
+        expect("NORMAL", "initial1-main", "Modified")
+        step("side2", "Space", "pp")
+        send("A-side", "Escape")
+        expect("NORMAL", "side2-side", "Modified")
+        (a / "readme.txt").write_text("external\n")
+        step("File changed on disk", ":wqa", "Enter")
+        assert (a / "readme.txt").read_text() == "external\n"
+        assert (b / "readme.txt").read_text() == "side2\n"
+        (a / "readme.txt").write_text("initial1\n")
+        step("CLOSED", ":wqa", "Enter")
+        assert (a / "readme.txt").read_text() == "initial1-main\n"
+        assert (b / "readme.txt").read_text() == "side2-side\n"
     finally:
         tm("kill-server")
 
@@ -299,8 +314,8 @@ def sessions():
         step("Enter send", "next", "Escape")
         step("echo next", "Enter")
         # A visible message chunk can precede the end of the ACP turn.
-        expect("/  ready")
-        step("CLOSED", "C-h", ":qa", "Enter")
+        expect("/  ready", "Enter send")
+        step("CLOSED", ":qa", "Enter")
     finally:
         tm("kill-server")
     log = events.read_text().splitlines()
