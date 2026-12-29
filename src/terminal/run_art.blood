@@ -232,7 +232,7 @@ pub fn Pictures.run_frame(mut layer: Pictures,p: Placement,d: Desk,now: u64,dirt
     let fresh = layer.place != p
     let paint = fresh
     if dirty || fresh {
-        let stamp = graph_stamp(d)
+        let stamp = if d.pull.open {pull_stamp(d.pull)} else {graph_stamp(d)}
         paint = fresh || stamp != layer.run.stamp
         layer.run.stamp = stamp.clone()
     }
@@ -249,7 +249,11 @@ pub fn Pictures.run_frame(mut layer: Pictures,p: Placement,d: Desk,now: u64,dirt
     layer.canvas.patch = render.blood.rect(0.0,0.0,0.0,0.0)
     if paint {
         layer.run.active.clear()
-        if d.tasks.is_empty() {
+        if d.pull.open {
+            let steps=pull_graph(d.pull,p.h)
+            let focus=if d.pull.mode=="Areas" {1+d.pull.link%((p.h-2)/4)} else {steps[0].index}
+            paint_graph(mut layer.canvas,mut layer.run,steps,focus)
+        } else if d.tasks.is_empty() {
             paint_graph(mut layer.canvas,mut layer.run,preview_steps(),20)
         } else {
             let t = d.tasks[d.selected]

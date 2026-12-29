@@ -346,7 +346,13 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             let provider = choice.key.clone()
             let after = ws.picker.after.clone()
             let review = ws.picker.review
-            if after == ":history" {
+            if after == ":pr-agent" {
+                ws.picker = Picker {}
+                ws.desk.pull.provider = provider
+                return true
+            }
+            if after == ":history" || after == ":pr-chat" {
+                if after == ":pr-chat" { ws.desk.pull.open = false }
                 let item = std.mem.take(mut ws.picker.snapshot) ?? return true
                 ws.picker = Picker {}
                 let next = ws.desk.next
@@ -409,6 +415,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             return true
         }
         if tree_command(mut ws,mut e,cmd) { return true }
+        if cmd == ":pr" || cmd.starts_with(":pr ") { ws.win.dock=false; open_pull(mut ws.desk,cmd); return true }
         if cmd == ":builder" { pick_builder(mut ws); return true }
         if cmd == ":tools" { tools_picker(mut ws,false); return true }
         if context_action(cmd) { context_picker(mut ws,mut e,cmd); return true }

@@ -1,0 +1,249 @@
+namespace neoblood
+
+@derive(std.Json)
+pub struct ReviewHop { path:str, line:u64, side:str, label:str }
+
+@derive(std.Json)
+pub struct ReviewCard {
+    key:str, kind:str, title:str, detail:str, body:str, path:str
+    side:str, line:u64, links:Vec<ReviewHop>, added:u64, removed:u64, outdated:bool
+}
+
+@derive(std.Json)
+pub struct ReviewQuery {
+    ref:str="", head:str="", body:str="", path:str="", line:u64=0, side:str="RIGHT"
+}
+
+@derive(std.Default)
+pub struct ReviewSet {
+    title:str="", ref:str="", head:str="", status:str=""
+    cards:Vec<ReviewCard> = []
+}
+
+pub struct Pull {
+    open:bool=false, request:u64=0, op:str="", status:str="", consent_visible:bool=false
+    data:ReviewSet=ReviewSet {}, loading:ReviewSet=ReviewSet {}
+    mode:str="Open", rows:Vec<u64> = [], index:u64=0, link:u64=0, scroll:u64=0
+    input:str="", typing:bool=false, provider:str="", detail:bool=false
+    patch:GitView=GitView {}, filename:str="", side:str="RIGHT"
+}
+
+priv fn pull_section(mut p:Pull,kind:str) {
+    p.mode=kind.clone()
+    p.index=0
+    p.link=0
+    p.scroll=0
+    p.detail=false
+    p.rows.clear()
+    for i in 0..p.data.cards.len() {
+        if p.data.cards[i].kind==kind {p.rows.push(i)}
+    }
+}
+
+pub fn pull_reply(mut p:Pull,r:Reply) {
+    if r.tag=="error" || r.tag=="cancelled" || r.tag=="done" {
+        if r.tag!="done" {p.status=r.text.clone()}
+        p.request=0
+        p.loading=ReviewSet {}
+    } else if r.tag=="pr_begin" {
+        p.loading=ReviewSet {title:r.text.clone(),ref:r.before.clone(),head:r.after.clone()}
+    } else if r.tag=="pr_item" {
+        let item=std.json.decode<ReviewCard>(r.before) ?? {p.request=0;p.status="Invalid review item";return}
+        p.loading.cards.push(move item)
+    } else if r.tag=="pr_end" {
+        let previous=p.index
+        p.data=std.mem.take(mut p.loading)
+        p.data.status=r.text.clone()
+        let kind=if p.data.head.is_empty() {"Open"} else if p.op=="agent" {"Tour"}
+            else if p.op=="note" {"Drafts"} else if p.op=="toggle" {p.mode.clone()} else {"Map"}
+        pull_section(mut p,kind)
+        if !p.rows.is_empty() {
+            if p.op=="toggle" {p.index=std.num.min(previous,p.rows.len()-1)}
+            if p.op=="note" {p.index=p.rows.len()-1}
+        }
+        p.patch=GitView {split:p.patch.split}
+        p.status=""
+        p.typing=false
+        p.input.clear()
+    } else if r.tag=="pr_diff" {
+        let lines=std.json.decode<Vec<DiffLine>>(r.before) ?? {p.status="Invalid patch";return}
+        p.filename=r.text.clone()
+        p.side=r.after.clone()
+        let split=p.patch.split
+        p.patch=GitView {open:true,split,lines:move lines}
+        layout_diff(mut p.patch,split)
+        for i in 0..p.patch.rows.len() {
+            let row=p.patch.rows[i]
+            let line=p.patch.lines[row.index]
+            if line.kind=="hunk" || r.at==0 {continue}
+            if (p.side=="LEFT" && row.side!=2 && line.a==r.at) ||
+                (p.side=="RIGHT" && row.side!=1 && line.b==r.at) {p.patch.cursor=i;break}
+        }
+        p.status=""
+    }
+}
+
+priv fn request_pull(mut d:Desk,op:str,move q:ReviewQuery) needs {Adapter} {
+    if d.pull.request!=0 {return}
+    q.ref=d.pull.data.ref.clone()
+    q.head=d.pull.data.head.clone()
+    if !connect_worker(mut d) || d.pending.len()>1048576 {d.pull.status="Review unavailable";return}
+    let id=d.next
+    d.next+=1
+    d.pull.request=id
+    d.pull.op=op.clone()
+    d.pull.status=if op=="load" {"Reading GitHub..."} else if op=="agent" {"Building walkthrough..."} else {"Opening..."}
+    enqueue(mut d,.{id,op:":pr",arg:op.clone(),path:"",source:std.json.encode(q),rev:0,at:0})
+}
+
+pub fn open_pull(mut d:Desk,cmd:str) needs {Adapter} {
+    d.pull.open=true
+    if cmd==":pr" && !d.pull.data.ref.is_empty() {return}
+    let target=if cmd==":pr" {"list"} else {cmd[4..cmd.len()].trim().clone()}
+    request_pull(mut d,"load",.{body:target})
+}
+
+pub fn pull_anchor(p:Pull)->ReviewQuery {
+    if p.patch.open && p.patch.cursor<p.patch.rows.len() {
+        let row=p.patch.rows[p.patch.cursor]
+        let line=p.patch.lines[row.index]
+        let old=row.side==1 || line.b==0 || (p.patch.split && p.side=="LEFT" && line.a!=0)
+        return ReviewQuery {path:p.filename.clone(),side:if old {"LEFT"} else {"RIGHT"},
+            line:if line.kind=="hunk" {0u64} else if old {line.a} else {line.b}}
+    }
+    if p.index>=p.rows.len() {return ReviewQuery {}}
+    let card=p.data.cards[p.rows[p.index]]
+    if card.outdated {return ReviewQuery {}}
+    ReviewQuery {path:card.path.clone(),side:card.side.clone(),line:card.line}
+}
+
+priv fn discuss(mut ws:Workspace) needs {Adapter} {
+    let p=ws.desk.pull
+    let item=p.data.cards[p.rows[p.index]]
+    let at=pull_anchor(p)
+    let text="PR ${p.data.ref} at ${p.data.head}\n${item.title}\n${item.path} ${item.side} L${item.line}\n${item.body}"
+    if !item.links.is_empty() {
+        let hop=item.links[p.link]
+        text.push("\n${hop.label} / ${hop.path} ${hop.side} L${hop.line}")
+    }
+    if p.patch.open {
+        text.push("\n${at.path} ${at.side} L${at.line}\n")
+        let i=p.patch.rows[p.patch.cursor].index
+        for j in i-std.num.min(i,6u64)..std.num.min(p.patch.lines.len(),i+7) {
+            let row=p.patch.lines[j]
+            if row.kind=="hunk" {text.push("${row.right}\n")}
+            else if row.kind=="context" {text.push("${row.b}  ${row.right}\n")}
+            else {
+                if row.a>0 {text.push("${row.a} -${row.left}\n")}
+                if row.b>0 {text.push("${row.b} +${row.right}\n")}
+            }
+        }
+    }
+    if text.len()>65536 {ws.desk.pull.status="Context over 64 KiB";return}
+    ws.picker=Picker {mode:"ACP PROVIDERS",after:":pr-chat",snapshot:.Some(.{name:p.data.ref.clone(),text})}
+    refresh_search(mut ws.desk,mut ws.picker)
+}
+
+pub fn pull_key(mut ws:Workspace,k:u32) needs {Adapter} {
+    if ws.desk.pull.request!=0 {
+        if (k==ESC || k=='q') && ws.desk.pull.op!="toggle" && ws.desk.pull.op!="note" {
+            let id=ws.desk.pull.request
+            cancel_search(mut ws.desk,id)
+            ws.desk.pull.request=0
+            ws.desk.pull.loading=ReviewSet {}
+            ws.desk.pull.status="Cancelled"
+        }
+        return
+    }
+    if !ws.desk.pull.provider.is_empty() {
+        let provider=std.mem.take(mut ws.desk.pull.provider)
+        if k=='y' && ws.desk.pull.consent_visible {request_pull(mut ws.desk,"agent",.{body:provider})}
+        ws.desk.pull.consent_visible=false
+        return
+    }
+    if ws.desk.pull.typing {
+        if k==ESC {ws.desk.pull.typing=false;ws.desk.pull.input.clear()}
+        else if k==ENTER {
+            let q=pull_anchor(ws.desk.pull)
+            q.body=ws.desk.pull.input.clone()
+            request_pull(mut ws.desk,"note",move q)
+        } else if ws.desk.pull.input.len()<4096 || k==127 || k==8 {edit_prompt(mut ws.desk.pull.input,k)}
+        return
+    }
+    ws.desk.pull.status=""
+    if k==ESC || k=='q' {
+        if ws.desk.pull.patch.open {ws.desk.pull.patch.open=false}
+        else if ws.desk.pull.detail {ws.desk.pull.detail=false;ws.desk.pull.scroll=0}
+        else {ws.desk.pull.open=false}
+        return
+    }
+    let p=ws.desk.pull
+    let n=p.rows.len()
+    if !p.data.head.is_empty() {
+        if k=='n' {ws.desk.pull.typing=true;return}
+        if k=='c' && n>0 {discuss(mut ws);return}
+    }
+    if p.patch.open {
+        if k==9 || k=='s' || k=='u' {
+            let split=k=='s' || (k==9 && !p.patch.split)
+            let at=pull_anchor(p)
+            ws.desk.pull.side=at.side.clone()
+            layout_diff(mut ws.desk.pull.patch,split)
+            if !split && at.side=="LEFT" && ws.desk.pull.patch.cursor>0 {
+                let cur=ws.desk.pull.patch.cursor
+                let row=ws.desk.pull.patch.rows[cur]
+                if row.side==2 {
+                    for i in 0..cur {
+                        if ws.desk.pull.patch.rows[i].index==row.index { ws.desk.pull.patch.cursor=i; break }
+                    }
+                }
+            }
+        } else {move_diff(mut ws.desk.pull.patch,k,ws.rows)}
+        return
+    }
+    if k=='r' || k=='p' {
+        let target=if k=='p' || p.data.ref.is_empty() {"list"} else {p.data.ref.clone()}
+        request_pull(mut ws.desk,"load",.{body:target})
+        return
+    }
+    if !p.data.head.is_empty() {
+        if k=='b' {pull_section(mut ws.desk.pull,"Areas");return}
+        if k=='m' {pull_section(mut ws.desk.pull,"Map");return}
+        if k=='i' {pull_section(mut ws.desk.pull,"Inbox");return}
+        if k=='t' {pull_section(mut ws.desk.pull,"Tour");return}
+        if k=='x' {pull_section(mut ws.desk.pull,"Hidden");return}
+        if k=='v' {pull_section(mut ws.desk.pull,"Drafts");return}
+        if k=='a' {
+            ws.picker=Picker {mode:"ACP PROVIDERS",after:":pr-agent"}
+            refresh_search(mut ws.desk,mut ws.picker)
+            return
+        }
+    }
+    if n==0 {return}
+    let item=p.data.cards[p.rows[p.index]]
+    if k=='d' && (p.mode=="Inbox" || p.mode=="Hidden") {
+        request_pull(mut ws.desk,"toggle",.{body:item.key.clone()})
+    } else if k==ENTER && p.mode=="Open" {
+        request_pull(mut ws.desk,"load",.{body:item.key.clone()})
+    } else if (k=='o' || (p.mode=="Areas" && k==ENTER)) && !item.links.is_empty() {
+        let hop=item.links[p.link]
+        request_pull(mut ws.desk,"diff",.{path:hop.path.clone(),line:hop.line,side:hop.side.clone()})
+    } else if k==ENTER && !item.path.is_empty() && !item.outdated {
+        let q=pull_anchor(p)
+        request_pull(mut ws.desk,"diff",move q)
+    } else if k==' ' || k==ENTER {
+        ws.desk.pull.detail=!p.detail
+        ws.desk.pull.scroll=0
+    } else if (k=='h' || k=='l') && !item.links.is_empty() {
+        let count=item.links.len()
+        ws.desk.pull.link=(p.link+if k=='h' {count-1} else {1u64})%count
+    } else if k=='J' || k=='K' || (p.detail && (k=='j' || k=='k')) {
+        if k=='J' || k=='j' {ws.desk.pull.scroll+=1}
+        else if p.scroll>0 {ws.desk.pull.scroll-=1}
+    } else if k=='j' || k=='k' || k=='g' || k=='G' {
+        let i=if k=='g' {0u64} else if k=='G' {n-1} else if k=='j' {(p.index+1)%n} else {(p.index+n-1)%n}
+        ws.desk.pull.index=i
+        ws.desk.pull.link=0
+        ws.desk.pull.scroll=0
+    }
+}

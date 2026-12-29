@@ -133,12 +133,15 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
             dirty = true
         }
         let pixels = display == .Pixels
-        let overlay = e.review.detail || ws.desk.diff.open || (e.hunt.game.level != 0 && (e.hunt.game.help || e.hunt.game.atlas || ws.split)) || ws.desk.show || ws.viewer.open || !ws.picker.mode.is_empty() || divide_windows(ws,w.to_u64(),h.to_u64())
+        let overlay = ws.desk.pull.open || e.review.detail || ws.desk.diff.open || (e.hunt.game.level != 0 && (e.hunt.game.help || e.hunt.game.atlas || ws.split)) || ws.desk.show || ws.viewer.open || !ws.picker.mode.is_empty() || divide_windows(ws,w.to_u64(),h.to_u64())
         let box = placement(page,e,w.to_u64(),h.to_u64())
         let art = if !overlay && (pixels || (display == .Cells && (box.art == .Mark || box.art == .Hunt))) { box } else { Placement {} }
-        if pixels && !e.review.detail && !ws.desk.diff.open && ws.picker.mode.is_empty() && !ws.viewer.open && ws.desk.show {
+        if pixels && !ws.desk.pull.open && !e.review.detail && !ws.desk.diff.open && ws.picker.mode.is_empty() && !ws.viewer.open && ws.desk.show {
             art = if ws.desk.full { run_picture(ws.desk,w.to_u64(),h.to_u64()) }
                 else { pulse(ws.desk,w.to_u64(),h.to_u64()) }
+        }
+        if pixels && ws.desk.pull.open && ws.picker.mode.is_empty() {
+            art=pull_picture(ws.desk.pull,w.to_u64(),h.to_u64())
         }
         if art.art == .Flow || art.art == .Pulse || art.art == .Run {
             let cell = if sixel { drawing_cell(wire,measured,metrics) } else if manual.w > 0 { manual } else { measured }
@@ -180,7 +183,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
             else { layer.advance(art,display,now) }
         let board = false
         let beat = page == .Edit && layer.motion == .Animate && w >= 40 && h >= 12 &&
-            !ws.desk.full && !ws.viewer.open && !e.review.detail && ws.picker.mode.is_empty() && !ws.desk.diff.open &&
+            !ws.desk.pull.open && !ws.desk.full && !ws.viewer.open && !e.review.detail && ws.picker.mode.is_empty() && !ws.desk.diff.open &&
             heartbeat(mut ws.desk,now)
         if dirty || (changed && !pixels) || resized {
             if e.hunt.game.level > 0 || layer.room.bounds.w > 0 {
@@ -202,7 +205,9 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
             if scr.present(frame) > 0 { std.sys.Stdio.write_out(scr.out)? }
             ws.desk.visible = 0
             ws.desk.visible_ask = 0
-            if !e.review.detail && !ws.desk.diff.open && !ws.viewer.open && ws.picker.mode.is_empty() && ws.desk.show && !ws.desk.tasks.is_empty() && w >= 36 && h >= 10 {
+            ws.desk.pull.consent_visible = ws.desk.pull.open && !ws.desk.pull.provider.is_empty() &&
+                ws.picker.mode.is_empty() && page == .Edit && w >= 36 && h >= 10
+            if !ws.desk.pull.open && !e.review.detail && !ws.desk.diff.open && !ws.viewer.open && ws.picker.mode.is_empty() && ws.desk.show && !ws.desk.tasks.is_empty() && w >= 36 && h >= 10 {
                 if ws.desk.full {
                     let t = ws.desk.tasks[ws.desk.selected]
                     if ws.desk.builder.provider.is_empty() && run_question_fits(t,scr.grid) { ws.desk.visible_ask = t.id }
@@ -282,6 +287,19 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                 continue
             }
             if ev is .Key { code, kind, mods, .. } && kind != terminal.KEY_RELEASE {
+                if ws.desk.pull.open && ws.picker.mode.is_empty() {
+                    let key=if code==terminal.KEY_DOWN {'j'} else if code==terminal.KEY_UP {'k'}
+                        else if code==terminal.KEY_LEFT {'h'} else if code==terminal.KEY_RIGHT {'l'}
+                        else if mods==terminal.MOD_CTRL && code=='c' {ESC} else {code}
+                    if w<36 || h<10 {
+                        if key==ESC {pull_key(mut ws,ESC)}
+                    } else if (mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER)==0 || key==ESC)
+                            && (kind!=terminal.KEY_REPEAT || ws.desk.pull.typing || key=='j' || key=='k') {
+                        pull_key(mut ws,key)
+                    }
+                    dirty=true
+                    continue
+                }
                 if ws.desk.full && ws.picker.mode.is_empty() {
                     if ws.desk.builder.provider.is_empty() && kind == terminal.KEY_REPEAT && code != 'h' && code != 'j' && code != 'k' && code != 'l' { continue }
                     if mods == terminal.MOD_CTRL && code == 'c' { workspace_run_key(mut ws,mut e,ESC) }
@@ -400,7 +418,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                     dirty = true
                     continue
                 }
-                if !e.review.detail && !ws.desk.diff.open && !ws.viewer.open && ws.picker.mode.is_empty() && mods & terminal.MOD_CTRL != 0 && code == 's' { let _ = execute(mut e, ":w") }
+                if !ws.desk.pull.open && !e.review.detail && !ws.desk.diff.open && !ws.viewer.open && ws.picker.mode.is_empty() && mods & terminal.MOD_CTRL != 0 && code == 's' { let _ = execute(mut e, ":w") }
                 if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) == 0 || (mods == terminal.MOD_CTRL && code == 'l') || (mods == terminal.MOD_CTRL && (code == 'i' || code == 'e' || code == 'y' || code == 'o' || code == 'r' || code == 'g' || code == 'p' || code == 'w' || code == 'd' || code == 'u' || code == 'f' || code == 'b') && !e.insert) {
                     if w < 36 || h < 10 {
                         if !ws.tabs.is_empty() || !hub.parked.is_empty() { continue }
@@ -430,6 +448,12 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                         }
                     }
                     if !hub_key(mut hub,mut ws,mut e,key) { return }
+                }
+            } else if ev is .Paste { span } && ws.desk.pull.open {
+                let text=std.text.from_utf8_slice(scr.rx.view_span(span)) ?? ""
+                if ws.desk.pull.typing && text.len()+ws.desk.pull.input.len()<=4096 && is_text(text) {
+                    ws.desk.pull.input.push(text.replace("\n"," "))
+                    dirty=true
                 }
             } else if ev is .Paste { span } && ws.desk.full && !ws.desk.builder.provider.is_empty() {
                 let pasted = std.text.from_utf8_slice(scr.rx.view_span(span)) ?? ""

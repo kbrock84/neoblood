@@ -64,6 +64,11 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,layer: Pictu
     let w = g.cols
     let h = g.rows
     if w < 36 || h < 10 { paint(mut g,e,false); return }
+    if ws.desk.pull.open {
+        draw_pull(mut g,ws.desk.pull,e,layer.place.art == .Run)
+        if !ws.picker.mode.is_empty() {draw_picker(mut g,ws.picker)}
+        return
+    }
     if ws.desk.full {
         draw_run(mut g,ws.desk,e,layer.place.art == .Run)
         if !ws.picker.mode.is_empty() { draw_picker(mut g,ws.picker) }

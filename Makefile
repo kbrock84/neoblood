@@ -91,6 +91,7 @@ smoke: build
 	$(PYTHON) tools/chat_context.py
 	$(PYTHON) tools/test_chat_return.py
 	$(PYTHON) tools/test_history.py
+	$(PYTHON) tools/test_pulls.py
 	$(PYTHON) tools/chat_feed.py
 	$(PYTHON) tools/line_review.py
 	$(PYTHON) tools/workflow_contract.py

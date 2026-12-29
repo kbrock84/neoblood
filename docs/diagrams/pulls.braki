@@ -1,0 +1,25 @@
+diagram[Neoblood   /   Pull request review](down dark)
+read = [GitHub via gh | PR files and all comment pages](round purple 254x78)
+data = [Review snapshot | PR identity and revision](round red 254x78)
+local = [Local inbox | Dismiss or restore comments](round teal 254x78)
+braki = [Braki change graph | Diff in, symbols and links out](round purple 254x78)
+areas = [Architecture and code | Browse areas and follow calls](round teal 254x78)
+consent = [Pick an ACP agent | Confirm patches and comments](round red 254x78)
+tour = [Guided tour | Check anchors and related files](round purple 254x78)
+patch = [Read-only patch | Old and new line numbers](round red 254x78)
+draft = [Local drafts | Notes on this revision](round teal 254x78)
+chat = [Discuss a change | Stage in chat before sending](round teal 254x78)
+grid(gap 48x60) {
+ ., {read}, .
+ ., {data}, .
+ {braki}, {local}, {consent}
+ {areas}, ., {tour}
+ ., {patch}, .
+ {draft}, ., {chat}
+}
+{read} > {data}
+{data} > {braki} > {areas} > {patch}
+{data} > {local} > {patch}
+{data} > {consent} > {tour} > {patch}
+{patch} -n> {draft}
+{patch} -c> {chat}

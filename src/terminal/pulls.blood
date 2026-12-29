@@ -1,0 +1,164 @@
+namespace neoblood
+
+priv fn pull_left(p:Pull,w:u64)->u64 {
+    if w<80 || p.detail {0u64} else {std.num.min(46u64,w/3)}
+}
+
+// Keep room for the two lines of each native SIXEL label plus panel margins.
+priv fn review_height(p:Pull,h:u64)->u64 {
+    if p.mode!="Areas" || h<32 {return 10}
+    let files=p.data.cards[p.rows[p.index]].links.len()
+    if h>=36 && files>=4 {18u64} else if files>=3 {14u64} else {10u64}
+}
+
+pub fn pull_picture(p:Pull,w:u64,h:u64)->Placement {
+    if w<106 || h<28 || p.detail || p.patch.open || p.index>=p.rows.len() {return .{}}
+    let card=p.data.cards[p.rows[p.index]]
+    if card.links.is_empty() {return .{}}
+    let x=pull_left(p,w)+2
+    .{art:.Run,x,y:9,w:w-x-2,h:review_height(p,h)}
+}
+
+pub fn pull_stamp(p:Pull)->str {
+    let card=p.data.cards[p.rows[p.index]]
+    let hop=card.links[p.link]
+    "pr/${p.data.head}/${p.mode}/${card.title}/${card.path}/${hop.label}/${hop.path}/${hop.side}/${hop.line}"
+}
+
+priv fn leaf(path:str)->str {
+    let words=path.split("/")
+    words[words.len()-1].clone()
+}
+
+pub fn pull_graph(p:Pull,rows:u64)->Vec<Branch> {
+    let card=p.data.cards[p.rows[p.index]]
+    let hop=card.links[p.link]
+    if p.mode=="Areas" {
+        let fan: Vec<Branch> = [Branch {index:0,stage:0,name:card.title.clone(),tool:card.detail.clone(),state:"preview"}]
+        let count=std.num.min((rows-2)/4,card.links.len())
+        let start=(p.link/count)*count
+        for j in 0..std.num.min(count,card.links.len()-start) {
+            let target=card.links[start+j]
+            fan.push(.{index:j+1,stage:1,name:leaf(target.path),tool:target.label.clone(),state:"preview"})
+        }
+        return fan
+    }
+    let incoming=hop.label.starts_with("used by")
+    let a=Branch {index:0,stage:0,name:leaf(card.path),tool:"Selected change",state:"preview"}
+    let note=if hop.line==0 {"Related file"} else {"${hop.side}  /  L${hop.line}"}
+    let b=Branch {index:1,stage:1,name:leaf(hop.path),tool:note,state:"preview"}
+    if incoming {
+        b.stage=0
+        a.stage=1
+        return [b,a]
+    }
+    [a,b]
+}
+
+priv fn pull_body(mut g:terminal.Grid,p:Pull,card:ReviewCard,x:u64,w:u64,h:u64,pixels:bool) {
+    let y=4u64
+    let tone=if p.mode=="Tour" {GOLD} else if p.mode=="Drafts" {MINT} else {ROSE}
+    label(mut g,x,y,w,"${card.title}   ${card.detail}",tone,BASE)
+    y+=1
+    if !card.path.is_empty() {
+        let at=if card.outdated {"OUTDATED  /  "} else if card.line>0 {"${card.side} L${card.line}  /  "} else {""}
+        label(mut g,x,y,w,"$at${card.path}",TEXT,BASE)
+        y+=1
+    }
+    if !card.links.is_empty() && !p.detail {
+        let hop=card.links[p.link]
+        label(mut g,x,y,w,"${p.link+1}/${card.links.len()}   ${hop.label}    h/l cycle   o follow",GOLD,BASE)
+        let to=if hop.line==0 {hop.path.clone()} else {"${hop.side} L${hop.line}  ${hop.path}"}
+        let arrow=if hop.label.starts_with("used by") {"◀──"} else {"└─▶"}
+        label(mut g,x,y+1,w,"  $arrow  $to",MINT,BASE)
+        y+=3
+        if pixels {y=10+review_height(p,h)}
+    }
+    if p.mode=="Map" || p.mode=="Areas" {
+        let total=card.added+card.removed
+        let bars=std.num.min(32u64,w-18)
+        let green=if total>0 {bars*card.added/total} else {0u64}
+        if total>0 {
+            fill(mut g,x,y,green,1,0x287758)
+            fill(mut g,x+green,y,bars-green,1,0x932237)
+            label(mut g,x+bars+1,y,w-bars-1,"+${card.added} -${card.removed}",TEXT,BASE)
+            y+=2
+        }
+    }
+    let text:Vec<str>=[]
+    for para in card.body.split("\n") {
+        for line in wrap(para,w,g.width_method) {text.push(line.clone())}
+    }
+    let count=if y+3<h {h-y-3} else {0u64}
+    let start=std.num.min(p.scroll,text.len()-std.num.min(text.len(),count))
+    for i in 0..std.num.min(count,text.len()-start) {
+        label(mut g,x,y+i,w,text[start+i],if p.mode=="Map" {SOFT} else {TEXT},BASE)
+    }
+}
+
+pub fn draw_pull(mut g:terminal.Grid,p:Pull,e:Editor,pixels:bool) {
+    let w=g.cols
+    let h=g.rows
+    let n=p.rows.len()
+    let left=pull_left(p,w)
+    if p.patch.open {
+        draw_diff(mut g,e,p.patch,p.filename)
+        let at=pull_anchor(p)
+        if at.line>0 {
+            label(mut g,2,1,w-3,"${at.side} L${at.line}   /   PR BASE → HEAD   /   read only",MINT,PANEL)
+        }
+    }
+    else {
+        terminal.clear(mut g)
+        terminal.hide_cursor(mut g)
+        fill(mut g,0,0,w,h,BASE)
+        fill(mut g,0,0,w,1,LINE)
+        label(mut g,0,0,12,"  REVIEW    ",BASE,CRIMSON)
+        let sha=if p.data.head.len()>=8 {p.data.head[0..8].clone()} else {""}
+        label(mut g,13,0,w-14,"${p.data.ref}  $sha   /   ${p.data.title}",TEXT,LINE)
+        let current=if n==0 {0u64} else {p.index+1}
+        label(mut g,2,1,w-3,"${p.mode}  $current/$n   ${p.data.status}",MINT,BASE)
+        label(mut g,2,2,w-3,"b Areas   m Map   i Inbox   t Tour   v Drafts   x Hidden   p Open PRs",SOFT,BASE)
+        if n==0 && p.request==0 {
+            let empty=if p.mode=="Tour" {"Press a to ask an ACP agent for a walkthrough"} else {"No items in ${p.mode}"}
+            label(mut g,2,5,w-4,empty,GOLD,BASE)
+        }
+        if left>0 && n>0 {
+            fill(mut g,0,4,left,h-7,PANEL)
+            let rows=(h-7)/2
+            let start=if p.index<rows {0u64} else {p.index-rows+1}
+            for i in 0..std.num.min(rows,n-start) {
+                let card=p.data.cards[p.rows[start+i]]
+                let y=4+i*2
+                let active=start+i==p.index
+                let bg=if active {0x380e1au32} else {PANEL}
+                if active {fill(mut g,0,y,left,2,bg);fill(mut g,0,y,1,2,CRIMSON)}
+                label(mut g,2,y,left-3,card.title,if active {TEXT} else {SOFT},bg)
+                let sub=if p.mode=="Map" {"+${card.added}  -${card.removed}   ${card.detail}"}
+                    else if card.path.is_empty() {card.detail.clone()} else {"${card.path}  L${card.line}"}
+                label(mut g,2,y+1,left-3,sub,if active {ROSE} else {0x977883u32},bg)
+            }
+        }
+        if p.index<n {pull_body(mut g,p,p.data.cards[p.rows[p.index]],left+2,w-left-4,h,pixels)}
+        fill(mut g,0,h-3,w,3,BASE)
+        fill(mut g,0,h-2,w,1,LINE)
+        if p.mode=="Open" {
+            label(mut g,1,h-2,w-2,"j/k move   Enter open PR   Space read   r refresh   q back",TEXT,LINE)
+        } else {
+            label(mut g,1,h-3,w-2,"j/k move   Enter patch   Space read   J/K scroll   r refresh   q back",SOFT,BASE)
+            label(mut g,1,h-2,w-2,"a Agent tour   c Discuss   n Draft   d Dismiss / restore locally",TEXT,LINE)
+        }
+    }
+    if p.typing {
+        fill(mut g,0,h-2,w,2,PANEL)
+        let hint=if p.status.is_empty() {"LOCAL DRAFT   Enter keep   Esc cancel"} else {p.status.clone()}
+        label(mut g,1,h-2,w-2,hint,MINT,PANEL)
+        let start=scroll_start(p.input,p.input.len(),w-5,g.width_method)
+        label(mut g,1,h-1,w-2,"> ${p.input[start..p.input.len()]}",TEXT,PANEL)
+    } else if !p.provider.is_empty() {
+        fill(mut g,0,h-3,w,3,LINE)
+        label(mut g,1,h-3,w-2,"Share patch & ALL comments with",GOLD,LINE)
+        label(mut g,1,h-2,w-2,p.provider,TEXT,LINE)
+        label(mut g,1,h-1,w-2,"May cost money   y send   n cancel",ROSE,LINE)
+    } else if !p.status.is_empty() {label(mut g,1,h-1,w-2,p.status,GOLD,BASE)}
+}
