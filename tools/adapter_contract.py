@@ -185,7 +185,43 @@ async def check_permission_cancel():
     assert job.answer is None and not session.calls.pending
 
 
+async def check_chat_feed():
+    writer = Mock()
+    writer.transport.get_write_buffer_size.return_value = 0
+    job = Job(dict(id=7, op=":chat", source=""), writer)
+    session = Session(job, ".")
+    session.sid = "local"
+    session.call = AsyncMock(return_value={"stopReason": "end_turn"})
+
+    async def tool(kind, ident, status):
+        update = dict(sessionUpdate=kind, toolCallId=ident, status=status)
+        await session.update(dict(method="session/update", params=dict(sessionId="local", update=update)))
+        return json.loads(json.loads(writer.write.call_args.args[0])["before"])["id"]
+
+    original = await tool("tool_call", "a", "in_progress")
+    await session.prompt("next turn")
+    assert await tool("tool_call_update", "a", "completed") == original
+    assert await tool("tool_call", "a", "pending") != original
+
+    row = "|".join(map(str, range(20))) + "\n"
+    table = row + "|".join(["---"] * 20) + "\n" + row * 180
+    for i in range(3):
+        session.streaming = table
+        await tool("tool_call", str(i), "completed")
+    assert job.sent >= len(table.encode()) * 3
+    assert all(len(call.args[0]) <= 524288 for call in writer.write.call_args_list)
+    job.emit("> next", "prompt")
+    assert job.sent < 1024
+    try:
+        job.emit("", "markdown", before="x" * 524288, markdown_bytes=10)
+    except ValueError as exc:
+        assert "512 KiB" in str(exc)
+    else:
+        raise AssertionError("Formatted frames must still fit on the wire")
+
+
 async def check():
+    await check_chat_feed()
     await check_auto_approval()
     await check_permission_cancel()
     # Assigning or reconnecting to a real checkout must not inherit the

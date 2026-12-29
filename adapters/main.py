@@ -68,7 +68,7 @@ class Job:
         self.followup = None
         self.task = None
 
-    def emit(self, text, tag="log", at=0, before="", after=""):
+    def emit(self, text, tag="log", at=0, before="", after="", *, markdown_bytes=None):
         # Bound individual messages and never forward terminal control codes.
         # A permission is a decision about the complete input, never a log excerpt.
         source = str(text) if tag == "ask" else str(text)[:2048]
@@ -79,10 +79,17 @@ class Job:
         # interrupt unrelated sessions on the same adapter connection.
         if len(packet) > 524288:
             raise ValueError("Response exceeds 512 KiB")
+        # A user-initiated follow-up starts a fresh output allowance.
+        # Count the reply itself, not repeated styling metadata per cell.
+        # Wire frames and the writer backlog still have their own limits.
+        if tag == "prompt" and self.req["op"] == ":chat":
+            self.sent = 0
         # Interactive asks are replaced in-place, never appended to the transcript.
         if tag in ("preview", "controls") or (tag == "ask" and self.req["op"] in INTERACTIVE):
             if self.writer.transport.get_write_buffer_size() > LIMIT:
                 raise ValueError("Task output limit")
+        elif tag == "markdown" and markdown_bytes is not None:
+            self.sent += markdown_bytes
         else:
             self.sent += len(packet)
         if tag in ("patch", "log", "prompt", "ask", "markdown", "tool") and (self.sent > 524288 or

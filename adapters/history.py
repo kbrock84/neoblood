@@ -149,9 +149,8 @@ def archived(item):
         text = "".join(f["text"] for f in line["parts"])
         if line["parts"][0]["tone"] == "prompt":
             yield "User", text.removeprefix("> ")
-        elif line["block"] or line["parts"][0]["tone"] != "dim":
-            if line["parts"][0]["tone"] not in ("green", "rose"):
-                yield "Assistant", text
+        elif line["block"] or line["parts"][0]["tone"] not in ("dim", "green", "rose"):
+            yield "Assistant", text
 
 
 def codex_titles(root):

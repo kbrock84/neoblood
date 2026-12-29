@@ -98,9 +98,17 @@ class Rows(deque):
 
     def append(self, row):
         if len(self) == 192:
-            # Keep the first row while it still labels surviving cells.
-            del self[1 if self[0]["block"] == "table_head" and self[1]["block"] == "table" else 0]
+            self.trim()
         super().append(row)
+
+    def trim(self):
+        # Keep a header only while its own body rows survive. This works
+        # across prose and any number of tables, for both size limits.
+        if len(self) > 1 and self[0]["block"] == "table_head" and self[1]["block"] == "table":
+            row = self[1]
+            del self[1]
+            return row
+        return self.popleft()
 
     def extend(self, rows):
         for row in rows:
@@ -150,13 +158,13 @@ def markdown(source):
             cell = False
         elif kind == "inline":
             if not cell:
-                rows.append(line("│ "*quote + ("▸ " if heading else prefix), "rose"))
+                rows.append(line("│ "*quote + ("▸ " if heading else prefix), "rose", "prose"))
                 prefix = ""
             base = "head" if heading or rows[-1]["block"] == "table_head" else "dim" if quote else ""
             link = ""
             for item in t.children:
                 if item.type in ("softbreak", "hardbreak"):
-                    rows.append(line("│ "*quote, "dim"))
+                    rows.append(line("│ "*quote, "dim", "prose"))
                 elif item.type.endswith("_open"):
                     if item.type == "link_open":
                         link = clean(item.attrGet("href") or "")
@@ -182,31 +190,31 @@ def render(source):
             rows = markdown(source)
         except ImportError:
             rows = basic_markdown(source)
-        # Large tables can reach the wire limit before the row limit.
-        # Accumulate the newest rows within it, preserving their column labels.
         data = json.dumps(list(rows), separators=(",", ":"), ensure_ascii=False)
-        if len(data.encode()) > 190000 and rows and rows[0]["block"] == "table_head":
-            head = rows.popleft()
-            tail, size = [], 0
-            for row in reversed(rows):
-                size += len(json.dumps(row, ensure_ascii=False).encode())+1
-                if size > 180000:
-                    break
-                tail.append(row)
-            if tail and tail[-1]["block"] == "table":
-                data = json.dumps([head, *reversed(tail)], separators=(",", ":"), ensure_ascii=False)
-        if len(data.encode()) <= 190000:
+        size = len(data.encode())
+        if size <= 190000:
             return data
+        while size > 190000 and len(rows) > 1:
+            size -= len(json.dumps(rows.trim(), separators=(",", ":"), ensure_ascii=False).encode())+1
+        if size <= 190000:
+            return json.dumps(list(rows), separators=(",", ":"), ensure_ascii=False)
     except Exception:
         # Unsupported grammars degrade to plain text.
         pass
     return json.dumps([line(s) for s in source.split("\n")[-192:]], ensure_ascii=False)
 
 
-def tool_event(update, scope):
+def tool_event(update, scope, scopes):
     ident = update.get("toolCallId")
     if not isinstance(ident, str) or not ident or len(ident) > 256 or not ident.isprintable():
         return None
+    # A late update belongs to the original display card. A fresh call
+    # may reuse the same ACP ID in a later turn. Match the feed's 48 cards.
+    if update.get("sessionUpdate") == "tool_call" or ident not in scopes:
+        scopes.pop(ident, None)
+        if len(scopes) >= 48:
+            scopes.pop(next(iter(scopes)))
+        scopes[ident] = scope
     status = update.get("status", "")
     if status not in ("pending", "in_progress", "completed", "failed"):
         status = ""
@@ -226,20 +234,25 @@ def tool_event(update, scope):
             details.append("Diff  " + str(block.get("path", ""))[:200])
         elif block.get("type") == "terminal":
             details.append("Terminal  " + str(block.get("terminalId", ""))[:120])
-    return json.dumps(dict(id=f"{scope}:{ident}", title=title, state=status, detail=clean("\n".join(details))[:2048]),
+    return json.dumps(dict(id=f"{scopes[ident]}:{ident}", title=title, state=status, detail=clean("\n".join(details))[:2048]),
                       ensure_ascii=False)
 
 
 # System Python on macOS generally has neither Markdown-It nor Pygments.
 # Keep the common chat blocks available without installing packages at runtime.
-_INLINE = re.compile(r"`([^`]+)`|\*\*([^*]+)\*\*|~~([^~]+)~~|\*([^*]+)\*")
+_INLINE = re.compile(
+    r"\\([*~`\\])|`([^`]+)`|\*\*(?!\s)([^*]+)(?<![\s\\])\*\*|"
+    r"~~(?!\s)([^~]+)(?<![\s\\])~~|\*(?!\s)([^*]+)(?<![\s\\])\*"
+)
+_MARKER = re.compile(r"^ {0,3}(#{1,6}|>|[-+*])\s+")
+_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)")
 
 
 def basic_inline(row, text, base=""):
     start = 0
     for match in _INLINE.finditer(text):
         add(row, text[start:match.start()], base)
-        add(row, match.group(match.lastindex), ("", "green", "bold", "strike", "em")[match.lastindex])
+        add(row, match.group(match.lastindex), ("", base, "green", "bold", "strike", "em")[match.lastindex])
         start = match.end()
     add(row, text[start:], base)
 
@@ -262,7 +275,7 @@ def basic_markdown(source):
         i += 1
         if not text.strip():
             continue
-        fence = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)", text)
+        fence = _FENCE.match(text)
         if fence:
             marker, info = fence.groups()
             language = (info.split() or [""])[0][:48].lower()
@@ -283,6 +296,8 @@ def basic_markdown(source):
                 i += 1
                 end = i
                 while end < len(lines) and "|" in lines[end]:
+                    if _MARKER.match(lines[end]) or _FENCE.match(lines[end]):
+                        break
                     end += 1
                 i = max(i, end-191)
                 while True:
@@ -297,7 +312,7 @@ def basic_markdown(source):
                     cells = split_cells(lines[i])
                     i += 1
                 continue
-        marker = re.match(r"^ {0,3}(#{1,6}|>|[-+*])\s+", text)
+        marker = _MARKER.match(text)
         prefix, base = "", ""
         if marker:
             token = marker[1]
@@ -308,7 +323,7 @@ def basic_markdown(source):
                 prefix, base = "│ ", "dim"
             else:
                 prefix = "• "
-        row = line(prefix, "rose")
+        row = line(prefix, "rose", "prose")
         basic_inline(row, text, base)
         rows.append(row)
     return rows

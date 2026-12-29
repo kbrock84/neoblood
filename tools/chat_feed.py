@@ -59,12 +59,20 @@ from extensions import expect, send, tm, repo
 
 sys.path.insert(0, str(repo / "adapters"))
 from transcript import render
+from history import archived
 from unittest.mock import patch
 from contextlib import nullcontext
 from importlib.util import find_spec
 
 # Rich blocks remain usable in the isolated system interpreter on macOS.
 table = "| File | Count | State |\n|:---|---:|:---:|\n| a \\| b | | **OK** |"
+
+def wide_table(name, count):
+    def row(prefix):
+        return "|".join(f"{prefix}{i}" for i in range(20)) + "\n"
+    return row(name) + "|".join(["---"] * 20) + "\n" + row(name[0]) * count
+
+
 for optional in (True, False):
     with patch("transcript.parser", side_effect=ImportError) if not optional else nullcontext():
         rows = json.loads(render(table))
@@ -79,6 +87,17 @@ for optional in (True, False):
         clipped = json.loads(render(long))
         assert len(clipped) == 192 and clipped[0]["block"] == "table_head"
         assert clipped[1]["parts"][1]["text"] == "89" and clipped[-1]["parts"][1]["text"] == "279"
+
+        packet = render(wide_table("First", 1) + "\n" + wide_table("Second", 180))
+        retained = json.loads(packet)
+        assert len(packet.encode()) <= 190000 and retained[0]["parts"][1]["text"] == "Second0"
+        assert retained[1]["parts"][1]["text"] == "S0"
+        for text in ["2 * 3 * 4 = 24", "Review *.c and *.h", r"Literal \*text\*"]:
+            assert text.replace("\\", "") in render(text)
+        blocks = json.loads(render(table + "\n## A | B | CRITICAL\n\n- note\n\n> quote\n\n`value`"))
+        history = list(archived({"feed": {"lines": blocks}}))
+        for label in ["CRITICAL", "note", "quote", "value"]:
+            assert any(who == "Assistant" and label in value for who, value in history), history
 
 if find_spec("markdown_it") and find_spec("pygments"):
     assert "https://example.org/2" in render("[the PR](https://example.org/2)")
