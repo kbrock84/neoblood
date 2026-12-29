@@ -135,10 +135,13 @@ async def session(job, path, lang, args, cwd=None, ts=None):
                     raise ValueError("Language server rejected request")
                 return msg["result"]
 
+    # Bash LS defers analysis until its asynchronous configuration round
+    # trip finishes. A one-shot request can arrive before that happens.
+    workspace = {"configuration": lang != "shellscript", "workspaceFolders": True, "diagnostics": {}}
     try:
         await send(id=1, method="initialize", params=dict(processId=None, rootUri=root.as_uri(),
                    workspaceFolders=folders, capabilities={"general": {"positionEncodings": ["utf-16"]},
-                   "workspace": {"configuration": True, "workspaceFolders": True, "diagnostics": {}}, "textDocument": {
+                   "workspace": workspace, "textDocument": {
                        "diagnostic": {},
                        "publishDiagnostics": {}, "hover": {}, "definition": {}, "documentSymbol": {},
                        "foldingRange": {}}}))
