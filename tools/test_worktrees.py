@@ -280,6 +280,7 @@ def sessions():
         step("side tree", "Space", "pw")
         step("Worktree /", "main", "Enter")
         step("echo suggest", ":chat probe suggest", "Enter")
+        expect("/  ready")
         assert "Agent target" in step("feature/back", "Space", "aw")
         step("AGENT WORKTREE", "Enter")
         send("Enter")
@@ -321,6 +322,7 @@ def sessions():
         step("Assigned /", "Down", "Down", "Enter")
         step("Enter send", "Escape")
         step("echo again", "Enter")
+        expect("/  ready")
         assert events.read_text().splitlines() == log + [f"session/load {b}"]
         step("feature/back", "Space", "aw")
         step("AGENT WORKTREE", "main", "Enter")
