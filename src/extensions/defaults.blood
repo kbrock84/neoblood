@@ -48,6 +48,7 @@ pub fn defaults() -> Registry {
     register(mut r,"Chat","am","Choose model",":model")
     register(mut r,"Chat","ae","Choose reasoning effort",":effort")
     register(mut r,"Chat","ak","Insert agent skill",":skills")
+    register(mut r,"Chat","ad","Delegate to a cloud agent",":cloud")
     register(mut r,"Review","aj","Switch agent chats",":chats")
     register(mut r,"Review","at","Toggle task dock",":tasks")
     register(mut r,"Review","an","Next task",":next")

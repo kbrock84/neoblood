@@ -8,13 +8,17 @@ Use `Space x i` or `:library` to browse the bundled catalog offline. Type to fil
 
 | Command | Adds | Needs |
 | --- | --- | --- |
-| `:install go` | Go via gopls | Go on PATH |
+| `:install go` | Go via gopls | Go on PATH with a compatible toolchain |
 | `:install typescript` | TypeScript, TSX, JavaScript, JSX | Node.js 22+ and npm |
 | `:install yaml` | YAML, YML | Node.js 22+ and npm |
 | `:install json` | JSON, JSONC, HTML, CSS, SCSS, Less | Node.js 22+ and npm |
 | `:install python` or `:install bash` | Pyright or Bash language server | Node.js 22+ and npm |
 | `:install stats` | Word and byte counts | Bundled Blood |
 | `:install dedupe` | Propose removing the first adjacent duplicate line | Bundled Blood |
+
+For Go, Neoblood downloads the pinned `golang.org/x/tools/gopls` module before installation. This lets Go check its configured sources for the separate language server even when the first source only has the parent `x/tools` module. If the pin is missing, Neoblood can offer another stable release from the same configuration. Confirm the displayed version with `:yes` or keep your current setup with `:no`. The installer verifies the exact version before activating it and never downgrades an installed server.
+
+If the source has no gopls releases, check `go env GOPROXY` or put an approved `gopls` on PATH. Try `:symbols` in a Go file to check it.
 
 Language servers start on request. In a trusted project press `Space c s` for symbols, `Space c d` for diagnostics, `K` for hover and `gd` for definition. Server capabilities vary. Use `:extension stats` for a message or `:extension dedupe` for a diff. Approve edits with `:accept` or decline with `:reject`. New commands appear in `:extensions` immediately.
 

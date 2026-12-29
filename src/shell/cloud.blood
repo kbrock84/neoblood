@@ -1,0 +1,17 @@
+namespace neoblood
+
+// Opening the menu must not start a client or contact a provider.
+pub fn cloud_picker() -> Picker {
+    let p = Picker {mode:"CLOUD AGENTS",hint:"Type to filter   Enter open   Esc close"}
+    p.rows = [
+        Choice {key:"New task",title:"Codex Cloud",detail:"Saved environment",command:":cloud codex"},
+        Choice {key:"New task",title:"Claude Code",detail:"GitHub branch",command:":cloud claude"},
+        Choice {key:"New task",title:"Grok Build",detail:"GitHub branch",command:":cloud grok"},
+        Choice {key:"Browse",title:"Grok Build",detail:"Recent agents",command:":cloud grok list"},
+        Choice {key:"Sign in",title:"Codex Cloud",detail:"ChatGPT",command:":cloud codex login"},
+        Choice {key:"Sign in",title:"Claude Code",detail:"Claude account",command:":cloud claude login"},
+        Choice {key:"Sign in",title:"Grok Build",detail:"Grok account",command:":cloud grok login"}
+    ]
+    filter_picker(mut p)
+    p
+}

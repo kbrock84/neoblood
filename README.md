@@ -399,6 +399,22 @@ The optional adapters need Python 3.11+ (`/usr/bin/python3` on Linux, Homebrew P
 
 Run `:extension audit` to choose a configured command. Language tools start on request. They never automatically load project-supplied commands.
 
+## Cloud agents
+
+Press **Space a d** or use `:cloud` to choose a new task, provider sign-in or recent Grok Build agents. These actions open terminal buffers. Install the official CLI on your PATH. Sign in once through that client if needed. Keep credentials out of the task and project files.
+
+| New task | Sign in | What the provider uses |
+| --- | --- | --- |
+| `:cloud codex` | `:cloud codex login` | [ChatGPT sign-in](https://developers.openai.com/codex/auth) and a [published Codex Cloud environment](https://help.openai.com/en/articles/20001545-using-codex-cloud). Enter its ID. Its repositories can differ from the current worktree. |
+| `:cloud claude` | `:cloud claude login` | [Claude Code cloud access](https://code.claude.com/docs/en/claude-code-on-the-web) and the current GitHub branch. Claude may upload a copy of the fresh clone. |
+| `:cloud grok` | `:cloud grok login` | [Grok Build 2.x](https://docs.grok.com/build/features/cloud-send) with source control connected. Grok can push a temporary branch. `:cloud grok list` reads recent jobs. |
+
+For Claude and Grok, push the named branch to a github.com `origin` first. After approval Neoblood makes a temporary shallow clone and checks the branch and commit against your preview. A mismatch stops the handoff. Unsaved buffers, untracked files, local edits and chat history are excluded. The provider may still access its connected repositories and follow a moving remote branch. Use a trusted project and review account permissions.
+
+Enter a single line, check the destination and task, then type the displayed four digits to send. An empty confirmation cancels. Claude and Grok receive prompts as command arguments visible to local process tools. The provider may charge for work, change code, push or open a PR. Closing a terminal does **not** guarantee cancellation. Check the provider before retrying. Use `Ctrl-\` then `Ctrl-N` for scrollback, `Space b t` to hide or reopen a running terminal, and `:q` after exit.
+
+[Cloud handoff diagram](docs/diagrams/cloud.braki.svg) · [Braki orchestration plan](docs/agent-harness.md#provider-rollout)
+
 ## OpenCode and ACP
 
 Press the keys in sequence from normal mode. Each shortcut opens a separate conversation without sending a prompt. Starting Neoblood never starts an agent.
