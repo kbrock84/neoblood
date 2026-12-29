@@ -183,7 +183,8 @@ def removal_picker():
     start()
     try:
         step("initial", ":e nested/cleanup-0/readme.txt", "Enter")
-        step("initial-edit", "A-edit", "Escape")
+        send("A-edit", "Escape")
+        expect("NORMAL", "Modified", "initial-edit")
         step("x remove", "Space", "pw")
         expect("feature/back", "nested/cleanup-0")
         step("Ctrl-Y remove", "cleanup", "x")
