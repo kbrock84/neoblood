@@ -31,7 +31,7 @@ priv fn desk_body(g: terminal.Grid,d: Desk,pixels: bool) -> DeskBody {
     let task = d.tasks[d.selected]
     body.height = bottom-top-2
     if !task.ask.is_empty() {
-        let agent = agent_task(task)
+        let agent = agent_task(task) || task.title == ":parallel"
         if !agent || task.ask.len() <= (width-4)*body.height {
             body.question = wrap(task.ask,width,g.width_method)
         }
@@ -262,7 +262,7 @@ pub fn presented(mut d: Desk,g: terminal.Grid,pixels: bool) {
     let t = d.tasks[d.selected]
     if g.rows < top+6 { return }
     if !t.ask.is_empty() {
-        if agent_task(t) && t.ask.len() > (w-4)*(g.rows-top-4) { return }
+        if (agent_task(t) || t.title == ":parallel") && t.ask.len() > (w-4)*(g.rows-top-4) { return }
         if !t.ask.contains("\n") && wrap(t.ask,w,g.width_method).len() <= g.rows-top-4 {
             d.visible_ask = t.id
         }

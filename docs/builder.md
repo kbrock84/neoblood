@@ -8,7 +8,7 @@ The **designer** is the ACP process you choose after **Space wb**. Its job is to
 
 The header shows the current turn’s reported settings. The composer shows the requested settings for the next send. Each send reconnects, checks support and applies the exact model before the effort. If either choice disappears or ACP rejects it, Neoblood stops before sending the message. A provider that advertises no controls can still use its own defaults.
 
-The **workflow harness** is the CLI that performs a particular agent step. Use `:harnesses` in the prompt or `v` in graph review to insert a choice into the editable message. Enter in the picker only inserts text. The builder checks that each unchanged inserted sentence has a matching step in a proposed workflow. Editing or deleting the sentence releases that requirement. A question or explanation may leave the plan unchanged.
+The **workflow harness** is the CLI that performs a particular agent step. Use `:harnesses` in the prompt or `v` in graph review to insert a choice into the editable message. Enter in the picker only inserts text. The builder checks that each unchanged inserted sentence has a matching step in a proposed workflow. After a question or explanation, the builder puts outstanding choices back in the editable reply until a plan satisfies them. Edit or delete a sentence to release that requirement.
 
 | Braki tool | Local program | Settings |
 | --- | --- | --- |
@@ -19,6 +19,8 @@ The **workflow harness** is the CLI that performs a particular agent step. Use `
 | `opencode` | `opencode` | Use `provider/model`. Effort selects a variant |
 
 Run `braki harnesses --json` to inspect installed programs and the local catalog. The builder requires a Braki version with that command and `run --plan --verify`. Run `make` in the Neoblood checkout to build the pinned tools.
+
+When a workflow approval is too long for the run view, press **p** to read the full request. Use **Space** for the next page and **k** to go back. On the last page, press **y** then **Enter** to allow once. Press **d** to decline or **Esc** to leave it pending.
 
 ### Local model catalog
 

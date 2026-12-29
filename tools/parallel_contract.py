@@ -31,14 +31,16 @@ async def exchange(provider, model, edits=False):
         assert board(plan)[0]["tool"] == "OpenCode"
     start = dict(type="question", kind="permission", id=1, step=None)
     ask = dict(type="question", kind="permission", id=2, step=0, agent=provider,
-               prompt="Review the code", edits=edits, model=model)
+               prompt="Review the code " + "x" * 300 + " END", edits=edits, model=model)
+    if model:
+        ask["effort"] = "high"
     run = dict(type="started", step=0)
     done = dict(type="finished", step=0, seconds=0.1, result="x" * 9000, code=None)
     end = dict(type="ended", worked=True)
     good = [start, ask, run, done, end]
     for events in [good, [start, run], [start, ask, run, end], [start, ask, run, done],
                    [start, dict(ask, id=1)], [start, dict(ask, edits=not edits)], [start, dict(ask, agent="other")],
-                   [start, dict(ask, prompt="x" * 300)], [start, dict(ask, prompt="bad\ntext")],
+                   [start, dict(ask, prompt="bad\ntext")],
                    [start, ask, run, run], [start, ask, run, dict(done, code=1), end]]:
         stdout = asyncio.StreamReader()
         for item in [dict(type="hello", version=1), plan, *events]:
@@ -54,6 +56,8 @@ async def exchange(provider, model, edits=False):
             assert events is good
             assert job.ask.await_count == 2
             assert f"Review / {provider}@{model or 'default'}" in job.ask.call_args.args[0]
+            assert (" / effort high / " in job.ask.call_args.args[0]) == bool(model)
+            assert job.ask.call_args.args[0].endswith(ask["prompt"])
             assert ("Git worktree" in job.ask.call_args_list[0].args[0]) == edits
             assert ("can edit the Git worktree" if edits else "read only") in job.ask.call_args.args[0]
             assert "more in :log" in job.emit.call_args_list[3].args[0]

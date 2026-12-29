@@ -8,6 +8,10 @@ from tempfile import TemporaryDirectory
 from time import sleep
 
 
+LONG_MODEL = "openrouter/anthropic/claude-sonnet-4.6"
+REQUIRED = f"Use opencode (model {LONG_MODEL}, effort high)."
+
+
 def peer():
     def reply(req, **result):
         print(json.dumps(dict(jsonrpc="2.0", id=req["id"], result=result)), flush=True)
@@ -74,6 +78,15 @@ def peer():
             assert 'opencode("Check edits"' in prompt and "Which files should I review?" in prompt
             assert "I added a read-only review." in prompt and "try a bad step" not in prompt
             step(1, "read", "Revised review", "opencode", "Review diff", model="test/model", effort="high")
+    elif prompt.endswith("clarify " + REQUIRED):
+        chunk(json.dumps({"message": "What scope?"}) + "\n")
+        while not (Path.home() / "reply").exists():
+            sleep(.04)
+    elif prompt.endswith("local files " + REQUIRED):
+        step(1, "read", "Dropped model", "opencode", "Review files")
+    elif prompt.endswith("other files " + REQUIRED):
+        step(1, "read", "Inspect all test changes", "opencode", "x" * 146 + " END",
+             model=LONG_MODEL, effort="high")
     elif prompt.endswith("rework"):
         assert 'opencode("Review"' in prompt and "Previous draft:" in prompt
         step(1, "save", "Record result", "run", "touch marker")
@@ -297,6 +310,56 @@ def dialogue(root):
         tm("kill-server")
 
 
+def clarification(root):
+    tm("new-session", "-d", "-x", "120", "-y", "32",
+       f"HOME={quote(str(root))} {quote(str(repo / 'neoblood'))} note.txt; echo CLOSED; sleep 4")
+    try:
+        expect("private buffer")
+        send("Space", "wb")
+        choose()
+        send("clarify", "Escape")
+        expect("NORMAL", "clarify")
+        send(":harnesses", "Enter")
+        expect("WORKFLOW HARNESSES", "openrouter/anthropic")
+        send("sonnethigh", "Enter")
+        expect("clarify " + REQUIRED)
+        send("Enter")
+        expect("What scope?", "Building")
+        send("ilocal")
+        expect("INSERT", "local")
+        (root / "reply").touch()
+        expect("Agent reply", "local " + REQUIRED)
+        send(" files", "Enter")
+        expect("Missing selected workflow settings", "i retry")
+        send("i", "Escape")
+        expect("NORMAL", "local files " + REQUIRED)
+        send("0cwother", "Enter")
+        expect("Plan ready", "Inspect all test changes")
+        send("r")
+        expect("Start project workflow")
+        tm("resize-window", "-x", "36", "-y", "10")
+        expect("Allow once")
+        send("y", "Enter")
+        expect("Review full request")
+        send("p")
+        expect("PERMISSION", "Space next", "effort high")
+        send("y", "Enter", "Space")
+        expect("Space next", "xxxxxxxxx")
+        send("Space")
+        expect(" END", "y + Enter")
+        send("k")
+        expect("Space next")
+        send("Space")
+        expect(" END", "y + Enter")
+        send("y")
+        expect("Enter confirm")
+        send("d")
+        expect("Declined")
+        assert not (root / "agent-started").exists()
+    finally:
+        tm("kill-server")
+
+
 def graphics(root):
     from graphics_pty import frames, session, wait_for
 
@@ -327,7 +390,8 @@ with TemporaryDirectory(prefix="nb-builder-ui-") as tmp:
     os.environ["PATH"] = str(root) + os.pathsep + os.environ["PATH"]
     os.environ["BRAKI_HOME"] = str(root / "catalog")
     (root / "catalog").mkdir()
-    (root / "catalog/models.json").write_text(json.dumps({"opencode": [{"id": "test/model", "efforts": ["high"]}]}))
+    (root / "catalog/models.json").write_text(json.dumps({"opencode": [
+        {"id": "test/model", "efforts": ["high"]}, {"id": LONG_MODEL, "efforts": ["high"]}]}))
     for name in ("opencode", "claude", "codex", "grok"):
         tool = root / name
         tool.write_text(f"""#!/bin/sh
@@ -338,6 +402,7 @@ exit 13
         tool.chmod(0o755)
     check(extensions.root)
     dialogue(root)
+    clarification(root)
     graphics(extensions.root)
     assert not (root / "agent-started").exists()
     print("Streaming builder, graph review, source, revision, approval, execution and retry passed.")

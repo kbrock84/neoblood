@@ -90,6 +90,28 @@ pub fn builder_answer(t: Task) -> str {
     ""
 }
 
+// The designer can ask several questions before proposing a plan. Put the
+// outstanding choices back in the editable reply so removing one still works.
+// Appending preserves a follow-up already being typed, including its caret.
+pub fn restore_builder_choices(mut t: Task) {
+    if t.title != ":builder" || !t.graph.is_empty() || t.builder.message.is_empty() { return }
+    let draft = t.draft.doc.to_str()
+    let missing: Vec<str> = []
+    for choice in t.builder.config.choices {
+        if t.goal.contains(choice) && !draft.contains(choice) && !missing.contains(choice) {
+            missing.push(choice.clone())
+        }
+    }
+    if missing.is_empty() { return }
+    let at = draft.len()
+    let choices = std.text.join(missing," ")
+    let suffix = if at == 0 { "$choices " } else { " $choices" }
+    let row = t.draft.row
+    let byte = t.draft.byte
+    update(mut t.draft,.Replace {selection:.{anchor:at,caret:at},text:move suffix},at == 0 && t.draft.insert)
+    if at != 0 { t.draft.row = row; t.draft.byte = byte }
+}
+
 priv fn builder_context(t: Task,advance: bool) -> BuilderConfig {
     let current = t.builder.config
     let result = BuilderConfig {model:current.model.clone(),effort:current.effort.clone()}
@@ -298,6 +320,10 @@ pub fn workspace_run_key(mut ws: Workspace,mut e: Editor,k: u32) needs { Adapter
         e.note = "Draft no longer in workspace"
         return
     }
+    if k == 'p' && i < ws.desk.tasks.len() && ws.desk.tasks[i].title == ":parallel" {
+        let _ = open_permission(mut ws,mut e,":permission",false)
+        return
+    }
     if k == 'b' { pick_builder(mut ws); return }
     run_key(mut ws.desk,mut e,ws.tabs,k)
 }
@@ -322,6 +348,23 @@ test "only a completed Braki plan can start and streamed branches respect graph 
     assert !built(t)
     t.state = "done"
     assert built(t)
+}
+
+test "a clarification keeps choices editable until removed or satisfied" {
+    let choice = "Use gpt (model selected, effort high)."
+    let t = Task {id:3,owner:1,title:":builder",path:"",rev:0,state:"done",done:true,goal:choice.clone()}
+    t.builder.config.choices.push(choice.clone())
+    t.builder.message = "Which files?"
+    restore_builder_choices(mut t)
+    insert_text(mut t.draft,"local files")
+    assert t.draft.doc.to_str() == "$choice local files"
+    assert builder_context(t,true).choices.len() == 1
+    t.draft = chat_draft()
+    insert_text(mut t.draft,"local files")
+    assert builder_context(t,true).choices.is_empty()
+    t.graph = "verified"
+    restore_builder_choices(mut t)
+    assert t.draft.doc.to_str() == "local files"
 }
 
 test "designer settings and eight successful exchanges survive a failed revision" {

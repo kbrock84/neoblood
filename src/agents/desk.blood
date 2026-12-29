@@ -165,6 +165,7 @@ priv fn event(mut d: Desk, r: Reply) {
         }
         if r.tag == "done" || r.tag == "error" || r.tag == "cancelled" {
             restore_prompt(mut d.tasks[i])
+            if r.tag == "done" { restore_builder_choices(mut d.tasks[i]) }
             finish_feed(mut d.tasks[i].feed)
             d.tasks[i].state = r.tag.clone()
             d.tasks[i].auto_approve = false

@@ -111,10 +111,14 @@ priv fn run_chart(mut g: terminal.Grid,t: Task,bottom: u64) {
 
 // Keep full-screen approvals limited to the attached runner. Other tasks
 // still use the dock's own visibility and revision checks.
-pub fn run_question_fits(t: Task,g: terminal.Grid) -> bool {
-    if t.title != ":parallel" || t.ask.is_empty() || g.cols < 36 || g.rows < 10 { return false }
+pub fn run_question(t: Task) -> bool {
+    if t.title != ":parallel" || t.ask.is_empty() { return false }
     for i in 0..t.ask.len() { if t.ask.byte(i) < 32 || t.ask.byte(i) > 126 { return false } }
-    t.ask.len() <= (g.cols-4)*3
+    true
+}
+
+pub fn run_question_fits(t: Task,g: terminal.Grid) -> bool {
+    g.cols >= 36 && g.rows >= 10 && t.ask.len() <= (g.cols-4)*3 && run_question(t)
 }
 
 pub fn draw_run(mut g: terminal.Grid,d: Desk,e: Editor,art: bool = false) {
@@ -210,6 +214,8 @@ pub fn draw_run(mut g: terminal.Grid,d: Desk,e: Editor,art: bool = false) {
             fill(mut g,0,bar,w,1,LINE)
             let hint = if d.armed == t.id { " Enter confirm once   d Deny " } else { " y Allow once + Enter   d Deny " }
             label(mut g,0,bar,w,hint,PANEL,GOLD)
+        } else if t.title == ":parallel" {
+            label(mut g,0,bar,w," p Review full request ",PANEL,GOLD)
         } else { label(mut g,0,bar,w," e  Review question in editor  ",PANEL,GOLD) }
         return
     }
