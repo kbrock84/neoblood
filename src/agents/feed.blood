@@ -4,7 +4,12 @@ namespace neoblood
 pub struct Fragment { text: str, tone: str }
 
 @derive(std.Json)
-pub struct ChatLine { block: str, parts: Vec<Fragment> }
+pub struct ChatLine {
+    block: str
+    parts: Vec<Fragment>
+    // Layout only. Some means a soft wrap, with any skipped whitespace.
+    join: Option<str> = .None
+}
 
 @derive(std.Json)
 pub struct ToolCall { id: str, title: str, state: str, detail: str }
@@ -166,7 +171,7 @@ pub fn tools_picker(mut ws: Workspace,back: bool) {
     ws.desk.composing = false
 }
 
-priv fn toggle_tools(mut d: Desk,group: ToolGroup,j: u64,whole: bool) {
+pub fn toggle_tools(mut d: Desk,group: ToolGroup,j: u64,whole: bool) {
     let i = d.selected
     let first = group.first
     if whole && group.end-first > 1 {
