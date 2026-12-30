@@ -105,4 +105,12 @@ if __name__ == "__main__":
         for trace in ("l<V>2jd", "l<V>2jlrx", "l<V>2jlcZ<Esc>", "l<V>2jlA!<Esc>"):
             compare("abcdef\n\tEND\n123456\n", trace)
         compare("aébc\na界bc\nae\u0301bc\n", "l<V>2jld")
-    print("Visual block UI, cancel, reselect, undo and 25 clean Neovim traces passed.")
+        for trace in ("4l<V>jrX", "4l<V>jgU", "4l<V>j2I@<Esc>", '4l<V>j"ad',
+                      "4l<V>j$d", "4l<V>2j$yG0P", "4l<V>jOd", "4l<V>j<Esc>gvrX",
+                      "4l<V>j$<Esc>gvd", "4l<V>j<Esc>gvjd", "G4l<V>k<Esc>gvkrX"):
+            compare("abcdef\nx\n123456\n", trace)
+        for trace in ("<V>jly2j<V>p", "<V>2jly2j<V>jP", "<V>ly2j<V>jp",
+                      "yyl<V>2jp", "yyl<V>2jP", "2yyjl<V>2j2p", "vljyl<V>2jp",
+                      "<V>jly2jvjp", "<V>jly2jlvjP", "<V>jly2jV2p", "<V>jly2jv$2p"):
+            compare("abcd\nefgh\nijkl\nmnop\n", trace)
+    print("Visual block UI, cancel, reselect, undo and 47 clean Neovim traces passed.")

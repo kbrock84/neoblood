@@ -17,6 +17,7 @@ pub struct BlockEdit {
     text: str = ""
     count: u64 = 1
     width: u64 = 0
+    linewise: bool = false
 }
 
 pub fn block_active(e: Editor) -> bool { e.modal.visual && e.modal.block }
@@ -39,8 +40,7 @@ pub fn selected_block(e: Editor,lines: Vec<str>) -> Block {
     let area = Block {first:std.num.min(row,e.row),last:std.num.max(row,e.row),
         left:std.num.min(x,y),right:std.num.max(x1,y1),tail:e.modal.tail}
     if area.tail {
-        area.left = x
-        area.right = x+1
+        area.right = area.left+1
         for i in area.first..(area.last+1) {
             area.right = std.num.max(area.right,virtual_column(lines[i],lines[i].len()))
         }
@@ -107,8 +107,9 @@ pub fn block_text(lines: Vec<str>,area: Block) -> Option<str> {
         let line = lines[i]
         let cut = block_slice(line,area.left,area.right)
         if cut.stop < area.left {
-            if text.len()+area.right-area.left > MAX_FILE_BYTES { return .None }
-            text.push(blanks(area.right-area.left))
+            let n = area.right-area.left + if area.tail { 1u64 } else { 0u64 }
+            if text.len()+n > MAX_FILE_BYTES { return .None }
+            text.push(blanks(n))
         } else {
             let at = cut.lo
             let col = cut.start

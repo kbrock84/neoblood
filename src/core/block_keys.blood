@@ -6,17 +6,18 @@ pub fn reselect(mut e: Editor,s: str) {
     let lines = s.split("\n")
     let top = std.num.min(v.first-1,last_row(lines))
     let bottom = std.num.min(v.last-1,last_row(lines))
-    let a = if v.block { column_byte(lines[top],v.left) }
-        else { ui.doc.boundary(lines[top],std.num.min(v.left,lines[top].len()),.Before) }
+    let origin = if v.backwards { bottom } else { top }
+    let start = if v.block { v.anchor } else { v.left }
+    let end = if v.block { v.caret } else { v.right }
+    let a = ui.doc.boundary(lines[origin],std.num.min(start,lines[origin].len()),.Before)
     e.modal.visual = true
     e.modal.block = v.block
     e.modal.tail = v.tail
     e.modal.linewise = v.linewise
-    e.modal.anchor = offset(lines,top,a)
-    e.modal.preferred = .None
-    e.row = bottom
-    e.byte = if v.block { column_byte(lines[bottom],v.right-1) }
-        else { ui.doc.boundary(lines[bottom],std.num.min(v.right,lines[bottom].len()),.Before) }
+    e.modal.anchor = offset(lines,origin,a)
+    e.modal.preferred = v.preferred
+    e.row = if v.backwards { top } else { bottom }
+    e.byte = ui.doc.boundary(lines[e.row],std.num.min(end,lines[e.row].len()),.Before)
 }
 
 pub fn swap_corner(mut e: Editor,s: str,horizontal: bool) {
@@ -32,8 +33,14 @@ pub fn swap_corner(mut e: Editor,s: str,horizontal: bool) {
     let other = std.bytes.count_byte(s[0..prev],10)
     let a = virtual_column(lines[other],prev-motion(s,prev,'0'))
     let b = virtual_column(lines[e.row],e.byte)
-    e.modal.anchor = offset(lines,other,column_byte(lines[other],b))
-    e.byte = column_byte(lines[e.row],a)
+    // A horizontal swap must preserve the rectangle. A short row may
+    // have no cell at the opposite edge, even counting its virtual EOL.
+    let anchor_end = virtual_column(lines[other],lines[other].len())
+    let cursor_end = virtual_column(lines[e.row],lines[e.row].len())
+    if b > anchor_end || a > cursor_end { return }
+    let origin = if b == anchor_end { lines[other].len() } else { column_byte(lines[other],b) }
+    e.modal.anchor = offset(lines,other,origin)
+    e.byte = if a == cursor_end { lines[e.row].len() } else { column_byte(lines[e.row],a) }
     e.modal.preferred = .None
 }
 
@@ -71,16 +78,15 @@ pub fn block_key(mut e: Editor,s: str,op: str,c: u32,count: u64) -> bool {
     true
 }
 
-pub fn block_put(mut e: Editor,s: str,key: u32,count: u64,clip: str,width: u64) {
+pub fn block_put(mut e: Editor,s: str,move edit: BlockEdit) {
     let lines = s.split("\n")
-    let area = Block {}
     if block_active(e) {
-        area = selected_block(e,lines)
+        edit.area = selected_block(e,lines)
         remember_selection(mut e)
     } else {
         let (x,end) = block_corner(lines[e.row],e.byte)
-        let col = if key == 'p' && !lines[e.row].is_empty() { end } else { x }
-        area = .{first:e.row,last:e.row+std.bytes.count_byte(clip,10),left:col,right:col}
+        let col = if edit.key == 'p' && !lines[e.row].is_empty() { end } else { x }
+        edit.area = .{first:e.row,last:e.row,left:col,right:col}
     }
-    let _ = apply_block(mut e,.{area,key,count,width,text:clip.clone()})
+    let _ = apply_block(mut e,edit)
 }

@@ -86,10 +86,14 @@ pub fn block_row(line: str,edit: BlockEdit,value: str) -> Option<(str,u64)> {
 
 // One bounded document splice, including when a put extends the file.
 // Stage register changes too, so a failed edit cannot overwrite a yank.
-pub fn apply_block(mut e: Editor,edit: BlockEdit) -> bool {
+pub fn apply_block(mut e: Editor,edit: BlockEdit,replace: ObjectRange = ObjectRange {lo:0,hi:0}) -> bool {
     let area = edit.area
     let key = edit.key
     let s = e.doc.to_str()
+    // A block put over characterwise Visual removes a contiguous span first.
+    // Stage the joined line, then include that deletion in the same splice.
+    let removed = replace.hi-replace.lo
+    if removed > 0 { s = "${s[0..replace.lo]}${s[replace.hi..s.len()]}" }
     let lines = s.split("\n")
     if area.first >= lines.len() { return false }
     let yank = key == 'y'
@@ -105,26 +109,53 @@ pub fn apply_block(mut e: Editor,edit: BlockEdit) -> bool {
     }
     if is_terminal(e) { e.note = "Read-only terminal"; return false }
     let parts = edit.text.split("\n")
+    let put = key == 'p' || key == 'P'
+    // Delete just the selection. A taller block inserts on the remaining
+    // rows without deleting their text, and a shorter block leaves no padding.
+    let last = if put && edit.width > 0 { std.num.max(area.last,area.first+parts.len()-1) } else { area.last }
     let start = offset(lines,area.first,0)
-    let end_row = std.num.min(std.num.max(last_row(lines),area.first),area.last)
+    let end_row = std.num.min(std.num.max(last_row(lines),area.first),last)
     let stop = offset(lines,end_row,lines[end_row].len())
     let result = ""
-    for row in area.first..(area.last+1) {
+    let insert = BlockEdit {key,count:edit.count,width:edit.width,area:.{left:area.left,right:area.left}}
+    let remove = BlockEdit {key:'d',area}
+    for row in area.first..(last+1) {
         let line = if row > end_row { "" } else { lines[row].clone() }
         let index = row-area.first
-        let part = if parts.len() == 1 && edit.width == 0 { 0u64 } else { index }
-        let (next,_) = (if part < parts.len() { block_row(line,edit,parts[part]) }
-            else { block_row(line,edit,"") }) ?? { e.note = "1 MiB limit"; return false }
+        let (next,_) = (if edit.linewise { block_row(line,remove,"") }
+            else if put && edit.width == 0 && parts.len() > 1 {
+                if index == 0 { block_row(line,edit,edit.text) } else { block_row(line,remove,"") }
+            } else if parts.len() == 1 && edit.width == 0 { block_row(line,edit,edit.text) }
+            else if index >= parts.len() { block_row(line,remove,"") }
+            else if row > area.last { block_row(line,insert,parts[index]) }
+            else { block_row(line,edit,parts[index]) }) ?? { e.note = "1 MiB limit"; return false }
         if index > 0 { result.push("\n") }
         if s.len()-(stop-start)+result.len()+next.len() > MAX_FILE_BYTES { e.note = "1 MiB limit"; return false }
         result.push(next)
     }
-    if s[start..stop] != result {
-        update(mut e,.Replace {selection:.{anchor:start,caret:stop},text:move result},false)
+    // Linewise registers go above or below the entire rectangle. Include
+    // both operations in the splice so one undo restores the original bytes.
+    if edit.linewise {
+        if s.len()-(stop-start)+result.len()+edit.text.len()*edit.count > MAX_FILE_BYTES {
+            e.note = "1 MiB limit"
+            return false
+        }
+        let rows = ""
+        for _ in 0..edit.count { rows.push(edit.text) }
+        if key == 'P' { rows.push(result); result = move rows }
+        else { result.push("\n"); result.push(rows[0..rows.len()-1]) }
+    }
+    if removed > 0 || s[start..stop] != result {
+        update(mut e,.Replace {selection:.{anchor:start,caret:stop+removed},text:move result},false)
         if key != 'p' && key != 'P' { e.modal.previous_block = edit.clone() }
     }
     if copy { set_register(mut e,clip,false,area.right-area.left) }
-    block_home(mut e,area,e.doc.to_str().split("\n")[area.first])
+    let updated = e.doc.to_str().split("\n")
+    block_home(mut e,area,updated[area.first])
+    if edit.linewise {
+        e.row = if key == 'P' { area.first } else { area.last+1 }
+        e.byte = nonblank(updated[e.row],0)
+    }
     true
 }
 

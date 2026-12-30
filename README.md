@@ -230,7 +230,7 @@ The footer shows the size of the selection. `Ctrl-G` expands the guide. With a b
 | `c` / `C` | Replace the selected columns or change through the end of each line. Type once or paste one value per selected row. |
 | `r` then a character | Fill the selected cells. |
 | `d` / `D` | Cut the rectangle or cut through each line ending. |
-| `y`, then `p` / `P` | Copy a block and paste it after or before the cursor, including in other buffers. |
+| `y`, then `p` / `P` | Paste the full rectangle across rows, even over a shorter selection or in another buffer. With a linewise register, `p` puts the lines below the block and `P` above. |
 | `S` then `)` | Wrap each row in parentheses. Other surround delimiters work too. |
 | `<` / `>`, `u` / `U`, `~` | Shift from the left edge, lowercase, uppercase or toggle case. |
 

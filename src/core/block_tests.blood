@@ -71,3 +71,32 @@ test "cells stay aligned through tabs, combining marks and clipped wide glyphs" 
     assert press(mut e,'d') && e.doc.to_str() == "\tb\tend\n界é界\n\td\tend\n"
     assert press(mut e,'u') && !e.dirty
 }
+
+test "prefix keys preserve a virtual block corner on a short row" {
+    for prefix in ["r","S","g","\"a","2"] {
+        let e = file_editor(.{path:"grid",baseline:"abcdef\nx\n123456\n"})
+        for key in "4l\x16j".chars() { assert press(mut e,key) }
+        for key in prefix.chars() {
+            assert press(mut e,key)
+            let area = selected_block(e,e.doc.to_str().split("\n"))
+            assert area.left == 1 && area.right == 5 && area.last == 1
+        }
+    }
+}
+
+test "block puts keep register shape across mismatched heights and undo as one edit" {
+    let seed = "abcd\nefgh\nijkl\nmnop\n"
+    for (keys,expected,clip,width) in [
+        ("\x16jly2j\x16p","abcd\nefgh\nabjkl\nefmnop\n","i",1u64),
+        ("\x162jly2j\x16jP","abcd\nefgh\nabjkl\nefnop\nij\n","ab\nef\nij",2u64),
+        ("\x16ly2j\x16jp","abcd\nefgh\nabjkl\nnop\n","i\nm",1u64),
+        ("yyl\x162jp","acd\negh\nikl\nabcd\nmnop\n","b\nf\nj",1u64),
+        ("\x16jly2jvjp","abcd\nefgh\nabnop\nef\n","ijkl\nm",0u64)] {
+        let e = file_editor(.{path:"grid",baseline:seed.clone()})
+        for key in keys.chars() { assert press(mut e,key) }
+        assert e.doc.to_str() == expected
+        assert e.registers.text == clip && e.registers.width == width
+        assert e.doc.undo_len() == 1 && press(mut e,'u') && e.doc.to_str() == seed
+        assert press(mut e,18) && e.doc.to_str() == expected
+    }
+}

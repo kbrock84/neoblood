@@ -176,8 +176,9 @@ priv fn put_register(mut e: Editor,s: str,at: u64,key: u32,count: u64) {
     let width = if named { e.registers.saved_width } else { e.registers.width }
     e.modal.slot = 0
     if clip.is_empty() && width == 0 { e.note = "Empty register"; return }
+    if lines && !clip.ends_with("\n") { clip.push("\n") }
     if block_active(e) || (width > 0 && !e.modal.visual) {
-        block_put(mut e,s,key,count,clip,width)
+        block_put(mut e,s,.{key,count,text:clip.clone(),width,linewise:lines})
         return
     }
 
@@ -189,6 +190,18 @@ priv fn put_register(mut e: Editor,s: str,at: u64,key: u32,count: u64) {
         let (lo,hi) = modal_range(e,s,at)
         start = lo
         end = hi
+        if width > 0 && !whole {
+            remember_selection(mut e)
+            let row = std.bytes.count_byte(s[0..lo],10)
+            let first = motion(s,lo,'0')
+            let col = virtual_column(s[first..lo],lo-first)
+            let stop = if hi == s.len() && hi > lo && s.ends_with("\n") { hi-1 } else { hi }
+            let area = Block {first:row,last:row,left:col,right:col}
+            if apply_block(mut e,.{area,key,count,text:clip.clone(),width},.{lo,hi:stop}) && key == 'p' {
+                set_register(mut e,s[lo..stop].clone(),false)
+            }
+            return
+        }
     } else {
         if lines {
             start = if key == 'P' { motion(s,at,'0') } else { std.num.min(s.len(),motion(s,at,'$')+1) }
@@ -201,7 +214,10 @@ priv fn put_register(mut e: Editor,s: str,at: u64,key: u32,count: u64) {
     let value = if split { "\n" } else { "" }
     let limit = MAX_FILE_BYTES-(s.len()-(end-start))
     if clip.len()*count > limit { e.note = "1 MiB limit"; return }
-    for _ in 0..count { value.push(clip) }
+    for i in 0..count {
+        if i > 0 && whole && width > 0 { value.push("\n") }
+        value.push(clip)
+    }
     if split && !visual { value = value[0..value.len()-1].clone() }
     if whole && !lines && end > start && s.byte(end-1) == 10 { value.push("\n") }
     if value.len() > limit { e.note = "1 MiB limit"; return }

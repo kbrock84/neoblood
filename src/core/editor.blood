@@ -142,6 +142,9 @@ pub fn press(mut e: Editor, c: u32) -> bool {
     let line = lines[e.row]
     if c == ESC {
         if e.modal.visual { remember_selection(mut e) }
+        if block_active(e) && e.byte == line.len() && e.byte > 0 {
+            e.byte = std.text.prev_grapheme(line,e.byte)
+        }
         e.modal.preferred = .None
         if e.insert && !e.modal.inserted.is_empty() { e.modal.last = "i" }
         e.modal.visual = false
@@ -205,8 +208,10 @@ pub fn press(mut e: Editor, c: u32) -> bool {
     e.modal.top = scroll_row(e.modal.top,e.row,e.modal.height)
     let current = e.doc.to_str().split("\n")[e.row]
     let last = if current.is_empty() { 0u64 } else { std.text.prev_grapheme(current, current.len()) }
-    // Visual $ includes the line break. Normal mode stops on the last glyph.
-    if e.insert || (block_active(e) && (c == 'j' || c == 'k')) || (e.modal.visual && !e.modal.linewise && c == '$') { return true }
+    // A short row can end at a virtual block corner. Keep it stable through
+    // count, register and operator prefixes until the selection is consumed.
+    let pending = !e.modal.prefix.is_empty() || e.modal.count > 0 || e.modal.slot != 0
+    if e.insert || block_active(e) || (e.modal.visual && !e.modal.linewise && (c == '$' || pending)) { return true }
     e.byte = ui.doc.boundary(current, std.num.min(e.byte, last), .Before)
     true
 }

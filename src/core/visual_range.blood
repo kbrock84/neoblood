@@ -10,13 +10,23 @@ pub struct VisualRange {
     linewise: bool = false
     block: bool = false
     tail: bool = false
+    // A rectangle alone loses which corner was on a short line. Preserve
+    // both byte columns for gv, separately from the cell bounds used by %V.
+    anchor: u64 = 0
+    caret: u64 = 0
+    backwards: bool = false
+    preferred: Option<u64> = .None
 }
 
 pub fn remember_selection(mut e: Editor) {
     let text = e.doc.to_str()
     if block_active(e) {
-        let area = selected_block(e,text.split("\n"))
-        e.sub.visual = .{first:area.first+1,last:area.last+1,left:area.left,right:area.right,block:true,tail:area.tail}
+        let lines = text.split("\n")
+        let area = selected_block(e,lines)
+        let backwards = e.row != area.last
+        let start = offset(lines,if backwards { area.last } else { area.first },0)
+        e.sub.visual = .{first:area.first+1,last:area.last+1,left:area.left,right:area.right,block:true,tail:area.tail,
+            anchor:e.modal.anchor-start,caret:e.byte,backwards,preferred:e.modal.preferred}
         return
     }
     let rows = row_offsets(text)

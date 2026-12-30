@@ -7,7 +7,7 @@ block = [Ctrl-V block | Rows and display cells](round purple 214x72)
 preview = [Live preview | Insert, append or change](round teal 214x72)
 select = [Selection | Text or whole lines](round teal 214x72)
 edit = [Edit | Yank, cut or surround](round red 214x72)
-put = [p or P | Insert or replace](round red 214x72)
+put = [p or P | Preserve register shape](round red 214x72)
 bank = [Shared register | Tabs, splits, worktrees](round purple 214x72)
 copy = terminal[Space y | System clipboard](round teal 214x72)
 grid(gap 84x64) {
