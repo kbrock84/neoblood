@@ -111,6 +111,26 @@ priv fn sample_chat(mut d:Desk,r:Request) {
 }
 
 priv fn memory_reply(mut ws:Workspace,r:Request) needs {std.sys.Fs} {
+    if r.op == ":builder-options" || r.op == ":builder-harnesses" {
+        if r.id != ws.picker.request { return }
+        let p = ws.picker.mode
+        if p == "BUILDER MODELS" {
+            search_reply(mut ws.picker,reply(r.id,"model","Quick","quick"))
+            search_reply(mut ws.picker,reply(r.id,"model","Deep","deep"))
+        } else if p == "BUILDER EFFORT" {
+            search_reply(mut ws.picker,reply(r.id,"effort","Low","low"))
+            search_reply(mut ws.picker,reply(r.id,"effort","High","high"))
+        } else if p == "BUILDER SKILLS" {
+            search_reply(mut ws.picker,reply(r.id,"skill","Review width","review"))
+        } else if p == "WORKFLOW HARNESSES" {
+            for agent in ["agy","gpt","claude","grok","opencode"] {
+                search_reply(mut ws.picker,reply(r.id,"harness",harness_choice(agent,[])))
+            }
+        }
+        search_reply(mut ws.picker,reply(r.id,"done"))
+        ws.picker.hint = "Sample settings / Enter choose   Esc cancel"
+        return
+    }
     if r.op == ":providers" {
         for name in ["opencode","codex","claude","cursor","grok","agy"] {
             search_reply(mut ws.picker,reply(r.id,"provider",name))
@@ -167,7 +187,9 @@ priv fn memory_reply(mut ws:Workspace,r:Request) needs {std.sys.Fs} {
         return
     }
     if r.op == ":hover" { search_reply(mut ws.picker,reply(r.id,"error","Language servers need desktop Neoblood")); return }
-    event(mut ws.desk,reply(r.id,"error","Requires desktop Neoblood"))
+    let error = reply(r.id,"error","Requires desktop Neoblood")
+    if ws.picker.request == r.id { search_reply(mut ws.picker,error) }
+    else { event(mut ws.desk,error) }
 }
 
 pub fn memory_poll(mut ws:Workspace,mut e:Editor,now:u64) -> bool needs {std.sys.Fs,Adapter} {

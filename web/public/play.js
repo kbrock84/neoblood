@@ -12,7 +12,7 @@ const intro=$('#first-cut');
 const entry={edit:0,hunt:1,practice:2,project:4,find:5,code:6,panes:7,
   chat:10,transcript:11,review:12,parallel:13,timeline:14,flow:15,guard:16};
 const modes=['Normal','Blood Hunt','Practice','Insert','Command','Files','Find','Picker',
-  'Chat','Workflow','Timeline','Review','Visual'];
+  'Chat','Workflow','Timeline','Review','Visual','Builder'];
 const hints={
   edit:'Press i to type or paste. Esc returns to Normal. Use :w to save, u to undo and :q to return to the site. Press Space for commands, Space e for files, Space ff to find, Space aj for chats, Space af for agents or Space t for Blood Hunt.',
   hunt:'Press Space to start the floor. Jump along your row with w, b and e. Press f or F to light letters. Try w e fx x, then f+ for a flask. Drink with p. Descend with 4j f> Enter. Press ? for help or q to leave the dungeon.',
@@ -21,12 +21,12 @@ const hints={
   find:'Type a filename. Ctrl-N and Ctrl-P move the selection. Enter opens it. Try Space fg to search saved text.',
   panes:'Space wh and wl move left and right. Space wj and wk move down and up. Space wo keeps one pane. Use the Ctrl-W button if the browser reserves that shortcut.',
   chat:'Type a message in Insert. Esc returns to Normal. Enter sends in Normal. In Normal, Space wf toggles workflow mode. Send to watch the viewport checks run. Ctrl-H returns to the file. Agents and runs are simulated locally.',
-  parallel:'Press r to run the sample. Use g for graph, t for timeline and Esc to return to editing. This run uses local samples.',
+  parallel:'Press r to run the sample or b to design a plan. In an empty builder, Tab fills a prompt. Enter sends it. Try m for models, f for effort and v for step settings. This tab always simulates the width checks.',
   review:'Inspect the proposed change before applying it. Use u in the editor to undo.'
 };
-const actions={'Ctrl-W':23,'Ctrl-V':22,'Ctrl-R':18,'Ctrl-N':14,'Ctrl-P':16,'Ctrl-H':8,'Ctrl-L':12,Enter:13,Esc:27,Space:32,Backspace:127};
+const actions={Tab:9,'Ctrl-G':7,'Ctrl-O':15,'Ctrl-W':23,'Ctrl-V':22,'Ctrl-R':18,'Ctrl-N':14,'Ctrl-P':16,'Ctrl-H':8,'Ctrl-L':12,Enter:13,Esc:27,Space:32,Backspace:127};
 let worker,queue,ready=false,visible=false,watchdog,previousFocus,lastSize;
-let destination='edit', view, animateHunt=true;
+let destination='edit', view, example=false, animateHunt=true;
 
 function send(keys){
   if(!queue)return;
@@ -51,18 +51,20 @@ function pause(){
   else Atomics.notify(queue,0);
 }
 function guideFor(info){
-  const next=({1:'hunt',2:'practice',5:'project',6:'find',8:'chat',9:'parallel',10:'parallel',11:'review'})[info.mode]
+  const next=({1:'hunt',2:'practice',5:'project',6:'find',8:'chat',9:'parallel',10:'parallel',11:'review',13:'parallel'})[info.mode]
     || (info.split?'panes':'edit');
+  example=info.mode===13;
   $('#shortcuts').hidden=info.mode!==0;
-  $('#simulated').hidden=![8,9,10,11].includes(info.mode);
+  $('#simulated').hidden=![8,9,10,11,13].includes(info.mode);
   if(view===next)return;
   view=next;
   panel.dataset.view=view;
   hint.textContent=hints[view];
   pad.replaceChildren();
   const keys=view==='hunt' ? 'Space h j k l w b e f F x + p 4 > m ? Enter q Esc' :
+    view==='parallel' ? 'Esc Space b Tab Enter i m f v r g t Ctrl-G Ctrl-H Ctrl-O Ctrl-L' :
     view==='practice' ? 'h j k l w x A s u n d Esc Enter R Ctrl-R Ctrl-W' :
-    'Esc Space : h j k l i u Enter Ctrl-V Ctrl-W Ctrl-N Ctrl-P Ctrl-H Ctrl-L';
+    'Esc Space : h j k l i u Enter Ctrl-G Ctrl-V Ctrl-W Ctrl-N Ctrl-P Ctrl-H Ctrl-L';
   for(const label of keys.split(' ')){
     const key=document.createElement('button');
     key.textContent=label;
@@ -139,7 +141,7 @@ function failure(reason){
   console.warn('Neoblood editor',reason);
 }
 function start(){
-  view=null;lastSize=0;
+  view=null;example=false;lastSize=0;
   intro.hidden=destination!=='edit';
   $('#shortcuts').hidden=true;
   status.textContent='Loading Blood WASM…';
@@ -187,11 +189,19 @@ function init(){
     };
   }
   canvas.onkeydown=e=>{
-    if(e.isComposing || e.altKey || e.metaKey || e.key==='Tab')return;
+    if(e.isComposing || e.altKey || e.metaKey)return;
+    // Tab inserts the advertised example only in an empty builder.
+    // Shift-Tab always leaves the terminal.
+    if(e.key==='Tab'){
+      if(example && !e.shiftKey && !e.ctrlKey){e.preventDefault();send([9])}
+      return;
+    }
     const arrows={ArrowUp:0x110011,ArrowDown:0x110012,ArrowLeft:0x110013,ArrowRight:0x110014};
+    if((view==='chat'||view==='parallel') && !e.ctrlKey){arrows.PageUp=0x110015;arrows.PageDown=0x110016}
     let k=actions[e.key]??({Escape:27})[e.key]??arrows[e.key];
     if(e.ctrlKey){
       if(e.key==='[') k=27;
+      else if((view==='chat' && /^g$/i.test(e.key)) || (view==='parallel' && /^[ago]$/i.test(e.key))) k=e.key.toLowerCase().charCodeAt(0)-96;
       else if(/^[bdfhlnprsuw]$/i.test(e.key)) k=e.key.toLowerCase().charCodeAt(0)-96;
       else return;
     }else if([...e.key].length===1) k=e.key.codePointAt(0);

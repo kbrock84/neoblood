@@ -174,6 +174,36 @@
 +        else if ready { "Sample graph   /   No steps executed" }
          else if new { "Esc then :model for designer   :harnesses for steps" }
          else if t.done && !failed { "No graph change   /   i reply" }
+--- a/src/terminal/chat_history.blood
++++ b/src/terminal/chat_history.blood
+@@ -170,5 +170,5 @@
+ }
+
+-priv fn yank_history(mut d: Desk,mut file: Editor,clipboard: bool) needs { std.sys.Stdio } {
++priv fn yank_history(mut d: Desk,mut file: Editor,clipboard: bool) {
+     let t = d.selected
+     let row = d.layout.reader.buffer.row
+@@ -191,5 +191,5 @@
+     file.registers.linewise = whole
+     file.registers.width = 0
+-    d.feedback = if clipboard { copy_clipboard(text) } else { "Yanked / p in draft or file" }
++    d.feedback = "Yanked / p in draft or file"
+ }
+
+@@ -206,5 +206,5 @@
+ // Return false for ordinary draft input. Up crosses the boundary only on
+ // the first logical line, with no pending operator, selection or command.
+-pub fn feed_cursor_key(mut d: Desk,mut e: Editor,g: terminal.Grid,code: u32,mods: u8) -> bool needs { std.sys.Stdio, std.sys.Fs, std.os.Libc, Linux } {
++pub fn feed_cursor_key(mut d: Desk,mut e: Editor,g: terminal.Grid,code: u32,mods: u8) -> bool needs { std.sys.Fs, std.os.Libc, Linux } {
+     let i = d.selected
+     let ctrl = mods == terminal.MOD_CTRL
+@@ -309,5 +309,5 @@
+     let hint = if !r.command.is_empty() { r.command.clone() }
+         else if !d.feedback.is_empty() { d.feedback.clone() }
+-        else { "j/k move   / search   v select   y yank   Y clipboard   Esc back" }
++        else { "j/k move   / search   v select   y yank   p paste in file   Esc back" }
+     label(mut g,1,g.rows-1,g.cols-2,hint,GOLD,BASE)
+ }
 --- a/src/terminal/desk.blood
 +++ b/src/terminal/desk.blood
 @@ -91,5 +91,5 @@
