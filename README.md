@@ -282,12 +282,12 @@ Search for "surround" in the command palette or bind `:surround`, `:change-surro
 
 Run `./neoblood` for the welcome screen. Press `n` for a memory-only scratch buffer, `d` for the review demo, `?` for the key guide or `q` to quit. Press Esc to leave the guide. A modified scratch buffer requires `:q!` to discard it. Start with a filename when you want to save your work.
 
-[render.blood](https://github.com/kbrock84/render.blood) draws the mark and the sample workflow diagram. Neoblood keeps the keyboard, caret, menus and messages in the terminal grid. [Watch the startup animation](docs/neoblood-drip.png). A scratch cuts across the underside of the wordmark. Blood drips from the cut and settles after 4.4 seconds. You can press a key at any time.
+[render.blood](https://github.com/kbrock84/render.blood) draws the pixel logo and the sample workflow diagram. On text terminals the same scratch and drips animate in ASCII. Neoblood keeps the keyboard, caret, menus and messages in the terminal grid. [Watch the startup animation](docs/neoblood-drip.png). A scratch cuts across the underside of the wordmark. Blood drips from the cut and settles after 4.4 seconds. You can press a key at any time.
 
 - Open Neoblood directly in Windows Terminal over WSL. It checks for SIXEL and measures the raster cell size. If a bridge drops the replies, try `NEOBLOOD_GRAPHICS=sixel RENDER_CELL=10x20 ./neoblood` with Windows Terminal. The size refers to virtual SIXEL pixels.
 - Direct Kitty and Ghostty sessions use Kitty graphics. In Noctty, try `NEOBLOOD_GRAPHICS=1 ./neoblood` to select that protocol explicitly.
 - Run `python3 tools/graph_probe.py` in that window to compare the terminal size with the actual preview image and label mode. The probe opens an isolated demo without starting a workflow.
-- `NEOBLOOD_GRAPHICS=0 ./neoblood` uses the [half-block version](docs/cells.png). Multiplexers also use the cell layout. Small screens and `NO_COLOR=1` get plain text.
+- `NEOBLOOD_GRAPHICS=0 ./neoblood` selects the ASCII intro. Multiplexers, `NO_COLOR=1` and small windows also use ASCII. The logo adapts down to 36×10 and leaves all the shortcuts visible.
 - `NEOBLOOD_MOTION=0 ./neoblood` displays the final mark immediately.
 
 ## Extensions and shortcuts

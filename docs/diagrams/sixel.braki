@@ -4,7 +4,8 @@ kitty = [Kitty graphics | Retained placements](round teal 228x72)
 fit = [Workflow graph | Trim unused margins](round teal 228x72)
 frame = [PixelStream | Cell-aligned patches](round red 228x72)
 query = [Buffer split replies | SIXEL and cell size](round purple 228x72)
-gridview = [Cell artwork | Plain text if needed](round teal 228x72)
+gridview = [Text grid | No pixel placement](round teal 228x72)
+intro = [ASCII intro | Scratch and dripping blood](round red 228x72)
 layout = [Vector artwork | Physical cell aspect](round teal 228x72)
 raster = [render.blood | Virtual SIXEL size](round red 228x72)
 labels = [Workflow graph | Native text on cards](round teal 228x72)
@@ -12,7 +13,7 @@ restore = [Editor | Restore covered text](round purple 228x72)
 grid(gap 76x76) {
   ., {host}, .
   {kitty}, {query}, {gridview}
-  {fit}, {layout}, .
+  {fit}, {layout}, {intro}
   {frame}, {raster}, .
   ., {labels}, {restore}
 }
@@ -21,6 +22,7 @@ grid(gap 76x76) {
 {query} > {layout} > {raster}
 {query} -Pixel art> {raster}
 {query} -Missing> {gridview}
+{gridview} -Welcome> {intro}
 {raster} -Workflow> {labels}
 {labels} -Hide> {restore}
 {raster} -Hide> {restore}

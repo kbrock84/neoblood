@@ -47,7 +47,9 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
     let previous_cell = CellPixels {}
     let oversized = false
     let querying = (probing || sixel) && manual.w == 0
-    let probe_until = std.perf.now_ns()+1500000000
+    let opened = std.perf.now_ns()
+    let probe_until = opened+1500000000
+    let intro_ms = SPLASH_MS
     // WSL can omit both WT_SESSION and the pixel fields of TIOCGWINSZ.
     if probing { std.sys.Stdio.write_out("\x1b[c")? }
     if querying { std.sys.Stdio.write_out("\x1b[16t\x1b[14t")? }
@@ -155,7 +157,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
         let pixels = display == .Pixels
         let overlay = ws.desk.pull.open || e.review.detail || ws.desk.diff.open || (e.hunt.game.level != 0 && (e.hunt.game.help || e.hunt.game.atlas || ws.split)) || ws.desk.show || ws.viewer.open || !ws.picker.mode.is_empty() || divide_windows(ws,w.to_u64(),h.to_u64())
         let box = placement(page,e,w.to_u64(),h.to_u64())
-        let art = if !overlay && (pixels || (display == .Cells && (box.art == .Mark || box.art == .Hunt))) { box } else { Placement {} }
+        let art = if !overlay && (pixels || (display == .Cells && box.art == .Hunt)) { box } else { Placement {} }
         if pixels && !ws.desk.pull.open && !e.review.detail && !ws.desk.diff.open && ws.picker.mode.is_empty() && !ws.viewer.open && ws.desk.show {
             art = if ws.desk.full { run_picture(ws.desk,w.to_u64(),h.to_u64()) }
                 else { pulse(ws.desk,w.to_u64(),h.to_u64()) }
@@ -175,6 +177,12 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
             if art.art == .Run && !sixel { fit_graph(mut art) }
         } else if pixels && !sixel { querying = false }
         let now = std.perf.now_ns()
+        // ASCII needs no canvas. Sample on the existing 100 ms idle poll and
+        // keep the same origin on resize, even if a SIXEL reply arrives late.
+        if page == .Welcome && art.art != .Mark && layer.motion == .Animate && w >= 36 && h >= 10 {
+            let ms = std.num.min(SPLASH_MS,(now-opened)/100000000*100)
+            if ms != intro_ms { intro_ms = ms; dirty = true }
+        }
         if e.hunt.game.level != 0 {
             let active = page == .Edit && scr.focused && !overlay && !ws.win.prefix && !ws.win.dock &&
                 e.command.is_empty() && w >= 36 && h >= 10
@@ -229,7 +237,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
             else if w >= 88 { finder_preview(mut ws.picker) }
             if w >= 36 && h >= 10 { prepare_feed(mut ws.desk,scr.grid,pixels,ws.registry) }
             if page == .Edit { workspace_paint(mut scr.grid,e,ws,layer,display) }
-            else { welcome(mut scr.grid,page,layer,display) }
+            else { welcome(mut scr.grid,page,layer.place,intro_ms) }
             frame += 1
             if scr.present(frame) > 0 { std.sys.Stdio.write_out(scr.out)? }
             removal_visible = page == .Edit && tree_picker(ws.picker) && ws.picker.review &&

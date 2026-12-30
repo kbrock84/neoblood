@@ -5,8 +5,59 @@ pub fn half_color(c: render.blood.Canvas, x: u64, y: u64) -> u32 {
     (c.rgb[i].to_u32()<<16) | (c.rgb[i+1].to_u32()<<8) | c.rgb[i+2].to_u32()
 }
 
-pub fn welcome(mut g: terminal.Grid, page: Page, layer: Pictures, display: Display) {
-    let box = layer.place
+// The wordmark lives entirely in the text grid when there is no pixel
+// placement. The two halves share a slanted seam on the wide lettering.
+priv fn ascii_intro(mut g: terminal.Grid,ms: u64) -> u64 {
+    let wide = g.cols >= 58 && g.rows >= 14
+    let tiny = g.rows < 12
+    let lines: Vec<str> = if wide {
+        ["    _   __ ______ ____   ____  __    ____  ____  ____",
+            "   / | / // ____// __ \\ / __ )/ /   / __ \\/ __ \\/ __ \\",
+            "  /  |/ // __/  / / / // __  / /   / / / / / / / / / /",
+            " / /|  // /___ / /_/ // /_/ / /___/ /_/ / /_/ / /_/ /",
+            "/_/ |_//_____/ \\____//_____/_____/\\____/\\____/_____/"]
+    } else if tiny { ["//  N E O B L O O D  //"] }
+    else {
+        ["     __  _   _       _   _   _",
+            "|\\| |_  / \\ |_) |   / \\ / \\ | \\",
+            "| | |__ \\_/ |_) |__ \\_/ \\_/ |_/"]
+    }
+    let scratch = if wide { "..--=--=///=================--=//=============-=---..." } else if tiny { ".-==//============---.." }
+        else { "--===//==========//=====-----.." }
+    let width = scratch.len()
+    // Reserve the cut, one blank line and six menu rows, even at 36x10.
+    let depth = std.num.min(5u64,g.rows-lines.len()-8)
+    let x = (g.cols-width)/2
+    let y = (g.rows-lines.len()-8-depth)/2
+    for i in 0..lines.len() {
+        let seam = if wide { 25-i } else if tiny { 10u64 } else { 12u64 }
+        let row = lines[i]
+        label(mut g,x,y+i,seam,row[0..seam],TEXT,BASE)
+        label(mut g,x+seam,y+i,width-seam,row[seam..row.len()],if i == 0 { ROSE } else { CRIMSON },BASE)
+    }
+    let cut = y+lines.len()
+    let edge = width*std.num.min(ms,700u64)/700
+    label(mut g,x,cut,edge,scratch[0..edge],CRIMSON,BASE)
+    if edge < width { label(mut g,x+edge,cut,1,"/",TEXT,BASE) }
+    // Delay the beads independently. Positions are fractions of the scratch,
+    // so even the single-row version leaves all six shortcuts unobscured.
+    for (column,start,span,length) in [(20u64,700u64,1600u64,3u64),(26,1400,1700,1),
+            (46,900,3500,5),(60,1800,1200,2),(78,1000,2600,4),(84,2400,1900,2)] {
+        if ms < start || (!wide && length <= 2) { continue }
+        let col = x+width*column/100
+        let age = std.num.min(ms-start,span)
+        let steps = std.num.min(length,depth)*3
+        let stage = age*(steps-1)/span
+        let tip = 1+stage/3
+        for j in 1..tip { label(mut g,col,cut+j,1,if j == 1 { "|" } else { ":" },CRIMSON,BASE) }
+        let bead = if stage%3 == 0 { "'" } else if stage%3 == 1 { "," }
+            else if length < 3 { ";" } else { "o" }
+        label(mut g,col,cut+tip,1,bead,ROSE,BASE)
+    }
+    cut+depth+1
+}
+
+pub fn welcome(mut g: terminal.Grid, page: Page, box: Placement, ms: u64) {
     let w = g.cols
     let h = g.rows
     terminal.clear(mut g)
@@ -28,20 +79,7 @@ pub fn welcome(mut g: terminal.Grid, page: Page, layer: Pictures, display: Displ
         label(mut g,x,y+8,32,"Esc    Back to start",SOFT,BASE)
         return
     }
-    if box.art == .Mark && display != .Plain {
-        if display == .Cells {
-            // The same artwork sampled at two pixels per terminal cell.
-            for row in 0..box.h {
-                for col in 0..box.w {
-                    label(mut g,box.x+col,box.y+row,1,"▀",half_color(layer.canvas,col,row*2),half_color(layer.canvas,col,row*2+1))
-                }
-            }
-        }
-        y = box.y + box.h
-    } else {
-        label(mut g,x,y,32,"///  NEOBLOOD",ROSE,BASE)
-        y += 1
-    }
+    y = if box.art == .Mark { box.y+box.h } else { ascii_intro(mut g,ms) }
     label(mut g,x,y+1,32,"n    New scratch     in memory",TEXT,BASE)
     label(mut g,x,y+2,32,"d    Review demo     ACP + Braki",ROSE,BASE)
     label(mut g,x,y+3,32,"Space  Commands     ?  Key guide",TEXT,BASE)
