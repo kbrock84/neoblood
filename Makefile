@@ -18,6 +18,7 @@ deps:
 	$(BLOOD) pkg fetch
 
 build: deps
+	bash tools/bgrep.sh
 	$(BLOOD) build --release -o neoblood
 
 with-braki: build
@@ -34,6 +35,7 @@ full-test: full workflow-test agent-test
 	$(PYTHON) tools/test_bundled.py
 
 dev: deps
+	bash tools/bgrep.sh
 	$(BLOOD) build --dev -o neoblood
 
 demo: full

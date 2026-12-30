@@ -310,7 +310,17 @@ From normal mode use `Ctrl-P` or `Space ff` for fuzzy file search, `Space fg` fo
 
 ![Project file picker](docs/finder.png)
 
-Project search needs Python 3.11+. Install ripgrep (`rg`) for fast results and full ignore-file syntax. A built-in scanner handles common glob exclusions when ripgrep is unavailable. Negation rules are ignored by that fallback. The root is the directory where you launch Neoblood. Searches include dotfiles and hidden directories on disk, honor ignore rules and skip symlinks, `.git`, `.blood`, `.neoblood-recovery`, `.cache`, `.venv` and `node_modules`. Grep uses smart case and a 1 MiB file limit. Results are capped at 120 and file discovery examines at most 50,000 paths. Buffer switching works offline without either tool.
+Project search runs in a Blood worker using [bgrep](https://github.com/anomalyco/blood/tree/v0.0.27/apps/bgrep). The build downloads the pinned binary and verifies its checksum. To supply an existing compatible executable at build time use `make BGREP=/absolute/path/to/rg`. The root is the directory where you launch Neoblood. Searches include dotfiles and hidden directories on disk, honor ignore rules and skip symlinks, `.git`, `.blood`, `.neoblood-recovery`, `.cache`, `.venv` and `node_modules`. Grep uses smart case and a 1 MiB file limit. Results are capped at 120 and file discovery examines at most 50,000 paths. Buffer switching works offline without either tool.
+
+### Change search tools at runtime
+
+Add a `commands` object to `~/.config/neoblood/tools.json`. Each command is an executable and arguments, passed directly. Changes apply on the next invocation.
+
+```json
+{"commands":{"search":["rg"],"git":["git"],"braki":["braki"]}}
+```
+
+Use `search` for a ripgrep-compatible executable. For a different search engine set `commands.finder` to an argv array instead. The worker appends the operation (`:find`, `:braki` or `:grep`) and literal query, runs in the active workspace, and reads one JSON object per line. Return `{"path":"src/main.blood"}` for files or `{"path":"src/main.blood","line":42,"text":"match"}` for grep. Paths are relative and lines start at one. Typing a new query cancels the previous process group.
 
 ## Move between panes
 

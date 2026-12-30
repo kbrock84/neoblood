@@ -1,0 +1,151 @@
+namespace neoblood
+
+pub fn search_operation(op: str) -> bool {
+    op == ":find" || op == ":grep" || op == ":braki"
+}
+
+@derive(std.Json)
+priv struct SearchHit { path: str, line: u64 = 0, text: str = "" }
+priv struct Ranked { path: str, key: str, score: u64 }
+priv struct Results {
+    files: Vec<Ranked> = []
+    scanned: u64 = 0
+    shown: u64 = 0
+}
+
+priv fn rank_path(name: str,q: str,flows: bool) -> Option<u64> {
+    if q.is_empty() { return .Some(name.len()+if flows && !name.starts_with("workflows/") { 1024u64 } else { 0u64 }) }
+    let leaf = 0u64
+    for i in 0..name.len() { if name.byte(i) == '/' { leaf = i+1 } }
+    if name[leaf..name.len()].starts_with(q) { return .Some(name.len()) }
+    if name.contains(q) { return .Some(1024+name.len()) }
+    let n = 0u64
+    for ch in name.chars() {
+        if ch != q.scalar_at(n) { continue }
+        n += std.text.scalar_len(q.byte(n))
+        if n == q.len() { return .Some(2048+name.len()) }
+    }
+    .None
+}
+
+priv fn best_files(mut r: Results) {
+    r.files.sort_by(|a,b| if a.score == b.score { std.text.cmp(a.key,b.key) }
+        else if a.score < b.score { .Less } else { .Greater })
+    while r.files.len() > 121 { let _ = r.files.pop() ?? return }
+}
+
+priv fn parse_hit(data: [u8],grep: bool,custom: bool) -> Option<SearchHit> {
+    let record = std.text.from_utf8_slice(data) ?? return .None
+    if custom { return .Some(std.json.decode<SearchHit>(record) ?? return .None) }
+    if !grep { return .Some(SearchHit {path:record}) }
+    let sep = 0u64
+    while sep < data.len && data[sep] != 0 { sep += 1 }
+    let colon = sep+1
+    while colon < data.len && data[colon] != ':' { colon += 1 }
+    if colon >= data.len { return .None }
+    let line = std.num.parse_u64(record[sep+1..colon]) ?? return .None
+    .Some(SearchHit {path:record[0..sep].clone(),line,text:record[colon+1..data.len].trim().clone()})
+}
+
+priv fn collect_search_hit(mut r: Results,req: Request,q: str,hit: SearchHit) needs {std.sys.Stdio} {
+    let name = hit.path
+    let path = if name.starts_with("./") { name[2..name.len()].clone() } else { name.clone() }
+    if path.is_empty() || path.len() > 512 || !is_text(path) || path.contains("\n") || path.contains("\t") ||
+       path.starts_with("/") || path.split("/").contains("..") { return }
+    if req.op == ":grep" {
+        if hit.line == 0 { return }
+        post(req.id,"hit",clean_text(hit.text,240),hit.line,path)
+        r.shown += 1
+        return
+    }
+    let flows = req.op == ":braki"
+    if flows && !path.ends_with(".braki") { return }
+    let key = path.lower()
+    let score = rank_path(key,q,flows) ?? return
+    r.files.push(.{path:path.clone(),key:move key,score})
+    if r.files.len() >= 512 { best_files(mut r) }
+}
+
+priv fn search_command(job: Job,req: Request) -> (Vec<str>,bool) needs {std.sys.Fs} fails {JobError} {
+    let custom = configured_tool(job,"finder",[])?
+    if !custom.is_empty() {
+        custom.push(req.op.clone())
+        custom.push(req.arg.clone())
+        return (move custom,true)
+    }
+    let local = "${job.root}/.blood/bin/bgrep"
+    let default_tool = if regular(local,true) { local.clone() } else if !find_client(job.path,"bgrep").is_empty() { "bgrep" } else { "rg" }
+    let args = configured_tool(job,"search",[default_tool])?
+    for flag in ["--no-config","--no-require-git","--color=never","--null","--hidden","--glob=!.git",
+        "--glob=!node_modules","--glob=!.blood","--glob=!.cache","--glob=!.venv","--glob=!.neoblood-recovery"] { args.push(flag.clone()) }
+    if req.op == ":braki" {
+        args.push("--type-add=brakigraph:*.braki")
+        args.push("--type=brakigraph")
+    }
+    if req.op == ":grep" {
+        for flag in ["--fixed-strings","--no-heading","--with-filename","--line-number","--max-columns=500","--max-filesize=1M","--smart-case","--"] { args.push(flag.clone()) }
+        args.push(req.arg.clone())
+    } else { args.push("--files") }
+    args.push(".")
+    (move args,false)
+}
+
+// Carry incomplete records across reads. Cancel obsolete searches without
+// waiting for a full batch or buffering the entire workspace.
+pub fn run_search(job: Job,req: Request) needs {std.sys.Host,JobInput} fails {JobError} {
+    let grep = req.op == ":grep"
+    if grep && req.arg.is_empty() { return }
+    if JobInput.ready(12) != 0 { fail JobError {message:"Cancelled"} }
+    let (args,custom) = search_command(job,req)?
+    let cmd = std.sys.command(args[0])
+    for i in 1..args.len() { std.sys.arg(mut cmd,args[i]) }
+    let opts = std.sys.SpawnOptions {stdin:.Null,stdout:.Capture,stderr:.Null,own_group:false,reset_sigpipe:true}
+    let child = std.sys.spawn_io(cmd,opts) ?? fail JobError {message:"Cannot start search / check tools.json"}
+    let bytes = std.bytes.Bytes.new()
+    let results = Results {}
+    let q = req.arg.lower()
+    let end = if grep || custom { 10u8 } else { 0u8 }
+    let error = ""
+    let until = std.perf.now_ns()+30000000000
+    loop {
+        if JobInput.ready(0) != 0 { error = "Cancelled"; break }
+        if std.perf.now_ns() >= until { error = "Search timed out"; break }
+        let n = child.read_stdout_within(mut bytes,15000000) catch {
+            std.sys.IoError {kind,..} => {
+                if kind is .TimedOut { continue }
+                error = "Search interrupted"
+                break
+            }
+        }
+        if n == 0 { break }
+        let start = 0u64
+        let data = bytes.view_of()
+        for i in 0..data.len {
+            if data[i] != end { continue }
+            results.scanned += 1
+            if parse_hit(data[start..i],grep,custom) is .Some(hit) { collect_search_hit(mut results,req,q,hit) }
+            start = i+1
+            if results.shown >= 120 || results.scanned >= 50000 { break }
+        }
+        if results.shown >= 120 || results.scanned >= 50000 { break }
+        bytes.consume(start)
+        if bytes.len() > 65536 { error = "Search record too long"; break }
+    }
+    if !error.is_empty() || results.shown >= 120 || results.scanned >= 50000 {
+        std.sys.IoChild.abort(move child)
+        if !error.is_empty() { fail JobError {message:error} }
+    } else {
+        if (child.wait_within(500000000) ?? .None).is_none() {
+            std.sys.IoChild.abort(move child)
+            fail JobError {message:"Search did not exit"}
+        }
+        let out = std.sys.IoChild.close(move child) ?? fail JobError {message:"Search failed"}
+        if out.status != (.Code {code:0}) && out.status != (.Code {code:1}) { fail JobError {message:"Cannot search this directory"} }
+    }
+    if !grep {
+        best_files(mut results)
+        for i in 0..std.num.min(120u64,results.files.len()) { post(job.id,"hit","",0,results.files[i].path) }
+    }
+    if results.scanned >= 50000 { post(job.id,"log","50,000 paths scanned / open a smaller folder") }
+    else if results.shown >= 120 || results.files.len() > 120 { post(job.id,"log","Results limited / refine query") }
+}

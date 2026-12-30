@@ -1,0 +1,9 @@
+diagram[Neoblood   /   Project search](down dark)
+picker = [File and text pickers | Query in the active worktree](round red 266x74)
+job = [Blood search job | Cancel superseded queries](round purple 264x74)
+tool = [commands.search | bgrep or compatible argv](round red 234x74)
+other = [commands.finder | Custom JSON lines](round purple 234x74)
+show = [Results | Rank paths or stream lines](round teal 265x74)
+{picker} > {job}
+{job} > {tool}, {other}
+{tool}, {other} > {show}
