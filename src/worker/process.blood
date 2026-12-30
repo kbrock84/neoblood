@@ -13,6 +13,8 @@ pub fn tool(args: Vec<str>,cwd: str,input: str = "",seconds: u64 = 900,merge: bo
     let child = std.sys.spawn_io(cmd,opts) ?? fail JobError {message:"Not installed: $name"}
     let limit = std.perf.now_ns()+seconds*1000000000
     let bytes = std.bytes.Bytes.new()
+    // A short pipe write can end in the middle of a UTF-8 scalar.
+    let raw: [u8] = input
     let sent = 0u64
     let problem = ""
     if input.is_empty() { child.close_stdin() }
@@ -20,7 +22,7 @@ pub fn tool(args: Vec<str>,cwd: str,input: str = "",seconds: u64 = 900,merge: bo
         if JobInput.ready(0) != 0 { problem = "Cancelled"; break }
         if std.perf.now_ns() >= limit { problem = "Timed out"; break }
         if sent < input.len() {
-            let n = child.write_some(input[sent..input.len()]) catch {
+            let n = child.write_some(raw[sent..raw.len]) catch {
                 std.sys.IoError {kind,..} => {
                     if !(kind is .WouldBlock) { problem = "Tool closed input"; break }
                     0u64

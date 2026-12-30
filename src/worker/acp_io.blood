@@ -29,11 +29,12 @@ pub fn acp_write(mut proc: std.sys.IoChild,body: str) needs {std.sys.Clock} fail
 }
 
 pub fn write_protocol(mut proc: std.sys.IoChild,wire: str) needs {std.sys.Clock} fails {JobError} {
+    let raw: [u8] = wire
     let sent = 0u64
     let deadline = std.perf.now_ns()+10000000000
     while sent < wire.len() {
         if std.perf.now_ns() >= deadline { fail JobError {message:"Agent input timed out"} }
-        let n = proc.write_some(wire[sent..wire.len()]) catch {
+        let n = proc.write_some(raw[sent..raw.len]) catch {
             std.sys.IoError {kind,..} => {
                 if !(kind is .WouldBlock) { fail JobError {message:"Peer disconnected"} }
                 0u64

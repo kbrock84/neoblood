@@ -11,6 +11,8 @@ case "$(uname -sm)" in
     *) echo "Use Linux x86-64 or Apple Silicon macOS" >&2; exit 1 ;;
 esac
 case "$version-$platform" in
+    0.0.27-linux-x86_64) sha=cf8ed8424b7a6bf28425c3464ba9f4d4c005bd0a3c424a14df612ece0e28878a ;;
+    0.0.27-macos-arm64)  sha=cc95dee3f8a31e936fe7514a99278d6b0498cbb72079a117b37cb08515e1ce2a ;;
     0.0.25-linux-x86_64) sha=0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84 ;;
     0.0.25-macos-arm64)  sha=d480f13c805a11a829297fd5dcc9cb0cef71fbcbbacae87725dd3edaabdbe566 ;;
     0.0.23-linux-x86_64) sha=22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a ;;
