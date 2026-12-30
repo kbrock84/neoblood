@@ -218,6 +218,21 @@ void nb_finish(uint64_t id) {
 }
 
 void nb_stop(void) {
+    // Give all workers EOF together. Braki uses it to cancel processes
+    // outside our group. Bound the grace period across this whole workspace.
+    struct pollfd pending[MAX_WIRES];
+    int count = 0;
+    for (int i=0; i<MAX_WIRES; i++) {
+        struct wire *w = &workers[active].jobs[i];
+        if (!w->pid) continue;
+        shutdown(w->fd,SHUT_WR);
+        pending[count++] = (struct pollfd){ .fd=w->fd };
+    }
+    for (int attempt=0; count && attempt<100; attempt++) {
+        if (poll(pending,count,5)<=0) continue;
+        for (int i=count-1; i>=0; i--)
+            if (pending[i].revents) pending[i] = pending[--count];
+    }
     for (int i=0; i<MAX_WIRES; i++) {
         struct wire *w = &workers[active].jobs[i];
         if (w->pid) nb_finish(w->id);
