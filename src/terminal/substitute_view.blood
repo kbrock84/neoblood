@@ -13,18 +13,18 @@ pub fn preview_row(mut g: terminal.Grid,raw: str,base: u64,hits: Vec<PreviewHit>
         if hit.start > limit || col >= x+width { break }
         let at = hit.start-base
         if at < start { continue }
-        let before = raw[start..at].clone().replace("\t","    ")
+        let before = expand_tabs(raw[start..at].clone(),col-x)
         let left = if i == first { scroll_start(before,before.len(),width/2,g.width_method) } else { 0u64 }
         col = terminal.put_str_range(mut g,col,y,x+width-col,before,left,before.len(),ink(TEXT,bg))
         if col >= x+width { break }
         let removed = hit.replacement.is_empty()
         start = std.num.min(hit.end,limit)-base
-        let text = if removed { raw[at..start].clone().replace("\t","    ") }
-            else { hit.replacement.replace("\t","    ").replace("\n","↵") }
+        let text = if removed { expand_tabs(raw[at..start].clone(),col-x) }
+            else { expand_tabs(hit.replacement.replace("\n","↵"),col-x) }
         let style = if removed { ink(ROSE,0x4e1020) } else { ink(MINT,0x10332a) }
         col = terminal.put_str_range(mut g,col,y,x+width-col,text,0,text.len(),style)
     }
-    if col < x+width { label(mut g,col,y,x+width-col,raw[start..raw.len()].clone().replace("\t","    "),TEXT,bg) }
+    if col < x+width { label(mut g,col,y,x+width-col,expand_tabs(raw[start..raw.len()].clone(),col-x),TEXT,bg) }
     true
 }
 

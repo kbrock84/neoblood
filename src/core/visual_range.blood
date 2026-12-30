@@ -8,10 +8,27 @@ pub struct VisualRange {
     left: u64 = 0
     right: u64 = 0
     linewise: bool = false
+    block: bool = false
+    tail: bool = false
+    // A rectangle alone loses which corner was on a short line. Preserve
+    // both byte columns for gv, separately from the cell bounds used by %V.
+    anchor: u64 = 0
+    caret: u64 = 0
+    backwards: bool = false
+    preferred: Option<u64> = .None
 }
 
 pub fn remember_selection(mut e: Editor) {
     let text = e.doc.to_str()
+    if block_active(e) {
+        let lines = text.split("\n")
+        let area = selected_block(e,lines)
+        let backwards = e.row != area.last
+        let start = offset(lines,if backwards { area.last } else { area.first },0)
+        e.sub.visual = .{first:area.first+1,last:area.last+1,left:area.left,right:area.right,block:true,tail:area.tail,
+            anchor:e.modal.anchor-start,caret:e.byte,backwards,preferred:e.modal.preferred}
+        return
+    }
     let rows = row_offsets(text)
     let at = cursor_at(e)
     let anchor = ui.doc.boundary(text,std.num.min(e.modal.anchor,text.len()),.Before)
@@ -28,7 +45,7 @@ pub fn visual_bounds(v: VisualRange,rows: Vec<u64>,s: str) -> ObjectRange {
     let a = rows[v.first-1]
     let b = rows[last-1]
     let end = if last == rows.len() { s.len() } else { rows[last] }
-    if v.linewise { return .{lo:a,hi:end} }
+    if v.block || v.linewise { return .{lo:a,hi:end} }
     let left = if v.first == rows.len() { s.len() } else { rows[v.first]-1 }
     let lo = ui.doc.boundary(s,std.num.min(a+v.left,left),.Before)
     let hi = ui.doc.boundary(s,std.num.min(b+v.right,end),.Before)

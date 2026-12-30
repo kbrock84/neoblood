@@ -18,6 +18,12 @@ pub fn snapshot(e: Editor,cmd: str) -> Attachment {
     let s = e.doc.to_str()
     if cmd == ":attach-file" { return .{name:path,text:s.clone()} }
     let visual = e.modal.visual && cmd == ":attach"
+    if visual && block_active(e) {
+        let lines = s.split("\n")
+        let area = selected_block(e,lines)
+        let text = block_text(lines,area) ?? ""
+        return .{name:"$path#L${area.first+1}-L${area.last+1}",text}
+    }
     let caret = cursor_at(e)
     let anchor = if visual { std.num.min(e.modal.anchor,s.len()) } else { caret }
     let lo = std.num.min(anchor,caret)

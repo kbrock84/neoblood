@@ -1,0 +1,118 @@
+namespace neoblood
+
+// Use the same horizontal origin for every row in a block, including the
+// preview. Otherwise a long line scrolls under its stationary neighbours.
+pub fn block_scroll(e: Editor,line: str,width: u64) -> u64 {
+    let cursor = virtual_column(line,e.byte)
+    if e.modal.typing.key != 0 {
+        if block_row(line,e.modal.typing,e.modal.typing.text) is .Some((text,end)) {
+            cursor = virtual_column(text,end)
+        }
+    }
+    if cursor < width { return 0 }
+    cursor+1-width
+}
+
+pub fn mark_block(mut g: terminal.Grid,s: str,x: u64,y: u64,w: u64,origin: u64,a: u64,b: u64,editing: bool) {
+    if a >= origin+w || b <= origin || b <= a { return }
+    let left = std.num.max(origin,a)
+    let right = std.num.min(origin+w,b)
+    let cut = block_slice(s,left,right)
+    let bg = if editing { 0x153b32u32 } else { 0x64132au32 }
+    fill(mut g,x+left-origin,y,right-left,1,bg)
+    if cut.lo == cut.hi || cut.start < origin { return }
+    let tone = ink(if editing { MINT } else { TEXT },bg)
+    let _ = terminal.put_str_range(mut g,x+cut.start-origin,y,w+origin-cut.start,s,cut.lo,cut.hi,tone)
+}
+
+priv fn hint(mut g: terminal.Grid,x: u64,key: str,what: str) -> u64 {
+    if x+key.len()+what.len()+1 > g.cols { return g.cols }
+    let y = g.rows-1
+    label(mut g,x,y,key.len(),key,GOLD,BASE)
+    label(mut g,x+key.len()+1,y,what.len(),what,TEXT,BASE)
+    x+key.len()+what.len()+3
+}
+
+// Context follows the pending key. Nothing covers the text being edited.
+pub fn visual_bar(mut g: terminal.Grid,e: Editor) {
+    let w = g.cols
+    let y = g.rows-2
+    let editing = e.modal.typing.key != 0
+    let block = block_active(e) || editing
+    let lines = e.doc.to_str().split("\n")
+    let area = if editing { e.modal.typing.area } else { selected_block(e,lines) }
+    let rows = area.last-area.first+1
+    let name = if editing {
+        if e.modal.typing.key == 'c' { "BLOCK CHANGE" } else if e.modal.typing.key == 'A' { "BLOCK APPEND" } else { "BLOCK INSERT" }
+    } else if block { "VISUAL BLOCK" } else if e.modal.linewise { "VISUAL LINE" } else { "VISUAL" }
+    let size = if !block { "$rows rows" } else if area.tail { "$rows rows  /  to EOL" }
+        else if w < 60 { "${rows}x${area.right-area.left}" }
+        else { "$rows rows  x  ${area.right-area.left} cols" }
+    let badge = name.len()+2
+    fill(mut g,0,y,w,1,LINE)
+    fill(mut g,0,y+1,w,1,BASE)
+    label(mut g,0,y,badge," $name ",BASE,if editing { MINT } else { CRIMSON })
+    label(mut g,badge+2,y,w-badge-2,size,TEXT,LINE)
+    let info = if editing { e.note.clone() } else if e.modal.count > 0 { "${e.modal.count}_" }
+        else if !e.modal.prefix.is_empty() { "${e.modal.prefix}_" } else if block { if w >= 82 { "Ctrl-G keys   o swap ends   O flip sides" } else { "Ctrl-G keys" } }
+        else { "Ctrl-V block   o swap ends" }
+    let offset = badge+size.len()+5
+    if w >= offset+info.len() { label(mut g,offset,y,w-offset,info,if editing { ROSE } else { SOFT },LINE) }
+    else if editing && !info.is_empty() { label(mut g,badge+1,y,w-badge-1,info,ROSE,LINE) }
+    else if block && !editing { label(mut g,w-12,y,12,"Ctrl-G keys",SOFT,LINE) }
+    if block && e.modal.block_help { block_guide(mut g) }
+    let x = 1u64
+    if editing {
+        x = hint(mut g,x,"Esc","apply")
+        x = hint(mut g,x,"Ctrl-C","cancel")
+        x = hint(mut g,x,"BS","erase")
+        let _ = hint(mut g,x,"Enter","apply")
+    } else if !pending_tip(e.modal.prefix).is_empty() && e.modal.prefix != "r" && e.modal.prefix != "S" {
+        label(mut g,1,y+1,w-2,pending_tip(e.modal.prefix),GOLD,BASE)
+    } else if e.modal.prefix == "r" && block {
+        label(mut g,x,y+1,w-1,"Type one character to replace the block   Esc cancel",GOLD,BASE)
+    } else if e.modal.prefix == "S" {
+        label(mut g,x,y+1,w-1,"Choose a delimiter   )  ]  }  >  '  \"    Esc cancel",GOLD,BASE)
+    } else if is_terminal(e) {
+        label(mut g,x,y+1,w-1,"hjkl select   y yank   Space y copy   Esc exit",GOLD,BASE)
+    } else {
+        if block {
+            x = hint(mut g,x,"I","insert")
+            x = hint(mut g,x,"A","append")
+        }
+        x = hint(mut g,x,"c","change")
+        x = hint(mut g,x,"d","cut")
+        x = hint(mut g,x,"y","yank")
+        if block { x = hint(mut g,x,"r","fill") }
+        x = hint(mut g,x,"p","put")
+        x = hint(mut g,x,"S","surround")
+        if block { x = hint(mut g,x,"<>","shift"); x = hint(mut g,x,"u/U","case") }
+        x = hint(mut g,x,"Space y","copy")
+        let _ = hint(mut g,x,"Esc","exit")
+    }
+}
+
+priv fn block_guide(mut g: terminal.Grid) {
+    let w = std.num.min(44u64,g.cols)
+    let x = if g.cursor_col < g.cols/2 { g.cols-w } else { 0u64 }
+    let y = if g.cursor_row < g.rows/2 { g.rows-9 } else { 1u64 }
+    fill(mut g,x,y,w,7,PANEL)
+    label(mut g,x,y,w,"  BLOCK KEYS    Ctrl-G or Esc hide",ROSE,LINE)
+    let rows = ["hjkl move     o/O swap corners", "I insert      A append   $ to end",
+                "c change      r fill     d cut", "y copy        p put      P keep",
+                "S surround    <> shift   ~ case", "Space y copy out    gv reselect"]
+    for i in 0..rows.len() { label(mut g,x+1,y+i+1,w-1,rows[i],if i == 1 { MINT } else { TEXT },PANEL) }
+}
+
+pub fn pending_tip(prefix: str) -> str {
+    match prefix {
+        "d" => "d delete    d line   w word   $ to end   i inside   a around   Esc cancel"
+        "c" => "c change    c line   w word   $ to end   i inside   a around   Esc cancel"
+        "y" => "y yank    y line   w word   $ to end   i inside   a around   Esc cancel"
+        "di"|"da"|"ci"|"ca"|"yi"|"ya"|"i"|"a" => "Text object    w word   W WORD   ( )   [ ]   { }   quotes   Esc cancel"
+        "g" => "g prefix    g top   v reselect   d definition   c comment   t next tab"
+        "f"|"F"|"t"|"T"|"df"|"cf"|"yf"|"dt"|"ct"|"yt" => "Type a character to find on this line   Esc cancel"
+        "r" => "Type one replacement character   Esc cancel"
+        _ => ""
+    }
+}

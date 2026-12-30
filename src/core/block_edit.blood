@@ -1,0 +1,212 @@
+namespace neoblood
+
+priv fn case_block(value: str,key: u32) -> str {
+    if key == 'u' { return value.lower() }
+    if key == 'U' { return value.upper() }
+    let result = ""
+    for c in value.chars() {
+        let t = std.text.from_scalar(c)
+        if t == t.upper() { result.push(t.lower()) } else { result.push(t.upper()) }
+    }
+    result
+}
+
+priv fn shift_block(line: str,left: u64,amount: u64,add: bool) -> str {
+    let cut = block_slice(line,left,left)
+    if cut.lo == line.len() { return line.clone() }
+    let pos = cut.lo
+    let col = cut.start
+    while pos < line.len() && (line.byte(pos) == 9 || line.byte(pos) == 32) {
+        col += if line.byte(pos) == 9 { 8-col%8 } else { 1u64 }
+        pos += 1
+    }
+    let goal = if add { col+amount } else { col-std.num.min(col-std.num.min(col,left),amount) }
+    if goal == col { return line.clone() }
+    let out = line[0..cut.lo].clone()
+    col = cut.start
+    while col+8-col%8 <= goal { out.push("\t"); col += 8-col%8 }
+    out.push(blanks(goal-col))
+    out.push(line[pos..line.len()])
+    out
+}
+
+// The preview and commit use the same row operation. Return the insertion
+// boundary as a byte offset in the resulting line for the preview cursor.
+pub fn block_row(line: str,edit: BlockEdit,value: str) -> Option<(str,u64)> {
+    let key = edit.key
+    let area = edit.area
+    if key == '>' || key == '<' {
+        return .Some((shift_block(line,area.left,edit.count*8,key == '>'),0))
+    }
+    let put = key == 'p' || key == 'P'
+    let left = if key == 'A' {
+        if area.tail { virtual_column(line,line.len()) } else { area.right }
+    } else { area.left }
+    let right = if key == 'I' || key == 'A' { left } else { area.right }
+    let cut = block_slice(line,left,right)
+    if cut.stop < left && key != 'A' && !put { return .Some((line.clone(),line.len())) }
+    if key == 'u' || key == 'U' || key == '~' {
+        let start = if cut.start < left { std.text.next_grapheme(line,cut.lo) } else { cut.lo }
+        let end = if cut.stop > right { std.text.prev_grapheme(line,cut.hi) } else { cut.hi }
+        if end <= start { return .Some((line.clone(),cut.lo)) }
+        return .Some(("${line[0..start]}${case_block(line[start..end],key)}${line[end..line.len()]}",start))
+    }
+    if left-cut.start > MAX_FILE_BYTES { return .None }
+    let out = line[0..cut.lo].clone()
+    out.push(blanks(left-cut.start))
+    if key == 'S' {
+        let pair = pair_keys(value.byte(0).to_u32())
+        let gap = if "([{<".contains(value) { " " } else { "" }
+        let selected = block_text([line.clone()],Block {left,right}) ?? return .None
+        for _ in 0..edit.count { out.push(pair[0..1]); out.push(gap) }
+        out.push(selected)
+        for _ in 0..edit.count { out.push(gap); out.push(pair[1..2]) }
+    } else if key == 'r' {
+        let cells = std.num.min(right,cut.stop)-left
+        let width = std.num.max(1u64,virtual_column(value,value.len()))
+        if value.len()*(cells/width) > MAX_FILE_BYTES { return .None }
+        for _ in 0..(cells/width) { out.push(value) }
+        out.push(blanks(cells%width))
+    } else {
+        if value.len()*edit.count > MAX_FILE_BYTES { return .None }
+        let width = if edit.width == 0 { 0u64 } else { virtual_column(value,value.len()) }
+        for i in 0..edit.count {
+            out.push(value)
+            if width < edit.width && (i+1 < edit.count || cut.hi < line.len() || cut.stop > right) {
+                if out.len()+edit.width-width > MAX_FILE_BYTES { return .None }
+                out.push(blanks(edit.width-width))
+            }
+        }
+    }
+    let end = out.len()
+    if cut.stop > right { out.push(blanks(cut.stop-right)) }
+    out.push(line[cut.hi..line.len()])
+    .Some((move out,end))
+}
+
+// One bounded document splice, including when a put extends the file.
+// Stage register changes too, so a failed edit cannot overwrite a yank.
+pub fn apply_block(mut e: Editor,edit: BlockEdit,replace: ObjectRange = ObjectRange {lo:0,hi:0}) -> bool {
+    let area = edit.area
+    let key = edit.key
+    let s = e.doc.to_str()
+    // A block put over characterwise Visual removes a contiguous span first.
+    // Stage the joined line, then include that deletion in the same splice.
+    let removed = replace.hi-replace.lo
+    if removed > 0 { s = "${s[0..replace.lo]}${s[replace.hi..s.len()]}" }
+    let lines = s.split("\n")
+    if area.first >= lines.len() { return false }
+    let yank = key == 'y'
+    let copy = yank || key == 'd' || key == 'c' || (key == 'p' && area.right > area.left)
+    let clip = if copy {
+        block_text(lines,area) ?? { e.note = "1 MiB register limit"; return false }
+    } else { "" }
+    if yank {
+        set_register(mut e,clip,false,area.right-area.left)
+        block_home(mut e,area,lines[area.first])
+        e.note = "Yanked ${area.last-area.first+1} rows"
+        return true
+    }
+    if is_terminal(e) { e.note = "Read-only terminal"; return false }
+    let parts = edit.text.split("\n")
+    let put = key == 'p' || key == 'P'
+    // Delete just the selection. A taller block inserts on the remaining
+    // rows without deleting their text, and a shorter block leaves no padding.
+    let last = if put && edit.width > 0 { std.num.max(area.last,area.first+parts.len()-1) } else { area.last }
+    let start = offset(lines,area.first,0)
+    let end_row = std.num.min(std.num.max(last_row(lines),area.first),last)
+    let stop = offset(lines,end_row,lines[end_row].len())
+    let result = ""
+    let insert = BlockEdit {key,count:edit.count,width:edit.width,area:.{left:area.left,right:area.left}}
+    let remove = BlockEdit {key:'d',area}
+    for row in area.first..(last+1) {
+        let line = if row > end_row { "" } else { lines[row].clone() }
+        let index = row-area.first
+        let (next,_) = (if edit.linewise { block_row(line,remove,"") }
+            else if put && edit.width == 0 && parts.len() > 1 {
+                if index == 0 { block_row(line,edit,edit.text) } else { block_row(line,remove,"") }
+            } else if parts.len() == 1 && edit.width == 0 { block_row(line,edit,edit.text) }
+            else if index >= parts.len() { block_row(line,remove,"") }
+            else if row > area.last { block_row(line,insert,parts[index]) }
+            else { block_row(line,edit,parts[index]) }) ?? { e.note = "1 MiB limit"; return false }
+        if index > 0 { result.push("\n") }
+        if s.len()-(stop-start)+result.len()+next.len() > MAX_FILE_BYTES { e.note = "1 MiB limit"; return false }
+        result.push(next)
+    }
+    // Linewise registers go above or below the entire rectangle. Include
+    // both operations in the splice so one undo restores the original bytes.
+    if edit.linewise {
+        if s.len()-(stop-start)+result.len()+edit.text.len()*edit.count > MAX_FILE_BYTES {
+            e.note = "1 MiB limit"
+            return false
+        }
+        let rows = ""
+        for _ in 0..edit.count { rows.push(edit.text) }
+        if key == 'P' { rows.push(result); result = move rows }
+        else { result.push("\n"); result.push(rows[0..rows.len()-1]) }
+    }
+    if removed > 0 || s[start..stop] != result {
+        update(mut e,.Replace {selection:.{anchor:start,caret:stop+removed},text:move result},false)
+        if key != 'p' && key != 'P' { e.modal.previous_block = edit.clone() }
+    }
+    if copy { set_register(mut e,clip,false,area.right-area.left) }
+    let updated = e.doc.to_str().split("\n")
+    block_home(mut e,area,updated[area.first])
+    if edit.linewise {
+        e.row = if key == 'P' { area.first } else { area.last+1 }
+        e.byte = nonblank(updated[e.row],0)
+    }
+    true
+}
+
+pub fn repeat_block(mut e: Editor) {
+    let edit = e.modal.previous_block.clone()
+    let lines = e.doc.to_str().split("\n")
+    let x = virtual_column(lines[e.row],e.byte)
+    let width = edit.area.right-edit.area.left
+    let height = edit.area.last-edit.area.first
+    edit.area.first = e.row
+    edit.area.last = std.num.min(e.row+height,last_row(lines))
+    edit.area.left = x
+    edit.area.right = x+width
+    if edit.area.tail {
+        for i in edit.area.first..(edit.area.last+1) {
+            edit.area.right = std.num.max(edit.area.right,virtual_column(lines[i],lines[i].len()))
+        }
+    }
+    let _ = apply_block(mut e,edit)
+}
+
+pub fn block_input(mut e: Editor,text: str) {
+    let edit = e.modal.typing
+    if text.contains("\n") {
+        let rows = text.split("\n")
+        let n = edit.area.last-edit.area.first+1
+        if rows.len() != n && !(rows.len() == n+1 && text.ends_with("\n")) {
+            e.note = "Paste one line or $n lines"
+            return
+        }
+        if !edit.text.is_empty() { e.note = "Clear the input before pasting rows"; return }
+        e.modal.typing.text = text.clone()
+        finish_block(mut e,true)
+        return
+    }
+    if (text.len()+edit.text.len())*edit.count*(edit.area.last-edit.area.first+1) > MAX_FILE_BYTES {
+        e.note = "1 MiB limit"
+        return
+    }
+    e.modal.typing.text.push(text)
+    e.note.clear()
+}
+
+pub fn finish_block(mut e: Editor,commit: bool) {
+    let edit = move e.modal.typing
+    e.modal.typing = BlockEdit {}
+    e.insert = false
+    if !commit { e.note = "Block cancelled"; return }
+    if edit.key != 'c' && edit.text.is_empty() { e.note = "No changes"; return }
+    if !apply_block(mut e,edit) {
+        e.insert = true
+        e.modal.typing = move edit
+    }
+}

@@ -1,0 +1,102 @@
+namespace neoblood
+
+test "block input previews without touching the buffer and commits one splice" {
+    let e = file_editor(.{path:"grid",baseline:"aa bb\ncc dd\nee ff\n"})
+    for k in "w\x162jlcXY".chars() { assert press(mut e,k) }
+    assert e.doc.rev() == 0 && e.insert && !e.dirty
+    let g = terminal.new_grid(80,14)
+    paint(mut g,e)
+    assert terminal.verify_invariants(g)
+    assert terminal.cell_text(g,8,1) == "X" && terminal.cell_text(g,9,3) == "Y"
+    assert press(mut e,ESC)
+    assert e.doc.to_str() == "aa XY\ncc XY\nee XY\n" && e.doc.undo_len() == 1
+    assert e.registers.text == "bb\ndd\nff" && e.registers.width == 2
+    assert press(mut e,'u') && !e.dirty
+}
+
+test "block register shape survives a buffer swap and extends the target" {
+    let e = file_editor(.{path:"src",baseline:"ab\ncd\nef\n"})
+    let other = file_editor(.{path:"dest",baseline:"zz"})
+    for k in "\"a\x162jly".chars() { assert press(mut e,k) }
+    swap_buffer(mut e,mut other)
+    for k in "yl\"ap".chars() { assert press(mut e,k) }
+    assert e.doc.to_str() == "zabz\n cd\n ef"
+    assert press(mut e,'u') && e.doc.to_str() == "zz"
+    assert e.registers.width == 0 && e.registers.saved_width == 2
+}
+
+test "block surrounds, case, relative shifts and count" {
+    let e = file_editor(.{path:"src",baseline:"Aax\nBby\nCcz\n"})
+    for k in "\x162jlS)".chars() { assert press(mut e,k) }
+    assert e.doc.to_str() == "(Aa)x\n(Bb)y\n(Cc)z\n"
+    for k in "ugvgu".chars() { assert press(mut e,k) }
+    assert e.doc.to_str() == "aax\nbby\nccz\n"
+    for k in "gv>".chars() { assert press(mut e,k) }
+    assert e.doc.to_str() == "\taax\n\tbby\n\tccz\n"
+    for k in "\x162j<".chars() { assert press(mut e,k) }
+    assert e.doc.to_str() == "aax\nbby\nccz\n"
+    for k in "\x162j2I=".chars() { assert press(mut e,k) }
+    assert press(mut e,ENTER) && e.doc.to_str() == "==aax\n==bby\n==ccz\n"
+}
+
+test "agent references and Vim visual assertions respect grid columns" {
+    let e = file_editor(.{path:"src",baseline:"aaaa\nbaab\naaaa\n"})
+    for k in "l\x162jl".chars() { assert press(mut e,k) }
+    let ref = snapshot(e,":attach")
+    assert ref.text == "aa\naa\naa" && ref.name == "src#L1-L3"
+    visual_command(mut e)
+    assert substitute(mut e,":'<,'>s/\\%Va/X/g")
+    assert e.doc.to_str() == "aXXa\nbXXb\naXXa\n"
+    assert press(mut e,'u')
+    assert (search_matches(e,"\\%Va") ?? []).len() == 6
+}
+
+test "block paste accepts one value per row and leaves mismatched input pending" {
+    let e = file_editor(.{path:"src",baseline:"A0\nB0\nC0"})
+    for k in "l\x162jc".chars() { assert press(mut e,k) }
+    insert_text(mut e,"a\nb")
+    assert e.insert && !e.dirty
+    insert_text(mut e,"a\nb\nc\n")
+    assert !e.insert && e.doc.to_str() == "Aa\nBb\nCc" && e.doc.undo_len() == 1
+}
+
+test "cells stay aligned through tabs, combining marks and clipped wide glyphs" {
+    let e = file_editor(.{path:"grid",baseline:"\tab\tend\n界é界\n\tcd\tend\n"})
+    assert expand_tabs("a\t界\t!") == "a       界      !"
+    for k in "l\x162j".chars() { assert press(mut e,k) }
+    let g = terminal.new_grid(38,12)
+    paint(mut g,e)
+    assert terminal.verify_invariants(g) && g.cursor_col == 13
+    assert terminal.cell_text(g,13,1) == "a" && terminal.cell_text(g,13,3) == "c"
+    assert press(mut e,'d') && e.doc.to_str() == "\tb\tend\n界é界\n\td\tend\n"
+    assert press(mut e,'u') && !e.dirty
+}
+
+test "prefix keys preserve a virtual block corner on a short row" {
+    for prefix in ["r","S","g","\"a","2"] {
+        let e = file_editor(.{path:"grid",baseline:"abcdef\nx\n123456\n"})
+        for key in "4l\x16j".chars() { assert press(mut e,key) }
+        for key in prefix.chars() {
+            assert press(mut e,key)
+            let area = selected_block(e,e.doc.to_str().split("\n"))
+            assert area.left == 1 && area.right == 5 && area.last == 1
+        }
+    }
+}
+
+test "block puts keep register shape across mismatched heights and undo as one edit" {
+    let seed = "abcd\nefgh\nijkl\nmnop\n"
+    for (keys,expected,clip,width) in [
+        ("\x16jly2j\x16p","abcd\nefgh\nabjkl\nefmnop\n","i",1u64),
+        ("\x162jly2j\x16jP","abcd\nefgh\nabjkl\nefnop\nij\n","ab\nef\nij",2u64),
+        ("\x16ly2j\x16jp","abcd\nefgh\nabjkl\nnop\n","i\nm",1u64),
+        ("yyl\x162jp","acd\negh\nikl\nabcd\nmnop\n","b\nf\nj",1u64),
+        ("\x16jly2jvjp","abcd\nefgh\nabnop\nef\n","ijkl\nm",0u64)] {
+        let e = file_editor(.{path:"grid",baseline:seed.clone()})
+        for key in keys.chars() { assert press(mut e,key) }
+        assert e.doc.to_str() == expected
+        assert e.registers.text == clip && e.registers.width == width
+        assert e.doc.undo_len() == 1 && press(mut e,'u') && e.doc.to_str() == seed
+        assert press(mut e,18) && e.doc.to_str() == expected
+    }
+}

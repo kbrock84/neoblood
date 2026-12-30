@@ -208,7 +208,8 @@ with TemporaryDirectory(prefix="nb-files-", dir="/tmp") as tmp:
     file.chmod(0o751)
     with editing(file):
         send("lx")
-        expect("Modified", "界    end")
+        # The wide character uses two cells before the column-eight tab stop.
+        expect("Modified", "界      end")
         send("Space", "z")
         expect("UTF-8 BOM", "CRLF", "HISTORY", absent=("replay",))
         send(":wq", "Enter")

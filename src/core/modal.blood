@@ -16,6 +16,11 @@ pub struct Modal {
     undo: Vec<u64> = []
     redo: Vec<u64> = []
     visual: bool = false
+    block: bool = false
+    block_help: bool = false
+    tail: bool = false
+    typing: BlockEdit = BlockEdit {}
+    previous_block: BlockEdit = BlockEdit {}
     linewise: bool = false
     find_kind: str = ""
     needle: str = ""
@@ -168,8 +173,14 @@ priv fn put_register(mut e: Editor,s: str,at: u64,key: u32,count: u64) {
     let named = e.modal.slot != 0 && e.modal.slot == e.registers.named
     let clip = if named { e.registers.saved.clone() } else { e.registers.text.clone() }
     let lines = if named { e.registers.saved_linewise } else { e.registers.linewise }
+    let width = if named { e.registers.saved_width } else { e.registers.width }
     e.modal.slot = 0
-    if clip.is_empty() { e.note = "Empty register"; return }
+    if clip.is_empty() && width == 0 { e.note = "Empty register"; return }
+    if lines && !clip.ends_with("\n") { clip.push("\n") }
+    if block_active(e) || (width > 0 && !e.modal.visual) {
+        block_put(mut e,s,.{key,count,text:clip.clone(),width,linewise:lines})
+        return
+    }
 
     let start = at
     let end = at
@@ -179,6 +190,18 @@ priv fn put_register(mut e: Editor,s: str,at: u64,key: u32,count: u64) {
         let (lo,hi) = modal_range(e,s,at)
         start = lo
         end = hi
+        if width > 0 && !whole {
+            remember_selection(mut e)
+            let row = std.bytes.count_byte(s[0..lo],10)
+            let first = motion(s,lo,'0')
+            let col = virtual_column(s[first..lo],lo-first)
+            let stop = if hi == s.len() && hi > lo && s.ends_with("\n") { hi-1 } else { hi }
+            let area = Block {first:row,last:row,left:col,right:col}
+            if apply_block(mut e,.{area,key,count,text:clip.clone(),width},.{lo,hi:stop}) && key == 'p' {
+                set_register(mut e,s[lo..stop].clone(),false)
+            }
+            return
+        }
     } else {
         if lines {
             start = if key == 'P' { motion(s,at,'0') } else { std.num.min(s.len(),motion(s,at,'$')+1) }
@@ -191,16 +214,17 @@ priv fn put_register(mut e: Editor,s: str,at: u64,key: u32,count: u64) {
     let value = if split { "\n" } else { "" }
     let limit = MAX_FILE_BYTES-(s.len()-(end-start))
     if clip.len()*count > limit { e.note = "1 MiB limit"; return }
-    for _ in 0..count { value.push(clip) }
+    for i in 0..count {
+        if i > 0 && whole && width > 0 { value.push("\n") }
+        value.push(clip)
+    }
     if split && !visual { value = value[0..value.len()-1].clone() }
     if whole && !lines && end > start && s.byte(end-1) == 10 { value.push("\n") }
     if value.len() > limit { e.note = "1 MiB limit"; return }
 
     // Visual P keeps the source available for another replacement.
     if visual && key == 'p' {
-        e.registers.text = s[start..end].clone()
-        e.registers.linewise = whole
-        if whole && !e.registers.text.ends_with("\n") { e.registers.text.push("\n") }
+        set_register(mut e,s[start..end].clone(),whole)
     }
     splice(mut e,start,end,value)
     if lines || whole {
@@ -217,6 +241,13 @@ pub fn normal(mut e: Editor, key: u32) {
     let s = e.doc.to_str()
     let at = cursor_at(e)
     let op = std.mem.take(mut e.modal.prefix)
+    if !e.modal.visual { e.modal.block = false; e.modal.tail = false }
+    if block_active(e) && (op == "r" || op == "S") {
+        let count = std.num.max(1u64,e.modal.count)
+        e.modal.count = 0
+        let _ = block_key(mut e,s,op,c,count)
+        return
+    }
     if surround_key(mut e,s,at,op,c) { return }
     if op == "r" {
         if at < s.len() && s.byte(at) != 10 && c >= 32 && is_text(k) && !(c >= 0xe000 && c <= 0xf8ff) {
@@ -290,7 +321,7 @@ pub fn normal(mut e: Editor, key: u32) {
         e.modal.count = std.num.min(999u64,e.modal.count*10+c.to_u64()-48)
         return
     }
-    if !op.is_empty() || (c != 'j' && c != 'k') { e.modal.preferred = .None }
+    if !op.is_empty() || (c != 'j' && c != 'k' && c != 22) { e.modal.preferred = .None }
     let number = e.modal.count
     let count = std.num.min(999u64,e.modal.factor*std.num.max(number,1u64))
     let action = c == 'd' || c == 'c' || c == 'y'
@@ -311,6 +342,13 @@ pub fn normal(mut e: Editor, key: u32) {
     e.modal.counted = false
     e.modal.count = 0
     e.modal.factor = 1
+    if op == "g" && c == 'v' { reselect(mut e,s); return }
+    if op.is_empty() && e.modal.visual && (c == 'o' || c == 'O') {
+        swap_corner(mut e,s,c == 'O' && block_active(e))
+        return
+    }
+    if block_key(mut e,s,op,c,count) { return }
+    if block_active(e) && op.is_empty() && c != 'j' && c != 'k' { e.modal.tail = c == '$' }
     if op.is_empty() && (c == 'u' || c == 18) {
         for _ in 0..count { history(mut e,c==18) }
         return
@@ -319,10 +357,14 @@ pub fn normal(mut e: Editor, key: u32) {
         let _ = substitute(mut e,if op == "g" { ":%~&" } else if count > 1 { ":&& $count" } else { ":&&" })
         return
     }
-    if c == 'v' || c == 'V' {
+    if c == 'v' || c == 'V' || c == 22 {
+        let same = e.modal.visual && e.modal.linewise == (c == 'V') && e.modal.block == (c == 22)
+        if same { remember_selection(mut e) }
         if !e.modal.visual { e.modal.anchor = at }
-        e.modal.visual = !e.modal.visual || e.modal.linewise != (c == 'V')
+        e.modal.visual = !same
         e.modal.linewise = c == 'V'
+        e.modal.block = c == 22
+        e.modal.tail = c == 22 && e.modal.preferred == .Some(8*MAX_FILE_BYTES)
         return
     }
     if op.is_empty() && (c == 15 || c == 9) { jump_history(mut e,s,c == 15,count); return }
@@ -384,7 +426,9 @@ pub fn normal(mut e: Editor, key: u32) {
         let lines = s.split("\n")
         if e.modal.preferred.is_none() { e.modal.preferred = .Some(virtual_column(lines[e.row],e.byte)) }
         e.row = if c == 'k' { e.row-std.num.min(count,e.row) } else { std.num.min(e.row+count,last_row(lines)) }
-        e.byte = column_byte(lines[e.row],e.modal.preferred ?? 0u64)
+        let goal = e.modal.preferred ?? 0u64
+        let line = lines[e.row]
+        e.byte = if block_active(e) && goal >= virtual_column(line,line.len()) { line.len() } else { column_byte(line,goal) }
         return
     }
     if op.is_empty() && (c == 'p' || c == 'P') {
@@ -404,6 +448,7 @@ pub fn normal(mut e: Editor, key: u32) {
     let hi = at
     let whole = false
     if e.modal.visual && (action || c == 'x') {
+        remember_selection(mut e)
         let (first,end) = modal_range(e,s,at)
         lo = first
         hi = end
@@ -469,20 +514,13 @@ pub fn normal(mut e: Editor, key: u32) {
     } else { return }
     if e.modal.visual && (op == "i" || op == "a") && hi > lo {
         e.modal.anchor = lo
+        e.modal.block = false
         e.modal.linewise = whole
         seek(mut e,s,std.text.prev_grapheme(s,hi))
         return
     }
     if !(verb == "d" || verb == "x" || verb == "y" || verb == "c") { return }
-    e.registers.text = s[lo..hi].clone()
-    e.registers.linewise = whole
-    if whole && !e.registers.text.ends_with("\n") { e.registers.text.push("\n") }
-    if e.modal.slot != 0 {
-        e.registers.named = e.modal.slot
-        e.registers.saved = e.registers.text.clone()
-        e.registers.saved_linewise = whole
-        e.modal.slot = 0
-    }
+    set_register(mut e,s[lo..hi].clone(),whole)
     if verb == "y" { seek(mut e,s,lo); e.note = "Yanked"; return }
     if whole && hi == s.len() && lo > 0 && !s.ends_with("\n") && verb == "d" { lo -= 1 }
     if whole && verb == "c" && hi > lo && s.byte(hi-1) == 10 { hi -= 1 }

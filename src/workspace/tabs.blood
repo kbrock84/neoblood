@@ -523,7 +523,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
         if cmd == ":clipboard" {
             // Use the modal yank directly so copying never accepts a proposed edit.
             normal(mut e,if e.modal.visual { 'y' } else { 'Y' })
-            e.note = copy_clipboard(e.registers.text)
+            if !e.modal.visual { e.note = copy_clipboard(e.registers.text) }
             return true
         }
         if !cmd.starts_with(":wincmd ") { e.modal.count = 0 }

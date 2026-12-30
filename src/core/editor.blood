@@ -8,6 +8,8 @@ pub struct Registers {
     named: u32 = 0
     saved: str = ""
     saved_linewise: bool = false
+    width: u64 = 0
+    saved_width: u64 = 0
 }
 
 pub struct Editor {
@@ -67,6 +69,7 @@ pub fn update(mut e: Editor, edit: ui.doc.Edit, advance: bool) {
     let s = e.doc.to_str()
     e.modal.visual = false
     if replace {
+        e.modal.previous_block = BlockEdit {}
         if e.modal.undo.is_empty() || e.modal.undo[e.modal.undo.len()-1] != e.modal.serial {
             if e.modal.changes.len() >= 100 { let _ = e.modal.changes.remove(0) ?? return }
             e.modal.changes.push(d.at)
@@ -91,6 +94,7 @@ pub fn offset(lines: Vec<str>, row: u64, byte: u64) -> u64 {
 
 pub fn insert_text(mut e: Editor, text: str) {
     if !e.insert || !is_text(text) || text.is_empty() { return }
+    if e.modal.typing.key != 0 { block_input(mut e,text); return }
     if e.doc.len() + text.len() > MAX_FILE_BYTES {
         e.note = "1 MiB limit"
         return
@@ -109,6 +113,23 @@ pub fn request_quit(mut e: Editor) -> bool {
 
 // Return false only when the host should close the session.
 pub fn press(mut e: Editor, c: u32) -> bool {
+    if c == 7 && block_active(e) && e.modal.prefix.is_empty() {
+        e.modal.block_help = !e.modal.block_help
+        return true
+    }
+    if e.modal.block_help {
+        e.modal.block_help = false
+        if c == ESC && block_active(e) { return true }
+    }
+    if e.modal.typing.key != 0 {
+        if c == ESC || c == ENTER || c == 3 { finish_block(mut e,c != 3); return true }
+        if c == BACKSPACE {
+            let text = e.modal.typing.text
+            if !text.is_empty() { e.modal.typing.text = text[0..std.text.prev_grapheme(text,text.len())].clone() }
+            e.note.clear()
+            return true
+        }
+    }
     if e.insert && c != ESC && c != BACKSPACE {
         if c == ENTER { insert_text(mut e, "\n") }
         else if c == 9 { insert_text(mut e, "\t") }
@@ -122,6 +143,9 @@ pub fn press(mut e: Editor, c: u32) -> bool {
     let line = lines[e.row]
     if c == ESC {
         if e.modal.visual { remember_selection(mut e) }
+        if block_active(e) && e.byte == line.len() && e.byte > 0 {
+            e.byte = std.text.prev_grapheme(line,e.byte)
+        }
         e.modal.preferred = .None
         if e.insert && !e.modal.inserted.is_empty() { e.modal.last = "i" }
         e.modal.visual = false
@@ -171,7 +195,8 @@ pub fn press(mut e: Editor, c: u32) -> bool {
         } else { e.note = "Stale · p refresh" }
     } else if c == '.' && e.modal.prefix.is_empty() {
         let keys = e.modal.last.clone()
-        if keys == "i" {
+        if e.modal.previous_block.key != 0 { repeat_block(mut e) }
+        else if keys == "i" {
             let at = cursor_at(e)
             let value = e.modal.inserted.clone()
             if value.len()+s.len() <= MAX_FILE_BYTES {
@@ -184,8 +209,10 @@ pub fn press(mut e: Editor, c: u32) -> bool {
     e.modal.top = scroll_row(e.modal.top,e.row,e.modal.height)
     let current = e.doc.to_str().split("\n")[e.row]
     let last = if current.is_empty() { 0u64 } else { std.text.prev_grapheme(current, current.len()) }
-    // Visual $ includes the line break. Normal mode stops on the last glyph.
-    if e.insert || (e.modal.visual && !e.modal.linewise && c == '$') { return true }
+    // A short row can end at a virtual block corner. Keep it stable through
+    // count, register and operator prefixes until the selection is consumed.
+    let pending = !e.modal.prefix.is_empty() || e.modal.count > 0 || e.modal.slot != 0
+    if e.insert || block_active(e) || (e.modal.visual && !e.modal.linewise && (c == '$' || pending)) { return true }
     e.byte = ui.doc.boundary(current, std.num.min(e.byte, last), .Before)
     true
 }

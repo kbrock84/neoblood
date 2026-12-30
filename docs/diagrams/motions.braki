@@ -3,18 +3,21 @@ key = [Vim keys | Counts and operators](round red 214x72)
 seek = [Cursor | Jump history](round teal 214x72)
 move = [Motion | Boundary or matching pair](round purple 214x72)
 span = [Text object | Inside or around](round purple 214x72)
-select = [Selection | UTF-8 byte range](round teal 214x72)
+block = [Ctrl-V block | Rows and display cells](round purple 214x72)
+preview = [Live preview | Insert, append or change](round teal 214x72)
+select = [Selection | Text or whole lines](round teal 214x72)
 edit = [Edit | Yank, cut or surround](round red 214x72)
-put = [p or P | Insert or replace](round red 214x72)
+put = [p or P | Preserve register shape](round red 214x72)
 bank = [Shared register | Tabs, splits, worktrees](round purple 214x72)
 copy = terminal[Space y | System clipboard](round teal 214x72)
 grid(gap 84x64) {
-  {key}, {move}, {seek}
-  {span}, {select}, {edit}
+  {move}, {key}, {block}
+  {seek}, {span}, {preview}
+  ., {select}, {edit}
   {put}, {bank}, {copy}
 }
 {key} > {move} > {seek}
 {key} > {span} > {select} > {edit}
-{move} > {select}
-{edit} > {bank} > {put}
-{bank} > {copy}
+{key} > {block} > {preview} > {edit}
+{select} > {bank} > {put}
+{edit} > {bank} > {copy}

@@ -186,8 +186,10 @@ priv fn yank_history(mut d: Desk,mut file: Editor,clipboard: bool) needs { std.s
     if text.is_empty() { d.feedback = "No output to copy"; return }
     d.tasks[t].draft.registers.text = text.clone()
     d.tasks[t].draft.registers.linewise = whole
+    d.tasks[t].draft.registers.width = 0
     file.registers.text = text.clone()
     file.registers.linewise = whole
+    file.registers.width = 0
     d.feedback = if clipboard { copy_clipboard(text) } else { "Yanked / p in draft or file" }
 }
 

@@ -6,7 +6,7 @@ pub fn in_surround(op: str) -> bool {
     op == "S" || op.starts_with("ys") || op.starts_with("cs") || op.starts_with("ds")
 }
 
-priv fn pair_keys(c: u32) -> str {
+pub fn pair_keys(c: u32) -> str {
     if c == '(' || c == ')' || c == 'b' { "()" }
     else if c == '[' || c == ']' || c == 'r' { "[]" }
     else if c == '{' || c == '}' || c == 'B' { "{}" }
