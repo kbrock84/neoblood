@@ -129,4 +129,3 @@ echo '{"kind":"message","revision":1,"text":"hello from an external extension"}'
     assert run(":extension", "example", source="XY東"*40001)[0]["text"] == "120003"
 
 print("Native extension worker passed concurrent staging, approvals, aliases, repair, failure isolation and snapshots.")
-

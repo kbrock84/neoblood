@@ -1,0 +1,148 @@
+namespace neoblood
+
+pub fn editor_release(name: str) -> bool {
+    if name.len() < 14 || name.byte(12) != 45 { return false }
+    for i in 0..name.len() {
+        if i == 12 { continue }
+        let b = name.byte(i)
+        if b >= 48 && b <= 57 { continue }
+        if b >= 97 && b <= (if i < 12 { 102u8 } else { 122u8 }) { continue }
+        if i > 12 && b == 95 { continue }
+        return false
+    }
+    true
+}
+
+priv fn destination(job: Job) -> str needs {std.sys.Fs} fails {JobError} {
+    let link = "${job.home}/.local/bin/neoblood"
+    let st = std.sys.Fs.lstat(link) ?? return ""
+    if st.kind != .Symlink { fail JobError {message:"Existing ~/.local/bin/neoblood is not a launcher"} }
+    let err = "Launcher belongs to another installation / kept it unchanged"
+    let path = std.sys.Fs.resolve(link) ?? fail JobError {message:err}
+    if path == "${job.root}/tools/neoblood" { return job.root.clone() }
+    let base = std.sys.Fs.resolve("${job.data}/editors") ?? fail JobError {message:err}
+    if !path.starts_with("$base/") { fail JobError {message:err} }
+    let parts = path[base.len()+1..path.len()].clone().split("/")
+    if parts.len() != 3 || !editor_release(parts[0]) || parts[1] != "tools" || parts[2] != "neoblood" {
+        fail JobError {message:err}
+    }
+    "$base/${parts[0]}"
+}
+
+// The newly built editor must stand on its own, even when this instance
+// was launched with its copy of Blood, Braki and Drip first on PATH.
+priv fn build_env(job: Job) -> Vec<str> needs {std.sys.Env,std.sys.Fs} {
+    let paths: Vec<str> = []
+    let local = std.sys.Fs.resolve("${job.root}/.blood/bin") ?? "${job.root}/.blood/bin"
+    for p in job.path.split(":") {
+        if p.starts_with("/") && (std.sys.Fs.resolve(p) ?? p.clone()) != local { paths.push(p.clone()) }
+    }
+    let result: Vec<str> = ["GIT_TERMINAL_PROMPT=0","PATH=${std.text.join(paths,":")}"]
+    let keep: Vec<str> = ["HOME","USER","LOGNAME","TMPDIR","LANG","LC_ALL","XDG_CACHE_HOME",
+        "HTTPS_PROXY","HTTP_PROXY","NO_PROXY","SSL_CERT_FILE","SSH_AUTH_SOCK","DEVELOPER_DIR","SDKROOT"]
+    for key in keep {
+        if std.sys.Env.var(key) is .Some(value) { result.push("$key=$value") }
+    }
+    result
+}
+
+priv fn verify_editor(dir: str,env: Vec<str>) needs {std.sys.Process,std.sys.Fs,JobInput} fails {JobError} {
+    for file in ["tools/neoblood","neoblood",".blood/bin/blood",".blood/bin/braki",".blood/bin/drip"] {
+        if !regular("$dir/$file",true) { fail JobError {message:"Incomplete build / $file missing"} }
+    }
+    if !regular("$dir/adapters/main.py") { fail JobError {message:"Missing editor adapters"} }
+    let catalog = std.sys.Fs.read_text("$dir/extensions/catalog.json") ?? fail JobError {message:"Missing extension catalog"}
+    let _ = std.json.decode<Map<str,Pack>>(catalog) ?? fail JobError {message:"Invalid extension catalog"}
+    for bin in [".blood/bin/blood",".blood/bin/braki","tools/neoblood"] {
+        let version = tool(["$dir/$bin","--version"],dir,"",30,true,.Some(env.clone()))?
+        if bin == "tools/neoblood" && !version.starts_with("neoblood ") { fail JobError {message:"New launcher failed the startup check"} }
+    }
+}
+
+priv fn switch_editor(job: Job,old: str,dir: str) needs {std.sys.Fs,JobInput} fails {JobError} {
+    let bin = "${job.home}/.local/bin"
+    let link = "$bin/neoblood"
+    let target = "$dir/tools/neoblood"
+    std.sys.Fs.make_dir_all(bin) ?? fail JobError {message:"Cannot create ~/.local/bin"}
+    if JobInput.ready(0) != 0 { fail JobError {message:"Cancelled"} }
+    if old.is_empty() {
+        std.sys.Fs.symlink(target,link) ?? fail JobError {message:"Cannot create launcher / check ~/.local/bin/neoblood"}
+        return
+    }
+    let tmp = private_dir(bin,"link")?
+    defer { std.sys.Fs.remove_tree(tmp) ?? () }
+    std.sys.Fs.symlink(target,"$tmp/new") ?? fail JobError {message:"Cannot stage launcher"}
+    if destination(job)? != old { fail JobError {message:"Launcher changed during build / retry :update"} }
+    std.sys.Fs.rename("$tmp/new",link) ?? fail JobError {message:"Cannot activate launcher"}
+}
+
+priv fn build_editor(job: Job,old: str) -> str needs {std.sys.Host,JobInput} fails {JobError} {
+    let remote = "https://github.com/kbrock84/neoblood.git"
+    let env = build_env(job)
+    let directory = "${job.data}/editors"
+    std.sys.Fs.make_dir_all(directory) ?? fail JobError {message:"Cannot create editors folder"}
+    let base = std.sys.Fs.resolve(directory) ?? fail JobError {message:"Cannot resolve editors folder"}
+    post(job.id,"log","Checking main")
+    let ref = tool(["git","ls-remote","--exit-code",remote.clone(),"refs/heads/main"],base,"",90,true,.Some(env.clone()))?
+    let rev = ref.split("\t")[0].clone()
+    if rev.len() != 40 { fail JobError {message:"Could not identify main"} }
+    for c in rev.chars() {
+        if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') { fail JobError {message:"Could not identify main"} }
+    }
+    let short = rev[0..12].clone()
+    if old.starts_with("$base/$short-") {
+        let valid = true
+        verify_editor(old,env) catch {
+            JobError {message} => {
+                if message == "Cancelled" { fail JobError {message} }
+                valid = false
+            }
+        }
+        if valid { post(job.id,"log","Neoblood $short already active"); return old.clone() }
+        post(job.id,"log","Incomplete installation / rebuilding")
+    }
+    // Blood embeds paths to the toolchain. Build at the final location.
+    let dir = private_dir(base,short)?
+    let active = false
+    defer { if !active { std.sys.Fs.remove_tree(dir) ?? () } }
+    post(job.id,"log","Downloading Neoblood $short")
+    let _ = tool(["git","clone","--quiet","--depth=1","--single-branch","--branch","main","--no-tags",remote,dir.clone()],base,"",900,true,.Some(env.clone()))?
+    if tool(["git","rev-parse","HEAD"],dir,"",30,true,.Some(env.clone()))? != rev {
+        fail JobError {message:"Upstream changed / retry :update"}
+    }
+    post(job.id,"log","Building Neoblood, Braki and Drip")
+    let _ = tool(["make","full"],dir,"",900,true,.Some(env.clone()))?
+    post(job.id,"log","Checking the new launcher and tools")
+    verify_editor(dir,env)?
+    switch_editor(job,old,dir)?
+    active = true
+    post(job.id,"log","Installed $short / reopen with ~/.local/bin/neoblood")
+    dir.clone()
+}
+
+pub fn update_editor(job: Job,req: Request) needs {std.sys.Host,std.tasks.Tasks,JobInput} fails {JobError} {
+    let previous = destination(job)?
+    let both = req.arg.trim() == "all"
+    let scope = if both { " and managed extensions" } else { "" }
+    post(job.id,"log","Source: github.com/kbrock84/neoblood main")
+    post(job.id,"log","Switch ~/.local/bin/neoblood. Leave the source checkout unchanged.")
+    if !confirm(job,"Build and switch Neoblood$scope from GitHub main?")? { post(job.id,"log","No changes"); return }
+    let lock = update_lock(job)?
+    defer { std.sys.Fs.close(move lock) ?? () }
+    if destination(job)? != previous { fail JobError {message:"Launcher changed / retry :update"} }
+    let dir = build_editor(job,previous)?
+    if both {
+        let current = job.clone()
+        current.root = dir
+        let next = req.clone()
+        next.arg = "extensions"
+        run_library(current,next,true)?
+    }
+}
+
+test "only managed release names qualify for a launcher switch" {
+    assert editor_release("f0e21cb9e924-57x_a")
+    assert !editor_release("f0e21cb9e924-")
+    assert !editor_release("f0e21cb9e92z-abc")
+    assert !editor_release("f0e21cb9e924-a/b")
+}

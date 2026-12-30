@@ -35,7 +35,7 @@ Language servers start on request. In a trusted project press `Space c s` for sy
 
 `:update go` checks the Go package. `:update extensions` updates or repairs every installed library package against the bundled [catalog](../extensions/catalog.json). `:uninstall go` deactivates its copy. Version directories stay cached under `~/.local/share/neoblood/extensions` so existing processes can finish. Personal `tools.json` entries take priority over managed packages. The optional `make demo-languages` tools are a separate fallback.
 
-Browsing, installing, removing and running library commands use a native Blood worker in the editor binary. Keep `extensions/` and `.blood/bin/blood` beside it. The same Blood worker connects to language servers on request. Editor self-updates still use the optional Python adapter. Downloads run with your user permissions. The catalog pins direct package versions and disables npm install scripts. It never reads a package list from the project you open.
+Browsing, installing, removing and running library commands use a native Blood worker in the editor binary. Keep `extensions/` and `.blood/bin/blood` beside it. The same Blood worker connects to language servers on request. The Blood worker also coordinates editor updates. The full build still needs its normal build tools. Downloads run with your user permissions. The catalog pins direct package versions and disables npm install scripts. It never reads a package list from the project you open.
 
 [![Extension library installation flow](diagrams/library.braki.svg)](diagrams/library.braki)
 
