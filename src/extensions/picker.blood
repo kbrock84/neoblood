@@ -50,14 +50,16 @@ pub fn filter_picker(mut p: Picker) {
     // A fuzzy hit in an absolute parent path can match every checkout.
     // Preserve stable order within exact, visible and path-only matches.
     let rank = !p.query.is_empty() && (tree_picker(p) || p.mode == "ACP PROVIDERS" || p.mode == "HISTORY" || p.mode == "ALL CHATS")
+    // A provider title can be the same as another row's capability ID.
+    let by_key = !p.query.is_empty() && (p.mode == "CAPABILITIES" || p.mode.starts_with("PROVIDER / "))
     let visible: Vec<u64> = []
     let paths: Vec<u64> = []
     for i in 0..p.rows.len() {
         let row = p.rows[i]
         if p.mode == "SPACE" {
             if !row.key.is_empty() && row.key.starts_with(p.query) { p.matches.push(i) }
-        } else if rank {
-            if row.key == p.query || row.title == p.query || row.path == p.query { p.matches.push(i) }
+        } else if rank || by_key {
+            if row.key == p.query || (!by_key && (row.title == p.query || row.path == p.query)) { p.matches.push(i) }
             else if matches_query(row.key,p.query) || (row.title != row.path && matches_query(row.title,p.query)) {
                 visible.push(i)
             } else if matches_query(row.path,p.query) || matches_query(row.detail,p.query) { paths.push(i) }

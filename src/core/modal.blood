@@ -160,7 +160,7 @@ priv fn splice(mut e: Editor, lo: u64, hi: u64, value: str) {
     update(mut e,.Replace { selection: .{anchor:lo,caret:hi}, text:value.clone() },false)
 }
 
-priv fn modal_range(e: Editor,s: str,at: u64) -> (u64,u64) {
+pub fn modal_range(e: Editor,s: str,at: u64) -> (u64,u64) {
     let lo = std.num.min(at,e.modal.anchor)
     let hi = std.num.min(std.num.max(at,e.modal.anchor),s.len())
     if e.modal.linewise {

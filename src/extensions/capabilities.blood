@@ -1,0 +1,135 @@
+namespace neoblood
+
+// Providers replace an editor action, independent of the key sequence that
+// invoked it. Buffer lifecycle and approval commands stay owned by the host.
+priv fn capabilities() -> Vec<str> {
+    ["find","grep","files","buffers","hover","definition","lsp","symbols","folds",
+     "comment","trim","git","diff","preview"]
+}
+
+priv fn known_provider(r: Registry,name: str) -> bool {
+    if name == "builtin" { return true }
+    for action in r.actions { if action.command == ":extension $name" { return true } }
+    false
+}
+
+pub fn provide_action(mut r: Registry,cap: str,name: str) -> bool {
+    if !capabilities().contains(cap) || !known_provider(r,name) { return false }
+    r.providers.insert(cap.clone(),name.clone())
+    true
+}
+
+pub fn choose_provider(mut ws: Workspace,cmd: str) -> str {
+    if cmd == ":capabilities" || cmd == ":provide" {
+        let p = Picker {mode:"CAPABILITIES",hint:"Enter change provider   Esc close"}
+        for cap in capabilities() {
+            let name = ws.registry.providers.get(cap) ?? "builtin"
+            p.rows.push(.{key:cap.clone(),title:name,command:":provide $cap"})
+        }
+        filter_picker(mut p)
+        ws.picker = move p
+        return ""
+    }
+    let parts = cmd.split(" ")
+    if parts.len() == 2 && capabilities().contains(parts[1]) {
+        let cap = parts[1]
+        let p = Picker {mode:"PROVIDER / $cap",hint:"Enter use in this session   :reload restore saved providers"}
+        p.rows.push(.{key:"builtin",title:"Use built-in $cap",command:":provide $cap builtin"})
+        for action in ws.registry.actions {
+            if action.command.starts_with(":extension ") && action.command != ":extension builtin" {
+                let name = action.command[11..action.command.len()]
+                p.rows.push(.{key:name.clone(),title:action.title.clone(),command:":provide $cap $name"})
+            }
+        }
+        filter_picker(mut p)
+        ws.picker = move p
+        return ""
+    }
+    if parts.len() != 3 || !provide_action(mut ws.registry,parts[1],parts[2]) {
+        return "Use :provide CAPABILITY EXTENSION or :capabilities"
+    }
+    "${parts[1]} / ${parts[2]}"
+}
+
+@derive(std.Json)
+pub struct BufferInfo {
+    id: u64
+    title: str
+    modified: bool
+    active: bool
+}
+
+@derive(std.Json)
+pub struct Invocation {
+    workspace: str = ""
+    buffers: Vec<BufferInfo> = []
+    capability: str = ""
+    argument: str = ""
+    path: str = ""
+    selection: bool = false
+    linewise: bool = false
+    start: u64 = 0
+    end: u64 = 0
+}
+
+priv fn buffer_info(mut editor: Editor,mut desk: Desk,active: bool) -> BufferInfo {
+    // Use the same stable identity as proposals, even if a tab later moves.
+    if editor.identity == 0 { editor.identity = desk.next; desk.next += 1 }
+    .{id:editor.identity,title:buffer_title(editor),modified:editor.dirty,active}
+}
+
+pub fn invocation(e: Editor,marks: bool = false) -> Invocation {
+    // Visual ':' saved the marks before leaving Visual mode. Use the same
+    // byte boundaries as the highlighted range in the command line.
+    if marks {
+        let text = e.doc.to_str()
+        let span = visual_bounds(e.sub.visual,row_offsets(text),text)
+        return .{path:e.file.path.clone(),selection:true,linewise:e.sub.visual.linewise,start:span.lo,end:span.hi}
+    }
+    let at = cursor_at(e)
+    let (start,end) = if e.modal.visual { modal_range(e,e.doc.to_str(),at) } else { (at,at) }
+    Invocation {path:e.file.path.clone(),selection:e.modal.visual,linewise:e.modal.visual && e.modal.linewise,start,end}
+}
+
+pub fn dispatch_provider(mut ws: Workspace,mut e: Editor,cmd: str) -> bool needs {Adapter} {
+    let prefix = ":'<,'>"
+    let marks = e.sub.visual.first > 0 && cmd.starts_with(prefix)
+    if !marks && ws.registry.providers.is_empty() { return false }
+    let stop = cmd.find(" ") ?? cmd.len()
+    let start = if marks { prefix.len() } else { 1u64 }
+    let op = cmd[start..stop]
+    if marks && op == "extension" {
+        let arg = if stop < cmd.len() { cmd[stop+1..cmd.len()].clone() } else { "" }
+        let context = invocation(e,true)
+        launch(mut ws.desk,mut e,":extension",arg,"",context)
+        return true
+    }
+    let cap = if op == "Ex" || op == "Explore" { "files" } else if op == "ls" { "buffers" }
+        else { op.clone() }
+    let name = ws.registry.providers.get(cap) ?? return false
+    if name == "builtin" { return false }
+    e.modal.count = 0
+    if !known_provider(ws.registry,name) { e.note = "Missing provider $name / :provide $cap builtin"; return true }
+    let context = invocation(e,marks)
+    context.capability = cap.clone()
+    if stop < cmd.len() { context.argument = cmd[stop+1..cmd.len()].clone() }
+    if cap == "buffers" {
+        for slot in ws.order {
+            if slot == 0 { context.buffers.push(buffer_info(mut e,mut ws.desk,true)) }
+            else { context.buffers.push(buffer_info(mut ws.tabs[slot-1],mut ws.desk,false)) }
+        }
+    }
+    launch(mut ws.desk,mut e,":extension",name,"",context)
+    true
+}
+
+test "only named extension actions can take over published capabilities" {
+    let r = defaults()
+    assert !provide_action(mut r,"hover","audit")
+    register(mut r,"User","","Audit",":extension audit")
+    assert !provide_action(mut r,"yes","audit")
+    assert !provide_action(mut r,"w","audit")
+    assert provide_action(mut r,"hover","audit")
+    assert provide_action(mut r,"hover","builtin")
+    assert (r.providers.get("hover") ?? "") == "builtin"
+}

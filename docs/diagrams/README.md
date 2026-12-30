@@ -18,6 +18,8 @@ Select a diagram to open its editable Braki source. Each full-size SVG is also a
 
 ## Native workers
 
+[![Choose an action provider.](capabilities.braki.svg)](capabilities.braki)
+
 [![Blood workers resolve user tools and return typed events to the editor.](workers.braki.svg)](workers.braki)
 
 [Full-size SVG](workers.braki.svg)

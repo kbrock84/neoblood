@@ -2,6 +2,7 @@ namespace neoblood
 
 @derive(std.Json)
 priv struct ExtensionFrame {
+    context: Invocation = Invocation {}
     command: str
     revision: u64
     text: str
@@ -19,9 +20,9 @@ pub struct ExtensionResult {
     after: str = ""
 }
 
-pub fn check_extension(args: Vec<str>,cwd: str,name: str,text: str,rev: u64,at: u64,timeout: u64)
+pub fn check_extension(args: Vec<str>,cwd: str,name: str,text: str,rev: u64,at: u64,timeout: u64,context: Invocation = Invocation {})
     -> ExtensionResult needs {std.sys.Process,JobInput} fails {JobError} {
-    let frame = ExtensionFrame {command:name.clone(),revision:rev,text:text.clone(),cursor:at}
+    let frame = ExtensionFrame {context:context.clone(),command:name.clone(),revision:rev,text:text.clone(),cursor:at}
     let response = tool(args,cwd,"${std.json.encode(frame)}\n",timeout,false)?
     let result = std.json.decode<ExtensionResult>(response) ?? fail JobError {message:"Invalid extension response"}
     if result.revision != rev { fail JobError {message:"Stale extension"} }
@@ -52,7 +53,9 @@ pub fn run_extension(job: Job,req: Request) needs {std.sys.Host,JobInput} fails 
     }
     let dir = private_dir(std.sys.temp_dir(),"nb-extension")?
     defer { std.sys.Fs.remove_tree(dir) ?? () }
-    let result = check_extension(args,dir,name,req.source,req.rev,req.at,12)?
+    let context = req.context.clone()
+    context.workspace = job.settings.cwd.clone()
+    let result = check_extension(args,dir,name,req.source,req.rev,req.at,12,context)?
     if result.kind == "message" { post(job.id,"log",result.text) }
     else { post(job.id,"patch","/ Proposed at byte ${result.at}",result.at,result.before,result.after) }
 }

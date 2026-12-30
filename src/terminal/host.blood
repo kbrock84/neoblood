@@ -565,7 +565,10 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                     if page == .Guide {
                         if code == ESC || code == '?' { page = .Welcome }
                     } else if code == '?' { page = .Guide }
-                    else if code == 'f' { page = .Edit; browse(mut ws) }
+                    else if code == 'f' {
+                        page = .Edit
+                        if !dispatch_provider(mut ws,mut e,":files") { browse(mut ws) }
+                    }
                     else if code == ' ' { page = .Edit; command_picker(mut ws.picker,ws.registry,"SPACE") }
                     else if code == 't' { page = .Edit; tutor(mut ws,mut e) }
                     else if code == 'n' { page = .Edit }
