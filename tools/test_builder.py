@@ -40,7 +40,16 @@ def peer():
                              options=[dict(value="low"), dict(value="high")]))
         return rows
 
+    commands = dict(sessionUpdate="available_commands_update",
+                    availableCommands=[dict(name="review", description="Review workflow")])
+    notice = json.dumps(dict(jsonrpc="2.0", method="session/update",
+                             params=dict(sessionId="local", update=commands)))
+    late = (Path.home() / "late-skills").exists()
+    if not late:
+        print(notice, flush=True)
     reply(req, sessionId="local", configOptions=options())
+    if late:
+        print(notice, flush=True)
     while (line := sys.stdin.readline()):
         req = json.loads(line)
         if req["method"] != "session/set_config_option":
@@ -87,6 +96,27 @@ def peer():
     elif prompt.endswith("other files " + REQUIRED):
         step(1, "read", "Inspect all test changes", "opencode", "x" * 146 + " END",
              model=LONG_MODEL, effort="high")
+    elif prompt.endswith("repair my plan"):
+        step(1, "start", "First partial step", "run", "git status")
+        step(3, "broken", "Skipped stage", "gpt", "Check forms")
+        while not (Path.home() / "finish-bad-reply").exists():
+            sleep(.04)
+        reply(req, stopReason="end_turn")
+        req = json.loads(input())
+        assert req["params"]["sessionId"] == "local"
+        assert "consecutive stages" in req["params"]["prompt"][0]["text"]
+        while not (Path.home() / "allow-correction").exists():
+            sleep(.04)
+        chunk(json.dumps({"message": "Repaired the **join**."}) + "\n")
+        step(1, "first", "Navigation and layout on a narrow screen", "gpt",
+             "Check back navigation, validation and saved preferences. " * 6 + "Café — END")
+    elif prompt.endswith("broken again"):
+        step(1, "temp", "Bad partial draft", "run", "true")
+        step(3, "gap", "Gap", "run", "false")
+        reply(req, stopReason="end_turn")
+        req = json.loads(input())
+        step(1, "temp", "Still partial", "run", "true")
+        step(3, "gap", "Gap", "run", "false")
     elif prompt.endswith("rework"):
         assert 'opencode("Review"' in prompt and "Previous draft:" in prompt
         step(1, "save", "Record result", "run", "touch marker")
@@ -132,7 +162,7 @@ def check(root):
     cfg = root / ".config/neoblood"
     cfg.mkdir(parents=True)
     peer_cmd = [sys.executable, str(Path(__file__).resolve()), "peer"]
-    (cfg / "tools.json").write_text(json.dumps({"agents": {"streamer": peer_cmd}}))
+    (cfg / "tools.json").write_text(json.dumps({"agents": {"streamer": peer_cmd, "helper": peer_cmd}}))
     (root / "note.txt").write_text("private buffer\n")
     tm("new-session", "-d", "-x", "138", "-y", "34",
        f"HOME={quote(str(root))} {quote(str(repo / 'neoblood'))} note.txt; echo CLOSED; sleep 4")
@@ -296,7 +326,7 @@ def dialogue(root):
         catalog.write_text(original)
         tm("resize-window", "-x", "120", "-y", "32")
         send("C-u", "test/model", "high", "C-a")
-        expect("changed files Use opencode", "for every opencode step.", "INSERT")
+        expect("changed files Use opencode", "for every", "opencode step.", "INSERT")
         send("Enter")
         expect("Building", "Check edits", "I added a read-only review.", "i follow-up")
         send("itry a bad step", "Enter")
@@ -365,17 +395,17 @@ def clarification(root):
         send(":harnesses", "Enter")
         expect("WORKFLOW HARNESSES", "openrouter/anthropic")
         send("sonnethigh", "Enter")
-        expect("clarify " + REQUIRED)
+        expect("clarify Use opencode", "effort high).")
         send("Enter")
         expect("What scope?", "Building")
         send("ilocal")
         expect("INSERT", "local")
         (root / "reply").touch()
-        expect("Agent reply", "local " + REQUIRED)
+        expect("Agent reply", "local Use opencode", "effort high).")
         send(" files", "Enter")
         expect("Missing selected workflow settings", "i retry")
         send("i", "Escape")
-        expect("NORMAL", "local files " + REQUIRED)
+        expect("NORMAL", "local files Use opencode", "effort high).")
         send("0cwother", "Enter")
         expect("Plan ready", "Inspect all test changes")
         send("r")
@@ -403,6 +433,70 @@ def clarification(root):
         tm("kill-server")
 
 
+def recovery(root):
+    tm("new-session", "-d", "-x", "140", "-y", "36",
+       f"HOME={quote(str(root))} {quote(str(repo / 'neoblood'))} note.txt; sleep 4")
+    try:
+        expect("private buffer")
+        send("Space", "wb")
+        choose()
+        send("repair my plan", "Enter")
+        expect("Preview discarded", "consecutive stages", absent="First partial step")
+        (root / "finish-bad-reply").touch()
+        frame = expect("Correcting draft", "consecutive stages", "Sent to designer", absent="First partial step")
+        assert all(line.find("Sent to designer") >= 84 for line in frame.splitlines() if "Sent to designer" in line)
+        send("C-l", "keep this")
+        expect("keep this", "INSERT")
+        (root / "allow-correction").touch()
+        expect("Plan ready", "Navigation and layout", "Repaired the", "keep this")
+        send("Up")
+        expect("HISTORY", "i type")
+        send("i", "Escape")
+        expect("NORMAL", "keep this", absent="BUILDER MODELS")
+        send("Space", "am")
+        expect("BUILDER MODELS", "deliberate")
+        send("Escape")
+        expect("NORMAL", "keep this", absent="BUILDER MODELS")
+        send("Space", "aj")
+        expect("ACP PROVIDERS", "helper")
+        send("helper", "Enter")
+        expect("DESIGNER   /   helper", "keep this", absent="ACP PROVIDERS")
+        tm("resize-window", "-x", "80", "-y", "28")
+        send("A", "!", "Escape")
+        expect("Next send to helper", "keep this!", "NORMAL")
+        send("dd", "i/")
+        expect("BUILDER SKILLS", "/review")
+        send("Escape")
+        expect("INSERT", absent="BUILDER SKILLS")
+        (root / "late-skills").touch()
+        tm("resize-window", "-x", "140", "-y", "36")
+        send("BSpace", "/")
+        expect("BUILDER SKILLS", "/review")
+        send("Enter")
+        expect("INSERT", "/review", absent="BUILDER SKILLS")
+        send("@")
+        expect("PATH ONLY", "note.txt")
+        send("note.txt")
+        expect("> note.txt", "private buffer")
+        send("Enter")
+        expect("/review @note.txt", absent="PATH ONLY")
+        send("Escape", "dd", "ibroken again", "Enter")
+        expect("Draft rejected", "Previous plan", "consecutive stages", absent="Still partial")
+        send("r")
+        expect("i retry", absent="Start project workflow")
+        send("p")
+        expect("Plan ready", "Navigation and layout")
+        tm("resize-window", "-x", "80", "-y", "20")
+        send("Enter")
+        expect("STEP DETAILS", "Navigation and layout")
+        send("G")
+        expect("STEP DETAILS", "Café — END")
+        send("Escape")
+        expect("Plan ready", absent="STEP DETAILS")
+    finally:
+        tm("kill-server")
+
+
 def graphics(root):
     from graphics_pty import frames, session, wait_for
 
@@ -415,7 +509,7 @@ def graphics(root):
         wait_for(fd, b"Describe a workflow")
         os.write(fd, b"inspect changes\r")
         partial = list(frames(wait_for(fd, b"f=24,")))
-        assert partial and partial[-1][0]["c"] == "120"
+        assert partial and partial[-1][0]["c"] == "72"
         (root / "release").touch()
         # The status row is flushed before the renderer sends the image.
         ready = wait_for(fd, b"Plan ready")
@@ -449,6 +543,7 @@ exit 13
     check(extensions.root)
     dialogue(root)
     clarification(root)
+    recovery(root)
     graphics(extensions.root)
     assert not (root / "agent-started").exists()
     print("Streaming builder, graph review, source, revision, approval, execution and retry passed.")

@@ -22,7 +22,15 @@ pub fn acp_notice(mut c: Acp,msg: std.json.Value,prompting: bool) needs {std.sys
     if c.designing {
         let content = attr(update,"content")
         if prompting && kind == "agent_message_chunk" && string_field(content,"type") == "text" {
-            design_feed(mut c.draft,c.id,string_field(content,"text"))?
+            // Drain the failed turn through its response before sending another prompt.
+            if c.draft.error.is_empty() {
+                design_feed(mut c.draft,c.id,string_field(content,"text")) catch {
+                    JobError {message} => {
+                        c.draft.error = message.clone()
+                        post(c.id,"discard",message,0,c.draft.repair_at)
+                    }
+                }
+            }
         }
         return
     }
@@ -88,14 +96,17 @@ priv fn reverse_call(mut c: Acp,mut proc: std.sys.IoChild,msg: std.json.Value,pr
     } else { acp_write(mut proc,"\"id\":$id,\"error\":{\"code\":-32601,\"message\":\"Not granted\"}")? }
 }
 
-pub fn acp_rpc(mut c: Acp,mut proc: std.sys.IoChild,method: str,params: str)
+pub fn acp_rpc(mut c: Acp,mut proc: std.sys.IoChild,method: str,params: str,skills: bool = false)
     -> std.json.Value needs {std.sys.Host,JobInput} fails {JobError} {
     c.seq += 1
     let prompting = method == "session/prompt"
     let idle = method.is_empty()
     if !idle { acp_write(mut proc,"\"method\":${json_str(method)},\"id\":${c.seq},\"params\":$params")? }
-    let deadline = std.perf.now_ns()+60000000000
+    // Command advertisements can arrive just after session/new. During
+    // discovery use the idle reader without sending a session/prompt.
+    let deadline = std.perf.now_ns()+(if skills { 500000000u64 } else { 60000000000u64 })
     loop {
+        if skills && (!c.settings.skills.is_empty() || std.perf.now_ns() >= deadline) { return .Null }
         if !idle && !prompting && std.perf.now_ns() > deadline { fail JobError {message:"Timed out"} }
         if next_control(mut c,0)? is .Some(control) {
             if control.op == ":cancel" {

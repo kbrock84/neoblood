@@ -12,9 +12,13 @@ def run(plan, *events):
 steps = [dict(step=i, label=f"Test {i}", what="runs a command", edits=False) for i in range(4)]
 board = dict(type="plan", steps=steps, edges=[[0, 1], [0, 2], [1, 3], [2, 3]], conditional=False)
 assert [r["stage"] for r in json.loads(run(board)[0]["text"])] == [0, 1, 1, 2]
+label = "Navigation et persistance du café — états"
+long_board = dict(board, steps=[dict(steps[0], label=label), *steps[1:]])
+assert json.loads(run(long_board)[0]["text"])[0]["name"] == label
 for change in [dict(conditional=True), dict(edges=[[0, 1], [1, 0]]),
                dict(edges=[[0, 1], [0, 2], [1, 3]]), dict(steps=[dict(steps[0], edits=True)], edges=[]),
                dict(steps=[dict(steps[0], label="bad\nlabel")], edges=[]),
+               dict(steps=[dict(steps[0], label="é" * 129)], edges=[]),
                dict(steps=[steps[0], steps[0]], edges=[])]:
     assert run(board | change, START)[0]["tag"] == "error", change
 
@@ -32,6 +36,10 @@ for agent in ("gpt", "claude", "grok", "opencode"):
         end = dict(type="ended", worked=True)
         rows = run(plan, START, ask, begin, done, end)
         assert rows[-1]["tag"] == "done", rows[-1]
+        if agent == "gpt" and not edits:
+            unicode_rows = run(plan, START, dict(ask, prompt="Café — end"), begin, done, end)
+            assert unicode_rows[-1]["tag"] == "done"
+            assert any(r["tag"] == "ask" and r["text"].endswith(r"Caf\u00e9 \u2014 end") for r in unicode_rows)
         if agent == "opencode":
             assert json.loads(rows[0]["text"])[0]["tool"] == "OpenCode"
         start, prompt = [row["text"] for row in rows if row["tag"] == "ask"]

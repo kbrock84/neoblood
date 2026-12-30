@@ -1,9 +1,25 @@
 namespace neoblood
 
+pub fn designer_provider(t: Task) -> str {
+    if t.builder.next_provider.is_empty() { t.provider.clone() } else { t.builder.next_provider.clone() }
+}
+
+pub fn change_designer(mut t: Task,provider: str) {
+    if provider == designer_provider(t) { return }
+    t.builder.next_provider = provider.clone()
+    t.builder.config.model.clear()
+    t.builder.config.effort.clear()
+}
+
 // A choice is scoped to the designer. The workflow has separate harnesses.
 pub fn builder_options(mut ws: Workspace,cmd: str) needs { Adapter } {
     let i = ws.desk.selected
-    let mode = if cmd == ":model" { "BUILDER MODELS" }
+    if cmd == ":designer" {
+        ws.picker = Picker {mode:"ACP PROVIDERS",after:":designer"}
+        refresh_search(mut ws.desk,mut ws.picker)
+        return
+    }
+    let mode = if cmd == ":skills" { "BUILDER SKILLS" } else if cmd == ":model" { "BUILDER MODELS" }
         else if cmd == ":effort" { "BUILDER EFFORT" } else { "WORKFLOW HARNESSES" }
     ws.picker = Picker {mode,after:":builder-options",hint:"Checking ACP settings / Esc cancel"}
     if backlog(ws.desk) > 1048576 || running(ws.desk) >= 8 || !connect_worker(mut ws.desk) {
@@ -19,9 +35,9 @@ pub fn builder_options(mut ws: Workspace,cmd: str) needs { Adapter } {
         enqueue(mut ws.desk,.{id,op:":builder-harnesses",arg:if sync { "sync-codex" } else { "" },path:"",source:"",rev:0,at:0})
         return
     }
-    let provider = ws.desk.tasks[i].provider.clone()
+    let provider = designer_provider(ws.desk.tasks[i])
     let selected = if cmd == ":model" { "" } else { ws.desk.tasks[i].builder.config.model.clone() }
-    enqueue(mut ws.desk,.{id,op:":builder-options",arg:provider,path:"",source:"",rev:0,at:0,
+    enqueue(mut ws.desk,.{id,op:":builder-options",arg:"$provider $cmd",path:"",source:"",rev:0,at:0,
         builder:.{model:selected}})
 }
 
@@ -32,6 +48,15 @@ pub fn builder_choices(mut p: Picker,r: Reply) {
         p.rows.clear()
         p.matches.clear()
         p.hint = r.text.clone()
+        return
+    }
+    if p.mode == "BUILDER SKILLS" {
+        if r.tag == "skill" { p.rows.push(.{title:r.text.clone(),path:r.before.clone(),detail:r.after.clone()}) }
+        if r.tag == "done" {
+            p.request = 0
+            p.hint = if p.rows.is_empty() { "No skills advertised / Esc to type" } else { "Enter insert   Esc keep text" }
+            filter_picker(mut p)
+        }
         return
     }
     if p.mode == "WORKFLOW HARNESSES" {
@@ -72,6 +97,9 @@ pub fn select_builder_option(mut ws: Workspace,all: bool = false) {
         insert_text(mut ws.desk.tasks[i].draft,"$gap$value ")
         ws.desk.tasks[i].builder.config.choices.push(value)
         ws.desk.tasks[i].builder.focused = true
+    } else if ws.picker.mode == "BUILDER SKILLS" {
+        if !ws.desk.tasks[i].draft.insert { let _ = press(mut ws.desk.tasks[i].draft,'a') }
+        chat_paste(mut ws.desk,"/$value ")
     } else if ws.picker.mode == "BUILDER MODELS" {
         ws.desk.tasks[i].builder.config.model = value
         ws.desk.tasks[i].builder.config.effort.clear()

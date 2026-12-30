@@ -50,6 +50,7 @@ priv fn desk_body(g: terminal.Grid,d: Desk,pixels: bool) -> DeskBody {
 }
 
 pub fn feed_height(g: terminal.Grid,d: Desk,pixels: bool) -> u64 {
+    if d.full && builder_selected(d) { return builder_feed_height(g,d) }
     desk_body(g,d,pixels).height
 }
 
@@ -182,7 +183,7 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool,behind_menu
 
 }
 
-pub fn wrap(line: str,width: u64, method: ui.tokens.WidthMethod,words: bool = false) -> Vec<str> {
+pub fn wrap(line: str,width: u64, method: ui.tokens.WidthMethod,words: bool = false,limit: u64 = 0) -> Vec<str> {
     let rows: Vec<str> = []
     let start = 0u64
     let used = 0u64
@@ -194,6 +195,7 @@ pub fn wrap(line: str,width: u64, method: ui.tokens.WidthMethod,words: bool = fa
         if used+size > width-4 && i > start {
             if space > start { i = space }
             rows.push(line[start..i].clone())
+            if limit != 0 && rows.len() >= limit { return rows }
             used = 0
             start = i
             continue
@@ -222,15 +224,16 @@ pub fn draw_hover(mut g: terminal.Grid,p: Picker) {
     let w = hover_width(g)
     let rows = std.num.min(hover_rows(g),p.sample.len())
     // Follow the active caret and flip above it near the bottom.
-    let x = std.num.min(g.cursor_col,g.cols-w)
-    let y = if g.cursor_row+rows+3 <= g.rows-2 { g.cursor_row+1 } else { g.cursor_row-rows-2 }
+    let step = p.after == ":builder-step"
+    let x = if step { (g.cols-w)/2 } else { std.num.min(g.cursor_col,g.cols-w) }
+    let y = if step { (g.rows-rows-2)/2 } else if g.cursor_row+rows+3 <= g.rows-2 { g.cursor_row+1 } else { g.cursor_row-rows-2 }
     terminal.hide_cursor(mut g)
     fill(mut g,x,y,w,rows+2,PANEL)
     fill(mut g,x,y,w,1,LINE)
     fill(mut g,x,y,1,rows+2,CRIMSON)
-    label(mut g,x+2,y,w-3,"HOVER",ROSE,LINE)
+    label(mut g,x+2,y,w-3,if step { "STEP DETAILS" } else { "HOVER" },ROSE,LINE)
     for i in 0..rows { label(mut g,x+2,y+1+i,w-4,p.sample[p.index+i],TEXT,PANEL) }
-    let help = if rows == p.sample.len() { "Esc close" } else { "j/k scroll    Esc close" }
+    let help = if rows == p.sample.len() { "Esc close" } else { "j/k scroll   g/G ends   Esc close" }
     label(mut g,x+2,y+rows+1,w-3,help,SOFT,PANEL)
 }
 

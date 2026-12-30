@@ -14,10 +14,11 @@ pub fn workflow_provider(key: str) -> str {
     ""
 }
 
-pub fn workflow_ascii(value: str) -> bool {
-    for c in value.chars() { if c < 32 || c > 126 { return false } }
-    !value.trim().is_empty()
+pub fn workflow_line(value: str) -> bool {
+    !value.trim().is_empty() && is_text(value) && !value.contains("\n") && !value.contains("\t")
 }
+
+pub fn workflow_label(name: str) -> bool { name.len() <= 256 && workflow_line(name) }
 
 // Project only the exact supported fork/join shape. Braki remains the
 // scheduler and each decision and result is keyed by its original step ID.
@@ -42,7 +43,7 @@ priv fn workflow_board(plan: WorkflowPlan) -> Vec<RunNode> fails {JobError} {
             let name = step.label.clone()
             let tool = workflow_provider(step.what)
             if tool.is_empty() || (tool == "local" && step.edits) { fail JobError {message:"Unsupported workflow tool or edit scope"} }
-            if name.len() > 24 || !workflow_ascii(name) { fail JobError {message:"Use short printable ASCII labels"} }
+            if !workflow_label(name) { fail JobError {message:"Step $i needs a single-line label of 1-256 bytes"} }
             rows.push(.{index:i,stage,name,tool})
             group |= 1u64 << i
             width += 1
@@ -169,9 +170,12 @@ priv fn relay_event(mut r: Relay,job: Job,mut child: std.sys.IoChild,v: std.json
         r.question += 1
         if (attr(v,"id").as_u64() ?? 0) != r.question { fail JobError {message:"Unexpected Braki decision"} }
         let prompt = workflow_question(r,v,i)?
-        if !workflow_ascii(prompt) { fail JobError {message:"Request is not printable ASCII / refused"} }
+        if !workflow_line(prompt) { fail JobError {message:"Approval has empty text or control characters"} }
+        // The approval pager indexes bytes. Keep the actual workflow unchanged.
+        let shown = permission_ascii(prompt)
+        if shown.len() > 240000 { fail JobError {message:"Approval exceeds review capacity"} }
         if !r.repair && r.question > 1 { post(job.id,"waiting","waiting",i) }
-        let yes = confirm(job,prompt)?
+        let yes = confirm(job,shown)?
         let answer = if yes { "yes" } else { "no" }
         write_protocol(mut child,"{\"id\":${r.question},\"answer\":\"$answer\"}\n")?
         if !yes { fail JobError {message:"Declined"} }

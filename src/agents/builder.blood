@@ -16,12 +16,14 @@ pub struct BuilderConfig {
 pub struct Builder {
     config: BuilderConfig = BuilderConfig {}
     active: str = ""
+    next_provider: str = ""
+    repair: str = ""
+    rejected: str = ""
     message: str = ""
     previous: u64 = 0
     turn: u64 = 1
     focused: bool = true
     conversation: bool = false
-    scroll: u64 = 0
 }
 
 pub fn builder_example(revise: bool) -> str {
@@ -57,8 +59,25 @@ pub fn builder_focused(d: Desk) -> bool {
 }
 
 pub fn build_event(mut t: Task,r: Reply) {
+    if r.tag == "discard" || r.tag == "repair" {
+        clear_candidate(mut t)
+        if t.builder.rejected.is_empty() {
+            let where = if r.before.is_empty() { "Draft" } else { r.before.clone() }
+            feed_log(mut t.feed,"! $where / ${r.text}")
+        }
+        if r.tag == "discard" { t.builder.rejected = r.text.clone() }
+        else {
+            t.builder.rejected.clear()
+            t.builder.repair = r.text.clone()
+            feed_log(mut t.feed,"+ Sent to designer for one correction")
+        }
+        return
+    }
     if r.tag == "message" {
-        if is_text(r.text) && r.text.len() <= 2048 { t.builder.message = r.text.clone() }
+        if is_text(r.text) && r.text.len() <= 2048 {
+            t.builder.message = r.text.clone()
+            builder_exchange(mut t.feed,"",r.text)
+        }
         return
     }
     if r.tag == "settings" {
@@ -78,6 +97,31 @@ pub fn build_event(mut t: Task,r: Reply) {
         (n >= 4 && t.branches[n-4].stage == r.at) { return }
     t.branches.push(.{index:n,stage:r.at,name:r.text.clone(),tool:r.before.clone(),state:"draft",output:r.after.clone()})
     t.cursor = n
+}
+
+// A streamed graph is a candidate until Braki verifies the entire turn.
+pub fn clear_candidate(mut t: Task) {
+    t.branches.clear()
+    t.cursor = 0
+    t.graph.clear()
+    t.builder.message.clear()
+}
+
+pub fn end_builder_turn(mut t: Task,state: str,detail: str) {
+    if t.title != ":builder" { return }
+    if state == "done" {
+        restore_builder_choices(mut t)
+        if !t.graph.is_empty() {
+            let steps = if t.branches.len() == 1 { "1 step" } else { "${t.branches.len()} steps" }
+            feed_log(mut t.feed,"+ Plan checked / $steps")
+        }
+        return
+    }
+    clear_candidate(mut t)
+    if t.builder.rejected != detail { feed_log(mut t.feed,"! $detail") }
+    if t.builder.previous != 0 { feed_log(mut t.feed,"Previous plan #${t.builder.previous} kept / Ctrl-H then p") }
+    // Never replace a follow-up the user already started writing.
+    if t.builder.focused && t.draft.doc.len() == 0 && t.draft.insert { insert_text(mut t.draft,t.goal) }
 }
 
 pub fn built(t: Task) -> bool {
@@ -139,8 +183,14 @@ priv fn submit_builder(mut d: Desk,mut e: Editor) needs { Adapter } {
     if text.len() > 4096 { e.note = "Request exceeds 4 KiB"; return }
     if backlog(d) > 1048576 || running(d) >= 8 { e.note = "Task queue full"; return }
     if !connect_worker(mut d) { e.note = "Workspace unavailable"; return }
-    let provider = d.tasks[i].provider.clone()
-    if d.tasks[i].state != "new" {
+    let provider = designer_provider(d.tasks[i])
+    if d.tasks[i].state == "new" {
+        d.tasks[i].provider = provider.clone()
+        d.tasks[i].builder.next_provider.clear()
+    } else {
+        // Keep the visible transcript (including failures) separate from
+        // the successful exchanges sent to the next private session.
+        let transcript = d.tasks[i].feed.clone()
         let config = builder_context(d.tasks[i],true)
         let prior = if built(d.tasks[i]) { d.tasks[i].graph.clone() } else { d.tasks[i].prior.clone() }
         let previous = if built(d.tasks[i]) { d.tasks[i].id } else { d.tasks[i].builder.previous }
@@ -152,6 +202,7 @@ priv fn submit_builder(mut d: Desk,mut e: Editor) needs { Adapter } {
         for task in mut d.tasks {
             if task.id == owner { task.draft = chat_draft(); task.builder.focused = false }
         }
+        d.tasks[d.selected].feed = move transcript
         d.tasks[d.selected].builder.config = move config
         d.tasks[d.selected].builder.previous = previous
         d.tasks[d.selected].builder.turn = turn
@@ -160,6 +211,9 @@ priv fn submit_builder(mut d: Desk,mut e: Editor) needs { Adapter } {
     let j = d.selected
     let id = d.tasks[j].id
     let builder = builder_context(d.tasks[j],false)
+    d.scroll = 0
+    d.feedback.clear()
+    builder_exchange(mut d.tasks[j].feed,text,"")
     let source = d.tasks[j].prior.clone()
     d.tasks[j].state = "running"
     d.tasks[j].done = false
@@ -190,16 +244,44 @@ priv fn builder_input(mut ws: Workspace,mut e: Editor,k: u32) needs { Adapter, s
                 }
                 ws.desk.tasks[i].builder.focused = false
             }
-        } else if cmd == ":model" || cmd == ":effort" || cmd == ":harnesses" || cmd == ":harnesses sync" {
+        } else if cmd == ":chatzoom" { ws.desk.tasks[i].builder.conversation = !ws.desk.tasks[i].builder.conversation }
+        else if cmd == ":model" || cmd == ":effort" || cmd == ":harnesses" || cmd == ":harnesses sync" || cmd == ":skills" || cmd == ":designer" {
             builder_options(mut ws,cmd)
-        } else { e.note = "Use :model, :effort, :harnesses or :q in this prompt" }
+        } else { e.note = "Use :designer, :model, :effort, :skills, :harnesses or :q" }
         return
     }
     let draft = ws.desk.tasks[i].draft
     let normal = !draft.insert && !draft.modal.visual && draft.modal.prefix.is_empty() && draft.modal.count == 0
+    if k == ' ' && normal {
+        ws.picker = Picker {mode:"SPACE",after:":builder-actions"}
+        for a in ws.registry.actions {
+            if a.keys.is_empty() { continue }
+            if a.command == ":chats" {
+                ws.picker.rows.push(.{key:a.keys.clone(),title:"Change designer for next turn",command:":designer"})
+            } else if a.command == ":model" || a.command == ":effort" || a.command == ":chatzoom" || a.command == ":skills" {
+                ws.picker.rows.push(.{key:a.keys.clone(),title:a.title.clone(),command:a.command.clone()})
+            }
+        }
+        filter_picker(mut ws.picker)
+        return
+    }
     if k == ESC && normal {
+        ws.desk.tasks[i].builder.conversation = false
         ws.desk.tasks[i].builder.focused = false
         return
+    }
+    if draft.insert && (k == '/' || k == '@') {
+        let at = cursor_at(draft)
+        if at == 0 || draft.doc.to_str().byte(at-1) <= 32 {
+            if k == '@' {
+                ws.picker = Picker {mode:"PATH ONLY",after:":builder-file",literal:"@"}
+                refresh_search(mut ws.desk,mut ws.picker)
+            } else {
+                builder_options(mut ws,":skills")
+                ws.picker.literal = "/"
+            }
+            return
+        }
     }
     if k == 9 && draft.insert && draft.doc.len() == 0 {
         let revise = built(ws.desk.tasks[i]) || !ws.desk.tasks[i].prior.is_empty()
@@ -252,16 +334,18 @@ pub fn workspace_run_key(mut ws: Workspace,mut e: Editor,k: u32) needs { Adapter
         e.note.clear()
         if k == terminal.KEY_PAGE_UP || k == terminal.KEY_PAGE_DOWN {
             ws.desk.tasks[i].builder.conversation = true
-            let at = ws.desk.tasks[i].builder.scroll
-            ws.desk.tasks[i].builder.scroll = if k == terminal.KEY_PAGE_UP { at+3 } else { at-std.num.min(at,3u64) }
+            let at = ws.desk.scroll
+            ws.desk.scroll = if k == terminal.KEY_PAGE_UP { std.num.min(at+3,ws.desk.layout.rows.len()) } else { at-std.num.min(at,3u64) }
             return
         }
         if k == 7 || (k == 'c' && !builder_focused(ws.desk)) {
             ws.desk.tasks[i].builder.conversation = !ws.desk.tasks[i].builder.conversation
-            ws.desk.tasks[i].builder.scroll = 0
+            ws.desk.scroll = 0
             return
         }
         if k == 8 {
+            ws.desk.tasks[i].builder.conversation = false
+            ws.desk.layout.reader = Reader {}
             if !ws.desk.tasks[i].draft.insert {
                 ws.desk.tasks[i].draft.command.clear()
                 ws.desk.tasks[i].draft.edit = CommandEdit {}
@@ -274,8 +358,9 @@ pub fn workspace_run_key(mut ws: Workspace,mut e: Editor,k: u32) needs { Adapter
             if builder_focused(ws.desk) { insert_text(mut ws.desk.tasks[i].draft,"\n") }
             return
         }
+        if k == 12 && builder_focused(ws.desk) { return }
         if builder_focused(ws.desk) { builder_input(mut ws,mut e,k); return }
-        if k == 'i' {
+        if k == 'i' || k == 12 {
             ws.desk.tasks[i].builder.focused = true
             if !ws.desk.tasks[i].draft.insert { let _ = press(mut ws.desk.tasks[i].draft,'a') }
             if ws.desk.tasks[i].done && ws.desk.tasks[i].state != "done" && ws.desk.tasks[i].draft.doc.len() == 0 {
@@ -297,6 +382,12 @@ pub fn workspace_run_key(mut ws: Workspace,mut e: Editor,k: u32) needs { Adapter
             return
         }
         if k == 't' || k == 'g' { return }
+        if k == ENTER && built(ws.desk.tasks[i]) {
+            let t = ws.desk.tasks[i]
+            let b = t.branches[t.cursor]
+            ws.picker = Picker {mode:"HOVER",after:":builder-step",hint:"${b.name}\n${b.tool}\n\n${b.output}"}
+            return
+        }
         if k == 'e' && built(ws.desk.tasks[i]) { edit_workflow(mut ws,mut e); return }
         if k == 'w' && !built(ws.desk.tasks[i]) { return }
         if k == 'r' {

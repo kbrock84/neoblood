@@ -5,8 +5,8 @@ pub fn run_picture(d: Desk,w: u64,h: u64) -> Placement {
     if w < 108 || h < 28 || d.chart { return .{} }
     if !d.tasks.is_empty() && d.tasks[d.selected].branches.is_empty() { return .{} }
     if builder_selected(d) {
-        if h < 32 || d.tasks[d.selected].builder.conversation { return .{} }
-        return .{art:.Run, y:4, w, h:builder_bottom(h)-4}
+        if h < 32 || !builder_split(d,w) { return .{} }
+        return .{art:.Run,y:4,w:w-builder_pane(w),h:builder_bottom(h,true)-4}
     }
     .{art:.Run, y:if d.tasks.is_empty() { 8u64 } else { 4u64 }, w, h:h-11}
 }
@@ -68,13 +68,13 @@ priv fn step_icon(mut c: render.blood.Canvas,p: render.blood.V2,state: str,color
     } else { c.ring(p,7.0,1.6,color,0.8) }
 }
 
-// Braki limits labels to printable ASCII. The detail pane retains the full name.
+// Clip only the card, always at a UTF-8 boundary. The detail pane retains the full name.
 priv fn step_name(font: render.blood.OutlineFont,name: str,width: f64,size: f64) -> str {
     if font.measure(name,size) <= width { return name.clone() }
     let n = name.len()
     while n > 0 {
         n -= 1
-        if name.byte(n) >= 128 { continue }
+        if !name.is_char_boundary(n) { continue }
         let short = name[0..n]
         if font.measure("$short...",size) <= width { return "$short..." }
     }
@@ -201,7 +201,7 @@ priv fn paint_graph(mut c: render.blood.Canvas,mut art: RunArt,steps: Vec<Branch
 priv fn graph_stamp(d: Desk) -> str {
     if d.tasks.is_empty() { return "preview" }
     let t = d.tasks[d.selected]
-    let key = "${t.id}:${t.cursor}:${t.state}"
+    let key = "${t.id}:${t.cursor}:${t.state}:${t.builder.repair}"
     for b in t.branches { key.push("/${b.state}:${b.elapsed}") }
     key
 }

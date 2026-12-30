@@ -224,15 +224,11 @@ priv fn agent_session(job: Job,req: Request,input: std.bytes.Bytes) -> str needs
         let proc = std.sys.spawn_io(cmd,opts) ?? fail JobError {message:"Not installed: $name"}
         let c = Acp {id:job.id,name:name.clone(),dir:dir.clone(),context,project:assigned,chat,designing,auto:req.auto_approve,controls:input.clone()}
         c.inspecting = req.op == ":review"
+        defer { std.sys.IoChild.abort(move proc) }
         if designing {
             c.draft = move draft
-            let source = designer(mut c,mut proc,req,design) catch {
-                JobError {message} => { std.sys.IoChild.abort(move proc); fail JobError {message} }
-            }
-            std.sys.IoChild.abort(move proc)
-            if !source.is_empty() { verify_draft(job,source,false)? }
+            designer(mut c,mut proc,job,req,design)?
         } else {
-            defer { std.sys.IoChild.abort(move proc) }
             conversation(mut c,mut proc,req,text,model)?
         }
         return move c.streaming
@@ -254,8 +250,8 @@ priv fn designer_settings(c: Acp,config: BuilderConfig) -> (str,str) fails {JobE
     (model,effort)
 }
 
-priv fn designer(mut c: Acp,mut proc: std.sys.IoChild,req: Request,prompt: str)
-    -> str needs {std.sys.Host,JobInput} fails {JobError} {
+priv fn designer(mut c: Acp,mut proc: std.sys.IoChild,job: Job,req: Request,prompt: str)
+    needs {std.sys.Host,JobInput} fails {JobError} {
     handshake(mut c,mut proc,"","")?
     for (kind,value) in [("model",req.builder.model.clone()),("effort",req.builder.effort.clone())] {
         if value.is_empty() { continue }
@@ -270,17 +266,42 @@ priv fn designer(mut c: Acp,mut proc: std.sys.IoChild,req: Request,prompt: str)
     }
     let (model,effort) = designer_settings(c,req.builder)?
     if req.op == ":builder-options" {
+        if req.arg.ends_with(" :skills") { let _ = acp_rpc(mut c,mut proc,"","",true)? }
+        for skill in c.settings.skills { post(c.id,"skill",skill.title,0,skill.value,skill.detail) }
         for item in c.settings.options {
             post(c.id,item.kind,item.title,if item.active { 1u64 } else { 0u64 },item.value)
         }
-        return ""
+        return
     }
     post(c.id,"settings","",0,model,effort)
+    let required = c.draft.required.clone()
+    designer_turn(mut c,mut proc,req.builder,prompt)?
+    validate_design(mut c.draft,job) catch {
+        JobError {message} => {
+            if c.draft.repair_at.is_empty() { fail JobError {message} }
+            if next_control(mut c,0)? is .Some(control) && control.op == ":cancel" { fail JobError {message:"Cancelled"} }
+            let correction = "Validation failed at ${c.draft.repair_at} / $message\n"
+            correction.push("Correct your last draft for the same request. Return the complete replacement as JSON Lines, ")
+            correction.push("keeping the requested tools, models, effort and edit scopes. Do not use tools or run commands.")
+            post(c.id,"repair",message,0,c.draft.repair_at)
+            c.draft = WorkflowDraft {available:std.mem.take(mut c.draft.available),every:std.mem.take(mut c.draft.every),required:move required}
+            designer_turn(mut c,mut proc,req.builder,correction) catch {
+                JobError {message:second} => {
+                    if second == "Peer disconnected" || second == "session/prompt failed / RPC -32601" { fail JobError {message} }
+                    fail JobError {message:second}
+                }
+            }
+            validate_design(mut c.draft,job)?
+        }
+    }
+}
+
+priv fn designer_turn(mut c: Acp,mut proc: std.sys.IoChild,config: BuilderConfig,prompt: str)
+    needs {std.sys.Host,JobInput} fails {JobError} {
     let params = prompt_packet(c,prompt,[])?
     let result = acp_rpc(mut c,mut proc,"session/prompt",params)?
     if string_field(result,"stopReason") != "end_turn" { fail JobError {message:"Turn incomplete / changes discarded"} }
-    let _ = designer_settings(c,req.builder)?
-    design_source(mut c.draft,c.id)?
+    let _ = designer_settings(c,config)?
 }
 
 test "Text-only sessions retain attachment labels and contents" {

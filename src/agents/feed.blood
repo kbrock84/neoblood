@@ -76,6 +76,15 @@ pub fn finish_feed(mut f: Feed) {
     f.revision += 1
 }
 
+pub fn builder_exchange(mut f: Feed,user: str,answer: str) {
+    if !user.is_empty() {
+        for line in user.split("\n") { push_line(mut f,.{block:"prompt",parts:[.{text:"> $line",tone:"prompt"}]}) }
+    }
+    if !answer.is_empty() {
+        for row in chat_markdown(answer) { push_line(mut f,row.clone()) }
+    }
+}
+
 pub fn feed_log(mut f: Feed,text: str) {
     for line in text.split("\n") {
         let tone = if line.starts_with("> ") { "prompt" } else if line.starts_with("+") { "green" }

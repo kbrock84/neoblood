@@ -133,7 +133,7 @@ pub struct FeedLayout {
 // Only the foreground transcript has a wrap cache. Typing and animation
 // can repaint without copying or measuring earlier messages again.
 pub fn prepare_feed(mut d: Desk,g: terminal.Grid,pixels: bool,registry: Registry) {
-    if !d.show || d.tasks.is_empty() || !agent_task(d.tasks[d.selected]) { return }
+    if !d.show || d.tasks.is_empty() || (!agent_task(d.tasks[d.selected]) && !(d.full && builder_selected(d))) { return }
     let id = d.tasks[d.selected].id
     let feed = d.tasks[d.selected].feed
     let width = chat_width(d,g.cols)

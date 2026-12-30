@@ -395,7 +395,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
                 e.modal.count = 0
                 ws.desk.composing = returning
                 cancel_search(mut ws.desk,last)
-                if returning && !literal.is_empty() { chat_paste(mut ws.desk,"$literal$query") }
+                if !literal.is_empty() && (returning || (ws.desk.full && builder_focused(ws.desk))) { chat_paste(mut ws.desk,"$literal$query") }
             }
             else if project_picker(ws.picker) && query != ws.picker.query { refresh_search(mut ws.desk,mut ws.picker) }
             return true
@@ -413,6 +413,13 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             ws.desk.composing = true
             return true
         }
+        if ws.picker.after == ":builder-file" {
+            let path = ws.picker.rows[ws.picker.matches[ws.picker.index]].path.clone()
+            cancel_search(mut ws.desk,last)
+            ws.picker = Picker {}
+            chat_paste(mut ws.desk,"@$path ")
+            return true
+        }
         if ws.picker.after == ":builder-options" { select_builder_option(mut ws); return true }
         if ws.picker.session != 0 { select_control(mut ws); return true }
         if project_picker(ws.picker) || ws.picker.mode == "BUFFERS" {
@@ -420,6 +427,13 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             return true
         }
         let choice = ws.picker.rows[ws.picker.matches[ws.picker.index]]
+        if ws.picker.after == ":builder-actions" {
+            let action = choice.command.clone()
+            ws.picker = Picker {}
+            if action == ":chatzoom" { workspace_run_key(mut ws,mut e,7) }
+            else { builder_options(mut ws,action) }
+            return true
+        }
         if choice.command == ":chatzoom" || choice.command == ":autoapprove" {
             let action = choice.command.clone()
             ws.picker = Picker {}
@@ -475,7 +489,11 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
                 return true
             }
             ws.picker = Picker {}
-            if after == ":builder" { begin_builder(mut ws.desk,mut e,provider) }
+            if after == ":designer" {
+                change_designer(mut ws.desk.tasks[ws.desk.selected],provider)
+                e.note = "Next send shares the workflow conversation and last plan with $provider"
+            }
+            else if after == ":builder" { begin_builder(mut ws.desk,mut e,provider) }
             else if review { let _ = review_command(mut ws,mut e,":review $provider") }
             else {
                 choose_chat(mut ws.desk,mut e,provider)

@@ -18,7 +18,7 @@ pub struct Reader {
 }
 
 pub fn reading(d: Desk) -> bool {
-    d.composing && !d.tasks.is_empty() && d.layout.task == d.tasks[d.selected].id && d.layout.reader.active
+    (d.composing || (d.full && builder_focused(d))) && !d.tasks.is_empty() && d.layout.task == d.tasks[d.selected].id && d.layout.reader.active
 }
 
 priv fn feed_text(line: ChatLine) -> str {
@@ -303,8 +303,9 @@ pub fn draw_reader(mut g: terminal.Grid,d: Desk) {
         else if d.layout.rev != d.tasks[d.selected].feed.revision { "G latest" } else { "i type" }
     fill(mut g,0,g.rows-2,g.cols,2,BASE)
     label(mut g,0,g.rows-2,10," $mode ",BASE,MINT)
-    let zoom = if chat_zoomed(d) { "Ctrl-G restore" } else { "Ctrl-G expand" }
-    label(mut g,11,g.rows-2,g.cols-11,"$pos/$n   $state   Enter fold   [ ] tools   Ctrl-J draft   $zoom",TEXT,BASE)
+    let zoom = if chat_zoomed(d) || (d.full && builder_selected(d) && d.tasks[d.selected].builder.conversation) { "Ctrl-G restore" } else { "Ctrl-G expand" }
+    let actions = if d.full && builder_selected(d) { "Ctrl-H graph" } else { "Enter fold   [ ] tools" }
+    label(mut g,11,g.rows-2,g.cols-11,"$pos/$n   $state   $actions   Ctrl-J draft   $zoom",TEXT,BASE)
     let hint = if !r.command.is_empty() { r.command.clone() }
         else if !d.feedback.is_empty() { d.feedback.clone() }
         else { "j/k move   / search   v select   y yank   Y clipboard   Esc back" }
@@ -333,8 +334,11 @@ pub fn draw_history_row(mut g: terminal.Grid,r: Reader,line: ChatLine,i: u64,x: 
 
 pub fn history_wheel(mut d: Desk,g: terminal.Grid,kind: u8,x: u64,y: u64,pixels: bool) -> bool {
     if (kind != terminal.MOUSE_SCROLL_UP && kind != terminal.MOUSE_SCROLL_DOWN) ||
-        !d.show || d.tasks.is_empty() || d.tasks[d.selected].id != d.layout.task ||
-        x < g.cols-chat_width(d,g.cols) || y < chat_origin(d,g.cols,g.rows) || approving(d) { return false }
+        (!d.show && !d.full) || d.tasks.is_empty() || d.tasks[d.selected].id != d.layout.task ||
+        x < g.cols-chat_width(d,g.cols) || approving(d) { return false }
+    if d.full {
+        if y < 4 || y >= chat_top(g,d) { return false }
+    } else if y < chat_origin(d,g.cols,g.rows) { return false }
     let down = kind == terminal.MOUSE_SCROLL_DOWN
     if reading(d) { reader_move(mut d.layout.reader,down,3); return true }
     let n = d.layout.rows.len()
