@@ -162,7 +162,7 @@ int nb_start(void) {
     return 0;
 }
 
-static struct wire *launch_wire(uint64_t id) {
+static struct wire *launch_wire(uint64_t id,const unsigned char *profile,size_t len) {
     int pair[2];
     struct wire *w = NULL;
     for (int i=0; i<MAX_WIRES; i++)
@@ -186,6 +186,8 @@ static struct wire *launch_wire(uint64_t id) {
         int log = open("/dev/null",O_WRONLY);
         if (log<0 || dup2(log,2)<0) _exit(126);
         close_extra();
+        // In the forked child only, use the profile captured on enqueue.
+        if (nb_tool_profile(profile,len)) _exit(126);
         use_tools();
         execl(path,path,"--adapter-job",(char *)NULL);
         _exit(127);
@@ -197,9 +199,9 @@ static struct wire *launch_wire(uint64_t id) {
     return w;
 }
 
-int nb_send(uint64_t id,const unsigned char *p,size_t n) {
+int nb_send(uint64_t id,const unsigned char *p,size_t n,const unsigned char *profile,size_t len) {
     struct wire *w = lookup(id);
-    if (!w && !(w=launch_wire(id))) return -1;
+    if (!w && !(w=launch_wire(id,profile,len))) return -1;
     ssize_t wrote = send(w->fd,p,n,MSG_NOSIGNAL|MSG_DONTWAIT);
     if (wrote < 0 && (errno==EINTR || errno==EAGAIN)) return 0;
     return (int)wrote;

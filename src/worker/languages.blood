@@ -23,7 +23,14 @@ pub fn language_id(path: str) -> str {
     }
 }
 
+pub fn server_file(cwd: str,name: str) -> str needs {std.sys.Fs} {
+    let file = if name.is_empty() { "untitled.blood" } else { name.clone() }
+    let full = if file.starts_with("/") { file.clone() } else { "$cwd/$file" }
+    std.sys.Fs.resolve(full) ?? std.path.normalize(full)
+}
+
 pub struct ServerPlan {
+    script: str = ""
     executable: str = ""
     args: Vec<str>
     vue: str = ""
@@ -64,7 +71,8 @@ pub fn server_plan(job: Job,lang: str,path: str) -> ServerPlan needs {std.sys.Fs
     }
     let server = node_server(lang)
     if !server.is_empty() && regular("$root/bin/node") {
-        return .{args:["$root/bin/node","$root/node_modules/.bin/$server",if lang == "shellscript" { "start" } else { "--stdio" }],
+        let script = "$root/node_modules/.bin/$server"
+        return .{script:script.clone(),args:["$root/bin/node",script,if lang == "shellscript" { "start" } else { "--stdio" }],
             vue:if lang == "vue" { package.clone() } else { "" }}
     }
     fail JobError {message:"Configure servers.$lang in ~/.config/neoblood/tools.json"}

@@ -131,7 +131,8 @@ workspace directory shown in the inspector. Project files cannot supply tools.
 
 Use `:profile local` for the current workspace session. `:profile -` clears
 that selection. Switching away and back retains it until the workspace closes.
-New jobs resolve each entry in `commands`, `agents`, `servers` and `extensions`
+Each new job keeps the profile selected when it was queued. It resolves
+entries in `commands`, `agents`, `servers` and `extensions`
 from the selected profile, then the worktree, then user settings, then defaults.
 An entry replaces the whole argument list. Running jobs and connected chats
 keep their original programs. Changes on disk apply on the next job. If the
