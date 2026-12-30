@@ -1,0 +1,118 @@
+namespace neoblood
+
+// The display owns wrapping, table layout and syntax highlighting. Keep the
+// wire representation independent of the terminal size, including empty cells.
+priv fn inline_fragments(mut row: ChatLine,text: str,tone: str) {
+    let start = 0u64
+    let i = 0u64
+    while i < text.len() && row.parts.len() < 256 {
+        let marker = if text.byte(i) == 96 { "`" }
+            else if i+1 < text.len() && text.byte(i) == 42 && text.byte(i+1) == 42 { "**" }
+            else if i+1 < text.len() && text.byte(i) == 95 && text.byte(i+1) == 95 { "__" }
+            else { i += 1; continue }
+        let a = i+marker.len()
+        let size = text[a..text.len()].find(marker) ?? { i += marker.len(); continue }
+        if i > start { row.parts.push(.{text:text[start..i].clone(),tone:tone.clone()}) }
+        row.parts.push(.{text:text[a..a+size].clone(),tone:if marker == "`" { "gold" } else { "head" }})
+        i = a+size+marker.len()
+        start = i
+    }
+    if start < text.len() { row.parts.push(.{text:text[start..text.len()].clone(),tone:tone.clone()}) }
+}
+
+priv fn cells_of(line: str) -> Vec<str> {
+    let cells: Vec<str> = []
+    let from = if line.starts_with("|") { 1u64 } else { 0u64 }
+    for i in from..line.len() {
+        if line.byte(i) == 124 && (i == 0 || line.byte(i-1) != 92) {
+            cells.push(std.text.replace(line[from..i].trim(),"\\|","|"))
+            from = i+1
+        }
+    }
+    if from < line.len() { cells.push(line[from..line.len()].trim().clone()) }
+    cells
+}
+
+priv fn alignment(line: str) -> Vec<str> {
+    let sides: Vec<str> = []
+    for c in cells_of(line) {
+        if !c.contains("-") || sides.len() >= 32 { return [] }
+        for i in 0..c.len() {
+            if c.byte(i) != 45 && !(c.byte(i) == 58 && (i == 0 || i+1 == c.len())) { return [] }
+        }
+        sides.push(if !c.ends_with(":") { "left" } else if c.starts_with(":") { "center" } else { "right" })
+    }
+    sides
+}
+
+priv fn table_line(cells: Vec<str>,sides: Vec<str>,head: bool) -> ChatLine {
+    let row = ChatLine {block:if head { "table_head" } else { "table" },parts:[]}
+    for i in 0..sides.len() {
+        row.parts.push(.{text:if i > 0 { " | " } else { "" },tone:"cell:${sides[i]}"})
+        if i < cells.len() { inline_fragments(mut row,cells[i],if head { "head" } else { "" }) }
+    }
+    row
+}
+
+pub fn chat_markdown(source: str) -> Vec<ChatLine> {
+    let lines = source.split("\n")
+    let rows: Vec<ChatLine> = []
+    let fence = ""
+    let language = ""
+    let i = 0u64
+    while i < lines.len() {
+        let raw = lines[i]
+        let s = raw.trim().clone()
+        i += 1
+        if !fence.is_empty() {
+            if s.starts_with(fence) { fence.clear(); continue }
+            rows.push(.{block:"source:$language",parts:[.{text:raw.clone(),tone:""}]})
+            continue
+        }
+        if s.is_empty() { continue }
+        if s.starts_with("```") || s.starts_with("~~~") {
+            fence = s[0..3].clone()
+            language = provider_label(s[3..s.len()].trim()).split(" ")[0].clone()
+            let label = if language.is_empty() { "code" } else { language.clone() }
+            rows.push(.{block:"fence",parts:[.{text:"◆ $label",tone:"head"}]})
+            continue
+        }
+        if s.contains("|") && i < lines.len() && lines[i].contains("-") {
+            let cells = cells_of(s)
+            let sides = alignment(lines[i].trim())
+            if !sides.is_empty() && sides.len() == cells.len() {
+                rows.push(table_line(cells,sides,true))
+                i += 1
+                let end = i
+                while end < lines.len() && lines[end].contains("|") { end += 1 }
+                i = end-std.num.min(end-i,191u64)
+                while i < end { rows.push(table_line(cells_of(lines[i].trim()),sides,false)); i += 1 }
+                continue
+            }
+        }
+        let row = ChatLine {block:"prose",parts:[]}
+        let tone = ""
+        let at = 0u64
+        if s.starts_with("#") {
+            while at < s.len() && s.byte(at) == 35 { at += 1 }
+            if at < s.len() && s.byte(at) == 32 {
+                row.parts.push(.{text:"▸ ",tone:"rose"})
+                tone = "head"
+                at += 1
+            } else { at = 0 }
+        } else if s.starts_with("> ") {
+            row.parts.push(.{text:"│ ",tone:"rose"})
+            tone = "dim"
+            at = 2
+        } else if s.starts_with("- ") || s.starts_with("* ") || s.starts_with("+ ") {
+            row.parts.push(.{text:"• ",tone:"rose"})
+            at = 2
+        }
+        inline_fragments(mut row,s[at..s.len()],tone)
+        rows.push(move row)
+    }
+    if rows.len() <= 192 { return rows }
+    let tail: Vec<ChatLine> = []
+    for j in rows.len()-192..rows.len() { tail.push(rows[j].clone()) }
+    tail
+}

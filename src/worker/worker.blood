@@ -15,25 +15,26 @@ pub struct Job {
 }
 
 pub fn post(id: u64,tag: str,text: str,at: u64 = 0,before: str = "",after: str = "") needs {std.sys.Stdio} {
-    let line = std.json.encode(Reply { id,tag:tag.clone(),text:text.clone(),at,before:before.clone(),after:after.clone() })
+    let visible = if tag == "ask" { text.clone() } else { clean_text(text,65536) }
+    let line = std.json.encode(Reply { id,tag:tag.clone(),text:visible,at,before:before.clone(),after:after.clone() })
     std.sys.Stdio.write_out_no_sigpipe("$line\n") ?? ()
 }
 
-pub fn read_request(ms: i32) -> Request needs {std.sys.Stdio,JobInput} fails {JobError} {
-    let bytes = std.bytes.Bytes.new()
+priv fn read_request(mut bytes: std.bytes.Bytes,ms: i32) -> Request needs {std.sys.Stdio,JobInput} fails {JobError} {
+    let scanned = 0u64
     loop {
+        let raw = wire_line(mut bytes,scanned)?
+        if !raw.is_empty() { return std.json.decode<Request>(raw) ?? fail JobError {message:"Invalid request"} }
         if JobInput.ready(ms) <= 0 { fail JobError {message:"Timed out"} }
-        let n = std.sys.Stdio.read_in(mut bytes) ?? 0
-        if n == 0 || bytes.len() > 4194304 { fail JobError {message:"Worker disconnected"} }
-        if bytes.view_of()[bytes.len()-1] == 10 { break }
+        scanned = bytes.len()
+        if (std.sys.Stdio.read_in(mut bytes) ?? 0) == 0 { fail JobError {message:"Worker disconnected"} }
     }
-    let raw = bytes.to_str() ?? fail JobError {message:"Invalid request"}
-    std.json.decode<Request>(raw) ?? fail JobError {message:"Invalid request"}
 }
 
 pub fn confirm(job: Job,msg: str) -> bool needs {std.sys.Stdio,JobInput} fails {JobError} {
     post(job.id,"ask",msg)
-    let reply = read_request(90000)?
+    let bytes = std.bytes.Bytes.new()
+    let reply = read_request(mut bytes,90000)?
     if reply.id != job.id || reply.op == ":cancel" { fail JobError {message:"Cancelled"} }
     reply.op == ":yes"
 }
@@ -46,12 +47,13 @@ pub fn private_dir(parent: str,prefix: str) -> str needs {std.sys.Fs} fails {Job
 }
 
 pub fn worker_main() -> u8 needs { std.sys.Host, std.tasks.Tasks, JobInput } {
-    let req = read_request(30000) ?? return 1
+    let input = std.bytes.Bytes.new()
+    let req = read_request(mut input,30000) ?? return 1
     let root = std.path.parent(std.sys.Process.self_path() ?? return 1) ?? return 1
     let home = std.sys.Env.var("HOME") ?? ""
     if !home.starts_with("/") { post(req.id,"error","! Set HOME to an absolute path"); return 1 }
     let job = Job { id:req.id,root,path:std.sys.Env.var("PATH") ?? "",home:home.clone(),data:"$home/.local/share/neoblood" }
-    run_job(job,req) catch {
+    run_job(job,req,input) catch {
         JobError {message} => {
             if message == "Cancelled" { post(req.id,"cancelled",message) }
             else { post(req.id,"error","! $message") }
@@ -62,7 +64,9 @@ pub fn worker_main() -> u8 needs { std.sys.Host, std.tasks.Tasks, JobInput } {
     0
 }
 
-priv fn run_job(job: Job,req: Request) needs { std.sys.Host,std.tasks.Tasks,JobInput } fails {JobError} {
+priv fn run_job(job: Job,req: Request,input: std.bytes.Bytes) needs { std.sys.Host,std.tasks.Tasks,JobInput } fails {JobError} {
+    if req.op == ":providers" || req.op == ":chat" || req.op == ":acp" || req.op == ":opencode" { run_agent(job,req,input)?; return }
+    if !input.is_empty() { fail JobError {message:"Cancelled"} }
     if req.op == ":extension" { run_extension(job,req)?; return }
     run_library(job,req)?
 }

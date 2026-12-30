@@ -2,7 +2,7 @@ diagram[Neoblood   /   Who owns a run?](down dark)
 
 chat = group[ACP    /    in review](column gap 40 red) {
   pane = [Chat dock | Prompt and permission](round red 224x72)
-  acp = [ACP client | Local provider process](round red 224x72)
+  acp = [Blood ACP client | Local provider process](round red 224x72)
   answer = [Session | Direct conversation](round red 224x72)
   {pane} <> {acp} <> {answer}
 }

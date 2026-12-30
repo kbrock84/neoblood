@@ -359,3 +359,9 @@ def remove_discovered(params):
 
 async def remove(job):
     await asyncio.to_thread(remove_discovered, json.loads(job.req["arg"]))
+
+
+if __name__ == "__main__":
+    import sys
+    if len(sys.argv) == 3 and sys.argv[1] == "--known" and requested_target(sys.argv[2]):
+        print("known")
