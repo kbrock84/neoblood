@@ -64,7 +64,7 @@ def peer():
         assert effort == "high"
         if prompt.endswith("explain\nthis flow"):
             chunk(json.dumps({"message": "Which files should I review?"}))
-        elif prompt.endswith("Use opencode (model test/model, effort high)."):
+        elif prompt.endswith("Use opencode (model test/model, effort high) for every opencode step."):
             assert "Which files should I review?" in prompt and "changed files" in prompt
             chunk(json.dumps({"message": "I added a read-only review."}) + "\n")
             step(1, "read", "Check edits", "opencode", "Review changes", model="test/model", effort="high")
@@ -103,6 +103,16 @@ def peer():
     reply(req, stopReason="end_turn")
 
 
+if sys.argv[1:] == ["models"]:
+    for method in ("initialize", "initialized", "model/list"):
+        req = json.loads(input())
+        assert req["method"] == method
+        if method == "initialized":
+            continue
+        model = dict(model="gpt-6-luna", hidden=False, supportedReasoningEfforts=[dict(reasoningEffort="max")])
+        result = dict(data=[model]) if method == "model/list" else {}
+        print(json.dumps(dict(jsonrpc="2.0", id=req["id"], result=result)), flush=True)
+    sys.exit()
 if len(sys.argv) > 1:
     peer()
     sys.exit()
@@ -274,9 +284,19 @@ def dialogue(root):
         send("ichanged files", "Escape")
         expect("NORMAL", "changed files")
         send(":harnesses", "Enter")
-        expect("WORKFLOW HARNESSES", "test/model, effort high")
-        send("high", "Enter")
-        expect("changed files Use opencode", "INSERT")
+        expect("WORKFLOW HARNESSES", "test/model, effort high", absent="gpt-6-luna")
+        tm("resize-window", "-x", "80", "-y", "32")
+        send("gpt-6-luna", "C-r")
+        expect("> gpt-6-luna", "gpt-6-luna, effort max", "^R sync Codex")
+        catalog = root / "catalog/models.json"
+        original = catalog.read_text()
+        catalog.write_text(json.dumps(dict(json.loads(original), gpt=[])))
+        send("C-r")
+        expect("models.json overrides", absent="Use gpt (model gpt-6-luna")
+        catalog.write_text(original)
+        tm("resize-window", "-x", "120", "-y", "32")
+        send("C-u", "test/model", "high", "C-a")
+        expect("changed files Use opencode", "for every opencode step.", "INSERT")
         send("Enter")
         expect("Building", "Check edits", "I added a read-only review.", "i follow-up")
         send("itry a bad step", "Enter")
@@ -323,7 +343,7 @@ def dialogue(root):
         contents = catalog.read_text()
         catalog.write_text("{}")
         send("r")
-        expect("Braki /", "test/model", "models.json", "i refine draft", absent="Start project workflow")
+        expect("Braki /", "test/model", "braki harnesses", "i refine draft", absent="Start project workflow")
         catalog.write_text(contents)
         send("Escape")
         expect("NORMAL")
@@ -419,6 +439,9 @@ with TemporaryDirectory(prefix="nb-builder-ui-") as tmp:
         tool = root / name
         tool.write_text(f"""#!/bin/sh
 if [ "$1" = --version ]; then echo '{name} v2.6.7'; exit 0; fi
+if [ "{name}" = codex ] && [ "$1" = app-server ]; then
+    exec {quote(sys.executable)} {quote(str(Path(__file__).resolve()))} models
+fi
 touch "$HOME/agent-started"
 exit 13
 """)

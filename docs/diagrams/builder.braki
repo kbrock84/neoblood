@@ -1,7 +1,7 @@
 diagram[Neoblood   /   Workflow builder](down dark)
 chat = terminal[Builder chat  /  Space wb | Ask or refine a plan](round red 254x74)
 designer = [Designer  /  m and f | Check ACP model and effort](round purple 264x74)
-tools = [Workflow  /  v | Read local CLI and model list](round purple 264x74)
+tools = [Step models  /  v | Ctrl-R sync Codex, Ctrl-A all matching](round purple 330x74)
 turn = [Private ACP turn | Recent dialogue and last good draft](round purple 300x74)
 reply = [Question or explanation | i reply with the last plan](round teal 254x74)
 preview = monitor[Graph and composer | Type while steps arrive](round teal 260x74)

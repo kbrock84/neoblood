@@ -10,7 +10,15 @@ The **designer** is the ACP process you choose after **Space wb**. Its job is to
 
 The header shows the current turn’s reported settings. The composer shows the requested settings for the next send. Each send reconnects, checks support and applies the exact model before the effort. If either choice disappears or ACP rejects it, Neoblood stops before sending the message. A provider that advertises no controls can still use its own defaults.
 
-The **workflow harness** is the CLI that performs a particular agent step. Use `:harnesses` in the prompt or `v` in graph review to insert a choice into the editable message. Enter in the picker only inserts text. The builder checks that each unchanged inserted sentence has a matching step in a proposed workflow. After a question or explanation, the builder puts outstanding choices back in the editable reply until a plan satisfies them. Edit or delete a sentence to release that requirement.
+The **workflow harness** is the CLI that performs a particular agent step. From the builder prompt press **Ctrl-H**, then **v** for step models. You can also use `:harnesses` in Normal mode.
+
+### Use GPT-6 Luna for all Codex steps
+
+1. In the step picker press **Ctrl-R** to refresh from Codex. You can also use `:harnesses sync`. This asks the installed Codex CLI for its model list without starting an agent turn.
+2. Filter for `gpt-6-luna` and choose a row, with an effort if desired. Codex is the `gpt` harness in Braki. Choose the exact ID if several models share the name Luna.
+3. Press **Ctrl-A** to insert a requirement for every GPT step, or **Enter** for a single matching step. Both leave the prompt editable. Describe the workflow and press **Enter** to send.
+
+For example, `Use gpt (model gpt-6-luna, effort high) for every gpt step.` requires at least one GPT step. Every GPT branch and join must use that setting. Other harnesses and local commands keep their own settings. If the designer changes a required choice, the builder stops before accepting the draft. After a clarification it restores outstanding choices in the reply. Edit or remove the inserted sentence to release the requirement.
 
 | Braki tool | Local program | Settings |
 | --- | --- | --- |
@@ -25,6 +33,8 @@ Run `braki harnesses --json` to inspect installed programs and the local catalog
 When a workflow approval is too long for the run view, press **p** to read the full request. Use **Space** for the next page and **k** to go back. On the last page, press **y** then **Enter** to allow once. Press **d** to decline or **Esc** to leave it pending.
 
 ### Local model catalog
+
+The CLI equivalent of **Ctrl-R** is `.blood/bin/braki harnesses --sync-codex --json` from the checkout. Braki saves the result in `~/.braki/codex-models.json`, or under `$BRAKI_HOME`. Normal inventory and plan checks use the saved list offline. A manual `gpt` entry in `models.json` takes precedence over the refreshed list, even if empty.
 
 Use `~/.braki/models.json` or `$BRAKI_HOME/models.json` when that variable is an absolute path. Replace these example IDs and effort levels with values supported by the installed CLI and account. Leave out tools you do not configure.
 

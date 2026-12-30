@@ -53,7 +53,8 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
         label(mut g,x+2,y+rows+4,w-3,"Approval covers the whole run",GOLD,PANEL)
     }
     let start = if p.index >= rows { p.index-rows+1 } else { 0u64 }
-    let keys = if project || mode == "ACP PROVIDERS" { 0u64 } else if p.session != 0 { 3u64 } else if mode == "OPEN CHATS" { 9u64 } else if mode == "SPACE" { 6u64 } else { 14u64 }
+    let full_title = project || mode == "WORKFLOW HARNESSES"
+    let keys = if full_title || mode == "ACP PROVIDERS" { 0u64 } else if p.session != 0 { 3u64 } else if mode == "OPEN CHATS" { 9u64 } else if mode == "SPACE" { 6u64 } else { 14u64 }
     for i in 0..std.num.min(rows,total) {
         let item = p.rows[p.matches[start+i]]
         let sel = p.index == start+i
@@ -65,9 +66,9 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
             label(mut g,x+2,row,3,mark,if item.marked { MINT } else { SOFT },bg)
             label(mut g,x+6,row,keys-4,item.key,if sel { TEXT } else { ROSE },bg)
         } else if keys > 0 { label(mut g,x+2,row,keys-1,item.key,if sel { TEXT } else { ROSE },bg) }
-        let end = if wide { w/2 } else if project { w-1 } else if w > 64 { w-28 } else { w-1 }
+        let end = if wide { w/2 } else if full_title { w-1 } else if w > 64 { w-28 } else { w-1 }
         label(mut g,x+2+keys,row,end-keys-2,item.title,if sel { TEXT } else { 0xdacdd0u32 },bg)
-        if !project && w > 64 {
+        if !full_title && w > 64 {
             let tone = if mode == "LIBRARY" && item.detail.starts_with("Installed") { MINT }
                 else if mode == "LIBRARY" && item.detail.starts_with("Update") { GOLD } else { SOFT }
             label(mut g,x+end,row,w-end-1,item.detail,tone,bg)

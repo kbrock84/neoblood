@@ -85,7 +85,7 @@ pub fn draw_builder(mut g: terminal.Grid,d: Desk,e: Editor,art: bool) {
     let state = if ready { "Plan ready" } else if !t.done { "Building" }
         else if new { "New workflow" } else if !failed { "Agent reply" } else { t.state.clone() }
     label(mut g,14,0,w-14,"BRAKI  /  BUILDER",TEXT,LINE)
-    if w >= 82 { label(mut g,w-48,0,48,"m Model  f Effort  v Harnesses  b New  n Next",SOFT,LINE) }
+    if w >= 82 { label(mut g,w-50,0,50,"m Designer  f Effort  v Step models  b New  n Next",SOFT,LINE) }
     let actual = if t.builder.active.is_empty() { "" } else { "   /   ${t.builder.active}" }
     label(mut g,2,1,w-4,"$state   /   ${t.provider}$actual",if ready { MINT } else { ROSE },PANEL)
     let previous = if t.builder.previous > 0 { "    p Previous plan #${t.builder.previous}" } else { "" }
@@ -128,7 +128,7 @@ pub fn draw_builder(mut g: terminal.Grid,d: Desk,e: Editor,art: bool) {
     builder_composer(mut g,d,top)
     let message = if !e.note.is_empty() { e.note.clone() }
         else if ready { "Checked by Braki   /   No steps executed" }
-        else if new { "Esc then :model or :effort to configure the designer" }
+        else if new { "Esc then :model for designer   :harnesses for steps" }
         else if t.done && !failed { "No graph change   /   i reply" }
         else if !t.log.is_empty() { t.log[t.log.len()-1].clone() }
         else { "Checking harnesses and ACP settings" }

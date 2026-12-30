@@ -209,7 +209,7 @@ priv fn agent_session(job: Job,req: Request,input: std.bytes.Bytes) -> str needs
         let draft = WorkflowDraft {}
         let design = ""
         if req.op == ":builder" {
-            draft.available = harnesses(job)?
+            draft.available = (harnesses(job)?).harnesses
             design = design_prompt(mut draft,req,text)?
         }
         let cmd = std.sys.command(args[0])

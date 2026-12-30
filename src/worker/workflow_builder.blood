@@ -5,6 +5,7 @@ namespace neoblood
 pub struct WorkflowDraft {
     available: Vec<Harness> = []
     required: Vec<str> = []
+    every: Vec<str> = []
     pending: str = ""
     size: u64 = 0
     message: bool = false
@@ -17,8 +18,22 @@ pub fn design_prompt(mut draft: WorkflowDraft,req: Request,text: str) -> str fai
     let options = workflow_choices(draft.available)
     for choice in req.builder.choices {
         if !text.contains(choice) { continue }
-        if !options.contains(choice) { fail JobError {message:"Harness settings changed / choose :harnesses again"} }
-        draft.required.push(choice.clone())
+        if options.contains(choice) {
+            draft.required.push(choice.clone())
+            continue
+        }
+        let selected = for option in options { if every_step(option) == choice { break option.clone() } } else { "" }
+        if selected.is_empty() { fail JobError {message:"Harness settings changed / choose :harnesses again"} }
+        if !draft.every.contains(selected) { draft.every.push(selected.clone()) }
+    }
+    for rule in draft.every {
+        let agent = rule.split(" ")[1]
+        for other in draft.required {
+            if other.starts_with("Use $agent (") && other != rule {
+                fail JobError {message:"Conflicting $agent settings / edit your message to keep one choice"}
+            }
+        }
+        if !draft.required.contains(rule) { draft.required.push(rule.clone()) }
     }
     let prompt = "$DESIGN_SPEC\nInstalled workflow harnesses and catalog models:\n${std.json.encode(draft.available)}"
     if !req.builder.history.is_empty() { prompt.push("\nRecent conversation (context):\n${std.json.encode(req.builder.history)}") }
@@ -70,6 +85,11 @@ priv fn design_step(mut d: WorkflowDraft,id: u64,line: str) needs {std.sys.Stdio
     }
     let options = workflow_settings(d.available,agent,row)?
     let choice = harness_choice(agent,options)
+    for rule in d.every {
+        if rule.starts_with("Use $agent (") && rule != choice {
+            fail JobError {message:"Step $key does not match your choice / ${every_step(rule)}"}
+        }
+    }
     for i in 0..d.required.len() {
         if d.required[i] == choice { let _ = d.required.remove(i) ?? break; break }
     }
@@ -135,6 +155,10 @@ priv const DESIGN_SPEC: str = """
     Use a literal executable and arguments for run, without pipes, redirects, chaining or shell syntax.
     Refer to prior results in agent prompts as \x24{scope}. Only set "edit":true on agents explicitly asked to edit.
     For agent prompts set "tool" to an installed harness's exact agent ID (gpt is Codex).
+    Match model names to the listed IDs, ignoring case and spaces versus hyphens. For a matching
+    ID use its containing harness as tool, even when the user names only the model.
+    Ask which exact model if a family name alone matches multiple IDs. Apply a request for every step
+    of a harness to all its occurrences, including parallel branches and joins.
     Verify every harness, model and effort against the local list below. Use optional "model" and
     "effort" strings with exact IDs from that harness and model. Effort requires an explicit model.
     Omit both for CLI defaults. Never silently substitute defaults or guess IDs if a choice is unavailable.

@@ -56,6 +56,40 @@ for apply in (True, False):
     else:
         assert "Missing selected" in rows[-1]["text"]
 
+
+luna = dict(model="gpt-6-luna", effort="high")
+catalog = [dict(agent="gpt", installed=True, models=[dict(id=luna["model"], efforts=["low", "high"])]),
+           dict(agent="claude", installed=True, models=[])]
+requirement = "Use gpt (model gpt-6-luna, effort high) for every gpt step."
+rows, calls, _ = exercise(":builder-harnesses", "sync-codex", harnesses=catalog)
+assert calls == [["harnesses", "--sync-codex", "--json"]]
+assert any(r["text"] == "Use gpt (model gpt-6-luna, effort high)." for r in rows)
+for settings in (luna, {}, dict(model=luna["model"], effort="low")):
+    reply = "\n".join([row(1, tool="gpt", **luna), row(2, tool="gpt", **settings), row(3, tool="claude", stage=2)])
+    rows, calls, prompt = exercise(":builder", "peer " + requirement, builder=dict(choices=[requirement]),
+                                   harnesses=catalog, reply=reply)
+    assert calls[0] == ["harnesses", "--json"] and prompt.endswith(requirement)
+    if settings == luna:
+        assert rows[-2]["before"].count("(model gpt-6-luna, effort high)") == 2
+        assert calls[1][-2:] == ["--plan", "--verify"]
+    else:
+        assert "Step s2 does not match" in rows[-1]["text"] and len(calls) == 1
+rows, calls, _ = exercise(":builder", "peer " + requirement, builder=dict(choices=[requirement]),
+                          harnesses=catalog, reply=row(1, tool="claude"))
+assert "Missing selected" in rows[-1]["text"] and len(calls) == 1
+rows, calls, prompt = exercise(":builder", "peer " + requirement, builder=dict(choices=[requirement]),
+                               harnesses=harnesses, reply=row(1))
+assert "settings changed" in rows[-1]["text"] and not prompt and len(calls) == 1
+
+for other in (requirement.replace("high", "low"), "Use gpt (CLI defaults)."):
+    rows, calls, prompt = exercise(":builder", "peer " + requirement + " " + other,
+                                   builder=dict(choices=[requirement, other]), harnesses=catalog, reply=row(1))
+    assert "Conflicting gpt settings" in rows[-1]["text"] and not prompt and len(calls) == 1
+one = "Use gpt (model gpt-6-luna, effort high)."
+for choices in ([one, requirement], [requirement, one], [requirement, requirement]):
+    rows, calls, _ = exercise(":builder", "peer " + " ".join(choices), builder=dict(choices=choices),
+                              harnesses=catalog, reply=row(1, tool="gpt", **luna))
+    assert rows[-2]["tag"] == "draft" and calls[1][-2:] == ["--plan", "--verify"]
 rows, prompt = design(row(1), model="selected")
 assert "did not confirm model" in rows[-1]["text"] and not prompt
 rows, calls, _ = exercise(":run-draft", source='run("Safe", "echo hello")', reject=True)
