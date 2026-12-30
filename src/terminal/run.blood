@@ -132,20 +132,28 @@ pub fn draw_run(mut g: terminal.Grid,d: Desk,e: Editor,art: bool = false) {
     let bar = h-2
     fill(mut g,0,bar,w,1,LINE)
     if builder_selected(d) { draw_builder(mut g,d,e,art); return }
-    if w >= 65 { label(mut g,w-34,0,34,"g Graph    t Timeline    e Editor",SOFT,LINE) }
-    label(mut g,1,h-1,w-2,"b build   Esc editor  n next  r demo  t time  x cancel  hjkl select  w run saved .braki",SOFT,PANEL)
+    if w >= 65 && (is_demo(e) || !d.tasks.is_empty()) { label(mut g,w-34,0,34,"g Graph    t Timeline    e Editor",SOFT,LINE) }
+    let demo_key = if is_demo(e) { "  r demo" } else { "" }
+    let keys = if d.tasks.is_empty() && !is_demo(e) { "b build   Esc editor" }
+        else { "b build   Esc editor  n next$demo_key  t time  x cancel  hjkl select  w run saved .braki" }
+    label(mut g,1,h-1,w-2,keys,SOFT,PANEL)
     if d.tasks.is_empty() {
         let title = if art { "No attached runs    /    Demo preview" } else { "No attached runs" }
         label(mut g,2,3,w-4,title,GOLD,PANEL)
-        if !art && h >= 16 && w >= 65 {
+        if is_demo(e) && !art && h >= 16 && w >= 65 {
             label(mut g,2,9,w-4,"              ┌─ Signature ─┐          ┌─ Standard ─┐",CRIMSON,PANEL)
             label(mut g,2,10,w-4,"  Snapshot ───┼─ Coverage  ─┼─ Guard ──┼─ Narrow  ──┼─ Verify",TEXT,PANEL)
             label(mut g,2,11,w-4,"              └─ Underflow ─┘          ├─ Equal   ──┤",CRIMSON,PANEL)
             label(mut g,2,12,w-4,"                                       └─ Empty   ──┘",CRIMSON,PANEL)
         }
-        label(mut g,2,4,w-4,"b   Build a workflow with an agent",ROSE,PANEL)
-        label(mut g,2,5,w-4,"r   Parallel checks in --demo",TEXT,PANEL)
-        label(mut g,2,6,w-4,"w   Run saved .braki / :parallel path.braki",TEXT,PANEL)
+        label(mut g,2,4,w-4,"b   Build a workflow",ROSE,PANEL)
+        if is_demo(e) {
+            label(mut g,2,5,w-4,"r   Parallel checks in --demo",TEXT,PANEL)
+            label(mut g,2,6,w-4,"w   Run saved .braki / :parallel path.braki",TEXT,PANEL)
+        } else {
+            label(mut g,2,5,w-4,if e.file.path.ends_with(".braki") { "w   Run this workflow" } else { "Esc then :braki   Pick workflow" },TEXT,PANEL)
+            label(mut g,2,6,w-4,"Esc then Ctrl-L   Chat",TEXT,PANEL)
+        }
         label(mut g,1,bar,w-2,e.note,ROSE,LINE)
         return
     }

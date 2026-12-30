@@ -108,7 +108,7 @@ pub fn welcome(mut g: terminal.Grid, page: Page, box: Placement, ms: u64) {
     }
     y = if box.art == .Mark { box.y+box.h } else { ascii_intro(mut g,ms) }
     label(mut g,x,y+1,32,"n    New scratch     in memory",TEXT,BASE)
-    label(mut g,x,y+2,32,"d    Review demo     ACP + Braki",ROSE,BASE)
+    label(mut g,x,y+2,32,"a    Agent workspace   ACP+Braki",ROSE,BASE)
     label(mut g,x,y+3,32,"Space  Commands     ?  Key guide",TEXT,BASE)
     label(mut g,x,y+4,32,"t    Tutor / Hunt   q   Quit",SOFT,BASE)
     label(mut g,x,y+5,32,"f    Browse files   ^P  Find",MINT,BASE)
