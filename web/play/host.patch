@@ -197,7 +197,11 @@
 +pub fn feed_cursor_key(mut d: Desk,mut e: Editor,g: terminal.Grid,code: u32,mods: u8) -> bool needs { std.sys.Fs, std.os.Libc, Linux } {
      let i = d.selected
      let ctrl = mods == terminal.MOD_CTRL
-@@ -309,5 +309,5 @@
+@@ -306,8 +306,8 @@
+     let zoom = if chat_zoomed(d) || (d.full && builder_selected(d) && d.tasks[d.selected].builder.conversation) { "Ctrl-G restore" } else { "Ctrl-G expand" }
+     let actions = if d.full && builder_selected(d) { "Ctrl-H graph" } else { "Enter fold   [ ] tools" }
+-    label(mut g,11,g.rows-2,g.cols-11,"$pos/$n   $state   $actions   Ctrl-J draft   $zoom",TEXT,BASE)
++    label(mut g,11,g.rows-2,g.cols-11,"$pos/$n   $state   $actions   Esc draft   $zoom",TEXT,BASE)
      let hint = if !r.command.is_empty() { r.command.clone() }
          else if !d.feedback.is_empty() { d.feedback.clone() }
 -        else { "j/k move   / search   v select   y yank   Y clipboard   Esc back" }
