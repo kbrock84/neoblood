@@ -110,6 +110,12 @@ The floor stores each line once. A shadow along the upper edge of each letter an
 
 [Full-size SVG](builder.braki.svg)
 
+## Workflow-first chat
+
+[![The same ACP conversation can answer directly, design a plan or ask a second agent to design it. A checked plan opens in Braki for approval.](workflow-chat.braki.svg)](workflow-chat.braki)
+
+[Full-size SVG](workflow-chat.braki.svg)
+
 ## Who owns a run?
 
 [Quick runs](https://github.com/kbrock84/neoblood/pull/25), [attached events](https://github.com/kbrock84/neoblood/pull/43), [the workspace](https://github.com/kbrock84/neoblood/pull/44) and [ACP clients](https://github.com/kbrock84/neoblood/pull/45) are in review. See the [harness design](https://github.com/kbrock84/neoblood/pull/27), [durable architecture](https://github.com/kbrock84/neoblood/pull/49) and [recovery experiment](https://github.com/kbrock84/neoblood/pull/51).

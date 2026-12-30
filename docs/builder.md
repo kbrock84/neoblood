@@ -2,6 +2,20 @@
 
 [Back to Neoblood](../README.md#build-a-workflow-with-an-agent) · [Builder diagram](diagrams/builder.braki.svg) · [Diagram source](diagrams/builder.braki)
 
+## Workflow-first chat
+
+In any ACP chat, press **Esc** then **Space wf**. The composer shows **WORKFLOW**. Try asking the agent to check a diff and run tests in parallel. Send with **Enter** in Normal mode. The same ACP session designs a plan using its current model and effort. A provider assigned to a worktree keeps its existing access. Neoblood declines ACP tool permission requests during design and passes only the context you attach to the prompt.
+
+- The builder streams steps as they arrive. Use **hjkl** to inspect them, **c** to expand the conversation or **x** to cancel. **Esc** returns to chat. If you leave during planning, **Space af** resumes the checked plan in its original workspace. A new prompt replaces a waiting plan.
+- The designer can ask a question or propose one fresh ACP sub-agent to design the workflow. Review the provider and exact brief before sending. The child receives the brief and local workflow catalog. Chat history and attachments stay with the parent. The child cannot delegate again.
+- The verified graph opens in the Braki runner automatically. Approve the run and each step with **y** then **Enter**, or press **d** to decline. Chat auto-approval never grants these permissions. Agent calls may incur charges.
+- When the run ends, press **i** to reply in the same chat. **Space af** reopens its most recent run. Follow-ups may get a direct answer or another plan. The designer receives the last run status on the next workflow prompt. Step output stays in the runner.
+- Use `:workflow on` to request a fresh plan on the next turn, or `:workflow off` for ordinary chat. The toggle belongs to this chat. Moving it to another worktree clears the link to the previous workspace.
+
+[Workflow-first chat diagram](diagrams/workflow-chat.braki.svg) · [Source](diagrams/workflow-chat.braki)
+
+## Standalone builder
+
 Use **Ctrl-H** to focus the graph and **Ctrl-L** or **i** to return to chat. Press **Ctrl-G** to zoom chat. On the first input line, press **Up** to read the transcript. Move and copy with Vim keys, then press **i** to resume your draft. In Normal mode, `:q` protects unsent text and `:q!` discards the current prompt. The editor's `:qa` and `:wqa` also work here. Both keep unsent drafts open. From the editor, use **Space af** to reopen the workspace, **n** to cycle to the draft and **i** to resume.
 
 The right pane uses the chat history, Markdown and input controls. In Insert mode, type `/` at a word boundary to pick an advertised skill or `@` to insert a file path. Esc keeps the literal text. The designer receives the text of the prompt. Selecting a path does not attach the file or give the designer access to the workspace.

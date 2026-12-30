@@ -51,7 +51,7 @@ pub fn begin_builder(mut d: Desk,mut e: Editor,provider: str) needs { Adapter } 
 }
 
 pub fn builder_selected(d: Desk) -> bool {
-    d.selected < d.tasks.len() && d.tasks[d.selected].title == ":builder"
+    d.selected < d.tasks.len() && (d.tasks[d.selected].title == ":builder" || d.tasks[d.selected].flow.planning)
 }
 
 pub fn builder_focused(d: Desk) -> bool {
@@ -332,6 +332,18 @@ pub fn workspace_run_key(mut ws: Workspace,mut e: Editor,k: u32) needs { Adapter
     let i = ws.desk.selected
     if builder_selected(ws.desk) {
         e.note.clear()
+        if ws.desk.tasks[i].flow.planning {
+            if k == 'i' || k == 12 || k == ESC || k == 'q' {
+                ws.desk.full = false
+                ws.desk.composing = true
+                if k == 'i' && !ws.desk.tasks[i].draft.insert { let _ = press(mut ws.desk.tasks[i].draft,'a') }
+            } else if k == 'x' {
+                let _ = task_command(mut ws.desk,mut e,":cancel")
+            } else if k == 'c' || k == 7 {
+                ws.desk.tasks[i].builder.conversation = !ws.desk.tasks[i].builder.conversation
+            } else { run_move(mut ws.desk.tasks[i],k) }
+            return
+        }
         if k == terminal.KEY_PAGE_UP || k == terminal.KEY_PAGE_DOWN {
             ws.desk.tasks[i].builder.conversation = true
             let at = ws.desk.scroll
@@ -412,7 +424,11 @@ pub fn workspace_run_key(mut ws: Workspace,mut e: Editor,k: u32) needs { Adapter
         for j in 0..ws.desk.tasks.len() {
             if ws.desk.tasks[j].id == ws.desk.tasks[i].builder.previous {
                 ws.desk.selected = j
-                ws.desk.tasks[j].builder.focused = true
+                if ws.desk.tasks[j].chat {
+                    ws.desk.full = false
+                    ws.desk.composing = true
+                    ws.desk.scroll = 0
+                } else { ws.desk.tasks[j].builder.focused = true }
                 if !ws.desk.tasks[j].draft.insert { let _ = press(mut ws.desk.tasks[j].draft,'a') }
                 e.note.clear()
                 return

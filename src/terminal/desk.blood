@@ -144,7 +144,7 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool,behind_menu
             else if stale { "STALE  /  check buffer" } else { "PATCH   /   review" }
         log_line(mut g,x,at,width,note,GOLD)
     }
-    if !task.branches.is_empty() && height >= task.branches.len()+2 && !d.detail && task.state != "error" {
+    if !task.chat && !task.branches.is_empty() && height >= task.branches.len()+2 && !d.detail && task.state != "error" {
         log_line(mut g,x,top+1,width,"BRAKI    /    Space a f   full view",ROSE)
         for i in 0..task.branches.len() {
             let b = task.branches[i]

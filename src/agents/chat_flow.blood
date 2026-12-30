@@ -1,0 +1,97 @@
+namespace neoblood
+
+pub struct ChatFlow {
+    enabled: bool = false
+    planning: bool = false
+    run: u64 = 0
+    status: str = "first"
+}
+
+pub fn toggle_workflow(mut d: Desk,cmd: str,from_chat: bool) -> bool {
+    let i = d.selected
+    if i >= d.tasks.len() || !d.tasks[i].chat { return false }
+    let on = if cmd == ":workflow" { !d.tasks[i].flow.enabled } else { cmd == ":workflow on" }
+    if on && (cmd == ":workflow on" || !d.tasks[i].flow.enabled) { d.tasks[i].flow.status = "first" }
+    d.tasks[i].flow.enabled = on
+    d.composing = from_chat
+    d.show = true
+    d.feedback = if on { "Workflow first / next task opens Braki" } else { "Workflow off / normal chat on next send" }
+    true
+}
+
+pub fn open_flow_board(mut d: Desk) {
+    d.full = true
+    d.composing = false
+    d.show = true
+    d.chart = false
+    d.visible_ask = 0
+    d.armed = 0
+    d.approval = ChatApproval {}
+    d.layout.reader = Reader {}
+}
+
+pub fn begin_chat_plan(mut d: Desk) -> str {
+    let i = d.selected
+    if !d.tasks[i].chat { return "" }
+    if !d.tasks[i].flow.enabled {
+        if d.tasks[i].flow.planning { drop_plan(mut d,i) }
+        return ""
+    }
+    clear_candidate(mut d.tasks[i])
+    d.tasks[i].builder = Builder {focused:false}
+    d.tasks[i].flow.planning = true
+    open_flow_board(mut d)
+    d.tasks[i].flow.status.clone()
+}
+
+// The toggle belongs to the chat. Graphs, jobs and run IDs belong to one workspace.
+pub fn reset_plan(mut t: Task) {
+    clear_candidate(mut t)
+    t.flow = ChatFlow {enabled:t.flow.enabled}
+}
+
+pub fn drop_plan(mut d: Desk,i: u64) {
+    clear_candidate(mut d.tasks[i])
+    d.tasks[i].flow.planning = false
+    if i == d.selected && d.full { d.full = false; d.composing = true }
+}
+
+// Only advance a visible board in the active workspace. A parked worktree
+// may still receive a draft, but cannot start a runner in another directory.
+pub fn advance_chat_plan(mut d: Desk,mut e: Editor) -> bool needs {Adapter} {
+    let i = d.selected
+    if !d.full || i >= d.tasks.len() || !d.tasks[i].flow.planning || d.tasks[i].state != "ready" { return false }
+    let source = d.tasks[i].graph.clone()
+    if source.is_empty() { drop_plan(mut d,i); return true }
+    let parent = d.tasks[i].id
+    let id = d.next
+    e.note.clear()
+    launch(mut d,mut e,":run-draft","Chat $parent",source)
+    if id == d.next {
+        // Keep the checked source until the runner actually owns it.
+        feed_log(mut d.tasks[d.selected].feed,"! ${e.note} / plan kept / Space af to retry")
+        d.full = false
+        d.composing = true
+        return true
+    }
+    d.tasks[d.selected].builder.previous = parent
+    for t in mut d.tasks {
+        if t.id != parent { continue }
+        clear_candidate(mut t)
+        t.flow.planning = false
+        t.flow.run = id
+        t.flow.status = "pending"
+        feed_log(mut t.feed,"+ Braki / run #$id / Space af to inspect")
+        break
+    }
+    true
+}
+
+pub fn report_chat_run(mut d: Desk,id: u64,state: str) {
+    for t in mut d.tasks {
+        if t.flow.run != id { continue }
+        if t.flow.status == "pending" { t.flow.status = state.clone() }
+        feed_log(mut t.feed,"/ Braki run #$id / $state / Space af for results")
+        return
+    }
+}

@@ -44,6 +44,7 @@ priv fn relocate(mut src: Desk,mut dest: Desk,project: bool) needs { Adapter } {
 }
 
 priv fn reset_chat(mut t: Task,project: bool,id: u64,same: bool = false) {
+    reset_plan(mut t)
     t.state = "draft"
     t.auto_approve = false
     t.id = id
@@ -111,6 +112,9 @@ test "approval belongs to one connection even when the destination is the same w
     reset_chat(mut t,true,2,true)
     assert t.project && !t.auto_approve
     t.auto_approve = true
+    t.flow = ChatFlow {enabled:true,planning:true,run:2,status:"done"}
+    t.graph = "checked in another workspace"
     reset_chat(mut t,false,3)
     assert !t.project && !t.auto_approve
+    assert t.flow.enabled && !t.flow.planning && t.flow.run == 0 && t.flow.status == "first" && t.graph.is_empty()
 }

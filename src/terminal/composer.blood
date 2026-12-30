@@ -99,7 +99,8 @@ pub fn draw_composer(mut g: terminal.Grid,d: Desk,branch: str) {
     fill(mut g,x,top,width,1,LINE)
     if task.auto_approve { label(mut g,x,top,9," AUTO ON ",BASE,GOLD) }
     else { label(mut g,x,top,9,"  CHAT   ",BASE,tone) }
-    let status = "${task.title}  /  ${task.state}"
+    let status = if task.flow.enabled { "WORKFLOW  /  ${task.provider}  /  ${task.state}" }
+        else { "${task.title}  /  ${task.state}" }
     if task.project { status.push("  / WORKTREE") }
     if !branch.is_empty() { status.push("  / $branch") }
     for opt in task.controls { if opt.active { status.push("   ${opt.title}") } }
@@ -141,7 +142,7 @@ pub fn draw_composer(mut g: terminal.Grid,d: Desk,branch: str) {
         else if draft.insert { "Up history    Ctrl-H editor    / skills    @ files    Esc normal" }
         else if custom { d.layout.custom_help.clone() }
         else if task.feed.cards.is_empty() {
-            "Space am model  ae effort  az zoom  ay auto-approve  aj chats  ah history  ax context  aw move"
+            "Space am model  ae effort  az zoom  ay auto-approve  aj chats  wf workflow  ah history  ax context  aw move"
         }
         else if w < 57 { "$group tools  ao outputs" }
         else if w < 77 { "$group tool group  ao outputs  az zoom  aj chats" }

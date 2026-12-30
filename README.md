@@ -110,7 +110,9 @@ Press Ctrl+C in the waiting bridge terminal to end the connection.
 
 ## Build a workflow with an agent
 
-Press **Space wb** or type `:builder`. From the full agent workspace (`Space af`), press `b`. Choose an installed ACP provider. Ask a question or describe a workflow, then press Enter. Tab inserts an example.
+**From any ACP chat**, press Esc then **Space wf** (`:workflow`) to turn on [workflow-first chat](docs/builder.md#workflow-first-chat). Send a task with Enter in Normal mode. Watch the graph form, review approvals, then press **i** after the run to continue in the same conversation. Follow-ups can get a direct answer or a new plan. **Space wf** again returns to ordinary chat.
+
+**To design a draft separately**, press **Space wb** or type `:builder`. From the full agent workspace (`Space af`), press `b`. Choose an installed ACP provider. Ask a question or describe a workflow, then press Enter. Tab inserts an example.
 
 > Check the diff, run tests and a Codex review in parallel, then summarize.
 

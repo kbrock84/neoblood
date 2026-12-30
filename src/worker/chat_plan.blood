@@ -1,0 +1,44 @@
+namespace neoblood
+
+// Preserve the open chat's ACP session and model. Never inherit Request.source
+// here: a chat opened from an editor command may carry the entire buffer.
+pub fn chat_plan(mut c: Acp,mut proc: std.sys.IoChild,job: Job,mode: str,text: str,files: Vec<Attachment>,labels: str)
+    needs {std.sys.Host,JobInput} fails {JobError} {
+    c.draft = WorkflowDraft {available:(harnesses(job)?).harnesses}
+    for client in clients(job)? { c.draft.delegates.push(client.name.clone()) }
+    let req = Request {id:job.id,op:":builder",arg:"",path:"",source:"",rev:0,at:0}
+    let prompt = "Workflow-first chat. Each verified plan goes straight to Braki for approval and execution. "
+    if mode == "first" {
+        prompt.push("Build a complete workflow for this task. Ask a question only if essential information is missing.")
+    } else {
+        prompt.push("Follow-up. Decide if another workflow is needed. For discussion or explanations reply with just a message. ")
+        prompt.push("Never repeat a run unless the user requests work. Last workflow status: $mode.")
+    }
+    prompt.push("\nYou can ask one fresh ACP sub-agent to design the entire plan instead. ")
+    prompt.push("Return ONLY {\"delegate\":\"provider ID\",\"text\":\"self-contained single-line brief\"}. ")
+    prompt.push("Use only these ACP IDs: ${std.json.encode(c.draft.delegates)}. The user reviews the brief before sharing.\n")
+    prompt.push(design_prompt(mut c.draft,req,text)?)
+    post(c.id,"prompt","> $text$labels")
+    design_exchange(mut c,mut proc,job,req.builder,prompt,files)?
+    if c.draft.delegate.is_empty() { return }
+
+    // Delegating crosses a provider boundary even when chat tools are auto-approved.
+    let provider = c.draft.delegate.clone()
+    let brief = c.draft.brief.clone()
+    post(c.id,"ask",permission_ascii("Send this workflow brief to $provider? ${json_str(brief)}"))
+    loop {
+        let answer = next_control(mut c,-1)? ?? continue
+        if answer.op == ":cancel" { fail JobError {message:"Cancelled"} }
+        if answer.op == ":no" { post(c.id,"log","/ Delegation declined"); return }
+        if answer.op == ":yes" { break }
+    }
+    post(c.id,"log","+ Designing with $provider")
+    // A standalone builder has no delegate list. It streams through the same
+    // validator but receives no attachments, history, workspace or approval.
+    run_agent(job,.{id:c.id,op:":builder",arg:"$provider $brief",path:"",source:"",rev:0,at:0},std.bytes.Bytes.new()) catch {
+        JobError {message} => {
+            if message == "Cancelled" { fail JobError {message} }
+            fail JobError {message:"Designer $provider / $message"}
+        }
+    }
+}

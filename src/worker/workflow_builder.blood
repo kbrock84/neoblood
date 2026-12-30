@@ -11,6 +11,9 @@ pub struct WorkflowDraft {
     repair_at: str = ""
     size: u64 = 0
     message: bool = false
+    delegates: Vec<str> = []
+    delegate: str = ""
+    brief: str = ""
     ids: Vec<str> = []
     stages: Vec<Vec<str>> = []
     source: str = "diagram[Neoblood workflow](right dark)\n"
@@ -60,6 +63,19 @@ priv fn design_step(mut d: WorkflowDraft,id: u64,line: str) needs {std.sys.Stdio
     let record = d.ids.len() + (if d.message { 2u64 } else { 1u64 })
     d.repair_at = "record $record"
     let row = std.json.decode_value_bytes(line,16) ?? fail JobError {message:"Expected one workflow record per line / i retry"}
+    if !d.delegate.is_empty() { fail JobError {message:"A delegated plan must be the only record"} }
+    if (try row.get("delegate")) is .Ok(_) {
+        let agent = string_field(row,"delegate")
+        let brief = string_field(row,"text")
+        if d.message || !d.ids.is_empty() || row.len() != 2 || !d.delegates.contains(agent) ||
+            brief.len() > 4096 || !workflow_line(brief) {
+            fail JobError {message:"Use a listed delegate and one short brief as the only record"}
+        }
+        d.delegate = agent.clone()
+        d.brief = brief.clone()
+        d.repair_at.clear()
+        return
+    }
     if (try row.get("message")) is .Ok(_) && row.len() == 1 {
         let text = string_field(row,"message")
         if d.message || !d.stages.is_empty() || text.trim().is_empty() || text.len() > 2048 || clean_text(text,2048) != text {
@@ -138,7 +154,7 @@ priv fn design_source(mut d: WorkflowDraft,id: u64) -> str needs {std.sys.Stdio}
     let line = std.mem.take(mut d.pending)
     design_step(mut d,id,line.trim())?
     if d.stages.is_empty() {
-        if d.message { return "" }
+        if d.message || !d.delegate.is_empty() { return "" }
         fail JobError {message:"No workflow steps / i retry"}
     }
     if !d.required.is_empty() { fail JobError {message:"Missing selected workflow settings / ${d.required[0]}"} }
