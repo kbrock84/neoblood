@@ -23,7 +23,7 @@ priv fn set_choice(mut c: Acp,mut proc: std.sys.IoChild,kind: str,value: str)
 priv fn handshake(mut c: Acp,mut proc: std.sys.IoChild,resume: str,model: str)
     needs {std.sys.Host,JobInput} fails {JobError} {
     let caps = "{\"fs\":{\"readTextFile\":${c.context},\"writeTextFile\":${c.context}},\"_meta\":{\"neoblood.dev/worktree\":${c.chat}}}"
-    let init = "{\"protocolVersion\":1,\"clientInfo\":{\"name\":\"neoblood\",\"version\":\"0.1.0\"},\"clientCapabilities\":$caps}"
+    let init = "{\"protocolVersion\":1,\"clientInfo\":{\"name\":\"neoblood\",\"version\":\"$RELEASE_VERSION\"},\"clientCapabilities\":$caps}"
     let info = acp_rpc(mut c,mut proc,"initialize",init)?
     if (attr(info,"protocolVersion").as_u64() ?? 0) != 1 { fail JobError {message:"Unsupported ACP version"} }
     let agent = attr(info,"agentCapabilities")

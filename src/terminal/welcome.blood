@@ -112,7 +112,7 @@ pub fn welcome(mut g: terminal.Grid, page: Page, box: Placement, ms: u64) {
     label(mut g,x,y+3,32,"Space  Commands     ?  Key guide",TEXT,BASE)
     label(mut g,x,y+4,32,"t    Tutor / Hunt   q   Quit",SOFT,BASE)
     label(mut g,x,y+5,32,"f    Browse files   ^P  Find",MINT,BASE)
-    label(mut g,x,y+6,32,"NEOBLOOD   /   0.1.0-dev",SOFT,BASE)
+    label(mut g,x,y+6,32,"NEOBLOOD   /   $RELEASE_VERSION",SOFT,BASE)
 }
 
 test "Razor finishes the underline before cutting from the upper right to the lower left" {
