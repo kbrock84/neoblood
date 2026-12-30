@@ -4,6 +4,7 @@ pub extern service Adapter {
     fn history_lock(path: [u8]) -> i32 = "nb_history_lock";
     fn working_dir(mut buf: [u8]) -> i32 = "nb_working_dir";
     fn enter_tree(path: [u8], key: [u8]) -> i32 = "nb_enter_tree";
+    fn tool_profile(name: [u8]) -> i32 = "nb_tool_profile";
     fn select_worker(slot: u64) = "nb_select_worker";
     fn start() -> i32 = "nb_start";
     fn send(id: u64,data: [u8]) -> i32 = "nb_send";

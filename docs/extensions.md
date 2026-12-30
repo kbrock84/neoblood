@@ -98,3 +98,41 @@ Standard input is one JSON line with `command`, `revision`, UTF-8 `text`, byte o
 [defaults.blood](../src/extensions/defaults.blood) composes the built-in registry. A module registers a group, shortcut, title and Ex command. See [edit.blood](../src/extensions/edit.blood) for an example. Route commands through the workspace. Use a single revision-checked proposal for one undoable action. Binding metadata cannot execute arbitrary shell strings.
 
 The built-in comment command toggles the current line or a visual range. Trim cleans a selection or the whole document. Comment markers cover common slash, hash and double-dash languages. Unsupported file types report a message.
+
+## Worktree tools and session profiles
+
+Run `:inspect-tools` to find the physical workspace directory, active profile,
+programs and settings sources. Filter by tool name or source, move with Ctrl-N/P,
+and press Esc to close. The inspector looks up executables without running them.
+It omits arguments and lists configured servers and extensions, the current
+buffer's default server when available, and agent and command choices. A
+custom `commands.finder` handles file search ahead of `commands.search`.
+
+Put this in **your** `~/.config/neoblood/tools.json`. Use the exact absolute
+workspace directory shown in the inspector. Project files cannot supply tools.
+
+```json
+{
+  "commands": { "search": ["rg"] },
+  "worktrees": {
+    "/Users/me/src/app": {
+      "servers": { "go": ["/opt/homebrew/bin/gopls"] },
+      "commands": { "search": ["/Users/me/bin/bgrep"] }
+    }
+  },
+  "profiles": {
+    "local": {
+      "agents": { "codex": false },
+      "commands": { "search": ["rg", "--threads", "2"] }
+    }
+  }
+}
+```
+
+Use `:profile local` for the current workspace session. `:profile -` clears
+that selection. Switching away and back retains it until the workspace closes.
+New jobs resolve each entry in `commands`, `agents`, `servers` and `extensions`
+from the selected profile, then the worktree, then user settings, then defaults.
+An entry replaces the whole argument list. Running jobs and connected chats
+keep their original programs. Changes on disk apply on the next job. If the
+active profile is deleted, reset it with `:profile -`.

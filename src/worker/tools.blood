@@ -3,22 +3,7 @@ namespace neoblood
 // Resolve at job start so edits take effect on the next invocation. A project
 // cannot provide commands. Each entry is argv, never a shell command string.
 pub fn configured_tool(job: Job,name: str,defaults: Vec<str>) -> Vec<str> needs {std.sys.Fs} fails {JobError} {
-    let path = "${job.home}/.config/neoblood/tools.json"
-    if !(std.sys.Fs.exists(path) ?? false) { return defaults.clone() }
-    let raw = std.sys.Fs.read_text(path) ?? fail JobError {message:"Cannot read tools.json"}
-    let root = std.json.decode_value_bytes(raw,64) ?? fail JobError {message:"Invalid tools.json"}
-    let commands = root.get("commands") ?? return defaults.clone()
-    if !(commands is .Object {..}) { fail JobError {message:"Expected commands object in tools.json"} }
-    let spec = commands.get(name) ?? return defaults.clone()
-    let error = "Set commands.$name to an argv array in tools.json"
-    if !spec.is_array() || spec.len() == 0 { fail JobError {message:error} }
-    let argv: Vec<str> = []
-    for i in 0..spec.len() {
-        let arg = (spec.at(i) ?? .Null).as_str() ?? fail JobError {message:error.clone()}
-        if (i == 0 && arg.is_empty()) || arg.contains("\x00") { fail JobError {message:error.clone()} }
-        argv.push(move arg)
-    }
-    argv
+    setting_args(tool_setting(job.settings,"commands",name)?,"commands.$name",defaults)?
 }
 
 // Keep fixed arguments ahead of the dynamic ones, including when a package
@@ -34,9 +19,12 @@ pub fn tool_args(job: Job,args: Vec<str>,at: u64 = 0) -> Vec<str> needs {std.sys
 
 // Resolve a bundled command when a job starts. This also covers an editor
 // launched before its tools finished installing or an explicit system PATH.
-pub fn bundled_tool(job: Job,key: str,name: str,fallback: str) -> Vec<str> needs {std.sys.Fs,std.sys.Env} fails {JobError} {
+pub fn default_binary(job: Job,name: str,fallback: str) -> str needs {std.sys.Fs,std.sys.Env} {
     let local = "${job.root}/.blood/bin/$name"
     let bundled = (std.sys.Env.var("NEOBLOOD_SYSTEM_TOOLS") ?? "") != "1" && regular(local,true)
-    let binary = if bundled { local.clone() } else if !find_client(job.path,name).is_empty() { name.clone() } else { fallback.clone() }
-    configured_tool(job,key,[binary])?
+    if bundled { local.clone() } else if !find_client(job.path,name).is_empty() { name.clone() } else { fallback.clone() }
+}
+
+pub fn bundled_tool(job: Job,key: str,name: str,fallback: str) -> Vec<str> needs {std.sys.Fs,std.sys.Env} fails {JobError} {
+    configured_tool(job,key,[default_binary(job,name,fallback)])?
 }

@@ -203,6 +203,7 @@ pub fn select_space(mut hub: Hub,mut ws: Workspace,mut e: Editor,path: str,key: 
     if closing { close_space(mut parked.ws,mut parked.editor) }
     else { hub.parked.push(move parked) }
     Adapter.select_worker(ws.tree.slot)
+    if fresh { let _ = Adapter.tool_profile("") }
     true
 }
 

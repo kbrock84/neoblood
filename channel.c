@@ -25,10 +25,19 @@
 // Keep its cwd pinned even if the user switches trees before the next poll.
 enum { MAX_WIRES = 12 };
 struct wire { uint64_t id; pid_t pid; int fd; };
-static struct { int root; struct wire jobs[MAX_WIRES]; } workers[32];
+static struct { int root; char profile[65]; struct wire jobs[MAX_WIRES]; } workers[32];
 static uint64_t active;
 void nb_select_worker(uint64_t slot) {
     if (slot < 32) active = slot;
+}
+
+// Keep only a profile name in a workspace slot. Programs and arguments stay
+// in the user's settings, and the editor itself never changes its environment.
+int nb_tool_profile(const unsigned char *name, size_t len) {
+    if (len >= sizeof workers[active].profile) return -1;
+    if (len) memcpy(workers[active].profile,name,len);
+    workers[active].profile[len] = 0;
+    return 0;
 }
 
 static struct wire *lookup(uint64_t id) {
@@ -99,6 +108,7 @@ static int sibling(char path[PATH_MAX], const char *name) {
 // Only the adapter and runner inherit this PATH. Never search the project
 // being edited for tools, even when the editor was started via a symlink.
 static void use_tools(void) {
+    if (setenv("NEOBLOOD_TOOL_PROFILE",workers[active].profile,1)) _exit(126);
     char bin[PATH_MAX], *path;
     const char *system = getenv("NEOBLOOD_SYSTEM_TOOLS");
     if ((system && !strcmp(system,"1")) || sibling(bin,".blood/bin") ||

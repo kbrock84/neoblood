@@ -1,11 +1,6 @@
 namespace neoblood
 
 @derive(std.Json)
-priv struct ExtensionTools {
-    extensions: Map<str,Vec<str>> = Map.new<str,Vec<str>>()
-}
-
-@derive(std.Json)
 priv struct ExtensionFrame {
     command: str
     revision: u64
@@ -45,18 +40,15 @@ pub fn check_extension(args: Vec<str>,cwd: str,name: str,text: str,rev: u64,at: 
 
 pub fn run_extension(job: Job,req: Request) needs {std.sys.Host,JobInput} fails {JobError} {
     let name = if req.arg.is_empty() { "guard" } else { req.arg.clone() }
-    let file = "${job.home}/.config/neoblood/tools.json"
-    let tools = if std.sys.Fs.exists(file) ?? false {
-        let raw = std.sys.Fs.read_text(file) ?? fail JobError {message:"Cannot read tools.json"}
-        std.json.decode<ExtensionTools>(raw) ?? fail JobError {message:"Invalid extensions in tools.json"}
-    } else { ExtensionTools {} }
-    let args = tools.extensions.get(name) ?? {
+    let entry = tool_setting(job.settings,"extensions",name)?
+    let args = if entry.source != "default" { setting_args(entry,"extensions.$name",[])? } else {
         let path = if name == "guard" { "${job.root}/examples/guard.blood" } else {
             if !package_name(name) { fail JobError {message:"Invalid extension name"} }
             "${job.data}/extensions/$name/current/main.blood"
         }
         if !(std.sys.Fs.exists(path) ?? false) { fail JobError {message:"Configure extensions.$name in ~/.config/neoblood/tools.json"} }
-        ["blood","run",path]
+        let builtin: Vec<str> = ["blood","run",path]
+        builtin
     }
     let dir = private_dir(std.sys.temp_dir(),"nb-extension")?
     defer { std.sys.Fs.remove_tree(dir) ?? () }

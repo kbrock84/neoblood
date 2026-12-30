@@ -1,0 +1,31 @@
+namespace neoblood
+
+pub fn switch_profile(mut ws: Workspace,home: str,name: str) -> str needs {Adapter,std.sys.Fs} {
+    if name == "-" {
+        let _ = Adapter.tool_profile("")
+        ws.profile.clear()
+        return "Profile cleared / using worktree and user settings"
+    }
+    if !valid_key(name) || name.len() > 64 { return "Use :profile NAME or :profile -" }
+    let _ = read_settings(home,name) catch { JobError {message} => { return message } }
+    if Adapter.tool_profile(name) != 0 { return "Cannot set profile" }
+    ws.profile = name.clone()
+    "Profile $name / applies to new jobs"
+}
+
+pub fn inspect_picker(mut ws: Workspace,path: str) needs {Adapter} {
+    let name = if ws.profile.is_empty() { "default" } else { ws.profile.clone() }
+    ws.picker = Picker {mode:"TOOL INSPECTOR",hint:"Profile $name  /  :profile NAME or :profile -"}
+    if backlog(ws.desk) > 1048576 || !connect_worker(mut ws.desk) { ws.picker.hint = "Workspace unavailable"; return }
+    ws.picker.request = ws.desk.next
+    ws.desk.next += 1
+    enqueue(mut ws.desk,.{id:ws.picker.request,op:":inspect-tools",arg:"",path:path.clone(),source:"",rev:0,at:0})
+}
+
+pub fn inspector_reply(mut p: Picker,r: Reply) {
+    if r.tag == "tool" {
+        p.rows.push(.{key:r.before.clone(),title:r.text.clone(),detail:r.after.clone()})
+    }
+    if r.tag == "error" { p.hint = r.text.clone() }
+    if r.tag == "done" || r.tag == "error" { p.request = 0; filter_picker(mut p) }
+}

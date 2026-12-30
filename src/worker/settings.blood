@@ -1,0 +1,78 @@
+namespace neoblood
+
+// Only the user's settings can provide programs. The directory is a lookup
+// key, never a place to read configuration from.
+pub struct ToolSettings {
+    user: std.json.Value = .Null
+    tree: std.json.Value = .Null
+    session: std.json.Value = .Null
+    cwd: str
+    problem: str = ""
+}
+
+pub struct ToolSetting {
+    value: std.json.Value = .Null
+    source: str = "default"
+}
+
+pub fn read_settings(home: str,profile: str) -> ToolSettings needs {std.sys.Fs} fails {JobError} {
+    let path = "$home/.config/neoblood/tools.json"
+    let cwd = std.sys.Fs.resolve(".") ?? fail JobError {message:"Missing workspace directory"}
+    let out = ToolSettings {cwd}
+    if std.sys.Fs.exists(path) ?? false {
+        let raw = std.sys.Fs.read_text(path) ?? fail JobError {message:"Cannot read tools.json"}
+        out.user = std.json.decode_value_bytes(raw,64) ?? fail JobError {message:"Invalid tools.json"}
+        if !(out.user is .Object {..}) { fail JobError {message:"Expected object in tools.json"} }
+        let trees = attr(out.user,"worktrees")
+        if !trees.is_null() && !(trees is .Object {..}) { fail JobError {message:"Expected worktrees object in tools.json"} }
+        if (try trees.get(out.cwd)) is .Ok(layer) {
+            if !(layer is .Object {..}) { fail JobError {message:"Invalid worktree settings in tools.json"} }
+            out.tree = move layer
+        }
+    }
+    if !profile.is_empty() {
+        out.session = attr(attr(out.user,"profiles"),profile)
+        if !(out.session is .Object {..}) { fail JobError {message:"Unknown tools.json profile / :profile - to reset"} }
+    }
+    out
+}
+
+pub fn tool_setting(settings: ToolSettings,section: str,key: str,alias: str = "") -> ToolSetting fails {JobError} {
+    if !settings.problem.is_empty() { fail JobError {message:settings.problem.clone()} }
+    for source in ["session","worktree","user"] {
+        let layer = if source == "session" { settings.session } else if source == "worktree" { settings.tree } else { settings.user }
+        let group = layer.get(section) ?? continue
+        if !(group is .Object {..}) { fail JobError {message:"Expected $section object in tools.json"} }
+        if (try group.get(key)) is .Ok(value) { return .{value,source:source.clone()} }
+        if !alias.is_empty() && (try group.get(alias)) is .Ok(value) { return .{value,source:source.clone()} }
+    }
+    ToolSetting {}
+}
+
+priv fn append_names(mut names: Vec<str>,layer: std.json.Value,section: str) {
+    if attr(layer,section) is .Object {keys,..} {
+        for i in 0..keys.len() { let key = keys[i]; if !names.contains(key) { names.push(key.clone()) } }
+    }
+}
+
+pub fn tool_keys(settings: ToolSettings,section: str,defaults: Vec<str>) -> Vec<str> {
+    let names = defaults.clone()
+    append_names(mut names,settings.user,section)
+    append_names(mut names,settings.tree,section)
+    append_names(mut names,settings.session,section)
+    names
+}
+
+pub fn setting_args(setting: ToolSetting,key: str,defaults: Vec<str>) -> Vec<str> fails {JobError} {
+    if setting.source == "default" { return defaults.clone() }
+    let spec = setting.value
+    let error = "Set $key to an argv array in tools.json"
+    if !spec.is_array() || spec.len() == 0 { fail JobError {message:error} }
+    let argv: Vec<str> = []
+    for i in 0..spec.len() {
+        let arg = (spec.at(i) ?? .Null).as_str() ?? fail JobError {message:error.clone()}
+        if (i == 0 && arg.is_empty()) || arg.contains("\x00") { fail JobError {message:error.clone()} }
+        argv.push(move arg)
+    }
+    argv
+}

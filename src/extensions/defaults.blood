@@ -4,6 +4,7 @@ namespace neoblood
 // handlers own their effects. No tool is spawned by registration.
 pub fn defaults() -> Registry {
     let r = Registry {}
+    register(mut r,"Extensions","","Inspect workspace tools and profile",":inspect-tools")
     register(mut r,"Extensions","xi","Extension library",":library")
     register(mut r,"Guide","t","Blood Hunt / playable tutor",":Tutor")
     register(mut r,"Guide","pt","Editor drills",":Practice")
