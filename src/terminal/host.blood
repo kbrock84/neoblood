@@ -26,6 +26,14 @@ priv fn quit_from_prompt(mut hub: Hub,mut ws: Workspace,mut e: Editor) -> bool
     hub_key(mut hub,mut ws,mut e,ENTER)
 }
 
+// Dropping a placement also retires its frame deadline. Otherwise an expired
+// pixel animation keeps polling at zero delay while the text intro is idle.
+priv fn drop_sixel(mut layer: Pictures,mut image: SixelLayer) {
+    layer.place = Placement {}
+    layer.canvas.animate = false
+    image.last = Placement {}
+}
+
 // Linux host. An external Blood 0.0.19 package cannot provide the
 // terminal.HostSys service. Retain Screen's decoder, grid and diff encoder.
 pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) needs { std.sys.Tty, std.os.Libc, std.sys.Stdio, std.sys.Env, std.sys.Fs, Linux, Adapter } fails { std.sys.IoError } {
@@ -146,7 +154,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
         let wire = if manual.w > 0 { manual } else if reported.w > 0 { reported } else { measured }
         if sixel && display == .Pixels && wire.w == 0 {
             display = .Cells
-            layer.place = Placement {}
+            drop_sixel(mut layer,mut image)
         }
         if sixel && !oversized && display == .Cells && wire.w > 0 {
             display = .Pixels
@@ -276,7 +284,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                 // An oversized or unmeasured raster must not leave a blank pane.
                 oversized = true
                 display = .Cells
-                layer.place = Placement {}
+                drop_sixel(mut layer,mut image)
                 terminal.invalidate(mut scr.grid)
                 dirty = true
                 continue

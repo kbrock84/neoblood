@@ -243,6 +243,16 @@ with session(100, 24, quit_keys=b":q!\r", **win) as fd:
     resize(fd, 50, 15)
     assert sixel not in read(fd, .24)
 
+# An oversized raster must fall back once. A stale SIXEL placement used to
+# invalidate every text frame and spin after the second cut completed.
+with session(130, 31, TERM="xterm-256color", TERM_PROGRAM="",
+             NEOBLOOD_GRAPHICS="sixel", RENDER_CELL="64x128") as fd:
+    data = wait_for(fd, b"Browse files") + read(fd, .25)
+    ascii_only(data)
+    assert data.count(b"Browse files") <= 2, "SIXEL fallback kept repainting the menu"
+    assert b"######" in expand_runs(data)
+
+
 with session(100, 24, NEOBLOOD_GRAPHICS="sixel", RENDER_CELL="10x20", **win) as fd:
     data = wait_for(fd, b"\x1b\\\x1b8")
     assert sixel + b"900;300#" in data and b"\x1b[16t" not in data

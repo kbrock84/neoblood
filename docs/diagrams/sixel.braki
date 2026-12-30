@@ -22,6 +22,7 @@ grid(gap 76x76) {
 {query} > {layout} > {raster}
 {query} -Pixel art> {raster}
 {query} -Missing> {gridview}
+{raster} -Oversize> {gridview}
 {gridview} -Welcome> {intro}
 {raster} -Workflow> {labels}
 {labels} -Hide> {restore}
