@@ -10,6 +10,13 @@ pub const ASCII_CUT_MS: u64 = 240
 // The wordmark lives entirely in the text grid when there is no pixel
 // placement. The two halves share a slanted seam on the wide lettering.
 priv fn ascii_intro(mut g: terminal.Grid,ms: u64) -> u64 {
+    if g.cols >= 72 && g.rows >= 15 {
+        let (cut,depth,w) = draw_razor(mut g,g.cols >= 110 && g.rows >= 18)
+        let stroke = "...-==//"
+        while stroke.len() < w-9 { stroke.push("=") }
+        stroke.push("==//---..")
+        return draw_scratch(mut g,stroke,cut,depth,ms,true)
+    }
     let wide = g.cols >= 58 && g.rows >= 14
     let tiny = g.rows < 12
     let lines: Vec<str> = if wide {
@@ -37,7 +44,12 @@ priv fn ascii_intro(mut g: terminal.Grid,ms: u64) -> u64 {
         label(mut g,x,y+i,seam,row[0..seam],TEXT,BASE)
         label(mut g,x+seam,y+i,width-seam,row[seam..row.len()],if i == 0 { ROSE } else { CRIMSON },BASE)
     }
-    let cut = y+lines.len()
+    draw_scratch(mut g,scratch,y+lines.len(),depth,ms,wide)
+}
+
+priv fn draw_scratch(mut g: terminal.Grid,scratch: str,cut: u64,depth: u64,ms: u64,wide: bool) -> u64 {
+    let width = scratch.len()
+    let x = (g.cols-width)/2
     let edge = width*std.num.min(ms,ASCII_CUT_MS)/ASCII_CUT_MS
     label(mut g,x,cut,edge,scratch[0..edge],CRIMSON,BASE)
     if edge < width { label(mut g,x+edge,cut,1,"/",TEXT,BASE) }

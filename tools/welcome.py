@@ -105,9 +105,27 @@ with session(NEOBLOOD_MOTION="0") as fd:
     assert [rgb for _, rgb in frames(data)] == [images[-1][1]], "reduced motion must show the final mark"
 
 
+def expand_runs(data):
+    # The terminal encoder may use CSI REP for contiguous stencil strokes.
+    return re.sub(rb"([ -~])\x1b\[(\d+)b", lambda m: m[1] * (1 + int(m[2])), data)
+
+
 def ascii_only(data):
     assert data.isascii() and b"\x1b_G" not in data and b"\x1bP" not in data, data[:120]
 
+
+# The large mark keeps both lobes and the eight-cell bar of the B visible.
+for cols, rows in [(110, 18), (130, 32), (180, 42)]:
+    with session(cols, rows, NEOBLOOD_GRAPHICS="0", NEOBLOOD_MOTION="0") as fd:
+        data = wait_for(fd, b"Browse files")
+        ascii_only(data)
+        mark = expand_runs(data)
+        assert b"%%%%%%%%" in mark and b"##########" in mark and b"Key guide" in mark
+
+with session(72, 15, NEOBLOOD_GRAPHICS="0", NEOBLOOD_MOTION="0") as fd:
+    mark = expand_runs(wait_for(fd, b"Browse files"))
+    ascii_only(mark)
+    assert b"%%%%%%" in mark and mark.count(b"#######") >= 2
 
 # No pixel protocol or half blocks, including while probing an unknown terminal.
 with session(80, 24, TERM="xterm-256color", TERM_PROGRAM="") as fd:
@@ -115,7 +133,7 @@ with session(80, 24, TERM="xterm-256color", TERM_PROGRAM="") as fd:
     scratch = read(fd, .45)
     drips = read(fd, 4.35)
     ascii_only(data + scratch + drips)
-    assert b"/ | / //" in data and b"=" in scratch
+    assert b"######" in expand_runs(data) and b"=" in scratch
     assert b"=" not in drips, "scratch continued into the slow drip phase"
     assert b"|" in drips and b"o" in drips, "missing falling beads"
     assert not read(fd, .2), "ASCII mark must stop drawing when settled"
@@ -125,7 +143,7 @@ for options in (dict(NO_COLOR="1"), dict(TMUX="/tmp/tmux-test,1,0"), dict(NEOBLO
     with session(80, 24, NEOBLOOD_MOTION="0", **options) as fd:
         data = wait_for(fd, b"Key guide")
         ascii_only(data)
-        assert b"/ | / //" in data and b"..--=--=///" in data
+        assert b"######" in expand_runs(data) and b"...-==//" in data
         assert not read(fd, .25), "still mark should need only one paint"
 
 
