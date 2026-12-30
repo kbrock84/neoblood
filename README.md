@@ -381,10 +381,19 @@ Press `\` for commands. Use `:split` to open an editable second view. Narrow win
 | `/`, `.`, `s`, `-` | Fuzzy filter, toggle hidden entries, reverse sort or set an ignore substring |
 | `Space`, `o`, `b`, `B` | Mark entries, open marked files, bookmark a directory or return |
 | `J K`, `R`, `Esc` | Scroll the read-only preview, refresh disk state or cancel |
+| `P` | Toggle rendered preview and source or hex |
 | `a m c D` | Create, move or rename, copy, or trash a regular file. Confirm the target with `y`. |
 | `L i t S` | Cycle layouts, toggle icons, switch accent or save workspace preferences |
 
-Trash moves a file to a `.trash-` sibling. Move it back to restore it. Close a file before moving it. Destinations are relative to the displayed directory. Operations refuse existing targets and symlink parents. Preview reads at most 8 KiB, binary mode shows up to 512 bytes, and copies are limited to 8 MiB. The workspace holds up to 25 editors.
+Trash moves a file to a `.trash-` sibling. Move it back to restore it. Close a file before moving it. Destinations are relative to the displayed directory. Operations refuse existing targets and symlink parents. The source preview reads up to 8 KiB. Hex view shows the first 512 bytes. Copies are limited to 8 MiB. The workspace holds up to 25 editors.
+
+### Preview images and Markdown
+
+Select an SVG, PNG, JPEG or Markdown file in `Space e` to see it in the preview pane. Press `P` to switch views. In `Space ff`, use `Ctrl-R` to toggle the preview. Files shows a preview at 76 columns and the finder at 88.
+
+Open `docs/diagrams/previews.braki.svg` to try the [image renderer](docs/diagrams/previews.braki.svg), or open `README.md` and press `Space fp`. The same shortcut or `:preview` toggles the current buffer. SVG opens rendered and Markdown opens in source mode. Preview includes unsaved changes. In the rendered view, `j` and `k` scroll, `Ctrl-D` and `Ctrl-U` move by half a page, `g` and `G` jump to the ends, `Enter` or `Esc` returns to source, and `i` resumes editing.
+
+PNG and JPEG open read-only. Press `Enter` to switch between the image and hex. The decoder accepts up to 16 MiB and 24 million pixels. SVG and Markdown follow the 1 MiB editor limit. Images use Kitty or SIXEL when available, with a colored half-block fallback. SVG supports common shapes and horizontal labels such as Braki diagrams. Rotated text, external stylesheets and embedded media are unsupported. Markdown uses local GFM rendering with formatted tables, task lists and highlighted code fences. Links and images in documents do not trigger network requests.
 
 ## Try the language servers
 

@@ -1,6 +1,7 @@
 namespace neoblood
 
 pub fn finder_commands(mut r: Registry) {
+    register(mut r,"Find","fp","Toggle rich preview",":preview")
     register(mut r,"Find","ff","Find files",":find")
     register(mut r,"Find","fg","Grep project text",":grep")
     register(mut r,"Find","fb","Switch buffers",":buffers")
@@ -164,9 +165,11 @@ pub fn finder_preview(mut p: Picker) needs { std.sys.Fs, Linux } {
     if p.shown == path { return }
     p.shown = path.clone()
     p.sample.clear()
+    p.media = Media {}
     if !project_path(path) { p.sample.push("Parent moved or linked"); return }
     let source = Viewer {}
     preview_path(mut source,path)
+    if p.mode == "FIND FILES" { p.media = move source.media }
     p.sample = std.mem.take(mut source.preview)
     if p.sample.is_empty() { p.sample.push(source.info.clone()) }
 }

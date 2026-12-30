@@ -1,0 +1,113 @@
+namespace neoblood
+
+// Render GFM into the same styled grid as the chat feed. Only emit text
+// fragments, never raw HTML, ANSI strings, links or image requests.
+priv fn readable(bytes: [u8]) -> str {
+    let text = std.text.from_utf8_slice(bytes) ?? return ""
+    if !is_text(text) { return "�" }
+    text.replace("\t","    ")
+}
+
+priv fn inline_parts(mut row: ChatLine,mut parser: md.Inlines,raw: [u8],tone: str) {
+    let stack: Vec<str> = [tone.clone()]
+    parser.parse(raw) { event =>
+        let active = stack[stack.len()-1].clone()
+        match event {
+            .Open {tag} => stack.push(match tag { .Em => "em", .Strong => "bold", .Del => "strike" })
+            .Link {..} => stack.push("blue")
+            .Image {..} => { row.parts.push(.{text:"▧ ",tone:"dim"}); stack.push("green") }
+            .EndImage | .EndLink | .Close {..} => stack.truncate(stack.len()-1)
+            .Text {text} => row.parts.push(.{text:readable(text),tone:move active})
+            .Code {text} => row.parts.push(.{text:readable(text),tone:"green"})
+            .Html {text} => row.parts.push(.{text:readable(text),tone:"dim"})
+            .Autolink {text,..} => row.parts.push(.{text:readable(text),tone:"blue"})
+            .Break {..} => row.parts.push(.{text:" ",tone:""})
+        }
+    }
+}
+
+priv fn doc_table(mut lines: Vec<ChatLine>,batch: md.Batch,mut parser: md.Inlines,data: [u8],layout: md.TableLayout) {
+    // Very wide tables exceed the shared table layout. Keep the literal
+    // rows and avoid multiplying missing cells by the column count.
+    if layout.end-layout.start > 32 {
+        for line in readable(data).split("\n") {
+            lines.push(.{block:"code",parts:[.{text:line.clone(),tone:""}]})
+        }
+        return
+    }
+    let spans: Vec<md.Span> = []
+    let cursor = 0u64
+    while cursor < data.len {
+        let header = cursor == 0
+        let end = cursor
+        while end < data.len && data[end] != 10 { end += 1 }
+        let row = ChatLine {block:if header { "table_head" } else { "table" },parts:[]}
+        let raw = data[cursor..end]
+        spans.clear()
+        if !header { md.split_table_row(raw,mut spans) }
+        for i in layout.start..layout.end {
+            let col = batch.columns[i]
+            let alignment = match col.align { .Right => "cell:right", .Center => "cell:center", _ => "cell:left" }
+            row.parts.push(.{text:"",tone:alignment})
+            if header { inline_parts(mut row,mut parser,col.cell.slice(data),"head") }
+            else if i-layout.start < spans.len() {
+                inline_parts(mut row,mut parser,spans[i-layout.start].slice(raw),"")
+            }
+        }
+        lines.push(move row)
+        cursor = if header { layout.body } else { end+1 }
+        if cursor == 0 { break }
+    }
+}
+
+pub fn document_rows(source: str,width: u64,method: ui.tokens.WidthMethod) -> Vec<ChatLine> {
+    let lines: Vec<ChatLine> = []
+    let prefix = ""
+    let depth = 0u64
+    let quote = 0u64
+    md.parse_events(source,.Gfm) { batch,parser =>
+        for event in batch.events {
+            match event {
+                .Quote {count} => { quote += count }
+                .EndQuote {count} => { quote -= count }
+                .Item {kind,task,..} => {
+                    depth += 1
+                    prefix = match kind { .Bullet => "• ", .Ordered {start} => "$start. " }
+                    if task == .Checked { prefix = "✓ " }
+                    if task == .Unchecked { prefix = "□ " }
+                }
+                .EndItem => { depth -= 1; prefix.clear() }
+                .EndList {..} => ()
+                .Rule => lines.push(.{block:"rule",parts:[.{text:"─────  ◆  ─────",tone:"rose"}]})
+                .Heading {text,..} | .Para {text,..} => {
+                    let heading = event is .Heading {..}
+                    if !lines.is_empty() && depth == 0 { lines.push(.{block:"",parts:[]}) }
+                    let row = ChatLine {block:if heading { "head" } else { "" },parts:[]}
+                    if quote > 0 { row.parts.push(.{text:"│  ",tone:"rose"}) }
+                    if heading { row.parts.push(.{text:"▍ ",tone:"rose"}) }
+                    for _ in 1..std.num.min(depth,8u64) { row.parts.push(.{text:"  ",tone:""}) }
+                    if !prefix.is_empty() { row.parts.push(.{text:std.mem.take(mut prefix),tone:"green"}) }
+                    inline_parts(mut row,mut parser,text.slice(batch.text),if heading { "head" } else { "" })
+                    lines.push(move row)
+                }
+                .Code {text,info,..} => {
+                    let lang = readable(info.slice(batch.text)).trim().split(" ")[0].clone()
+                    lines.push(.{block:"label",parts:[.{text:"╭─ $lang",tone:"gold"}]})
+                    for code in readable(text.slice(batch.text)).split("\n") {
+                        lines.push(.{block:"source:$lang",parts:[.{text:code.clone(),tone:""}]})
+                    }
+                }
+                .Raw {text} => {
+                    for line in readable(text.slice(batch.text)).split("\n") {
+                        lines.push(.{block:"",parts:[.{text:line.clone(),tone:"dim"}]})
+                    }
+                }
+                .Table {text,layout} => doc_table(mut lines,batch,mut parser,text.slice(batch.text),layout)
+            }
+        }
+    }
+    let rows: Vec<ChatLine> = []
+    let at = 0u64
+    while at < lines.len() { at = chat_block(mut rows,lines,at,width,method) }
+    rows
+}

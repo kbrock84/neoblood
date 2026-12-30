@@ -8,6 +8,7 @@ pub struct Entry {
 }
 
 pub struct Viewer {
+    media: Media = Media {}
     open: bool = false
     path: str = "."
     directory: str = ""
@@ -79,14 +80,15 @@ pub fn load_folder(mut v: Viewer, dir: str) needs { std.sys.Fs, Linux } {
     v.status = ""
 }
 
-// Only the final selection of a key batch reads a prefix, including for
-// files too large to enter the document store.
+// Read once for the last selection in the batch. Derive source and hex
+// from the identical snapshot displayed by the renderer.
 pub fn preview(mut v: Viewer) needs { std.sys.Fs, Linux } {
     let path = selected(v)
     preview_path(mut v,path)
 }
 
 pub fn preview_path(mut v: Viewer,name: str) needs { std.sys.Fs, Linux } {
+    v.media = Media {}
     v.preview.clear()
     v.skip = 0
     v.info = "Directory changed / refresh"
@@ -102,14 +104,29 @@ pub fn preview_path(mut v: Viewer,name: str) needs { std.sys.Fs, Linux } {
         v.info = if st.kind == .Dir { "Directory" } else if st.kind == .Symlink { "Symlink / not followed" } else { "Special file" }
         return
     }
+    let format = media_format(name)
+    if !format.is_empty() {
+        v.media = media_snapshot(path,format)
+    }
     let data = Vec.zeroed_u8(8192)
-    let got = Linux.peek(path,mut data.items.slice_mut(0,8192))
+    let got = if v.media.format.is_empty() { Linux.peek(path,mut data.items.slice_mut(0,8192)) }
+        else {
+            let src = v.media.bytes.view_of()
+            let n = std.num.min(src.len,8192u64)
+            for i in 0..n { data[i] = src[i] }
+            n.to_i32()
+        }
     if got < 0 { v.info = "Unreadable"; return }
     let perm = if st.mode & 0o222 == 0 { "read only" } else { "writable" }
     let size = if st.len > MAX_FILE_BYTES { "large" } else { "text" }
     let len = st.len
     v.info = "$size  /  $len B  /  $perm"
     let bytes = data.view_of()[0..got.to_u64()]
+    if raster(v.media.format) {
+        v.info = "${v.media.format}  /  $len B  /  read only"
+        v.preview = hex_lines(bytes)
+        return
+    }
     let text = std.text.from_utf8_slice(bytes) ?? "\x00"
     if text == "\x00" && bytes.len == 8192 && st.len > bytes.len {
         for tail in 1..4u64 {
@@ -125,6 +142,11 @@ pub fn preview_path(mut v: Viewer,name: str) needs { std.sys.Fs, Linux } {
         return
     }
     v.info = "binary  /  $len B  /  hex"
+    v.preview = hex_lines(bytes)
+}
+
+pub fn hex_lines(bytes: [u8]) -> Vec<str> {
+    let rows: Vec<str> = []
     let hex = "0123456789abcdef"
     let line = ""
     for i in 0..std.num.min(512u64,bytes.len) {
@@ -132,9 +154,10 @@ pub fn preview_path(mut v: Viewer,name: str) needs { std.sys.Fs, Linux } {
         line.push(std.text.from_scalar(hex.byte(b/16).to_u32()))
         line.push(std.text.from_scalar(hex.byte(b%16).to_u32()))
         line.push(" ")
-        if i%8 == 7 { v.preview.push(std.mem.take(mut line)) }
+        if i%8 == 7 { rows.push(std.mem.take(mut line)) }
     }
-    if !line.is_empty() { v.preview.push(move line) }
+    if !line.is_empty() { rows.push(move line) }
+    rows
 }
 
 test "filter preserves order" {

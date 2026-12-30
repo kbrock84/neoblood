@@ -342,6 +342,7 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str,workflow: str = "") nee
 }
 
 priv fn decide(mut t: Task,mut e: Editor,accept: bool) {
+    if accept && raster(e.file.media.format) { e.note = "Read-only image"; return }
     if accept && is_terminal(e) { e.note = "Read-only terminal"; return }
     if t.edits.is_empty() { e.note = "No patch"; return }
     if accept {

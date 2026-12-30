@@ -224,7 +224,11 @@ priv fn viewer_key(mut ws: Workspace,mut e: Editor,k: u32) needs { std.sys.Fs, L
     } else if k == ESC || k == 'q' {
         ws.viewer.open = false
         ws.viewer.filter.clear()
+    } else if k == 'P' && !ws.viewer.media.format.is_empty() {
+        ws.viewer.media.source = !ws.viewer.media.source
+        return
     } else if k == 'J' || k == 'K' {
+        if previewing(ws.viewer.media) { let _ = scroll_media(mut ws.viewer.media,k,ws.rows); return }
         if k == 'J' && ws.viewer.skip+1 < ws.viewer.preview.len() { ws.viewer.skip += 1 }
         if k == 'K' && ws.viewer.skip > 0 { ws.viewer.skip -= 1 }
         return
@@ -354,6 +358,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
                 e.modal.count == 0 && e.modal.slot == 0 && !mapped(e,k) {
                 return window_command(mut ws,mut e,if k == 'H' { ":bp" } else { ":bn" })
             }
+            if (previewing(e.file.media) || raster(e.file.media.format)) && media_key(mut e,k,window_page(ws,e)) { return true }
             if k == 'K' { return finder(mut ws,e,":hover") }
             if k == 4 || k == 21 || k == 6 || k == 2 {
                 let page = window_page(ws,e)
@@ -365,6 +370,10 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
     }
     let activate = !ws.picker.mode.is_empty()
     if activate {
+        if k == 18 && ws.picker.mode == "FIND FILES" && !ws.picker.media.format.is_empty() {
+            ws.picker.media.source = !ws.picker.media.source
+            return true
+        }
         let returning = ws.picker.from_chat
         let last = ws.picker.request
         let query = ws.picker.query.clone()
@@ -500,6 +509,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
     }
     if e.command.starts_with(":") && (k == ENTER || activate) {
         let cmd = home_argument(std.mem.take(mut e.command))
+        if cmd == ":preview" { toggle_preview(mut e); return true }
         if cmd == ":clipboard" {
             // Use the modal yank directly so copying never accepts a proposed edit.
             normal(mut e,if e.modal.visual { 'y' } else { 'Y' })

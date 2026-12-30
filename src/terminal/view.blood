@@ -60,6 +60,7 @@ pub fn code(mut g: terminal.Grid, e: Editor, a: Layout) {
 }
 
 pub fn paint_code(mut g: terminal.Grid,e: Editor,a: Layout,left_edge: u64,top_edge: u64,focused: bool,row: u64) {
+    if focused && previewing(e.file.media) { return }
     if e.shell.input || (!focused && e.shell.id > 0) { shell_view(mut g,e,a,left_edge,top_edge+1,focused); return }
     let x = a.rail+left_edge
     let lines = e.doc.to_str().split("\n")
@@ -272,6 +273,8 @@ pub fn paint(mut g: terminal.Grid, e: Editor, pixels: bool = false) {
         else if e.insert && is_scratch(e) { " Esc normal   Scratch only" }
         else if e.insert { " Esc normal   Ctrl-S save" }
         else if is_scratch(e) && !is_demo(e) { " Space keys   i insert   :q! discard" }
+        else if raster(e.file.media.format) { " HEX   Read only   Enter image   Space fp toggle   :q quit" }
+        else if !e.file.media.format.is_empty() { " Space fp preview   :preview   i insert   :w save   :q quit" }
         else if !is_demo(e) && w < 60 { " Space keys   i insert   :w save   :q quit" }
         else if !is_demo(e) { " Space keys   i insert   :w save   :q quit   u undo   ^R redo   Space e files   \\ commands" }
         else if w < 62 { " q quit   Space keys   i insert" }

@@ -59,6 +59,7 @@ pub fn is_demo(e: Editor) -> bool { e.sample }
 pub fn is_scratch(e: Editor) -> bool { e.file.path.is_empty() }
 
 pub fn update(mut e: Editor, edit: ui.doc.Edit, advance: bool) {
+    if raster(e.file.media.format) { e.note = "Read-only image"; return }
     if is_terminal(e) { e.note = "Read-only terminal"; return }
     let rev = e.doc.rev()
     let replace = edit is .Replace { .. }

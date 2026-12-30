@@ -1,0 +1,20 @@
+diagram[Neoblood   /   Native document previews](down dark)
+files = [Files and finder | Bounded regular files](round red 232x76)
+editor = [Open document | Current unsaved text](round red 232x76)
+photo = [PNG and JPEG | Read-only bytes](round purple 232x76)
+vector = [SVG | Local shapes and text](round purple 232x76)
+doc = [Markdown | Blood GFM events](round purple 232x76)
+canvas = [render.blood | One fitted RGB canvas](round teal 232x76)
+text = [Text grid | Shared chat styles and tables](round teal 232x76)
+screen = terminal[Terminal | Kitty, SIXEL or cells](round red 232x76)
+grid(gap 56x68) {
+  {files}, ., {editor}
+  {photo}, {vector}, {doc}
+  ., {canvas}, {text}
+  ., {screen}, .
+}
+{files} > {photo}, {vector}, {doc}
+{editor} > {vector}, {doc}
+{photo}, {vector} > {canvas}
+{doc} > {text}
+{canvas}, {text} > {screen}

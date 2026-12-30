@@ -6,7 +6,7 @@ priv const USAGE: str = """
 
     --workflow opens the agent workspace for approval of a saved project graph.
     --workflow-tui reviews the complete workflow in Braki before returning to the editor.
-    FILE opens or creates a small UTF-8 file. Use -- before a leading dash.
+    FILE opens a UTF-8 file or previews an SVG, PNG or JPEG. Use -- before a leading dash.
     With no arguments, open the welcome screen. No agent is started.
     NEOBLOOD_GRAPHICS=auto|1|sixel|0 selects graphics. NEOBLOOD_MOTION=0 skips animation.
     i insert   Esc normal   :w save   :q quit   :q! discard   :wq save and quit   :wqa save and quit all
@@ -57,7 +57,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Tty, std.sys.Fs,
             std.sys.Stdio.eprintln("Expected a filename")
             return 2
         }
-        let file = provide { Linux } { open_file(path) catch {
+        let file = provide { Linux } { open_in_directory(path,"") catch {
             FileError { message } => {
                 std.sys.Stdio.eprintln(message)
                 return 1

@@ -11,6 +11,10 @@ pub fn execute(mut e: Editor, command: str) -> bool needs { std.sys.Fs, std.os.L
         search(mut e,term,e.modal.reverse_search,count)
         return true
     }
+    if raster(e.file.media.format) && command != ":q" && command != ":q!" && command != ":e!" {
+        e.note = "Read-only image"
+        return true
+    }
     if substitute(mut e,command) { return true }
     if command == ":recover" { recover(mut e); return true }
     if command == ":forget!" { forget(mut e); return true }
@@ -25,7 +29,7 @@ pub fn execute(mut e: Editor, command: str) -> bool needs { std.sys.Fs, std.os.L
         return true
     }
     if command == ":e!" && !is_scratch(e) {
-        let disk = open_file(e.file.path) ?? { e.note = "Reload failed"; return true }
+        let disk = open_in_directory(e.file.path,"") ?? { e.note = "Reload failed"; return true }
         if !disk.exists { e.note = "Disk file missing"; return true }
         forget(mut e)
         unlock(mut e)

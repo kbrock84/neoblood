@@ -80,6 +80,7 @@ endif
 	$(PYTHON) tools/builder_contract.py
 	$(PYTHON) tools/files.py
 	$(PYTHON) tools/workspace.py
+	$(PYTHON) tools/test_media.py
 	$(PYTHON) tools/hunt.py
 	$(PYTHON) tools/extensions.py
 	$(PYTHON) tools/test_worktrees.py
