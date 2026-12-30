@@ -197,8 +197,7 @@ pub fn tutor(mut ws: Workspace,mut e: Editor,practice: bool = false) needs { std
     checkpoint(mut e)
     for i in 0..ws.tabs.len() {
         if ws.tabs[i].tutorial && (ws.tabs[i].hunt.game.level == 0) == practice {
-            swap_buffer(mut e,mut ws.tabs[i])
-            ws.alt = i
+            activate_tab(mut ws,mut e,i)
             ws.split = false
             ws.win = Windows {}
             ws.desk.show = false

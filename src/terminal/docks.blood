@@ -94,13 +94,10 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,layer: Pictu
     if e.hunt.game.level != 0 && !ws.desk.show && !ws.split { dungeon_view(mut g,e.hunt.game,layer,display) }
     else if e.tutorial && e.hunt.game.level == 0 && !ws.desk.show { hunt_view(mut g,e,ws,layer,display) }
     else if divided { draw_windows(mut g,ws,e) } else { paint(mut g,e,pixels) }
-    if !divided && !ws.tabs.is_empty() && !e.tutorial {
-        let n = ws.tabs.len()+1
-        label(mut g,w-13,0,13,"  $n TABS   ",GOLD,PANEL)
-    }
+    if !ws.tabs.is_empty() && (!e.tutorial || divided) { draw_tabs(mut g,ws,e,divided) }
     if is_terminal(e) { shell_bar(mut g,e) }
     draw_desk(mut g,e,ws.desk,pixels)
-    if !ws.tree.label.is_empty() && !e.tutorial && !divided && !ws.desk.show && w >= 58 {
+    if ws.tabs.is_empty() && !ws.tree.label.is_empty() && !e.tutorial && !divided && !ws.desk.show && w >= 58 {
         let size = std.num.min(34u64,w/3)
         fill(mut g,w-14-size,0,size,1,LINE)
         label(mut g,w-13-size,0,size-1,"/ ${ws.tree.label}",ROSE,LINE)

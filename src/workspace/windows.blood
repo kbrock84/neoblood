@@ -28,10 +28,20 @@ priv fn minimum(horizontal: bool) -> u64 {
     if horizontal { 6 } else { 38 }
 }
 
+// A lone pane reuses its title row. Splits keep both pane captions below
+// the common tabs, so drawing, paging, resizing and PTYs lose the same row.
+pub fn split_rows(ws: Workspace,h: u64) -> u64 {
+    if ws.tabs.is_empty() { h } else { h-1 }
+}
+
 pub fn divide_windows(ws: Workspace,w: u64,h: u64) -> bool {
     if !ws.split || ws.desk.show || w < 36 || h < 10 { return false }
-    let span = if ws.win.horizontal { h-2 } else { w }
-    span >= 2*minimum(ws.win.horizontal)
+    split_fits(ws.win.horizontal,w,split_rows(ws,h))
+}
+
+pub fn split_fits(horizontal: bool,w: u64,rows: u64) -> bool {
+    let span = if horizontal { rows-2 } else { w }
+    span >= 2*minimum(horizontal)
 }
 
 // Only called for a visible split. The last two rows belong to the editor.
@@ -52,7 +62,7 @@ priv fn resize_window(mut ws: Workspace,mut e: Editor,k: u32,amount: u64) {
         e.note = if stacked { "Space w + or - changes height" } else { "Space w > or < changes width" }
         return
     }
-    let span = if stacked { ws.rows-2 } else { ws.cols }
+    let span = if stacked { split_rows(ws,ws.rows)-2 } else { ws.cols }
     let cut = window_cut(ws.win,span)
     let limit = minimum(stacked)
     let grow_first = (k == '>' || k == '+') != ws.win.lower
@@ -107,8 +117,7 @@ priv fn swap_window(mut ws: Workspace,mut e: Editor) needs { std.sys.Fs, std.os.
         ws.win.peer_byte = byte
     } else {
         checkpoint(mut e)
-        swap_buffer(mut e,mut ws.tabs[ws.win.peer])
-        ws.alt = ws.win.peer
+        activate_tab(mut ws,mut e,ws.win.peer)
     }
     ws.win.lower = !ws.win.lower
 }
@@ -207,11 +216,11 @@ pub fn window_command(mut ws: Workspace,mut e: Editor,cmd: str) -> bool needs { 
     if cmd == ":tab" || cmd == ":other" || cmd == ":bn" || cmd == ":bnext" || cmd == ":bp" || cmd == ":bprevious" || cmd == ":b#" {
         if ws.tabs.is_empty() { e.note = "Only one buffer"; return true }
         checkpoint(mut e)
-        let len = ws.tabs.len()
+        let n = ws.order.len()
+        let step = if cmd == ":bp" || cmd == ":bprevious" { n-1 } else { 1u64 }
         let i = if cmd == ":other" || cmd == ":b#" { ws.alt }
-            else if cmd == ":bp" || cmd == ":bprevious" { (ws.alt+len-1)%len } else { (ws.alt+1)%len }
-        swap_buffer(mut e,mut ws.tabs[i])
-        ws.alt = i
+            else { ws.order[(active_tab(ws)+step)%n]-1 }
+        activate_tab(mut ws,mut e,i)
         if ws.split {
             if ws.win.mirror {
                 // The old document is now parked. Keep the peer's caret on it.

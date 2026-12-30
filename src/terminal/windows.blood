@@ -5,9 +5,7 @@ pub fn window_page(ws: Workspace,e: Editor) -> u64 {
     let body = ws.rows-3
     if ws.desk.show { return if ws.cols < 94 { dock_top(ws.cols,ws.rows)-1 } else { body } }
     if !divide_windows(ws,ws.cols,ws.rows) { return arrange(ws.cols,ws.rows,editor_view(e)).body }
-    if !ws.win.horizontal { return body }
-    let cut = window_cut(ws.win,ws.rows-2)
-    if ws.win.lower { body-cut } else { cut-1 }
+    pane_area(ws.win,ws.cols,split_rows(ws,ws.rows),ws.win.lower).body
 }
 
 priv fn caption(mut g: terminal.Grid,x: u64,y: u64,width: u64,e: Editor,active: bool) {
@@ -28,16 +26,18 @@ pub fn pane_area(win: Windows,w: u64,h: u64,second: bool) -> Layout {
 pub fn draw_windows(mut g: terminal.Grid,ws: Workspace,e: Editor) {
     let w = g.cols
     let h = g.rows
+    let rows = split_rows(ws,h)
+    let bar = h-rows
     let horizontal = ws.win.horizontal
-    let cut = window_cut(ws.win,if horizontal { h-2 } else { w })
+    let cut = window_cut(ws.win,if horizontal { rows-2 } else { w })
     let left = if horizontal { 0u64 } else { cut }
     let top = if horizontal { cut } else { 0u64 }
     let x = if ws.win.lower { left } else { 0u64 }
-    let y = if ws.win.lower { top } else { 0u64 }
+    let y = if ws.win.lower { bar+top } else { bar }
     let px = left-x
-    let py = top-y
-    let area = pane_area(ws.win,w,h,ws.win.lower)
-    let peer = pane_area(ws.win,w,h,!ws.win.lower)
+    let py = if ws.win.lower { bar } else { bar+top }
+    let area = pane_area(ws.win,w,rows,ws.win.lower)
+    let peer = pane_area(ws.win,w,rows,!ws.win.lower)
     terminal.hide_cursor(mut g)
     fill(mut g,0,0,w,h,BASE)
     if !horizontal { fill(mut g,cut-1,0,1,h-2,LINE) }

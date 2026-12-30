@@ -1,11 +1,11 @@
-diagram[Neoblood   /   Workspace changes in review](down dark)
-keys = terminal[Space or Ctrl-W | Configurable bindings](round red 226x74)
+diagram[Neoblood   /   Tabs and editor panes](down dark)
+keys = terminal[Shift H or Shift L | Previous or next tab](round red 226x74)
 code = file[File or dotfile | Detect by name or suffix](round red 226x74)
 hover = [Menu or hover | Shortcut or language help](round red 226x74)
-action = [Window action | Focus or resize](round purple 226x74)
+action = [Tab order | Focus a buffer by slot](round purple 226x74)
 syntax = [Highlight spans | Source and fenced code](round purple 226x74)
 panel = [Floating surface | Keep panes visible](round purple 226x74)
-screen = monitor[Next frame | Preserve editor context](round teal 282x74)
+screen = monitor[Tab bar and panes | Current buffer and edits](round teal 282x74)
 grid(gap 44x60) {
   {keys}, {code}, {hover}
   {action}, {syntax}, {panel}

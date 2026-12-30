@@ -6,10 +6,19 @@ pub fn finder_commands(mut r: Registry) {
     register(mut r,"Find","fb","Switch buffers",":buffers")
 }
 
-priv fn buffer_row(mut p: Picker,e: Editor,idx: u64) {
-    let title = if is_terminal(e) { e.shell.title.clone() } else if e.hunt.game.level > 0 { "[Blood Hunt]" } else if e.tutorial { "[Practice]" } else if is_demo(e) { "[Demo]" } else if is_scratch(e) { "[Scratch]" } else { e.file.path.clone() }
+pub fn buffer_title(e: Editor) -> str {
+    if is_terminal(e) { return e.shell.title.clone() }
+    if e.hunt.game.level > 0 { return "[Blood Hunt]" }
+    if e.tutorial { return "[Practice]" }
+    if is_demo(e) { return "[Demo]" }
+    if is_scratch(e) { return "[Scratch]" }
+    std.path.OsPath.from_str(e.file.path).display_safe()
+}
+
+priv fn buffer_row(mut p: Picker,e: Editor,idx: u64,number: u64) {
+    let title = buffer_title(e)
     let note = if e.shell.id > 0 { "Running" } else if is_terminal(e) { "Exited" } else if e.dirty { "Modified" } else { "Buffer" }
-    p.rows.push(.{key:if idx == 0 { "%" } else { "$idx" },title,detail:note,index:idx})
+    p.rows.push(.{key:if idx == 0 { "% $number" } else { "$number" },title,detail:note,index:idx})
 }
 
 pub fn finder(mut ws: Workspace,e: Editor,cmd: str) -> bool needs { Adapter } {
@@ -29,8 +38,11 @@ pub fn finder(mut ws: Workspace,e: Editor,cmd: str) -> bool needs { Adapter } {
     if cmd == ":hover" { request_hover(mut ws.desk,mut ws.picker,e); return true }
     if cmd == ":buffers" || cmd == ":ls" {
         ws.picker = Picker { mode:"BUFFERS" }
-        buffer_row(mut ws.picker,e,0)
-        for i in 0..ws.tabs.len() { buffer_row(mut ws.picker,ws.tabs[i],i+1) }
+        buffer_row(mut ws.picker,e,0,active_tab(ws)+1)
+        for pos in 0..ws.order.len() {
+            let slot = ws.order[pos]
+            if slot > 0 { buffer_row(mut ws.picker,ws.tabs[slot-1],slot,pos+1) }
+        }
         filter_picker(mut ws.picker)
         return true
     }
@@ -118,8 +130,7 @@ pub fn finder_select(mut ws: Workspace,mut e: Editor,key: u32) needs { Adapter, 
             split_windows(mut ws,false,true,e)
         } else if index > 0 && index <= ws.tabs.len() {
             checkpoint(mut e)
-            swap_buffer(mut e,mut ws.tabs[index-1])
-            ws.alt = index-1
+            activate_tab(mut ws,mut e,index-1)
             ws.split = split
             ws.win = Windows { peer:ws.alt }
         }

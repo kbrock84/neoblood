@@ -63,8 +63,11 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
     let waiting = false
     for t in d.tasks { if !t.ask.is_empty() { waiting = true } }
     if !d.show {
-        if waiting { label(mut g,w-18,0,18," ?  :tasks   ",BASE,GOLD) }
-        else if n > 0 { label(mut g,w-15,0,15,"  $n ACTIVE   ",BASE,MINT) }
+        if waiting || n > 0 {
+            fill(mut g,w-18,0,18,1,PANEL)
+            if waiting { label(mut g,w-18,0,18," ?  :tasks   ",BASE,GOLD) }
+            else { label(mut g,w-15,0,15,"  $n ACTIVE   ",BASE,MINT) }
+        }
         return
     }
     let wide = w >= 94

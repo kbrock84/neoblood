@@ -7,6 +7,9 @@ pub struct Workspace {
     viewer: Viewer = Viewer {}
     desk: Desk = Desk {}
     tabs: Vec<Editor> = []
+    // Opening order, using the buffer picker's slots. Zero is the active
+    // editor, slot n lives in tabs[n-1]. Only slots move when focus changes.
+    order: Vec<u64> = [0]
     terminals: u64 = 0
     cols: u64 = 0
     rows: u64 = 0
@@ -20,6 +23,41 @@ pub struct Workspace {
     loaded: bool = false
 }
 
+pub fn active_tab(ws: Workspace) -> u64 {
+    for i in 0..ws.order.len() {
+        if ws.order[i] == 0 { return i }
+    }
+    0
+}
+
+pub fn activate_tab(mut ws: Workspace,mut e: Editor,i: u64) {
+    swap_buffer(mut e,mut ws.tabs[i])
+    ws.alt = i
+    for pos in 0..ws.order.len() {
+        if ws.order[pos] == 0 { ws.order[pos] = i+1 }
+        else if ws.order[pos] == i+1 { ws.order[pos] = 0 }
+    }
+}
+
+// Closing the active document removes one slot from each list. The editor
+// we return to is now slot zero, and later parked indices shift down.
+pub fn close_tab(mut ws: Workspace,mut e: Editor,i: u64) {
+    let pos = active_tab(ws)
+    let next = ws.tabs.remove(i) ?? file_editor(.{path:"",baseline:""})
+    replace_buffer(mut e,move next)
+    if ws.order.len() > 1 {
+        let _ = ws.order.remove(pos) ?? 0
+        for j in 0..ws.order.len() {
+            if ws.order[j] == i+1 { ws.order[j] = 0 }
+            else if ws.order[j] > i+1 { ws.order[j] -= 1 }
+        }
+    }
+    if ws.alt > i { ws.alt -= 1 }
+    else if ws.alt == i { ws.alt = 0 }
+    ws.split = false
+    ws.win = Windows {}
+}
+
 pub fn open_tab(mut ws: Workspace, mut e: Editor, path: str, split: bool) needs { std.sys.Fs, Linux, std.os.Libc } {
     checkpoint(mut e)
     if !is_scratch(e) && same_file(e.file.path,path) {
@@ -31,8 +69,7 @@ pub fn open_tab(mut ws: Workspace, mut e: Editor, path: str, split: bool) needs 
     }
     for i in 0..ws.tabs.len() {
         if same_file(ws.tabs[i].file.path,path) {
-            swap_buffer(mut e,mut ws.tabs[i])
-            ws.alt = i
+            activate_tab(mut ws,mut e,i)
             ws.viewer.open = false
             ws.split = split
             ws.win = Windows { peer:ws.alt }
@@ -55,7 +92,12 @@ pub fn park(mut ws: Workspace,mut e: Editor,move fresh: Editor,split: bool) {
         e.identity == 0 && !e.dirty && e.doc.len() == 0 && e.doc.undo_len() == 0 && e.modal.redo.is_empty()
     swap_buffer(mut e,mut fresh)
     ws.alt = ws.tabs.len()
-    if !empty { ws.tabs.push(move fresh) }
+    if !empty {
+        let pos = active_tab(ws)
+        ws.tabs.push(move fresh)
+        ws.order[pos] = ws.tabs.len()
+        ws.order.push(0)
+    }
     ws.viewer.open = false
     ws.split = split
     ws.win = Windows { peer:ws.alt }
@@ -308,6 +350,10 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             return true
         }
         if e.modal.prefix.is_empty() {
+            if (k == 'H' || k == 'L') && !ws.tabs.is_empty() && !e.tutorial && !e.modal.visual &&
+                e.modal.count == 0 && e.modal.slot == 0 && !mapped(e,k) {
+                return window_command(mut ws,mut e,if k == 'H' { ":bp" } else { ":bn" })
+            }
             if k == 'K' { return finder(mut ws,e,":hover") }
             if k == 4 || k == 21 || k == 6 || k == 2 {
                 let page = window_page(ws,e)
@@ -558,11 +604,10 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
         return false
     }
     unlock(mut e)
-    let index = if e.hunt.game.level > 0 && ws.alt < ws.tabs.len() { ws.alt } else { ws.tabs.len()-1 }
-    let next = ws.tabs.remove(index) ?? return false
-    replace_buffer(mut e,move next)
-    ws.split = false
-    ws.alt = 0
+    let pos = active_tab(ws)
+    let neighbor = if pos+1 < ws.order.len() { pos+1 } else { pos-1 }
+    let index = if e.hunt.game.level > 0 && ws.alt < ws.tabs.len() { ws.alt } else { ws.order[neighbor]-1 }
+    close_tab(mut ws,mut e,index)
     true
 }
 
