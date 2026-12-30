@@ -7,7 +7,7 @@ pub extern service Adapter {
     fn tool_profile(name: [u8]) -> i32 = "nb_tool_profile";
     fn select_worker(slot: u64) = "nb_select_worker";
     fn start() -> i32 = "nb_start";
-    fn send(id: u64,data: [u8]) -> i32 = "nb_send";
+    fn send(id: u64,data: [u8],profile: [u8]) -> i32 = "nb_send";
     fn receive(id: u64,mut data: [u8]) -> i32 = "nb_receive";
     fn finish(id: u64) = "nb_finish";
     fn stop() = "nb_stop";
@@ -97,6 +97,7 @@ pub struct Desk {
     visible: u64 = 0
     visible_ask: u64 = 0
     alive: bool = false
+    profile: str = ""
     pending: Vec<Wire> = []
     buffer: Vec<u8> = []
     scroll: u64 = 0

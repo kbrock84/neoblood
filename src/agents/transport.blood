@@ -3,6 +3,7 @@ namespace neoblood
 // A worker owns every request and all subsequent control messages for its id.
 pub struct Wire {
     id: u64
+    profile: str
     search: bool = false
     obsolete: bool = false
     outgoing: std.bytes.Bytes = std.bytes.Bytes.new()
@@ -20,7 +21,8 @@ pub fn enqueue(mut d: Desk,req: Request) {
     if id == 0 { return }
     let i = 0u64
     while i < d.pending.len() && d.pending[i].id != id { i += 1 }
-    if i == d.pending.len() { d.pending.push(.{id,search:search_operation(req.op)}) }
+    // One input batch can enqueue a job and change profiles before dispatch.
+    if i == d.pending.len() { d.pending.push(.{id,profile:d.profile.clone(),search:search_operation(req.op)}) }
     d.pending[i].outgoing.push_str(std.json.encode(req))
     d.pending[i].outgoing.push_byte(10)
 }
@@ -40,7 +42,7 @@ pub fn poll_desk(mut d: Desk,mut picker: Picker) -> bool needs { Adapter } {
         }
         let failed = false
         if !d.pending[i].outgoing.is_empty() {
-            let n = Adapter.send(id,d.pending[i].outgoing.view_of())
+            let n = Adapter.send(id,d.pending[i].outgoing.view_of(),d.pending[i].profile)
             if n < 0 { failed = true }
             else { d.pending[i].outgoing.consume(n.to_u64()) }
         }

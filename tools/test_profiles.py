@@ -1,11 +1,14 @@
 """Select real tools in a live editor and verify the child saw the same profile."""
 import json
-import tempfile
+import os
 import subprocess
+import sys
+import tempfile
 from pathlib import Path
 from shlex import quote
 import extensions as ui
 from extensions import tm, expect, send, repo
+from graphics_pty import session, wait_for
 
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -73,4 +76,47 @@ with tempfile.TemporaryDirectory() as tmp:
         check("user","personal")
     finally:
         tm("kill-server")
+
+    # Both commands are delivered before the next worker poll. The queued
+    # request must use the profile that was active at its own Enter.
+    probe = [sys.executable, "-c", "import json,sys; print(json.dumps(dict("
+             "revision=json.load(sys.stdin)['revision'],kind='message',text=sys.argv[1])))"]
+    settings["extensions"] = {"probe": [*probe, "user probe"]}
+    settings["profiles"]["speed"]["extensions"] = {"probe": [*probe, "speed probe"]}
+    settings["servers"] = {"markdown": ["/bin/sh"]}
+    settings["profiles"]["speed"]["servers"] = {"md": ["/bin/ls"]}
+    config.write_text(json.dumps(settings))
+    with session(134, 34, args=(str(root / "notes.md"),), HOME=str(root), NEOBLOOD_HISTORY="0",
+                 NEOBLOOD_GRAPHICS="0", quit_keys=b":qa!\r") as fd:
+        wait_for(fd, b"NORMAL")
+        os.write(fd, b":profile speed\r")
+        wait_for(fd, b"Profile speed")
+        os.write(fd, b":extension probe\r:profile -\r")
+        wait_for(fd, b"speed probe")
+        os.write(fd, b":extension probe\r")
+        wait_for(fd, b"user probe")
+
+    tree = root / ("deep-" + "a" * 145) / "repo"
+    tree.mkdir(parents=True)
+    (tree / "link.go").symlink_to(root / "notes.md")
+
+    def inspect(path):
+        req = dict(id=1, op=":inspect-tools", path=path, arg="", source="", at=0, rev=0)
+        out = subprocess.check_output([repo / "neoblood", "--adapter-job"], cwd=tree, text=True,
+                                      input=json.dumps(req) + "\n", timeout=5,
+                                      env=dict(os.environ, HOME=str(root), NEOBLOOD_TOOL_PROFILE="speed"))
+        return {r["text"]: (r["before"], r["after"]) for r in map(json.loads, out.splitlines())}
+
+    tools = inspect("link.go")
+    assert tools["Workspace"] == ("active", str(tree))
+    assert tools["servers.markdown"] == ("session", "/bin/ls")
+    # A working Node runtime alone does not imply the server is installed.
+    base = root / ".local/share/neoblood/languages-v1"
+    (base / "bin").mkdir(parents=True)
+    (base / "bin/node").symlink_to("/bin/sh")
+    script = base / "node_modules/.bin/typescript-language-server"
+    assert inspect("hello.ts")["servers.typescript"] == ("default", f"missing / {script}")
+    script.parent.mkdir(parents=True)
+    script.touch()
+    assert inspect("hello.ts")["servers.typescript"] == ("default", str(script))
 print("tool profiles ok")
