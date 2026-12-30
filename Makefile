@@ -35,6 +35,7 @@ full-test: full workflow-test agent-test
 	$(PYTHON) tools/test_bundled.py
 
 dev: deps
+	bash tools/bgrep.sh
 	$(BLOOD) build --dev -o neoblood
 
 demo: full
