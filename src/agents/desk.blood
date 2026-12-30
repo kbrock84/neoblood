@@ -60,6 +60,7 @@ pub struct Task {
     graph: str = ""
     goal: str = ""
     prior: str = ""
+    parent_chat: u64 = 0
     branches: Vec<Branch> = []
     cursor: u64 = 0
     done: bool = false
@@ -314,7 +315,8 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str,workflow: str = "",cont
     if backlog(d) > 1048576 || running(d) >= 8 { e.note = "Task queue full"; return }
     if d.tasks.len() >= 24 {
         let drop = 0u64
-        while drop < d.tasks.len() && (!d.tasks[drop].done || !d.tasks[drop].edits.is_empty() || has_draft(d.tasks[drop])) { drop += 1 }
+        while drop < d.tasks.len() && (!d.tasks[drop].done || !d.tasks[drop].edits.is_empty() ||
+            has_draft(d.tasks[drop]) || (op == ":run-draft" && drop == d.selected)) { drop += 1 }
         if drop == d.tasks.len() { e.note = "Review or cancel old tasks first"; return }
         let _ = d.tasks.remove(drop) ?? return
         if d.selected > drop || d.selected >= d.tasks.len() { d.selected -= 1 }
@@ -334,7 +336,7 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str,workflow: str = "",cont
         return
     }
     if op == ":builder-new" {
-        d.tasks.push(.{id,owner:e.identity,rev:0,title:":builder",provider:arg.clone(),path:"",state:"new",done:true})
+        d.tasks.push(.{id,owner:e.identity,rev:0,title:":builder",provider:arg.clone(),path:"",state:"new",done:true,builder:.{session:id}})
         return
     }
     if op == ":run-draft" {

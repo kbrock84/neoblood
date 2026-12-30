@@ -94,8 +94,8 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool,behind_menu
         return
     }
     let task = d.tasks[d.selected]
-    let title = if task.title == ":flow" { "BRAKI" } else { task.title.clone() }
-    let agent = title.starts_with("ACP ") || title == ":opencode"
+    let title = if task.title == ":flow" { "BRAKI" } else if builder_chat(task) { "Builder / ${task.provider}" } else { task.title.clone() }
+    let agent = agent_task(task) || builder_chat(task)
     let stale = !task.management && title != ":plan" && (!agent || !task.edits.is_empty()) && (task.owner != e.identity || task.rev != e.doc.rev())
     let state = if stale { "${task.state} STALE" } else { task.state.clone() }
     let name = task.path.clone()
@@ -122,6 +122,7 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool,behind_menu
     let footer = if question && task.chat { "Ctrl-L review    :yes    :no" }
         else if question { ":yes  once      :no  decline" }
         else if ready { ":accept    :reject    :next" }
+        else if builder_chat(task) { "Ctrl-L builder   Space aj chats" }
         else if task.done && task.chat { "Ctrl-L reopen chat    Space aj chats" }
         else if task.state == "draft" { "Ctrl-L resume draft    :cancel    :next" }
         else if task.state == "ready" { "Ctrl-L  /  reply in this session    :cancel" }
@@ -144,7 +145,7 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool,behind_menu
             else if stale { "STALE  /  check buffer" } else { "PATCH   /   review" }
         log_line(mut g,x,at,width,note,GOLD)
     }
-    if !task.chat && !task.branches.is_empty() && height >= task.branches.len()+2 && !d.detail && task.state != "error" {
+    if !is_chat_session(task) && !task.branches.is_empty() && height >= task.branches.len()+2 && !d.detail && task.state != "error" {
         log_line(mut g,x,top+1,width,"BRAKI    /    Space a f   full view",ROSE)
         for i in 0..task.branches.len() {
             let b = task.branches[i]

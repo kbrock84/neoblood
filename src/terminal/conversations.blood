@@ -96,7 +96,7 @@ pub fn draw_history(mut g: terminal.Grid,p: Picker) {
         let path = if item.folder.is_empty() { "Unknown folder" } else { item.folder.clone() }
         let offset = scroll_start(path,path.len(),w-4,g.width_method)
         label(mut g,x+2,footer,w-3,path[offset..path.len()],SOFT,PANEL)
-        let info = if item.session.is_empty() { "New chat with context" } else { "Resume or start a new chat" }
+        let info = if p.rows[p.matches[p.index]].index != 0 { "Enter to open workflow builder" } else if item.session.is_empty() { "New chat with context" } else { "Resume or start a new chat" }
         label(mut g,x+2,footer+1,w-3,info,MINT,PANEL)
     }
     if total == 0 || !p.hint.is_empty() {

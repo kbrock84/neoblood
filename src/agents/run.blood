@@ -112,6 +112,8 @@ pub fn run_key(mut d: Desk,mut e: Editor,tabs: Vec<Editor>,k: u32) needs { Adapt
     if k == 'n' {
         d.visible_ask = 0
         let _ = task_command(mut d,mut e,":next")
+        // Cycling boards must not redirect the next n into a saved draft.
+        if builder_selected(d) { d.tasks[d.selected].builder.focused = false }
         return
     }
     if k == 'x' { let _ = task_command(mut d,mut e,":cancel"); return }

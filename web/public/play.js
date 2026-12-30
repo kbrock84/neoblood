@@ -21,7 +21,7 @@ const hints={
   find:'Type a filename. Ctrl-N and Ctrl-P move the selection. Enter opens it. Try Space fg to search saved text.',
   panes:'Space wh and wl move left and right. Space wj and wk move down and up. Space wo keeps one pane. Use the Ctrl-W button if the browser reserves that shortcut.',
   chat:'Type a message in Insert. Esc returns to Normal. Enter sends in Normal. In Normal, Space wf toggles workflow mode. Send to watch the viewport checks run. Ctrl-H returns to the file. Agents and runs are simulated locally.',
-  parallel:'Press r to run the sample or b to design a plan. In an empty builder, Tab fills a prompt. Enter sends it. Try m for models, f for effort and v for step settings. This tab always simulates the width checks.',
+  parallel:'Press r to run the sample or b to design a plan. In an empty builder, Tab fills a prompt. Esc then Enter sends it. Try m for models, f for effort and v for step settings. This tab always simulates the width checks.',
   review:'Inspect the proposed change before applying it. Use u in the editor to undo.'
 };
 const actions={Tab:9,'Ctrl-G':7,'Ctrl-O':15,'Ctrl-W':23,'Ctrl-V':22,'Ctrl-R':18,'Ctrl-N':14,'Ctrl-P':16,'Ctrl-H':8,'Ctrl-L':12,Enter:13,Esc:27,Space:32,Backspace:127};

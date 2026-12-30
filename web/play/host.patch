@@ -162,10 +162,10 @@
 +++ b/src/terminal/builder.blood
 @@ -116,5 +116,5 @@
      label(mut g,2,1,board-4,"$state  /  ${t.provider}$actual",if ready { MINT } else { ROSE },PANEL)
-     let previous = if t.builder.previous > 0 { "    p Previous plan #${t.builder.previous}" } else { "" }
+     let previous = if t.builder.viewing != 0 { "   p older   P newer" } else if !t.builder.past.is_empty() { "   p Previous plan" } else { "" }
 -    let status = if t.chat { "Chat #${t.id}   /   Braki verifies before approval" } else if new { "Private ACP session   /   No buffer attached" }
 +    let status = if t.chat { "Chat #${t.id}   /   Braki verifies before approval" } else if new { "Simulated provider   /   Sample plan only" }
-         else { "Turn ${t.builder.turn}   /   Draft #${t.id}$previous" }
+         else { "Chat #${chat_id(t)} / Turn ${t.builder.turn} / Draft #${plan_id(t)}$previous" }
      if switching { label(mut g,2,2,board-4,"Next send to $next   /   $status",GOLD,PANEL) }
 @@ -148,5 +148,5 @@
      if reading(d) { draw_reader(mut g,d); return }

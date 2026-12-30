@@ -112,21 +112,22 @@ Press Ctrl+C in the waiting bridge terminal to end the connection.
 
 **From any ACP chat**, press Esc then **Space wf** (`:workflow`) to turn on [workflow-first chat](docs/builder.md#workflow-first-chat). Send a task with Enter in Normal mode. Watch the graph form, review approvals, then press **i** after the run to continue in the same conversation. Follow-ups can get a direct answer or a new plan. **Space wf** again returns to ordinary chat.
 
-**To design a draft separately**, press **Space wb** or type `:builder`. From the full agent workspace (`Space af`), press `b`. Choose an installed ACP provider. Ask a question or describe a workflow, then press Enter. Tab inserts an example.
+**To design a draft separately**, press **Space wb** or type `:builder`. From the full agent workspace (`Space af`), press `b`. Choose an installed ACP provider. Ask a question or describe a workflow. Tab inserts an example. Press **Esc** then **Enter** to send, just as in the side pane.
 
 > Check the diff, run tests and a Codex review in parallel, then summarize.
 
-The workflow is on the left and the designer chat is on the right. Press **Ctrl-H** for the graph, **Ctrl-L** for chat or **Ctrl-G** to zoom the conversation. Below 106 columns the graph stacks above the input. You can write a follow-up while steps arrive. Enter during generation keeps your message for you to send when ready.
+The workflow is on the left and the designer chat is on the right. Press **Ctrl-H** for the graph, **Ctrl-L** for chat or **Ctrl-G** to zoom the conversation. Below 106 columns the graph stacks above the input. You can write a follow-up while steps arrive. In Insert mode, Enter adds a line. Sending during generation keeps your draft until the designer finishes.
 
 If the designer produces an invalid step or graph, Neoblood shows the error in chat and can ask the same designer for one correction. This extra turn can be billable. A rejected preview disappears. Press **Ctrl-H** then **p** to reopen the previous checked plan.
 
 | Key | In the [workflow builder](docs/diagrams/builder.braki.svg) |
 | --- | --- |
-| Enter / Ctrl-O | Send the prompt / insert a new line in Insert mode |
+| Enter | Add a line in Insert mode or send in Normal mode |
 | Esc / Ctrl-H | Switch to Vim Normal mode / focus graph review |
 | Up / `i` | Read chat history from the first input line / resume typing |
 | `/` / `@` | Insert an advertised skill / a file path without its contents |
-| Space aj, Space am, Space ae | In Normal mode, change the next designer, model or effort |
+| Space aj | Switch conversations. Type `builder` to find workflow chats |
+| `:designer`, Space am, Space ae | Change the next designer, model or effort |
 | `:designer`, `:model`, `:effort`, `:harnesses` | Open settings from the prompt in Normal mode |
 | `m`, `f`, `v` | From graph review, choose the designer model, designer effort or a workflow agent setting |
 | Ctrl-X in `v` | Refresh Cursor Unified models from `grok models`. The first lookup is automatic |
@@ -135,12 +136,12 @@ If the designer produces an invalid step or graph, Neoblood shows the error in c
 | Enter / Ctrl-A in `v` | Insert a requirement for one step / every step using that provider |
 | `c` / PgUp, PgDn | Toggle the conversation from review / scroll it |
 | `h j k l` / Enter | Move through the graph / read the full checked step, model settings and prompt |
-| `i` / `p` | Reply or retry / revisit the previous checked plan |
+| `i` / `p` / `P` | Reply or retry / view an older plan / return to a newer plan |
 | `r` / `x` | Request a run of this checked draft / cancel generation or an attached run |
 | `e` / `w` | Open an unsaved copy / run the saved workflow open in the editor |
-| `n` / Esc | From review, cycle through tasks and earlier drafts / return to the editor |
+| `n` / Esc | From review, cycle through workspace tasks, with one entry per builder chat / return to the editor |
 
-The designer can ask for clarification without replacing your plan. Each turn sends the request, up to eight recent exchanges, the last checked graph and installed workflow model choices to a fresh private ACP session. Your current buffer stays private. Conversations and earlier drafts stay in the editor workspace. Use `e` then `:w` to keep a copy across restarts.
+The designer can ask for clarification without replacing your plan. Each turn sends the request, up to eight recent exchanges, the last checked graph and installed workflow model choices to a fresh private ACP session. Your current buffer stays private. Use `:chats builder` to find a conversation by its first prompt. Worktree history keeps the conversation and plan context across restarts. Use `e` then `:w` to keep a runnable file.
 
 The designer and the agents that carry out each step can use different tools and models. See [model setup, local verification and the ACP response format](docs/builder.md). Braki checks the plan without running it, including the five-stage, four-branch graph limits and the selected harnesses. Agent calls can be billable. Review the run and each step before approving with `y` then Enter, or press `d` to deny. After the run finishes or stops, press **i** to refine the original draft. To run manual changes instead, save the file, press `Space af` and then `w`.
 
@@ -575,7 +576,7 @@ The browser considers up to 256 recent files per source pattern, shows up to 512
 
 ### Send code to a chat
 
-`Space aj` lists live chats, drafts, and stopped conversations marked **reopen**. Select a stopped chat to edit its draft beside the original transcript. Just opening it does not start a provider. Type `new` and press `Enter` to choose a provider for a separate draft.
+`Space aj` lists live chats, workflow builders, drafts, and stopped conversations marked **reopen**. Select a stopped chat to edit its draft beside the original transcript. Just opening it does not start a provider. Type `new` and press `Enter` to choose a provider for a separate draft.
 
 On the next send or request for provider controls, Neoblood tries to [load the previous session](https://agentclientprotocol.com/protocol/session-setup) if the client advertised `loadSession`. If loading fails, the draft stays local and you can retry in a new session. A client without session loading starts fresh. Earlier messages stay visible locally and are never resent as a prompt.
 
