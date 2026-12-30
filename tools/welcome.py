@@ -165,6 +165,9 @@ with session(100, 24, quit_keys=b":q!\r", **win) as fd:
     splash = wait_for(fd, b"\x1b\\\x1b8")
     assert sixel + b"900;300#" in splash and b"\x1b_G" not in splash
     os.write(fd, b"t")
+    lesson = wait_for(fd, b"\x1b\\\x1b8")
+    assert b"MOVE AND STRIKE" in lesson and sixel + b"380;380#" in lesson
+    os.write(fd, b" ")
     board_packet = wait_for(fd, b"\x1b\\\x1b8")
     assert sixel + b"600;360#" in board_packet and b"\x1b_G" not in board_packet
     os.write(fd, b"?")
@@ -204,6 +207,10 @@ for motion in ("0", "1"):
     with session(100, 24, quit_keys=b":q!\r", NEOBLOOD_MOTION=motion) as fd:
         wait_for(fd, b"Tutor")
         os.write(fd, b"t")
+        portrait = entry_frame(fd, b"MOVE AND STRIKE")
+        assert len(portrait) == 1 and portrait[0]["i"] != "2200"
+        assert not list(frames(read(fd, .35)))
+        os.write(fd, b" ")
         board = entry_frame(fd, b"Vesper Bat")
         assert board and board[0]["i"] == "2200"
         assert len(board) == 1 and board[0]["c"] == "60" and board[0]["r"] == "18"

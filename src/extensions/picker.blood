@@ -49,7 +49,7 @@ pub fn filter_picker(mut p: Picker) {
     p.index = 0
     // A fuzzy hit in an absolute parent path can match every checkout.
     // Preserve stable order within exact, visible and path-only matches.
-    let rank = !p.query.is_empty() && (tree_picker(p) || p.mode == "ACP PROVIDERS" || p.mode == "HISTORY")
+    let rank = !p.query.is_empty() && (tree_picker(p) || p.mode == "ACP PROVIDERS" || p.mode == "HISTORY" || p.mode == "ALL CHATS")
     let visible: Vec<u64> = []
     let paths: Vec<u64> = []
     for i in 0..p.rows.len() {
@@ -61,8 +61,7 @@ pub fn filter_picker(mut p: Picker) {
             else if matches_query(row.key,p.query) || (row.title != row.path && matches_query(row.title,p.query)) {
                 visible.push(i)
             } else if matches_query(row.path,p.query) || matches_query(row.detail,p.query) { paths.push(i) }
-        } else if matches_query(row.title,p.query) || matches_query(row.detail,p.query) || matches_query(row.key,p.query) ||
-            (p.mode == "ALL CHATS" && matches_query(row.path,p.query)) { p.matches.push(i) }
+        } else if matches_query(row.title,p.query) || matches_query(row.detail,p.query) || matches_query(row.key,p.query) { p.matches.push(i) }
     }
     for i in visible { p.matches.push(i) }
     for i in paths { p.matches.push(i) }
@@ -187,4 +186,12 @@ test "exact agent and worktree names precede incidental path matches" {
     p.query.clear()
     filter_picker(mut p)
     assert p.matches[0] == 0
+}
+
+test "global chat search prefers a visible branch over a shared parent path" {
+    let p = Picker {mode:"ALL CHATS",query:"back"}
+    p.rows.push(.{title:"probe / main",path:"/tmp/back/repo/main"})
+    p.rows.push(.{title:"probe / feature/back",path:"/tmp/back/repo/side"})
+    filter_picker(mut p)
+    assert p.matches.len() == 2 && p.matches[0] == 1 && p.matches[1] == 0
 }

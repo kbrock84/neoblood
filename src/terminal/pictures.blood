@@ -63,8 +63,13 @@ pub fn placement(page: Page, e: Editor, w: u64, h: u64) -> Placement {
         return .{ art: .Mark, x: (w-rows*6)/2, y: (h-rows-7)/2, w: rows*6, h: rows }
     }
     if page == .Edit && e.tutorial {
+        if e.hunt.game.level != 0 {
+            if !e.hunt.game.briefing { return .{} }
+            let portrait = floor_portrait(w,h)
+            if portrait.w > 0 { portrait.tone = (100*e.hunt.game.level).to_u32() }
+            return portrait
+        }
         let box = hunt_box(w,h)
-        if e.hunt.game.level != 0 { return .{} }
         box.tone = (100*e.hunt.level + e.hunt.hits + if cleared(e.hunt) { 50u64 } else { 0u64 }).to_u32()
         return box
     }

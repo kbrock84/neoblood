@@ -72,6 +72,7 @@ pub struct Dungeon {
     started: u64 = 0
     deadline: u64 = 0
     paused: bool = false
+    briefing: bool = false
     guide: u64 = 0
     choice: u64 = 0
 }

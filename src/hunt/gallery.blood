@@ -64,7 +64,17 @@ priv fn target(d: Dungeon,kind: str) -> u64 {
 
 pub fn hunt_command(mut d: Dungeon,cmd: str) -> bool {
     let s = d.state
-    if s.life == 0 || d.paused { return false }
+    if s.life == 0 { return false }
+    // Difficulty is a setting. Let a player choose the pace before the first beat.
+    if cmd.starts_with(":set difficulty=") {
+        if cmd == ":set difficulty=story" { d.difficulty = "story" }
+        else if cmd == ":set difficulty=normal" { d.difficulty = "normal" }
+        else if cmd == ":set difficulty=nightmare" { d.difficulty = "nightmare" }
+        else { d.message = "Choose story, normal or nightmare."; return true }
+        d.message = "Difficulty   ${d.difficulty}"
+        return true
+    }
+    if d.briefing || d.paused { return false }
     if agent_command(mut d,cmd) { return true }
     if cmd == ":1" || cmd == ":4" {
         take_turn(mut d,if cmd == ":1" { VERSE } else { HOME },"blink")
@@ -81,12 +91,6 @@ pub fn hunt_command(mut d: Dungeon,cmd: str) -> bool {
             return true
         }
         take_turn(mut d,s.hero,kind,p)
-    } else if cmd.starts_with(":set difficulty=") {
-        if cmd == ":set difficulty=story" { d.difficulty = "story" }
-        else if cmd == ":set difficulty=normal" { d.difficulty = "normal" }
-        else if cmd == ":set difficulty=nightmare" { d.difficulty = "nightmare" }
-        else { d.message = "Choose story, normal or nightmare."; return true }
-        d.message = "Difficulty   ${d.difficulty}"
     } else { return false }
     true
 }

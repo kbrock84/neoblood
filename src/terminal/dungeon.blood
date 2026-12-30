@@ -226,6 +226,7 @@ pub fn dungeon_view(mut g: terminal.Grid,d: Dungeon,layer: Pictures,display: Dis
     terminal.clear(mut g)
     terminal.hide_cursor(mut g)
     fill(mut g,0,0,w,h,PANEL)
+    if d.briefing { floor_card(mut g,d,layer,display); return }
     if d.help { field_help(mut g,d); return }
     if d.atlas {
         let x = (w-if w >= 68 { WIDTH*2 } else { WIDTH })/2
@@ -269,9 +270,9 @@ pub fn dungeon_view(mut g: terminal.Grid,d: Dungeon,layer: Pictures,display: Dis
         }
     }
     fill(mut g,0,h-2,w,1,LINE)
-    let span = if w >= 72 { w-25 } else { w-1 }
+    let span = if w >= 72 { w-28 } else { w-1 }
     label(mut g,1,h-2,span,cue(d),if danger || s.life == 0 { ROSE } else { GOLD },LINE)
-    if w >= 72 { label(mut g,w-23,h-2,23,"m map   ? help   q exit",TEXT,LINE) }
+    if w >= 72 { label(mut g,w-26,h-2,26,"L lesson  m map  ?  q exit",TEXT,LINE) }
     let tip = if s.life == 0 { "Floor ${d.depth}   /   ${s.time} turns on this floor" }
         else if d.paused { "Clock stopped   q exit" }
         else if d.aim != 0 { "d cut   c blink   y yank +2 mana" }

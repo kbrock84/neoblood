@@ -1,0 +1,105 @@
+namespace neoblood
+
+// Lessons follow depth. The monster and its OpenCode spell can change
+// independently once the campaign gives way to the endless hunt.
+priv struct FloorLesson {
+    title: str
+    keys: Vec<str>
+    effects: Vec<str>
+    opening: str
+}
+
+priv fn floor_lesson(depth: u64) -> FloorLesson {
+    match depth {
+        1 => .{title:"MOVE AND STRIKE",keys:["h j k l","5l","x"],
+            effects:["Left, down, up, right","Run five tiles right","Strike a nearby foe"],
+            opening:"5l then x to slay the bat"},
+        2 => .{title:"WORD MOTIONS",keys:["w","e","b"],
+            effects:["Next word","End of word","Back to word start"],
+            opening:"fW breaks the seal. Try w e b."},
+        3 => .{title:"FIND A MARK",keys:["fA","FA","; ,"],
+            effects:["Find A to the right","Find A to the left","Repeat or reverse"],
+            opening:"fA lands on the gold seal"},
+        4 => .{title:"CUT A ROW",keys:["dd","j k","m"],
+            effects:["Cut across your row","Change rows","Map the next target"],
+            opening:"dd cuts the seal on your row"},
+        5 => .{title:"SEARCH PORTALS",keys:["/hex Enter","n","N"],
+            effects:["Warp to a hex portal","Next portal","Previous portal"],
+            opening:"/hex Enter then n to gold H"},
+        6 => .{title:"VISUAL LINES",keys:["V","j k","d"],
+            effects:["Select your row","Extend down or up","Cut selected rows"],
+            opening:"Vjd cuts this row and the next"},
+        7 => .{title:"SPLIT AND SWAP",keys:["Ctrl-W v","Ctrl-W w","Ctrl-W h/l"],
+            effects:["Raise a twin","Swap positions","Swap left or right"],
+            opening:"Raise then swap to a gold seal"},
+        8 => .{title:"REWIND",keys:["u","a3","a6"],
+            effects:["Undo one beat once","GPT blocks two hits","Break all seals + hit"],
+            opening:"Try l then u. One rewind only!"},
+        _ => .{title:"ENDLESS HUNT",keys:["m","a","vly"],
+            effects:["Find the next target","Choose an ally","Yank ink for mana"],
+            opening:"Guardian kills heal one life"}
+    }
+}
+
+pub fn floor_portrait(w: u64,h: u64) -> Placement {
+    let box = hunt_box(w,h)
+    if box.w > 0 { box.x = (w-box.w-std.num.min(w-box.w-4,46u64)-2)/2 }
+    box
+}
+
+pub fn floor_card(mut g: terminal.Grid,d: Dungeon,layer: Pictures,display: Display) {
+    let w = g.cols
+    let h = g.rows
+    let box = floor_portrait(w,h)
+    let portrait = box.w > 0 && display != .Plain
+    if portrait { hunt_portrait(mut g,layer,display,box) }
+    let x = if portrait { box.x+box.w+2 } else { (w-std.num.min(w-2,46u64))/2 }
+    let width = std.num.min(46u64,w-x-1)
+    let roomy = h >= 15
+    let gap = if roomy { 1u64 } else { 0u64 }
+    let step = if h >= 20 { 2u64 } else { 1u64 }
+    let y = (h-6-3*gap-2*step)/2
+    let s = d.state
+    let page = floor_lesson(d.depth)
+    fill(mut g,0,0,w,1,LINE)
+    let title = "FLOOR ${d.depth} ${d.difficulty}"
+    let heading = if title.len() <= w-18 { title } else { "F${d.depth} ${d.difficulty}" }
+    label(mut g,0,0,10,"BLOOD HUNT",BASE,CRIMSON)
+    label(mut g,11,0,w-18,heading,TEXT,LINE)
+    label(mut g,w-6,0,6,"PAUSED",GOLD,LINE)
+    label(mut g,x,y,width,"${d.name}   HP ${s.hp}   SEALS ${shields(s)}",TEXT,PANEL)
+    label(mut g,x,y+1+gap,width,"LESSON   /   ${page.title}",ROSE,PANEL)
+    let top = y+2+2*gap
+    for i in 0..3u64 {
+        let row = top+i*step
+        fill(mut g,x,row,12,1,LINE)
+        label(mut g,x+1,row,10,page.keys[i],MINT,LINE)
+        label(mut g,x+13,row,width-13,page.effects[i],TEXT,PANEL)
+    }
+    let end = top+2*step+gap+1
+    let tip = if d.depth == 8 && !d.rewind { "Rewind spent this floor" }
+        else if s.time == 0 { page.opening.clone() }
+        else { "m shows the next target" }
+    let goal = if s.hp == 0 { "Find > and press Enter to descend" }
+        else if shields(s) > 0 { "Break seals, slay M, Enter on >" }
+        else { "Slay M, then press Enter on >" }
+    let patch = if s.patched { "Spent this floor" } else { patch_name(d.level) }
+    label(mut g,x,end,width,tip,GOLD,PANEL)
+    label(mut g,x,end+1,width,goal,TEXT,PANEL)
+    label(mut g,x,end+2,width,"a6 OpenCode   $patch",MINT,PANEL)
+    fill(mut g,0,h-1,w,1,LINE)
+    label(mut g,x,h-1,14,if s.time == 0 { " Space begin  " } else { " Space resume " },BASE,CRIMSON)
+    label(mut g,x+16,h-1,width-16,"L lesson   q exit",TEXT,LINE)
+}
+
+test "the lesson for every guardian fits a 36 by 10 terminal" {
+    assert floor_lesson(9).opening == "Guardian kills heal one life"
+    let names = ["h j k l","w","fA","dd","/hex Enter","V","Ctrl-W v","u","m"]
+    for i in 0..names.len() {
+        let page = floor_lesson(i+1)
+        assert page.keys.len() == 3 && page.effects.len() == 3 && page.keys[0] == names[i]
+        for k in page.keys { assert k.len() <= 10 }
+        for effect in page.effects { assert effect.len() <= 21 }
+        assert page.title.len()+13 <= 34 && page.opening.len() <= 34
+    }
+}

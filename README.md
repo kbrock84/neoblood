@@ -58,7 +58,7 @@ Use **Space ag** to follow a chat across workspaces or **Space aw** to move it a
 
 ## Blood Hunt
 
-Press `t` on the welcome screen, `Space t` from a buffer or run `:Tutor`. In Blood Hunt the monsters move on a clock. Press `P` to pause or `?` for a guide you can page through with `h` and `l`. Follow the mint glow with `w` and `e` across INK. Type `fx` to jump to the little x, then `x` to kill the bat. Pack a flask with `f+`, move down with `4j`, then use `f>` and Enter to descend. Press `p` to drink when wounded.
+Press `t` on the welcome screen, `Space t` from a buffer or run `:Tutor`. Each floor opens on a paused lesson. Read the moves and press `Space` to begin. Use `L` to revisit the lesson. Monsters move on a clock. Press `P` to pause or `?` for a guide you can page through with `h` and `l`. Follow the mint glow with `w` and `e` across INK. Type `fx` to jump to the little x, then `x` to kill the bat. Pack a flask with `f+`, move down with `4j`, then use `f>` and Enter to descend. Press `p` to drink when wounded.
 
 ![The first floor of a Blood Hunt run with a full map](docs/dungeon.png)
 

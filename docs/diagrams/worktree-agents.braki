@@ -1,5 +1,5 @@
 diagram[Neoblood   /   Assign an agent](down dark)
-chats = [Space ag | Select an open chat](round red 232x74)
+chats = [Space ag | Rank branch before path](round red 232x74)
 choose = [Space aw | Choose a worktree](round red 232x74)
 agent = [ACP request | Suggest a known path](round purple 232x74)
 confirm = [Review destination | Cancel by default](round red 232x74)
