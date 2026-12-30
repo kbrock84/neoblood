@@ -76,12 +76,15 @@ import extensions
 from extensions import expect, repo, send, tm
 
 
-def check(root):
+def setup(root):
     cfg = root / ".config/neoblood"
     cfg.mkdir(parents=True)
     cmd = [sys.executable, str(Path(__file__).resolve())]
     (cfg / "tools.json").write_text(json.dumps({"agents": {n: cmd + [n] for n in ("driver", "helper", "offline")}}))
     (root / "note.txt").write_text("private buffer\n")
+
+
+def check(root):
     tm("new-session", "-d", "-x", "138", "-y", "34",
        f"HOME={quote(str(root))} {quote(str(repo / 'neoblood'))} note.txt; echo CLOSED; sleep 4")
     try:
@@ -172,6 +175,8 @@ def check(root):
         expect("BRAKI  /  BUILDER", "Waiting", "echo ignored")
         send("x")
         expect("cancelled", absent="Start project workflow")
+        send("C-h", ":qa!", "Enter")
+        expect("CLOSED")
     finally:
         tm("kill-server")
 
@@ -199,13 +204,20 @@ def queue_limit(root):
         expect("8 / 8", "plan kept")
         send("Space", "af")
         expect("Start project workflow", "Retained plan")
+        # Let Neoblood finish saving sessions before removing the test HOME.
+        send("e")
+        expect("private buffer", "NORMAL")
+        send(":qa!", "Enter")
+        expect("CLOSED")
     finally:
         tm("kill-server")
 
 
-with TemporaryDirectory(prefix="nb-chat-workflow-") as tmp:
-    extensions.root = Path(tmp)
-    os.environ["BRAKI_HOME"] = str(extensions.root / "catalog")
-    check(extensions.root)
-    queue_limit(extensions.root)
-    print("Chat toggle, streaming, real run, follow-up, delegation and ordinary ACP passed.")
+# A normal exit persists chats. A fresh HOME keeps the queue test empty.
+for scenario in (check, queue_limit):
+    with TemporaryDirectory(prefix="nb-chat-workflow-") as tmp:
+        extensions.root = Path(tmp)
+        os.environ["BRAKI_HOME"] = str(extensions.root / "catalog")
+        setup(extensions.root)
+        scenario(extensions.root)
+print("Chat toggle, streaming, real run, follow-up, delegation and ordinary ACP passed.")

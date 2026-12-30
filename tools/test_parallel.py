@@ -10,7 +10,7 @@ repo = Path(__file__).resolve().parents[1]
 
 
 def tm(*args):
-    return check_output(["tmux", "-S", str(tmp / "sock"), "-f", "/dev/null", *args],
+    return check_output(["tmux", "-S", str(socket), "-f", "/dev/null", *args],
                         cwd=tmp, text=True, timeout=5)
 
 
@@ -249,20 +249,11 @@ fi
 
 with TemporaryDirectory(prefix="nb-agents-") as folder:
     tmp = Path(folder)
-    try:
-        studio_workflow()
-    finally:
-        tm("kill-server")
-    try:
-        saved_workflow()
-    finally:
-        tm("kill-server")
-    try:
-        editable_workflow()
-    finally:
-        tm("kill-server")
-    try:
-        run()
-    finally:
-        tm("kill-server")
+    # A stopped tmux server can still be unlinking its socket.
+    for scenario in (studio_workflow, saved_workflow, editable_workflow, run):
+        socket = tmp / scenario.__name__
+        try:
+            scenario()
+        finally:
+            tm("kill-server")
 print("Parallel workspace checks passed")
