@@ -1,5 +1,9 @@
 """Drive the terminal without any GitHub or ACP accounts or edits."""
+import hashlib
 import json
+import os
+import sqlite3
+import subprocess
 from pathlib import Path
 from shlex import quote
 import sys
@@ -11,6 +15,9 @@ from peer import read, reply, update
 
 
 def github(args, root):
+    assert os.environ["GH_PROMPT_DISABLED"] == "1"
+    assert os.environ["GH_HOST"] == "github.com"
+    assert os.environ["GH_PAGER"] == "cat"
     assert args[:1] == ["api"] or args == ["repo", "view", "--json", "nameWithOwner"]
     if args[0] == "repo":
         return {"nameWithOwner": "Example/Test"}
@@ -19,6 +26,10 @@ def github(args, root):
               changed_files=2, head=dict(sha="b"*40), base=dict(sha="a"*40))
     if endpoint == "pulls/42":
         assert len(args) == 2
+        if (root / "stale").exists():
+            if (root / "started").exists():
+                pr["head"]["sha"] = "d" * 40
+            (root / "started").touch()
         return pr
     assert args[1:-1] == ["--method", "GET", "--paginate", "--slurp"]
     first = dict(id=1, user=dict(login="one"), created_at="2026-01-01")
@@ -40,6 +51,8 @@ def github(args, root):
 def braki(args):
     assert args == ["review", "-", "--json", "--no-open"]
     assert "+hello()" in sys.stdin.read()
+    if (Path(sys.argv[2]) / "bad-map").exists():
+        return dict(version=1, files=[dict(path="wrong")], symbols=[], links=[])
     return dict(version=1, files=[dict(path="ui/a.blood"), dict(path="core/b.blood")],
                 symbols=[], limited=False, links=[dict(file=0, to=1, name="hello", side="RIGHT", line=1, target=1)])
 
@@ -66,20 +79,60 @@ def provider(root):
     reply(id=msg["id"], result={"stopReason": "end_turn"})
 
 
+def native(root, op, **query):
+    env = dict(os.environ, HOME=str(root), NEOBLOOD_PYTHON="/missing")
+    request = dict(id=1, op=":pr", arg=op, rev=0, at=0, source=json.dumps(query), path="")
+    with subprocess.Popen([repo / "neoblood", "--adapter-job"], cwd=root,
+                          stdin=-1, stdout=-1, env=env, text=True) as process:
+        process.stdin.write(json.dumps(request) + "\n")
+        process.stdin.flush()
+        frames = [json.loads(line) for line in process.stdout]
+        assert frames and (process.wait(timeout=5) == 0) == (frames[-1]["tag"] == "done"), frames
+        return frames
+
+
+def check_legacy(root):
+    db = root / ".local/share/neoblood/reviews"
+    db.mkdir(mode=0o700, parents=True)
+    comment = dict(key="discussion-1", title="@one  /  discussion", body="First question", path="",
+                   line=0, side="RIGHT", outdated=False, when="2026-01-01", previous="")
+    digest = hashlib.sha256(json.dumps(comment, sort_keys=True).encode()).hexdigest()
+    old = dict(key="old", title="You  /  local draft", body="Saved earlier", path="", side="RIGHT", line=0)
+    with sqlite3.connect(db / "notes.db") as conn:
+        conn.execute("CREATE TABLE hidden (pr, id, PRIMARY KEY(pr,id))")
+        conn.execute("CREATE TABLE drafts (pr, head, note)")
+        conn.execute("INSERT INTO hidden VALUES (?,?)", ("example/test#42", digest))
+        conn.execute("INSERT INTO drafts VALUES (?,?,?)", ("example/test#42", "b"*40, json.dumps(old)))
+    (root / "bad-map").touch()
+    frames = native(root, "load", body="#42")
+    (root / "bad-map").unlink()
+    rows = [json.loads(f["before"]) for f in frames if f["tag"] == "pr_item"]
+    assert any(c["kind"] == "Drafts" and c["body"] == "Saved earlier" for c in rows), frames
+    assert any(c["kind"] == "Hidden" and c["key"] == digest for c in rows), frames
+    assert not any(c["links"] for c in rows if c["kind"] == "Map")
+    assert frames[-2]["text"] == "Graph does not match the patch"
+    (root / "stale").touch()
+    frames = native(root, "load", body="example/test#42")
+    assert len(frames) == 1 and "PR changed while reading" in frames[0]["text"], frames
+    (root / "stale").unlink()
+    with sqlite3.connect(db / "notes.db") as conn:
+        conn.execute("DELETE FROM hidden")
+        conn.execute("DELETE FROM drafts")
+
+
 def exercise(root):
     editor.root = root
     cfg = root / ".config/neoblood"
     cfg.mkdir(parents=True)
     tool = [sys.executable, str(Path(__file__).resolve())]
-    (cfg / "tools.json").write_text(json.dumps({"agents": {"codex": tool + ["peer", str(root)]}}))
-    for name in ("gh", "braki"):
-        script = root / name
-        script.write_text("#!/bin/sh\nexec " + " ".join(map(quote, [*tool, name, str(root)])) + ' "$@"\n')
-        script.chmod(0o755)
+    commands = {name: tool + [name, str(root)] for name in ("gh", "braki")}
+    (cfg / "tools.json").write_text(json.dumps({
+        "commands": commands, "agents": {"codex": tool + ["peer", str(root)]}}))
+    check_legacy(root)
     original = root / "note"
     original.write_text("unrelated local changes\n")
     tm("new-session", "-d", "-x", "116", "-y", "34",
-       f"export HOME={quote(str(root))} PATH={quote(str(root))}:$PATH; "
+       f"export HOME={quote(str(root))} NEOBLOOD_PYTHON=/missing; "
        f"{quote(str(repo / 'neoblood'))} note; echo CLOSED; sleep 3")
     try:
         expect("NORMAL")

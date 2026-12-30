@@ -1,0 +1,145 @@
+namespace neoblood
+
+// Braki computes evidence only. Confirm the complete path list and every
+// endpoint before attaching any links to a card.
+priv fn attach_graph(mut files:Vec<ReviewCard>,raw:str) -> str {
+    let unavailable="Graph unavailable / update Braki"
+    let graph=std.json.decode_value_bytes(raw,32) ?? return unavailable
+    if (attr(graph,"version").as_u64() ?? 0)!=1 {return unavailable}
+    let paths=elements(attr(graph,"files"))
+    let mismatch="Graph does not match the patch"
+    if paths.len()!=files.len() {return mismatch}
+    for i in 0..files.len() {if string_field(paths[i],"path")!=files[i].path {return mismatch}}
+    let links=elements(attr(graph,"links"))
+    let symbols=elements(attr(graph,"symbols"))
+    for edge in links {
+        if (attr(edge,"file").as_u64() ?? files.len())>=files.len() ||
+           (attr(edge,"to").as_u64() ?? files.len())>=files.len() {return mismatch}
+        let side=string_field(edge,"side")
+        if (side!="LEFT" && side!="RIGHT") || (attr(edge,"line").as_u64() ?? 0)==0 ||
+           (attr(edge,"target").as_u64() ?? 0)==0 {return mismatch}
+    }
+    for s in symbols {
+        let i=attr(s,"file").as_u64() ?? continue
+        if i>=files.len() || files[i].body.len()>6400 {continue}
+        let line=attr(s,"line").as_u64() ?? 0
+        let side=provider_label(string_field(s,"side"))
+        let name=provider_label(string_field(s,"name"))
+        files[i].body.push("$side L$line  $name\n")
+    }
+    for edge in links {
+        let i=attr(edge,"file").as_u64() ?? continue
+        let j=attr(edge,"to").as_u64() ?? continue
+        let line=attr(edge,"line").as_u64() ?? continue
+        let target=attr(edge,"target").as_u64() ?? continue
+        let side=string_field(edge,"side")
+        let name=provider_label(string_field(edge,"name"))
+        let from=files[i].path.clone()
+        let to=files[j].path.clone()
+        if files[i].links.len()<128 {files[i].links.push(.{path:to,line:target,side:side.clone(),label:"uses $name",origin:line})}
+        if files[j].links.len()<128 {files[j].links.push(.{path:from,line,side,label:"used by $name",origin:target})}
+    }
+    if attr(graph,"limited").as_bool() ?? false {"Braki / partial"} else {"Braki  ${links.len()} possible links"}
+}
+
+priv fn graph_evidence(job:Job,mut files:Vec<ReviewCard>) -> str needs {std.sys.Host,JobInput} fails {JobError} {
+    let patch=std.bytes.Bytes.new()
+    for f in files {
+        let path=f.path
+        if patch.len()+f.patch.len()+path.len()*4+45>8388608 {return "Map unavailable / empty or over 8 MiB"}
+        patch.push_str("diff --git a/$path b/$path\n--- a/$path\n+++ b/$path\n${f.patch}\n")
+    }
+    if files.is_empty() {return "Map unavailable / empty or over 8 MiB"}
+    let args=configured_tool(job,"braki",["braki"])?
+    for arg in ["review","-","--json","--no-open"] {args.push(arg.clone())}
+    let raw=tool(args,".",patch.to_str() ?? "",12,false,.None,true,false,16777216) catch {
+        JobError {message} => {
+            if message=="Cancelled" {fail JobError {message}}
+            if message=="Timed out" {return "Map timed out / update Braki"}
+            if message.starts_with("Not installed") {return "Map unavailable / make with-braki"}
+            return "Map unavailable / check Braki or patch"
+        }
+    }
+    attach_graph(mut files,raw)
+}
+
+priv struct Area {
+    name:str, files:Vec<u64> = [], outgoing:Vec<str> = [], added:u64=0, removed:u64=0
+}
+
+priv fn area_name(path:str) -> str {
+    let name=std.path.parent(path) ?? "."
+    if name.is_empty() {"."} else {name}
+}
+
+priv fn areas(files:Vec<ReviewCard>,mut out:Vec<ReviewCard>) {
+    let ids=Map.new<str,u64>()
+    let groups:Vec<Area> = []
+    for i in 0..files.len() {
+        let f=files[i]
+        let name=area_name(f.path)
+        let a=ids.get(name) ?? groups.len()
+        if a==groups.len() {
+            ids.insert(name.clone(),a)
+            groups.push(.{name:name.clone()})
+        }
+        groups[a].files.push(i)
+        groups[a].added+=f.added
+        groups[a].removed+=f.removed
+        for h in f.links {
+            if h.label.starts_with("uses ") && groups[a].outgoing.len()<32 {
+                let other=area_name(h.path)
+                if other!=name && !groups[a].outgoing.contains(other) {groups[a].outgoing.push(other.clone())}
+            }
+        }
+    }
+    for g in mut groups {
+        g.files.sort_by(|x,y| {
+            let a=files[x].added+files[x].removed
+            let b=files[y].added+files[y].removed
+            if a==b {.Equal} else if a>b {.Less} else {.Greater}
+        })
+        g.outgoing.sort_by(|a,b| std.text.cmp(a,b))
+        let title=if g.name=="." {"Repository root"} else {g.name.clone()}
+        let start=0u64
+        while start<g.files.len() {
+            let end=std.num.min(start+64,g.files.len())
+            let c=ReviewCard {kind:"Areas",key:g.name.clone(),title:title.clone(),added:g.added,removed:g.removed,
+                detail:"${start+1}–$end of ${g.files.len()} files"}
+            if !g.outgoing.is_empty() {c.body="Possible dependencies  →  ${std.text.join(g.outgoing,", ")}\n"}
+            for j in start..end {
+                let f=files[g.files[j]]
+                let label="+${f.added} -${f.removed}"
+                c.body.push("$label   ${f.path}\n")
+                c.links.push(.{path:f.path.clone(),line:0,side:"RIGHT",label,origin:0})
+            }
+            out.push(move c)
+            start=end
+        }
+    }
+}
+
+pub fn change_map(job:Job,mut files:Vec<ReviewCard>,mut cards:Vec<ReviewCard>) -> str needs {std.sys.Host,JobInput} fails {JobError} {
+    let status=graph_evidence(job,mut files)?
+    areas(files,mut cards)
+    for f in mut files {
+        if !f.links.is_empty() {f.body="${f.links.len()} possible links\n${f.body}"}
+        if f.patch.is_empty() {f.body="Patch unavailable / binary or omitted"}
+        else {
+            if !f.body.is_empty() {f.body.push("\n")}
+            let n=0u64
+            for line in clean_text(f.patch,4000).split("\n") {
+                if n==12 {break}
+                f.body.push(clean_text(line,180))
+                f.body.push("\n")
+                n+=1
+            }
+            if f.patch.len()>360000 || json_str(std.json.encode(f)).len()>510000 {
+                f.patch.clear()
+                f.oversized=true
+            }
+        }
+        cards.push(f.clone())
+    }
+    status
+}
