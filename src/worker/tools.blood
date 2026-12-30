@@ -6,10 +6,24 @@ pub fn configured_tool(job: Job,name: str,defaults: Vec<str>) -> Vec<str> needs 
     setting_args(tool_setting(job.settings,"commands",name)?,"commands.$name",defaults)?
 }
 
+// The official Go distribution may be installed outside the editor's PATH.
+// gopls also runs go when it loads a workspace. Limit this fallback to Go jobs.
+pub fn go_path(path: str) -> str needs {std.sys.Fs} {
+    let bin = "/usr/local/go/bin"
+    if !find_client(path,"go").is_empty() || !regular("$bin/go",true) { return path.clone() }
+    if path.is_empty() { bin.clone() } else { "$path:$bin" }
+}
+
 // Keep fixed arguments ahead of the dynamic ones, including when a package
 // manager needs a small environment prefix for this invocation.
 pub fn tool_args(job: Job,args: Vec<str>,at: u64 = 0) -> Vec<str> needs {std.sys.Fs} fails {JobError} {
     let spec = configured_tool(job,args[at],[args[at].clone()])?
+    if args[at] == "go" {
+        let path = if spec[0] == "go" { go_path(job.path) } else { job.path.clone() }
+        let exe = find_client(path,spec[0])
+        if exe.is_empty() { fail JobError {message:"Go command missing / install Go or set commands.go in ~/.config/neoblood/tools.json"} }
+        spec[0] = move exe
+    }
     let argv: Vec<str> = []
     for i in 0..at { argv.push(args[i].clone()) }
     for a in spec { argv.push(a.clone()) }

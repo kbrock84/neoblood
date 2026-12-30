@@ -15,6 +15,7 @@ priv fn describe(job: Job,label: str,source: str,exe: str,path: str,script: str 
 pub fn inspect_tools(job: Job,path: str) needs {std.sys.Host} fails {JobError} {
     if !job.settings.problem.is_empty() { fail JobError {message:job.settings.problem.clone()} }
     post(job.id,"tool","Workspace",0,"active",inspector_path(job.settings.cwd))
+    let go_search = go_path(job.path)
     for name in ["finder","search","diff","braki","git","gh","cloud.codex","cloud.claude","cloud.grok","make","npm","go","gem","curl","tar"] {
         let entry = tool_setting(job.settings,"commands",name)?
         let defaults: Vec<str> = match name {
@@ -26,7 +27,7 @@ pub fn inspect_tools(job: Job,path: str) needs {std.sys.Host} fails {JobError} {
         }
         let args = setting_args(entry,"commands.$name",defaults)?
         if args.is_empty() { continue }
-        describe(job,"commands.$name",entry.source,args[0],job.path)
+        describe(job,"commands.$name",entry.source,args[0],if name == "go" && args[0] == "go" { go_search } else { job.path })
     }
     let providers = clients(job)?
     for name in tool_keys(job.settings,"agents",["opencode","codex","claude","cursor","grok"]) {
