@@ -61,29 +61,29 @@ pub fn drop_plan(mut d: Desk,i: u64) {
 pub fn advance_chat_plan(mut d: Desk,mut e: Editor) -> bool needs {Adapter} {
     let i = d.selected
     if !d.full || i >= d.tasks.len() || !d.tasks[i].flow.planning || d.tasks[i].state != "ready" { return false }
-    let source = std.mem.take(mut d.tasks[i].graph)
-    d.tasks[i].flow.planning = false
+    let source = d.tasks[i].graph.clone()
+    if source.is_empty() { drop_plan(mut d,i); return true }
     let parent = d.tasks[i].id
-    clear_candidate(mut d.tasks[i])
+    let id = d.next
     e.note.clear()
-    if !source.is_empty() {
-        let id = d.next
-        launch(mut d,mut e,":run-draft","Chat $parent",source)
-        if id != d.next {
-            d.tasks[d.selected].builder.previous = parent
-            for t in mut d.tasks {
-                if t.id != parent { continue }
-                t.flow.run = id
-                t.flow.status = "pending"
-                feed_log(mut t.feed,"+ Braki / run #$id / Space af to inspect")
-                break
-            }
-            return true
-        }
-        feed_log(mut d.tasks[d.selected].feed,"! Run did not start / ${e.note}")
+    launch(mut d,mut e,":run-draft","Chat $parent",source)
+    if id == d.next {
+        // Keep the checked source until the runner actually owns it.
+        feed_log(mut d.tasks[d.selected].feed,"! ${e.note} / plan kept / Space af to retry")
+        d.full = false
+        d.composing = true
+        return true
     }
-    d.full = false
-    d.composing = true
+    d.tasks[d.selected].builder.previous = parent
+    for t in mut d.tasks {
+        if t.id != parent { continue }
+        clear_candidate(mut t)
+        t.flow.planning = false
+        t.flow.run = id
+        t.flow.status = "pending"
+        feed_log(mut t.feed,"+ Braki / run #$id / Space af to inspect")
+        break
+    }
     true
 }
 

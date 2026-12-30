@@ -130,10 +130,9 @@ priv fn conversation(mut c: Acp,mut proc: std.sys.IoChild,job: Job,req: Request,
             c.calls.clear()
             let labels = ""
             for item in files { labels = "$labels  @${item.name}" }
-            if !c.inspecting { post(c.id,"prompt","> $prompt$labels") }
             if c.chat && !c.context && !mode.is_empty() {
                 c.designing = true
-                chat_plan(mut c,mut proc,job,mode,prompt,files) catch {
+                chat_plan(mut c,mut proc,job,mode,prompt,files,labels) catch {
                     JobError {message} => {
                         if message == "Cancelled" || message == "Peer disconnected" { fail JobError {message} }
                         post(c.id,"discard",message)
@@ -143,6 +142,7 @@ priv fn conversation(mut c: Acp,mut proc: std.sys.IoChild,job: Job,req: Request,
                 c.draft = WorkflowDraft {}
                 planned = true
             } else {
+                if !c.inspecting { post(c.id,"prompt","> $prompt$labels") }
                 if planned {
                     prompt = "Workflow mode is off. Answer normally, without workflow JSON Lines.\n\n$prompt"
                     planned = false

@@ -80,9 +80,11 @@ priv fn customize(mut r: Registry, data: str) -> bool {
     let group_bound = false
     let preview_bound = false
     let agy_bound = false
+    let workflow_bound = false
     for n in 0..settings.bindings.len() {
         let item = settings.bindings[n]
         if item.command == ":toolgroup" { group_bound = true }
+        if item.command == ":workflow" { workflow_bound = true }
         if item.command == ":chat agy" { agy_bound = true }
         if item.command == ":preview" { preview_bound = true }
         for prior in 0..n {
@@ -103,6 +105,7 @@ priv fn customize(mut r: Registry, data: str) -> bool {
     r.custom_keys = !settings.bindings.is_empty()
     // Never let a new default disable an existing user keymap.
     if !group_bound { yield_binding(mut r,":toolgroup","av") }
+    if !workflow_bound { yield_binding(mut r,":workflow","wf") }
     if !agy_bound { yield_binding(mut r,":chat agy","aG") }
     if !preview_bound { yield_binding(mut r,":preview","fp") }
     validate(r)
@@ -190,13 +193,14 @@ test "Gemini respects existing chat and user keys" {
     }
 }
 
-test "the new tool group shortcut yields to earlier user extensions" {
-    for keys in ["av","avx"] {
+test "new chat shortcuts yield to earlier user extensions" {
+    for keys in ["av","avx","wf","wfx"] {
         let r = defaults()
         assert customize(mut r,"{\"bindings\":[{\"command\":\":files\",\"keys\":\"u\"}],\"extensions\":[{\"name\":\"review\",\"title\":\"Show report\",\"keys\":\"$keys\"}]}")
         assert r.custom_keys
         for a in r.actions {
-            if a.command == ":toolgroup" { assert a.keys.is_empty() }
+            if a.command == ":toolgroup" { assert a.keys.is_empty() == keys.starts_with("av") }
+            if a.command == ":workflow" { assert a.keys.is_empty() == keys.starts_with("wf") }
             if a.command == ":files" { assert a.keys == "u" }
             if a.command == ":extension review" { assert a.keys == keys }
         }

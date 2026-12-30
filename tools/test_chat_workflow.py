@@ -19,6 +19,8 @@ def peer(name):
                               params=dict(sessionId=name, update=update))), flush=True)
 
     req = json.loads(input())
+    if name == "offline":
+        return
     reply(protocolVersion=1, agentCapabilities={})
     req = json.loads(input())
     reply(sessionId=name)
@@ -30,6 +32,8 @@ def peer(name):
             assert "Workflow-first chat" not in text and text.endswith("Plan a safe check")
             assert "chat secret" not in text and "driver" not in text
             emit(stage=1, id="helper", name="Helper step", tool="run", text="echo child")
+        elif turn == 0 and text.endswith("crowded"):
+            emit(stage=1, id="saved", name="Retained plan", tool="run", text="echo saved")
         elif turn == 0 and text.endswith("draft task"):
             assert "Build a complete workflow" in text
             emit(stage=1, id="hold", name="Waiting", tool="run", text="echo ignored")
@@ -55,6 +59,8 @@ def peer(name):
             assert "Validation failed" in text
             emit(delegate="unknown", text="Plan a safe check")
         elif turn == 7:
+            emit(delegate="offline", text="Plan while offline")
+        elif turn == 8:
             assert "Workflow mode is off" in text
             emit(message="back to ordinary")
         else:
@@ -74,7 +80,7 @@ def check(root):
     cfg = root / ".config/neoblood"
     cfg.mkdir(parents=True)
     cmd = [sys.executable, str(Path(__file__).resolve())]
-    (cfg / "tools.json").write_text(json.dumps({"agents": {n: cmd + [n] for n in ("driver", "helper")}}))
+    (cfg / "tools.json").write_text(json.dumps({"agents": {n: cmd + [n] for n in ("driver", "helper", "offline")}}))
     (root / "note.txt").write_text("private buffer\n")
     tm("new-session", "-d", "-x", "138", "-y", "34",
        f"HOME={quote(str(root))} {quote(str(repo / 'neoblood'))} note.txt; echo CLOSED; sleep 4")
@@ -90,8 +96,14 @@ def check(root):
         expect("ordinary reply", "ready")
         send("Space", "wf")
         expect("WORKFLOW", "driver")
+        catalog = root / "catalog/models.json"
+        catalog.parent.mkdir(exist_ok=True)
+        catalog.write_text("invalid")
         send("i", "first task", "Escape")
         expect("NORMAL")
+        send("Enter")
+        expect("braki harnesses", "ready", "first task")
+        catalog.unlink()
         send("Enter")
         expect("BRAKI  /  BUILDER", "My step", "echo finished", absent="Start project workflow")
         send("Escape")
@@ -128,6 +140,12 @@ def check(root):
         expect("NORMAL")
         send("Enter")
         expect("listed delegate", "ready", absent="Start project workflow")
+        send("i", "try offline", "Escape")
+        expect("NORMAL")
+        send("Enter")
+        expect("Send this workflow brief", "Plan while offline")
+        send("y")
+        expect("Designer offline", "Peer disconnected", "ready")
         send(":workflow off", "Enter")
         expect("Workflow off", absent="WORKFLOW")
         send("i", "last", "Escape")
@@ -158,8 +176,36 @@ def check(root):
         tm("kill-server")
 
 
+def queue_limit(root):
+    tm("new-session", "-d", "-x", "138", "-y", "34",
+       f"HOME={quote(str(root))} {quote(str(repo / 'neoblood'))} note.txt; echo CLOSED; sleep 4")
+    try:
+        expect("private buffer")
+        for n in range(1, 9):
+            send(":chat driver", "Enter")
+            expect(f"{n} / {n}", "ACP driver  /  ready")
+        send("C-l", "crowded", "Escape")
+        expect("NORMAL", "crowded")
+        send("Space", "wf")
+        expect("WORKFLOW")
+        send("Enter")
+        expect("Task queue full", "plan kept")
+        send("C-h", ":next", "Enter")
+        expect("1 / 8")
+        send(":cancel", "Enter")
+        expect("cancelled")
+        for _ in range(7):
+            send(":next", "Enter")
+        expect("8 / 8", "plan kept")
+        send("Space", "af")
+        expect("Start project workflow", "Retained plan")
+    finally:
+        tm("kill-server")
+
+
 with TemporaryDirectory(prefix="nb-chat-workflow-") as tmp:
     extensions.root = Path(tmp)
     os.environ["BRAKI_HOME"] = str(extensions.root / "catalog")
     check(extensions.root)
+    queue_limit(extensions.root)
     print("Chat toggle, streaming, real run, follow-up, delegation and ordinary ACP passed.")

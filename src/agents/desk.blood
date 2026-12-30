@@ -167,6 +167,7 @@ priv fn event(mut d: Desk, r: Reply) {
     for i in 0..d.tasks.len() {
         if d.tasks[i].id != r.id || d.tasks[i].done { continue }
         if (d.tasks[i].title == ":builder" || d.tasks[i].flow.planning) && (r.tag == "step" || r.tag == "discard" || r.tag == "repair" || r.tag == "draft" || r.tag == "message" || r.tag == "settings") {
+            if r.tag == "discard" && d.tasks[i].flow.planning { restore_prompt(mut d.tasks[i]) }
             build_event(mut d.tasks[i],r)
             return
         }
