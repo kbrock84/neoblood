@@ -105,10 +105,68 @@ with session(NEOBLOOD_MOTION="0") as fd:
     assert [rgb for _, rgb in frames(data)] == [images[-1][1]], "reduced motion must show the final mark"
 
 
-with session(80, 24, NEOBLOOD_GRAPHICS="0") as fd:
+def expand_runs(data):
+    # The terminal encoder may use CSI REP for contiguous stencil strokes.
+    return re.sub(rb"([ -~])\x1b\[(\d+)b", lambda m: m[1] * (1 + int(m[2])), data)
+
+
+def ascii_only(data):
+    assert data.isascii() and b"\x1b_G" not in data and b"\x1bP" not in data, data[:120]
+
+
+# The large mark keeps both lobes and the eight-cell bar of the B visible.
+for cols, rows in [(110, 18), (130, 32), (180, 42)]:
+    with session(cols, rows, NEOBLOOD_GRAPHICS="0", NEOBLOOD_MOTION="0") as fd:
+        data = wait_for(fd, b"Browse files")
+        ascii_only(data)
+        mark = expand_runs(data)
+        assert b"%%%%%%%%" in mark and b"##########" in mark and b"Key guide" in mark
+
+with session(72, 15, NEOBLOOD_GRAPHICS="0", NEOBLOOD_MOTION="0") as fd:
+    mark = expand_runs(wait_for(fd, b"Browse files"))
+    ascii_only(mark)
+    assert b"%%%%%%" in mark and mark.count(b"#######") >= 2
+
+# No pixel protocol or half blocks, including while probing an unknown terminal.
+with session(80, 24, TERM="xterm-256color", TERM_PROGRAM="") as fd:
     data = wait_for(fd, b"Key guide")
-    assert b"_G" not in data and "▀".encode() in data
-    assert "▀".encode() in read(fd, 0.75), "missing half-block animation"
+    scratch = read(fd, .45)
+    drips = read(fd, 4.35)
+    ascii_only(data + scratch + drips)
+    assert b"######" in expand_runs(data) and b"=" in scratch
+    assert b"=" not in drips, "scratch continued into the slow drip phase"
+    assert b"|" in drips and b"o" in drips, "missing falling beads"
+    assert not read(fd, .2), "ASCII mark must stop drawing when settled"
+
+
+for options in (dict(NO_COLOR="1"), dict(TMUX="/tmp/tmux-test,1,0"), dict(NEOBLOOD_GRAPHICS="0")):
+    with session(80, 24, NEOBLOOD_MOTION="0", **options) as fd:
+        data = wait_for(fd, b"Key guide")
+        ascii_only(data)
+        assert b"######" in expand_runs(data) and b"...-==//" in data
+        assert not read(fd, .25), "still mark should need only one paint"
+
+
+with session(80, 24, NEOBLOOD_GRAPHICS="0", quit_keys=b":q!\r") as fd:
+    ascii_only(wait_for(fd, b"Key guide"))
+    resize(fd, 40, 13)
+    ascii_only(wait_for(fd, b"|\\| |_"))
+    resize(fd, 36, 10)
+    data = wait_for(fd, b"Key guide")
+    ascii_only(data)
+    assert b"//  N E O" in data and b"New scratch" in data
+    os.write(fd, b"n")
+    wait_for(fd, b"Scratch only")
+    assert not read(fd, .35), "ASCII animation continued in editor"
+
+
+with session(100, 24, NEOBLOOD_MOTION="0") as fd:
+    wait_for(fd, b"\x1b8")
+    resize(fd, 40, 13)
+    data = wait_for(fd, b"a=d,d=I")
+    assert b"|\\| |_" in data and b"f=24," not in data
+    resize(fd, 100, 24)
+    wait_for(fd, b"f=24,")
 
 
 # Captured from Windows Terminal over WSL. Resolve both queries even when
@@ -187,6 +245,16 @@ with session(100, 24, quit_keys=b":q!\r", **win) as fd:
     assert sixel + b"900;540#" in wait_for(fd, b"\x1b\\\x1b8")
     resize(fd, 50, 15)
     assert sixel not in read(fd, .24)
+
+# An oversized raster must fall back once. A stale SIXEL placement used to
+# invalidate every text frame and spin after the second cut completed.
+with session(130, 31, TERM="xterm-256color", TERM_PROGRAM="",
+             NEOBLOOD_GRAPHICS="sixel", RENDER_CELL="64x128") as fd:
+    data = wait_for(fd, b"Browse files") + read(fd, .25)
+    ascii_only(data)
+    assert data.count(b"Browse files") <= 2, "SIXEL fallback kept repainting the menu"
+    assert b"######" in expand_runs(data)
+
 
 with session(100, 24, NEOBLOOD_GRAPHICS="sixel", RENDER_CELL="10x20", **win) as fd:
     data = wait_for(fd, b"\x1b\\\x1b8")
