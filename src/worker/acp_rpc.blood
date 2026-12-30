@@ -19,6 +19,13 @@ pub fn acp_notice(mut c: Acp,msg: std.json.Value,prompting: bool) needs {std.sys
     }
     if string_field(params,"sessionId") != c.sid { return }
     if options { refresh_options(mut c,update); return }
+    if c.designing {
+        let content = attr(update,"content")
+        if prompting && kind == "agent_message_chunk" && string_field(content,"type") == "text" {
+            design_feed(mut c.draft,c.id,string_field(content,"text"))?
+        }
+        return
+    }
     if kind == "agent_message_chunk" {
         let part = attr(update,"content")
         if string_field(part,"type") != "text" { return }
@@ -67,7 +74,7 @@ priv fn reverse_call(mut c: Acp,mut proc: std.sys.IoChild,msg: std.json.Value,pr
     let path = string_field(p,"path")
     if valid && method == "session/request_permission" {
         acp_flush(mut c,true)?
-        answer_tool(mut c,mut proc,id,p,prompting)?
+        answer_tool(mut c,mut proc,id,p,prompting && !c.designing)?
     } else if valid && c.context && path == "${c.dir}/buffer.txt" && method == "fs/write_text_file" {
         stage_snapshot(c.dir,attr(p,"content").as_str() ?? fail JobError {message:"Missing snapshot"})?
         acp_write(mut proc,"\"id\":$id,\"result\":{}")?

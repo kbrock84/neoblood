@@ -58,7 +58,7 @@ priv fn handshake(mut c: Acp,mut proc: std.sys.IoChild,resume: str,model: str)
     let early = std.mem.take(mut c.early)
     for msg in early { acp_notice(mut c,msg,false)? }
     if !model.is_empty() { set_choice(mut c,mut proc,"model",model)? }
-    else if !c.chat {
+    else if !c.chat && !c.designing {
         for row in c.settings.options { if row.kind == "model" { post(c.id,"log",row.value) } }
     }
 }
@@ -190,7 +190,8 @@ priv fn agent_session(job: Job,req: Request,input: std.bytes.Bytes) -> str needs
         } else if !(std.sys.Fs.exists("$dir/.git") ?? false) { fail JobError {message:"Assigned worktree is no longer available"} }
         post(job.id,"log","/ Assigned worktree / $dir")
     }
-    let context = req.op != ":review" && text.starts_with("@buffer ")
+    let designing = req.op == ":builder" || req.op == ":builder-options"
+    let context = !designing && req.op != ":review" && text.starts_with("@buffer ")
     if context && assigned { fail JobError {message:"Snapshot commands require an isolated session"} }
     for client in available {
         if client.name != name { continue }
@@ -205,6 +206,12 @@ priv fn agent_session(job: Job,req: Request,input: std.bytes.Bytes) -> str needs
             if !assigned && client.preset { args.push("--trust") }
         }
         if context { stage_snapshot(dir,req.source)?; text = text[8..text.len()].clone() }
+        let draft = WorkflowDraft {}
+        let design = ""
+        if req.op == ":builder" {
+            draft.available = harnesses(job)?
+            design = design_prompt(mut draft,req,text)?
+        }
         let cmd = std.sys.command(args[0])
         for i in 1..args.len() { std.sys.arg(mut cmd,args[i]) }
         std.sys.in_dir(mut cmd,dir)
@@ -215,12 +222,63 @@ priv fn agent_session(job: Job,req: Request,input: std.bytes.Bytes) -> str needs
         cmd.env = .Some(env)
         let opts = std.sys.SpawnOptions {stdin:.Pipe,stdout:.Capture,stderr:.Null,own_group:false,reset_sigpipe:true}
         let proc = std.sys.spawn_io(cmd,opts) ?? fail JobError {message:"Not installed: $name"}
-        defer { std.sys.IoChild.abort(move proc) }
-        let c = Acp {id:job.id,name:name.clone(),dir:dir.clone(),context,project:assigned,chat,auto:req.auto_approve,controls:input.clone()}
+        let c = Acp {id:job.id,name:name.clone(),dir:dir.clone(),context,project:assigned,chat,designing,auto:req.auto_approve,controls:input.clone()}
         c.inspecting = req.op == ":review"
-        conversation(mut c,mut proc,req,text,model)?
+        if designing {
+            c.draft = move draft
+            let source = designer(mut c,mut proc,req,design) catch {
+                JobError {message} => { std.sys.IoChild.abort(move proc); fail JobError {message} }
+            }
+            std.sys.IoChild.abort(move proc)
+            if !source.is_empty() { verify_draft(job,source,false)? }
+        } else {
+            defer { std.sys.IoChild.abort(move proc) }
+            conversation(mut c,mut proc,req,text,model)?
+        }
         return move c.streaming
     }
     if name == "cursor" { fail JobError {message:"Cursor ACP unavailable / check agents.cursor in tools.json"} }
     fail JobError {message:"Not installed: $name / check agents in tools.json"}
+}
+
+priv fn designer_settings(c: Acp,config: BuilderConfig) -> (str,str) fails {JobError} {
+    let model = ""
+    let effort = ""
+    for item in c.settings.options {
+        if !item.active { continue }
+        if item.kind == "model" { model = item.value.clone() }
+        if item.kind == "effort" { effort = item.value.clone() }
+    }
+    if !config.model.is_empty() && config.model != model { fail JobError {message:"ACP did not confirm model / choose :model again"} }
+    if !config.effort.is_empty() && config.effort != effort { fail JobError {message:"ACP did not confirm effort / choose :effort again"} }
+    (model,effort)
+}
+
+priv fn designer(mut c: Acp,mut proc: std.sys.IoChild,req: Request,prompt: str)
+    -> str needs {std.sys.Host,JobInput} fails {JobError} {
+    handshake(mut c,mut proc,"","")?
+    for (kind,value) in [("model",req.builder.model.clone()),("effort",req.builder.effort.clone())] {
+        if value.is_empty() { continue }
+        let active = false
+        for item in c.settings.options {
+            if item.kind == kind && item.value == value { active = item.active; break }
+        } else {
+            let label = if kind == "model" { "Model" } else { "Effort" }
+            fail JobError {message:"$label unavailable / choose :$kind again"}
+        }
+        if !active { set_choice(mut c,mut proc,kind,value)? }
+    }
+    let (model,effort) = designer_settings(c,req.builder)?
+    if req.op == ":builder-options" {
+        for item in c.settings.options {
+            post(c.id,item.kind,item.title,if item.active { 1u64 } else { 0u64 },item.value)
+        }
+        return ""
+    }
+    post(c.id,"settings","",0,model,effort)
+    let params = prompt_packet(c,prompt,[])?
+    let result = acp_rpc(mut c,mut proc,"session/prompt",params)?
+    if string_field(result,"stopReason") != "end_turn" { fail JobError {message:"Turn incomplete / changes discarded"} }
+    let _ = designer_settings(c,req.builder)?
+    design_source(mut c.draft,c.id)?
 }

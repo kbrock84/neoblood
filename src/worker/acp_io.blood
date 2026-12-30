@@ -9,6 +9,8 @@ pub struct Acp {
     context: bool
     project: bool
     auto: bool
+    designing: bool = false
+    draft: WorkflowDraft = WorkflowDraft {}
     sid: str = ""
     seq: u64 = 0
     turn: u64 = 0

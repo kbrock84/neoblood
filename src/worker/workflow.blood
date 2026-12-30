@@ -1,0 +1,55 @@
+namespace neoblood
+
+pub fn workflow_op(op: str) -> bool {
+    op == ":plan" || op == ":flow" || op == ":parallel" || op == ":builder" ||
+        op == ":builder-options" || op == ":builder-harnesses" || op == ":run-draft"
+}
+
+pub fn workflow_tool(job: Job,args: Vec<str>) -> Vec<str> needs {std.sys.Fs} fails {JobError} {
+    let argv = configured_tool(job,"braki",["braki"])?
+    for arg in args { argv.push(arg.clone()) }
+    argv
+}
+
+pub fn run_workflow(job: Job,req: Request) needs {std.sys.Host,JobInput} fails {JobError} {
+    if req.op == ":builder" || req.op == ":builder-options" {
+        run_agent(job,req,std.bytes.Bytes.new())?
+        return
+    }
+    if req.op == ":builder-harnesses" {
+        for item in workflow_choices(harnesses(job)?) { post(job.id,"harness",item) }
+        return
+    }
+    if req.op == ":run-draft" { verify_draft(job,req.source,true)?; return }
+    if req.op == ":flow" || (req.op == ":parallel" && req.arg.is_empty()) { viewport_workflow(job,req)?; return }
+    let file = if req.arg.is_empty() { "${job.root}/workflows/deliver.braki" } else { req.arg.clone() }
+    let graph = std.sys.Fs.resolve(file) ?? ""
+    if !graph.ends_with(".braki") || (std.sys.Fs.stat(graph) ?? fail JobError {message:"Missing graph"}).kind != .File {
+        fail JobError {message:"Expected a .braki file"}
+    }
+    if req.op == ":plan" {
+        let result = tool(workflow_tool(job,["run",graph.clone(),"--plan","--agent","gpt"])?, ".")?
+        for line in result.split("\n") { post(job.id,"log",line) }
+        post(job.id,"log","Quick runner / TUI approval covers the whole run.")
+    } else { follow_workflow(job,graph,".",[],false)? }
+}
+
+// Planning never grants permission. Recheck this exact copy before attaching
+// a runner, even if the same draft passed when it was originally proposed.
+pub fn verify_draft(job: Job,source: str,run: bool) needs {std.sys.Host,JobInput} fails {JobError} {
+    if source.is_empty() || source.len() > 32768 { fail JobError {message:"Invalid draft size"} }
+    let folder = private_dir(std.sys.temp_dir(),"nb-builder")?
+    defer { std.sys.Fs.remove_tree(folder) ?? () }
+    let graph = "$folder/draft.braki"
+    std.sys.write_text(graph,source) ?? fail JobError {message:"Cannot stage draft"}
+    post(job.id,"log","Checking graph and harnesses with Braki")
+    let args = workflow_tool(job,["run",graph.clone(),"--plan","--verify"])?
+    let _ = tool(args,".") catch {
+        JobError {message} => {
+            if message == "Cancelled" { fail JobError {message} }
+            fail JobError {message:"Braki / $message"}
+        }
+    }
+    if run { follow_workflow(job,graph,".",[],false)? }
+    else { post(job.id,"draft","",0,source) }
+}

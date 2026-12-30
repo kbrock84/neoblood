@@ -1,0 +1,283 @@
+namespace neoblood
+
+@derive(std.Json)
+struct WorkflowStep { step: u64, label: str, what: str, edits: bool, text: str = "" }
+@derive(std.Json)
+struct WorkflowPlan { conditional: bool, edges: Vec<Vec<u64>>, steps: Vec<WorkflowStep> }
+
+pub fn workflow_provider(key: str) -> str {
+    if key == "runs a command" { return "local" }
+    if key == "gpt" { return "Codex" }
+    if key == "claude" { return "Claude" }
+    if key == "opencode" { return "OpenCode" }
+    if key == "grok" { return "Grok" }
+    ""
+}
+
+pub fn workflow_ascii(value: str) -> bool {
+    for c in value.chars() { if c < 32 || c > 126 { return false } }
+    !value.trim().is_empty()
+}
+
+// Project only the exact supported fork/join shape. Braki remains the
+// scheduler and each decision and result is keyed by its original step ID.
+priv fn workflow_board(plan: WorkflowPlan) -> Vec<RunNode> fails {JobError} {
+    let n = plan.steps.len()
+    if plan.conditional { fail JobError {message:"Use 1-20 unconditional steps"} }
+    let parents: Vec<u64> = []
+    for step in plan.steps { parents.push(0) }
+    for edge in plan.edges {
+        if edge.len() != 2 || edge[0] >= n || edge[1] >= n { fail JobError {message:"Unsupported graph edge"} }
+        parents[edge[1]] |= 1u64 << edge[0]
+    }
+    let rows: Vec<RunNode> = []
+    let prior = 0u64
+    let remaining = (1u64 << n)-1
+    for stage in 0..5 {
+        let group = 0u64
+        let width = 0u64
+        for step in plan.steps {
+            let i = step.step
+            if remaining & (1u64 << i) == 0 || parents[i] != prior { continue }
+            let name = step.label.clone()
+            let tool = workflow_provider(step.what)
+            if tool.is_empty() || (tool == "local" && step.edits) { fail JobError {message:"Unsupported workflow tool or edit scope"} }
+            if name.len() > 24 || !workflow_ascii(name) { fail JobError {message:"Use short printable ASCII labels"} }
+            rows.push(.{index:i,stage,name,tool})
+            group |= 1u64 << i
+            width += 1
+        }
+        if width == 0 || width > 4 || (width > 1 && prior != 0 && (prior & (prior-1)) != 0) { break }
+        remaining ^= group
+        if remaining == 0 { return rows }
+        prior = group
+    }
+    fail JobError {message:"Use up to five stages with up to four branches per fork and a single join"}
+}
+
+struct Relay {
+    repair: bool
+    demo: bool
+    editing: bool = false
+    steps: Vec<WorkflowStep> = []
+    question: u64 = 0
+    origin: u64 = 0
+    approved: u64 = 0
+    started: u64 = 0
+    finished: u64 = 0
+    worked: bool = false
+}
+
+priv fn receive_plan(mut r: Relay,id: u64,line: str) needs {std.sys.Stdio} fails {JobError} {
+    let plan = std.json.decode<WorkflowPlan>(line) ?? fail JobError {message:"Malformed Braki plan"}
+    if plan.steps.is_empty() || plan.steps.len() > 20 { fail JobError {message:"Use 1-20 steps"} }
+    for i in 0..plan.steps.len() {
+        for step in plan.steps {
+            if step.step == i { r.steps.push(step.clone()); r.editing = r.editing || step.edits; break }
+        } else { fail JobError {message:"Expected distinct Braki step IDs"} }
+    }
+    if r.repair {
+        if !plan.conditional || r.steps.len() != 9 { fail JobError {message:"Unexpected repair plan"} }
+        post(id,"log","/ PLAN    Inspect  >  Decide  >  Guard  >  Test")
+        post(id,"log","Only the temporary viewport project is changed.")
+    } else {
+        let view = workflow_board(plan)?
+        post(id,"graph",std.json.encode(view))
+    }
+}
+
+priv fn workflow_question(r: Relay,v: std.json.Value,i: u64) -> str fails {JobError} {
+    let kind = string_field(v,"kind")
+    if r.repair && r.question == 3 && i == 1 && r.finished == 1 && kind == "choice" && string_field(v,"question") == "Try the guard?" {
+        return "Try the guard and test the temporary copy?"
+    }
+    if kind != "permission" { fail JobError {message:"Unexpected Braki decision"} }
+    if r.question == 1 && attr(v,"step").is_null() {
+        if r.repair { return "Start repair.braki in a temporary project?" }
+        if r.demo { return "Run grep, wc, sed and Blood checks on a temporary demo copy?" }
+        if r.editing { return "Start project workflow in a separate Git worktree at HEAD? Agents can request edits. Each step needs approval." }
+        return "Start project workflow? Each command and agent needs approval."
+    }
+    if i >= r.steps.len() || r.question == 1 || (r.started & (1u64 << i)) != 0 { fail JobError {message:"Unknown question target"} }
+    let s = r.steps[i]
+    if s.what == "runs a command" {
+        let command = string_field(v,"command")
+        if command.is_empty() { fail JobError {message:"Missing command"} }
+        if r.repair {
+            if i == 1 || i > 3 || r.question != i+2 || r.finished != (1u64 << i)-1 || command != s.text ||
+                !repair_command(i,command) {
+                fail JobError {message:"Unexpected repair command"}
+            }
+            return "Run once? $command"
+        }
+        let folder = if r.demo { "temp" } else if r.editing { "Git worktree" } else { "project" }
+        return "${s.label} / Run once in $folder? $command"
+    }
+    if r.repair || string_field(v,"agent") != s.what || (attr(v,"edits").as_bool() ?? !s.edits) != s.edits {
+        fail JobError {message:"Agent scope changed"}
+    }
+    let model = string_field(v,"model")
+    if model.is_empty() { model = "default" }
+    let effort = string_field(v,"effort")
+    if !effort.is_empty() { model.push(" / effort $effort") }
+    let scope = if s.edits { "can edit the Git worktree" } else { "read only" }
+    let prompt = string_field(v,"prompt")
+    if prompt.is_empty() { fail JobError {message:"Missing prompt"} }
+    "${s.label} / ${s.what}@$model / $scope. May send files (billable). Send once? $prompt"
+}
+
+priv fn finish_step(mut r: Relay,id: u64,i: u64,v: std.json.Value) needs {std.sys.Stdio} fails {JobError} {
+    let code = attr(v,"code")
+    let step = r.steps[i]
+    let local = step.what == "runs a command"
+    let answer = string_field(v,"answer")
+    if (r.started & (1u64 << i)) == 0 || (r.finished & (1u64 << i)) != 0 ||
+        (local && (code.as_u64() ?? 1) != 0) || (!local && !code.is_null()) || answer == "failed" || (r.repair && answer != "ok") {
+        fail JobError {message:"Braki command failed"}
+    }
+    let seconds = attr(v,"seconds").as_f64() ?? fail JobError {message:"Missing step time"}
+    if seconds < 0.0 || seconds > 1800.0 { fail JobError {message:"Invalid step time"} }
+    let ms = std.num.max(1u64,(seconds*1000.0+0.5).to_u64())
+    let result = string_field(v,"result")
+    let name = step.label.clone()
+    if (r.demo || r.repair) && name == "Verify" {
+        let words = result.split(" ")
+        if !words.contains("passed=2") || !words.contains("failed=0") { fail JobError {message:"Expected two passing tests"} }
+    }
+    r.finished |= 1u64 << i
+    let preview = clean_text(result,480)
+    if r.repair { post(id,"log","+ $name    $preview"); return }
+    let more = if result.len() > 480 { " ... [more in :log]" } else { "" }
+    post(id,"finished","+ $name  $preview$more",i,"$ms")
+    if result.len() > 480 {
+        let output = clean_text(result,8192)
+        let pos = preview.len()
+        while pos < output.len() {
+            let stop = std.num.min(pos+1800,output.len())
+            while stop < output.len() && output.byte(stop) & 192 == 128 { stop += 1 }
+            post(id,"log",output[pos..stop])
+            pos = stop
+        }
+    }
+    if result.len() > 8192 { post(id,"log","[Output clipped at 8192 characters / see Braki run notes]") }
+}
+
+priv fn relay_event(mut r: Relay,job: Job,mut child: std.sys.IoChild,v: std.json.Value) needs {std.sys.Host,JobInput} fails {JobError} {
+    let kind = string_field(v,"type")
+    let i = attr(v,"step").as_u64() ?? r.steps.len()
+    if kind == "question" {
+        r.question += 1
+        if (attr(v,"id").as_u64() ?? 0) != r.question { fail JobError {message:"Unexpected Braki decision"} }
+        let prompt = workflow_question(r,v,i)?
+        if !workflow_ascii(prompt) { fail JobError {message:"Request is not printable ASCII / refused"} }
+        if !r.repair && r.question > 1 { post(job.id,"waiting","waiting",i) }
+        let yes = confirm(job,prompt)?
+        let answer = if yes { "yes" } else { "no" }
+        write_protocol(mut child,"{\"id\":${r.question},\"answer\":\"$answer\"}\n")?
+        if !yes { fail JobError {message:"Declined"} }
+        if r.question > 1 { r.approved |= 1u64 << i }
+    } else if kind == "started" {
+        if i >= r.steps.len() || r.question == 0 || (r.started & (1u64 << i)) != 0 ||
+            ((!r.demo || r.steps[i].label == "Verify") && (r.approved & (1u64 << i)) == 0) {
+            fail JobError {message:"Unexpected or repeated step"}
+        }
+        r.started |= 1u64 << i
+        let now = std.perf.now_ns()
+        if r.origin == 0 { r.origin = now }
+        if !r.repair { post(job.id,"started","> ${r.steps[i].label}",i,"${(now-r.origin)/1000000}") }
+    } else if kind == "finished" {
+        if i >= r.steps.len() { fail JobError {message:"Unknown step"} }
+        finish_step(mut r,job.id,i,v)?
+    } else if r.repair && kind == "left" && i == 1 {
+        if r.question != 3 || r.finished != 1 || string_field(v,"answer") != "yes" { fail JobError {message:"Unexpected repair decision"} }
+        post(job.id,"log","Decision   /   yes")
+        r.finished |= 2
+    } else if kind == "ended" {
+        r.worked = attr(v,"worked").as_bool() ?? false
+    } else if kind == "failed" || kind == "rejected" {
+        let target = if i < r.steps.len() { r.steps[i].label.clone() } else { "decision" }
+        fail JobError {message:"Braki stopped / $target"}
+    }
+}
+
+// Braki emits retained-worktree locations on stderr. Only stdout's versioned
+// protocol may request approval or change run state.
+priv fn workflow_notes(id: u64,mut child: std.sys.IoChild,mut notes: std.bytes.Bytes,mut retained: str) -> bool needs {std.sys.Stdio} fails {JobError} {
+    let n = child.read_stderr_within(mut notes,100000) catch {
+        std.sys.IoError {kind,..} => {
+            if kind is .TimedOut { return false }
+            fail JobError {message:"Cannot read Braki diagnostics"}
+        }
+    }
+    loop {
+        let size = notes.len()
+        let note = wire_line(mut notes)?
+        if size == notes.len() { break }
+        if note.starts_with("working in a copy: ") { post(id,"log",note.trim()) }
+        if note.starts_with("changes are on the branch braki/") { retained = note.trim().clone() }
+    }
+    n == 0
+}
+
+pub fn follow_workflow(job: Job,graph: str,cwd: str,allow: Vec<str>,repair: bool) needs {std.sys.Host,JobInput} fails {JobError} {
+    let argv = workflow_tool(job,["run",graph.clone(),"--stdio"])?
+    let cmd = std.sys.command(argv[0])
+    for i in 1..argv.len() { std.sys.arg(mut cmd,argv[i]) }
+    for arg in allow { std.sys.arg(mut cmd,arg) }
+    std.sys.in_dir(mut cmd,cwd)
+    let opts = std.sys.SpawnOptions {stdin:.Pipe,stdout:.Capture,stderr:.Capture,own_group:false,reset_sigpipe:true}
+    let child = std.sys.spawn_io(cmd,opts) ?? fail JobError {message:"Not installed: ${argv[0]}"}
+    defer {
+        // EOF lets Braki cancel its own children before the job group exits.
+        child.close_stdin()
+        let _ = child.wait_within(300000000) ?? .None
+        std.sys.IoChild.abort(move child)
+    }
+    let r = Relay {repair,demo:!allow.is_empty()}
+    let bytes = std.bytes.Bytes.new()
+    let notes = std.bytes.Bytes.new()
+    let frame = 0u64
+    let scanned = 0u64
+    let stderr_done = false
+    let retained = ""
+    loop {
+        if JobInput.ready(0) != 0 { fail JobError {message:"Cancelled"} }
+        if !stderr_done { stderr_done = workflow_notes(job.id,mut child,mut notes,mut retained)? }
+        let line = wire_line(mut bytes,scanned)?
+        if line.is_empty() {
+            scanned = bytes.len()
+            let n = child.read_stdout_within(mut bytes,25000000) catch {
+                std.sys.IoError {kind,..} => {
+                    if kind is .TimedOut { continue }
+                    fail JobError {message:"Cannot read Braki events"}
+                }
+            }
+            if n == 0 { break }
+            continue
+        }
+        scanned = 0
+        let v = std.json.decode_value_bytes(line,64) ?? fail JobError {message:"Malformed Braki event"}
+        let kind = string_field(v,"type")
+        if frame == 0 {
+            if kind != "hello" || (attr(v,"version").as_u64() ?? 0) != 1 { fail JobError {message:"Install Braki with run --stdio v1"} }
+        } else if frame == 1 {
+            if kind != "plan" { fail JobError {message:"Missing Braki plan"} }
+            receive_plan(mut r,job.id,line)?
+        } else {
+            if r.worked { fail JobError {message:"Unexpected event after run ended"} }
+            relay_event(mut r,job,mut child,v)?
+        }
+        frame += 1
+    }
+    child.close_stdin()
+    let status = loop {
+        if JobInput.ready(0) != 0 { fail JobError {message:"Cancelled"} }
+        if !stderr_done { stderr_done = workflow_notes(job.id,mut child,mut notes,mut retained)? }
+        let code = child.wait_within(25000000) ?? fail JobError {message:"Braki wait failed"}
+        if code is .Some(exit) { break exit }
+    }
+    if !retained.is_empty() { post(job.id,"log",retained) }
+    if r.question == 0 { fail JobError {message:"Preflight failed / check Git HEAD, Braki and provider CLIs"} }
+    let expected = if r.repair { 15u64 } else { (1u64 << r.steps.len())-1 }
+    if !r.worked || r.finished != expected || status != (.Code {code:0}) || !bytes.is_empty() { fail JobError {message:"Run incomplete"} }
+}
