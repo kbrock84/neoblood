@@ -357,6 +357,19 @@ def sessions():
     assert len(files) == 2 and all(f.stat().st_mode & 0o077 == 0 for f in files)
     archives = {json.loads(f.read_text())["path"]: f.read_text() for f in files}
     assert "echo other" not in archives[str(b)] and "echo suggest" not in archives[str(a)]
+    # Entering the workspace from the splash shows the saved chat, without reconnecting it.
+    tm("new-session", "-d", "-c", str(b), "-x", "80", "-y", "24",
+       f"HOME={quote(str(home))} NEOBLOOD_HISTORY=1 {quote(str(repo/'neoblood'))}; echo CLOSED; sleep 5")
+    try:
+        expect("Agent workspace")
+        send("a")
+        expect("ACP probe", "Build a workflow", "Ctrl-L", absent="demo")
+        step("NORMAL", "Escape")
+        step("echo next", "C-l")
+        assert events.read_text().splitlines() == log
+        step("CLOSED", "C-h", ":qa", "Enter")
+    finally:
+        tm("kill-server")
     start()
     try:
         step("side tree", "Space", "pg")
