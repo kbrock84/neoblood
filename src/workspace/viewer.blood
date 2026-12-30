@@ -82,16 +82,29 @@ pub fn load_folder(mut v: Viewer, dir: str) needs { std.sys.Fs, Linux } {
 
 // Read once for the last selection in the batch. Derive source and hex
 // from the identical snapshot displayed by the renderer.
-pub fn preview(mut v: Viewer) needs { std.sys.Fs, Linux } {
+pub fn preview(mut v: Viewer,e: Editor,tabs: Vec<Editor>) needs { std.sys.Fs, Linux } {
     let path = selected(v)
-    preview_path(mut v,path)
+    preview_path(mut v,path,e,tabs,true)
 }
 
-pub fn preview_path(mut v: Viewer,name: str) needs { std.sys.Fs, Linux } {
+// Resolve open buffers before pinning the selected directory. The native
+// macOS host temporarily changes cwd while the parent is pinned.
+priv fn modified_media(name: str,format: str,e: Editor,tabs: Vec<Editor>) -> Option<str> needs {std.sys.Fs} {
+    if format != "md" && format != "svg" { return .None }
+    if e.dirty && same_file(e.file.path,name) { return .Some(e.doc.to_str()) }
+    for tab in tabs {
+        if tab.dirty && same_file(tab.file.path,name) { return .Some(tab.doc.to_str()) }
+    }
+    .None
+}
+
+pub fn preview_path(mut v: Viewer,name: str,e: Editor,tabs: Vec<Editor>,rich: bool) needs { std.sys.Fs, Linux } {
     v.media = Media {}
     v.preview.clear()
     v.skip = 0
     v.info = "Directory changed / refresh"
+    let format = if rich { media_format(name) } else { "" }
+    let modified = modified_media(name,format,e,tabs)
     let fd = pin_parent(name)
     if fd < 0 { return }
     defer { Linux.unpin(fd) }
@@ -104,8 +117,12 @@ pub fn preview_path(mut v: Viewer,name: str) needs { std.sys.Fs, Linux } {
         v.info = if st.kind == .Dir { "Directory" } else if st.kind == .Symlink { "Symlink / not followed" } else { "Special file" }
         return
     }
-    let format = media_format(name)
-    if !format.is_empty() {
+    if modified is .Some(text) {
+        if text.len() > MAX_FILE_BYTES { v.info = "Unsaved / preview exceeds 1 MiB"; return }
+        v.media = text_media(format,false)
+        v.media.unsaved = true
+        v.media.bytes.push_str(text)
+    } else if !format.is_empty() {
         v.media = media_snapshot(path,format)
     }
     let data = Vec.zeroed_u8(8192)
@@ -119,8 +136,8 @@ pub fn preview_path(mut v: Viewer,name: str) needs { std.sys.Fs, Linux } {
     if got < 0 { v.info = "Unreadable"; return }
     let perm = if st.mode & 0o222 == 0 { "read only" } else { "writable" }
     let size = if st.len > MAX_FILE_BYTES { "large" } else { "text" }
-    let len = st.len
-    v.info = "$size  /  $len B  /  $perm"
+    let len = if v.media.unsaved { v.media.bytes.len() } else { st.len }
+    v.info = if v.media.unsaved { "Unsaved buffer  /  $len B" } else { "$size  /  $len B  /  $perm" }
     let bytes = data.view_of()[0..got.to_u64()]
     if raster(v.media.format) {
         v.info = "${v.media.format}  /  $len B  /  read only"
@@ -128,7 +145,7 @@ pub fn preview_path(mut v: Viewer,name: str) needs { std.sys.Fs, Linux } {
         return
     }
     let text = std.text.from_utf8_slice(bytes) ?? "\x00"
-    if text == "\x00" && bytes.len == 8192 && st.len > bytes.len {
+    if text == "\x00" && bytes.len == 8192 && len > bytes.len {
         for tail in 1..4u64 {
             if bytes[bytes.len-tail] >= 192 {
                 text = std.text.from_utf8_slice(bytes[0..bytes.len-tail]) ?? "\x00"

@@ -77,16 +77,14 @@ pub fn open_in_directory(path: str,expected: str,preview: bool = true) -> FileBu
     }
     let format = if preview { media_format(path) } else { "" }
     let location = pinned(fd,path)
-    if raster(format) && (std.sys.Fs.exists(location) ?? false) {
+    if raster(format) {
         let media = media_snapshot(location,format)
         if media.format.is_empty() { fail FileError { message:"Expected a regular image up to 16 MiB (no symlinks)" } }
         let hex = std.text.join(hex_lines(media.bytes.view_of()),"\n")
         return .{path:path.clone(),directory:identity.clone(),baseline:move hex,media:move media}
     }
     let file = read_buffer(location)?
-    if !format.is_empty() {
-        file.media = Media {format:format.clone(),source:format == "md" || !file.exists,generation:std.perf.now_ns()}
-    }
+    file.media = text_media(format,format == "md" || !file.exists)
     file.path = path.clone()
     file.directory = identity.clone()
     file

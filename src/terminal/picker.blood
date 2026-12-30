@@ -35,6 +35,7 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
         else if mode == "ACP PROVIDERS" && is_control(p.after) { "Enter connect for choices   Esc close" }
         else if mode == "ACP PROVIDERS" { if w < 54 { "Enter chat   Esc close" } else { "Type to filter   Up/Down move   Enter chat   Esc close" } }
         else if mode == "ATTACH FILE" { "Enter attach snapshot    Esc keep typed text" }
+        else if wide && p.media.unsaved { "Unsaved buffer   Enter open   Ctrl-R preview / source   Ctrl-V split" }
         else if wide && !p.media.format.is_empty() { "Enter open   Ctrl-R preview / source   Ctrl-V split   Esc close" }
         else if project || mode == "BUFFERS" { "Enter open   Ctrl-V split   Ctrl-N/P move   Esc close" }
         else if mode == "SPACE" && total > rows { "Up/Down more   Enter select   Backspace undo   Esc close" }

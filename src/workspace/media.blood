@@ -7,6 +7,7 @@ pub struct Media {
     bytes: std.bytes.Bytes = std.bytes.Bytes.new()
     generation: u64 = 0
     source: bool = false
+    unsaved: bool = false
     first: u64 = 0
     limit: u64 = 0
 }
@@ -22,6 +23,11 @@ pub fn media_format(path: str) -> str {
 }
 
 pub fn raster(format: str) -> bool { format == "jpeg" || format == "png" }
+
+pub fn text_media(format: str,source: bool) -> Media {
+    if format != "md" && format != "svg" { return .{} }
+    .{format:format.clone(),source,generation:std.perf.now_ns()}
+}
 
 pub fn media_snapshot(path: str, format: str) -> Media needs { std.sys.Fs } {
     if format.is_empty() { return .{} }

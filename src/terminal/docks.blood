@@ -101,7 +101,9 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,layer: Pictu
     else if divided { draw_windows(mut g,ws,e) } else { paint(mut g,e,pixels) }
     if !ws.tabs.is_empty() && (!e.tutorial || divided) { draw_tabs(mut g,ws,e,divided) }
     if is_terminal(e) { shell_bar(mut g,e) }
-    if ws.picker.mode.is_empty() && layer.media.box.w > 0 {
+    if ws.picker.mode.is_empty() && layer.media.box.w > 0 && peer_preview(ws,e,w,h) {
+        paint_media(mut g,layer,ws.tabs[ws.win.peer].file.media,display)
+    } else if ws.picker.mode.is_empty() && layer.media.box.w > 0 {
         terminal.hide_cursor(mut g)
         paint_media(mut g,layer,e.file.media,display)
         let kind = if e.file.media.format == "md" { "MARKDOWN" } else { "IMAGE" }

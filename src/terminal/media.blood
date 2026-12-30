@@ -22,7 +22,7 @@ pub fn file_picker_area(w: u64,h: u64) -> Placement {
 
 // A preview takes exactly the visible document rectangle. Menus always
 // displace terminal images before a new selection is drawn.
-pub fn media_box(ws: Workspace,e: Editor,w: u64,h: u64) -> Placement {
+pub fn media_box(ws: Workspace,e: Editor,w: u64,h: u64,peer: bool) -> Placement {
     if w < 36 || h < 10 || ws.desk.full || ws.desk.pull.open || e.review.detail || ws.desk.diff.open { return .{} }
     if ws.viewer.open {
         let left = file_divider(ws.viewer,w)
@@ -34,12 +34,13 @@ pub fn media_box(ws: Workspace,e: Editor,w: u64,h: u64) -> Placement {
             previewing(ws.picker.media) { return file_picker_area(w,h) }
         return .{}
     }
-    if !previewing(e.file.media) || chat_zoomed(ws.desk) || e.sub.confirming { return .{} }
+    if (!peer && !previewing(e.file.media)) || chat_zoomed(ws.desk) || e.sub.confirming { return .{} }
     if divide_windows(ws,w,h) {
         let rows = split_rows(ws,h)
-        let a = pane_area(ws.win,w,rows,ws.win.lower)
-        let right = ws.win.lower && !ws.win.horizontal
-        let bottom = ws.win.lower && ws.win.horizontal
+        let lower = if peer { !ws.win.lower } else { ws.win.lower }
+        let a = pane_area(ws.win,w,rows,lower)
+        let right = lower && !ws.win.horizontal
+        let bottom = lower && ws.win.horizontal
         return .{x:if right { w-a.code } else { 0u64 },y:if bottom { h-2-a.body } else { 1+h-rows },w:a.code,h:a.body}
     }
     if ws.desk.show {
@@ -50,6 +51,19 @@ pub fn media_box(ws: Workspace,e: Editor,w: u64,h: u64) -> Placement {
     }
     let a = arrange(w,h,editor_view(e))
     .{y:1,w:a.code+a.rail,h:a.body}
+}
+
+// The raster presenter owns a single image. Keep it visible when a source
+// pane receives focus; if both panes want it, prioritize the focused one.
+pub fn peer_preview(ws: Workspace,e: Editor,w: u64,h: u64) -> bool {
+    !ws.viewer.open && ws.picker.mode.is_empty() && divide_windows(ws,w,h) && !ws.win.mirror &&
+        ws.win.peer < ws.tabs.len() && !previewing(e.file.media) && previewing(ws.tabs[ws.win.peer].file.media)
+}
+
+pub fn media_limit(mut m: Media,rows: u64,height: u64) {
+    let bottom = m.limit > 0 && m.first == m.limit
+    m.limit = rows-std.num.min(rows,height)
+    m.first = if bottom { m.limit } else { std.num.min(m.first,m.limit) }
 }
 
 priv fn preview_width(w: u64) -> u64 {
@@ -63,14 +77,14 @@ pub fn Pictures.media_frame(mut layer: Pictures,p: Placement,m: Media,e: Editor,
     let revision = if editor { e.doc.rev() } else { 0u64 }
     if layer.media.box == p && layer.media.generation == m.generation && layer.media.revision == revision { return false }
     layer.media = MediaFrame {box:p,generation:m.generation,revision}
-    layer.place = Placement {}
-    layer.canvas.animate = false
     if m.format == "md" {
         let text = if editor { e.doc.to_str() } else { m.bytes.to_str() ?? "" }
         if text.is_empty() && m.bytes.view_of().len > 0 { layer.media.error = "Invalid Markdown / switch to source" }
         else { layer.media.rows = document_rows(text,preview_width(p.w),method) }
         return true
     }
+    layer.place = Placement {}
+    layer.canvas.animate = false
     let width = p.w*p.cell.w
     let height = p.h*p.cell.h
     let scale = (width*height).to_f64().sqrt()/2048.0

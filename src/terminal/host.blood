@@ -118,7 +118,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
         if poll_shells(mut ws,mut e) { dirty = true }
         ws.win.dock_below = w < 94
         if !ws.desk.show { ws.win.dock = false }
-        if ws.refresh { preview(mut ws.viewer); ws.refresh = false }
+        if ws.refresh { preview(mut ws.viewer,e,ws.tabs); ws.refresh = false }
         if (probing || querying) && std.perf.now_ns() > probe_until {
             probing = false
             querying = false
@@ -154,7 +154,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
         }
         let pixels = display == .Pixels
         let overlay = ws.desk.pull.open || e.review.detail || ws.desk.diff.open || (e.hunt.game.level != 0 && (e.hunt.game.help || e.hunt.game.atlas || ws.split)) || ws.desk.show || ws.viewer.open || !ws.picker.mode.is_empty() || divide_windows(ws,w.to_u64(),h.to_u64())
-        if page == .Edit && w >= 88 && ws.picker.mode == "FIND FILES" && (dirty || resized) { finder_preview(mut ws.picker) }
+        if page == .Edit && w >= 88 && ws.picker.mode == "FIND FILES" && (dirty || resized) { finder_preview(mut ws.picker,e,ws.tabs) }
         let box = placement(page,e,w.to_u64(),h.to_u64())
         let art = if !overlay && (pixels || (display == .Cells && (box.art == .Mark || box.art == .Hunt))) { box } else { Placement {} }
         if pixels && !ws.desk.pull.open && !e.review.detail && !ws.desk.diff.open && ws.picker.mode.is_empty() && !ws.viewer.open && ws.desk.show {
@@ -164,15 +164,23 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
         if pixels && ws.desk.pull.open && ws.picker.mode.is_empty() {
             art=pull_picture(ws.desk.pull,w.to_u64(),h.to_u64())
         }
-        if page == .Edit {
-            let area = media_box(ws,e,w.to_u64(),h.to_u64())
-            if area.w > 0 { art = area; art.art = .Preview }
+        let peer = peer_preview(ws,e,ws.cols,ws.rows)
+        let area = if page == .Edit { media_box(ws,e,ws.cols,ws.rows,peer) } else { Placement {} }
+        if area.w > 0 {
+            // Markdown is a text grid, independent of the terminal image
+            // stream. It needs neither a cell probe nor the agent's canvas.
+            let markdown = if ws.viewer.open { ws.viewer.media.format == "md" }
+                else if !ws.picker.mode.is_empty() { ws.picker.media.format == "md" }
+                else if peer { ws.tabs[ws.win.peer].file.media.format == "md" }
+                else { e.file.media.format == "md" }
+            if !markdown { art = area; art.art = .Preview }
         }
         if art.art == .Preview && !pixels { art.cell = CellPixels {w:1,h:2} }
         else if art.art == .Flow || art.art == .Pulse || art.art == .Run || art.art == .Preview {
             let cell = if sixel { drawing_cell(wire,measured,metrics) } else if manual.w > 0 { manual } else { measured }
             // WSL can relay Kitty graphics while omitting pixel sizes from winsize.
-            if cell.w == 0 && (layer.place.art != art.art || resized) {
+            let previous = if art.art == .Preview { layer.media.box.art } else { layer.place.art }
+            if cell.w == 0 && (previous != art.art || resized) {
                 probe_until = std.perf.now_ns()+1500000000
                 std.sys.Stdio.write_out("\x1b[16t\x1b[14t")?
                 querying = true
@@ -210,24 +218,27 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
             let pulse = (now/125000000)%8
             if pulse != ws.desk.beat { ws.desk.beat = pulse; dirty = true }
         }
-        if art.art != .Preview && layer.media.box.w > 0 { layer.media = MediaFrame {} }
-        let changed = if art.art == .Preview {
-            let editor = !ws.viewer.open && ws.picker.mode.is_empty()
-            let output = if ws.viewer.open { layer.media_frame(art,ws.viewer.media,e,false,scr.grid.width_method) }
-                else if editor { layer.media_frame(art,e.file.media,e,true,scr.grid.width_method) }
-                else { layer.media_frame(art,ws.picker.media,e,false,scr.grid.width_method) }
-            let n = layer.media.rows.len()
-            let limit = n-std.num.min(n,art.h)
-            if editor {
-                e.file.media.limit = limit
-                e.file.media.first = std.num.min(e.file.media.first,limit)
-            } else if ws.viewer.open {
-                ws.viewer.media.limit = limit
-                ws.viewer.media.first = std.num.min(ws.viewer.media.first,limit)
+        let media_changed = false
+        if area.w > 0 {
+            let p = if art.art == .Preview { art } else { area }
+            let method = scr.grid.width_method
+            if ws.viewer.open {
+                media_changed = layer.media_frame(p,ws.viewer.media,e,false,method)
+                media_limit(mut ws.viewer.media,layer.media.rows.len(),p.h)
+            } else if !ws.picker.mode.is_empty() {
+                media_changed = layer.media_frame(p,ws.picker.media,e,false,method)
+            } else if peer {
+                let i = ws.win.peer
+                media_changed = layer.media_frame(p,ws.tabs[i].file.media,ws.tabs[i],true,method)
+                media_limit(mut ws.tabs[i].file.media,layer.media.rows.len(),p.h)
+            } else {
+                media_changed = layer.media_frame(p,e.file.media,e,true,method)
+                media_limit(mut e.file.media,layer.media.rows.len(),p.h)
             }
-            if output { dirty = true }
-            output
-        } else if art.art == .Run { layer.run_frame(art,ws.desk,now,dirty,sixel) }
+            if media_changed { dirty = true }
+        } else if layer.media.box.w > 0 { layer.media = MediaFrame {} }
+        let changed = if art.art == .Preview { media_changed }
+            else if art.art == .Run { layer.run_frame(art,ws.desk,now,dirty,sixel) }
             else { layer.advance(art,display,now) }
         let board = false
         let beat = page == .Edit && layer.motion == .Animate && w >= 40 && h >= 12 &&
@@ -250,7 +261,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                 (ws.desk.full && builder_selected(ws.desk))) { prepare_draft(mut ws.desk,scr.grid) }
             if ws.picker.mode == "HOVER" && w >= 36 && h >= 10 { prepare_hover(mut ws.picker,scr.grid) }
             if ws.picker.mode == "ATTACH FILE" { preview_context(mut ws,e) }
-            else if w >= 88 && ws.picker.mode != "FIND FILES" { finder_preview(mut ws.picker) }
+            else if w >= 88 && ws.picker.mode != "FIND FILES" { finder_preview(mut ws.picker,e,ws.tabs) }
             if w >= 36 && h >= 10 { prepare_feed(mut ws.desk,scr.grid,pixels,ws.registry) }
             if page == .Edit { workspace_paint(mut scr.grid,e,ws,layer,display) }
             else { welcome(mut scr.grid,page,layer,display) }
