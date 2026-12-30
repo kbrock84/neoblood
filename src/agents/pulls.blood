@@ -87,7 +87,7 @@ priv fn request_pull(mut d:Desk,op:str,move q:ReviewQuery) needs {Adapter} {
     if d.pull.request!=0 {return}
     q.ref=d.pull.data.ref.clone()
     q.head=d.pull.data.head.clone()
-    if !connect_worker(mut d) || d.pending.len()>1048576 {d.pull.status="Review unavailable";return}
+    if !connect_worker(mut d) || backlog(d)>1048576 {d.pull.status="Review unavailable";return}
     let id=d.next
     d.next+=1
     d.pull.request=id

@@ -1,0 +1,62 @@
+namespace neoblood
+
+// Each job owns a process group. Drain tools while sending a large snapshot,
+// enforcing the same deadline for a blocked write and a slow reply.
+pub fn tool(args: Vec<str>,cwd: str,input: str = "",seconds: u64 = 900,merge: bool = true) -> str
+    needs {std.sys.Process,JobInput} fails {JobError} {
+    if args.is_empty() || args[0].is_empty() { fail JobError {message:"Missing tool"} }
+    let name = args[0]
+    let cmd = std.sys.command(name)
+    for i in 1..args.len() { std.sys.arg(mut cmd,args[i]) }
+    std.sys.in_dir(mut cmd,cwd)
+    let opts = std.sys.SpawnOptions {stdin:.Pipe,stdout:.Capture,stderr:if merge { .MergeStdout } else { .Null },own_group:false,reset_sigpipe:true}
+    let child = std.sys.spawn_io(cmd,opts) ?? fail JobError {message:"Not installed: $name"}
+    let limit = std.perf.now_ns()+seconds*1000000000
+    let bytes = std.bytes.Bytes.new()
+    let sent = 0u64
+    let problem = ""
+    if input.is_empty() { child.close_stdin() }
+    loop {
+        if JobInput.ready(0) != 0 { problem = "Cancelled"; break }
+        if std.perf.now_ns() >= limit { problem = "Timed out"; break }
+        if sent < input.len() {
+            let n = child.write_some(input[sent..input.len()]) catch {
+                std.sys.IoError {kind,..} => {
+                    if !(kind is .WouldBlock) { problem = "Tool closed input"; break }
+                    0u64
+                }
+            }
+            sent += n
+            if sent == input.len() { child.close_stdin() }
+            else if n > 0 { continue }
+        }
+        let interval = if sent < input.len() { 1000000u64 } else { 25000000u64 }
+        let n = child.read_stdout_within(mut bytes,interval) catch {
+            std.sys.IoError {kind,..} => {
+                if kind is .TimedOut { continue }
+                problem = "Could not read tool output"
+                break
+            }
+        }
+        if bytes.len() > 1048576 {
+            if !merge { problem = "Extension reply too large"; break }
+            bytes.consume(bytes.len()-4096)
+        }
+        if n == 0 && (child.wait_within(interval) ?? { problem = "Tool wait failed"; break }).is_some() { break }
+    }
+    if problem != "" {
+        std.sys.IoChild.abort(move child)
+        fail JobError {message:problem}
+    }
+    let out = std.sys.IoChild.close(move child) ?? fail JobError {message:"Cannot read $name result"}
+    let text = bytes.to_str() ?? fail JobError {message:"Invalid tool output"}
+    if out.status != (.Code {code:0}) {
+        let detail = ""
+        for line in text.split("\n") {
+            if !line.is_empty() && is_text(line) && line.len() <= 256 { detail = line.clone() }
+        }
+        fail JobError {message:"$name failed / $detail"}
+    }
+    text.trim().clone()
+}
+

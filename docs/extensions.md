@@ -4,7 +4,9 @@ Press `Space` in normal mode to see the available shortcuts. Press the remaining
 
 ## Install from the library
 
-Use `Space x i` or `:library` to browse the bundled catalog offline. Type to filter, move with the arrows or Ctrl-N / Ctrl-P, then press Enter to see actions. Select Install, then type `:yes` when the package and version appear in the task dock. `:no` declines and `:cancel` stops the active job. Installing does not send buffer text to a package manager.
+Open `Space x i` or `:library`. Type to filter and move with the arrows or Ctrl-N / Ctrl-P. Press **Tab** or **Space** to mark a package. Press it again on a marked row to unmark it. Ctrl-U clears the filter and keeps your marks. **Enter** reviews the whole selection. Press **y** to install or **n** to decline. With no marks, Enter opens the usual actions for the current package.
+
+You can also run `:install go yaml typescript`. Review the versions and sources in the task dock and confirm with `:yes`. Use `:permission` to read a long request. The Blood worker skips current packages, combines aliases such as `css` and `json`, and installs up to three at once. Each package becomes available as soon as its files pass validation. `:tasks` hides or shows the dock while you edit. `:cancel` stops unfinished work. A failed package keeps its previous version and leaves other successes in place. A different Go release always needs a separate approval. Package managers never receive buffer text.
 
 | Command | Adds | Needs |
 | --- | --- | --- |
@@ -33,7 +35,7 @@ Language servers start on request. In a trusted project press `Space c s` for sy
 
 `:update go` checks the Go package. `:update extensions` updates or repairs every installed library package against the bundled [catalog](../extensions/catalog.json). `:uninstall go` deactivates its copy. Version directories stay cached under `~/.local/share/neoblood/extensions` so existing processes can finish. Personal `tools.json` entries take priority over managed packages. The optional `make demo-languages` tools are a separate fallback.
 
-The manager needs Python 3.11+ and the `adapters/` and `extensions/` directories beside the editor. Downloads run with your user permissions. The catalog pins direct package versions and disables npm install scripts. It never reads a package list from the project you open.
+Browsing, installing, removing and running library commands use a native Blood worker in the editor binary. Keep `extensions/` and `.blood/bin/blood` beside it. Language server sessions and editor self-updates still use the optional Python adapters. Downloads run with your user permissions. The catalog pins direct package versions and disables npm install scripts. It never reads a package list from the project you open.
 
 [![Extension library installation flow](diagrams/library.braki.svg)](diagrams/library.braki)
 

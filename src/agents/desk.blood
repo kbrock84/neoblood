@@ -6,14 +6,15 @@ pub extern service Adapter {
     fn enter_tree(path: [u8], key: [u8]) -> i32 = "nb_enter_tree";
     fn select_worker(slot: u64) = "nb_select_worker";
     fn start() -> i32 = "nb_start";
-    fn send(data: [u8]) -> i32 = "nb_send";
-    fn receive(mut data: [u8]) -> i32 = "nb_receive";
+    fn send(id: u64,data: [u8]) -> i32 = "nb_send";
+    fn receive(id: u64,mut data: [u8]) -> i32 = "nb_receive";
+    fn finish(id: u64) = "nb_finish";
     fn stop() = "nb_stop";
     fn braki(path: [u8]) -> i32 = "nb_braki";
 }
 
 @derive(std.Json)
-struct Request {
+pub struct Request {
     builder: BuilderConfig = BuilderConfig {}
     id: u64
     auto_approve: bool = false
@@ -95,8 +96,7 @@ pub struct Desk {
     visible: u64 = 0
     visible_ask: u64 = 0
     alive: bool = false
-    pending: std.bytes.Bytes = std.bytes.Bytes.new()
-    incoming: std.bytes.Bytes = std.bytes.Bytes.new()
+    pending: Vec<Wire> = []
     buffer: Vec<u8> = []
     scroll: u64 = 0
     detail: bool = false
@@ -131,12 +131,11 @@ priv fn restore_prompt(mut t: Task) {
     if !typing { let _ = press(mut t.draft,ESC) }
 }
 
-priv fn disconnect(mut d: Desk) needs { Adapter } {
+pub fn disconnect(mut d: Desk) needs { Adapter } {
     Adapter.stop()
     d.alive = false
     if d.pull.request != 0 { d.pull.request = 0; d.pull.status = "Review disconnected / r reload" }
     d.pending.clear()
-    d.incoming.clear()
     for i in 0..d.tasks.len() {
         if !d.tasks[i].done && d.tasks[i].state != "draft" {
             for j in 0..d.tasks[i].branches.len() {
@@ -226,42 +225,16 @@ priv fn event(mut d: Desk, r: Reply) {
 
 // Drain a bounded amount per frame. Neither a full pipe nor a slow child
 // can force the terminal to wait for a complete response.
-pub fn poll_desk(mut d: Desk,mut picker: Picker) -> bool needs { Adapter } {
-    if !d.alive { return false }
-    if !d.pending.is_empty() {
-        let n = Adapter.send(d.pending.view_of())
-        if n < 0 { disconnect(mut d); return true }
-        d.pending.consume(n.to_u64())
-    }
-    let n = Adapter.receive(mut d.buffer.items.slice_mut(0,65536))
-    if n < 0 { disconnect(mut d); return true }
-    if n == 0 { return false }
-    let start = 0u64
-    for i in 0..n.to_u64() {
-        if d.buffer[i] != 10 { continue }
-        d.incoming.push_bytes(d.buffer.view_of()[start..i])
-        let raw = d.incoming.to_str() ?? ""
-        d.incoming.clear()
-        start = i+1
-        let r = std.json.decode<Reply>(raw) ?? { disconnect(mut d); return true }
-        if d.pull.request != 0 && d.pull.request == r.id { pull_reply(mut d.pull,r) }
-        else if d.diff.request != 0 && d.diff.request == r.id { diff_reply(mut d.diff,r) }
-        else if picker.request == r.id { search_reply(mut picker,r) } else {
-            event(mut d,r)
-            if picker.mode != "PERMISSION" && picker.session == r.id && !d.tasks.is_empty() && d.tasks[d.selected].id == r.id &&
-                (r.tag == "controls" || r.tag == "ready" || d.tasks[d.selected].done) {
-                option_rows(mut picker,d.tasks[d.selected])
-            }
+pub fn deliver_reply(mut d: Desk,mut picker: Picker,r: Reply) {
+    if d.pull.request != 0 && d.pull.request == r.id { pull_reply(mut d.pull,r) }
+    else if d.diff.request != 0 && d.diff.request == r.id { diff_reply(mut d.diff,r) }
+    else if picker.request == r.id { search_reply(mut picker,r) } else {
+        event(mut d,r)
+        if picker.mode != "PERMISSION" && picker.session == r.id && !d.tasks.is_empty() && d.tasks[d.selected].id == r.id &&
+            (r.tag == "controls" || r.tag == "ready" || d.tasks[d.selected].done) {
+            option_rows(mut picker,d.tasks[d.selected])
         }
     }
-    d.incoming.push_bytes(d.buffer.view_of()[start..n.to_u64()])
-    if d.incoming.len() > 524288 { disconnect(mut d) }
-    true
-}
-
-pub fn enqueue(mut d: Desk,req: Request) {
-    d.pending.push_str(std.json.encode(req))
-    d.pending.push_byte(10)
 }
 
 pub fn chat_control(mut d: Desk,cmd: str,from_chat: bool) -> bool {
@@ -293,7 +266,7 @@ pub fn chat_control(mut d: Desk,cmd: str,from_chat: bool) -> bool {
 }
 
 pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str,workflow: str = "") needs { Adapter } {
-    if d.pending.len() > 1048576 || running(d) >= 8 { e.note = "Task queue full"; return }
+    if backlog(d) > 1048576 || running(d) >= 8 { e.note = "Task queue full"; return }
     if d.tasks.len() >= 24 {
         let drop = 0u64
         while drop < d.tasks.len() && (!d.tasks[drop].done || !d.tasks[drop].edits.is_empty() || has_draft(d.tasks[drop])) { drop += 1 }
@@ -476,7 +449,7 @@ pub fn cancel_search(mut d: Desk,id: u64) {
 // Cancelling the picker releases it and late replies cannot reopen it.
 pub fn request_hover(mut d: Desk,mut p: Picker,e: Editor) needs { Adapter } {
     p = Picker { mode:"HOVER",hint:"Looking up documentation..." }
-    if d.pending.len() > 1048576 || running(d) >= 8 { p.hint = "Task queue full"; return }
+    if backlog(d) > 1048576 || running(d) >= 8 { p.hint = "Task queue full"; return }
     if !connect_worker(mut d) { p.hint = "Missing adapters / Python 3"; return }
     p.request = d.next
     d.next += 1
@@ -485,7 +458,7 @@ pub fn request_hover(mut d: Desk,mut p: Picker,e: Editor) needs { Adapter } {
 }
 
 pub fn request_history(mut d: Desk,mut p: Picker,preview: bool) needs { Adapter } {
-    if d.pending.len() > 1048576 || !connect_worker(mut d) { p.hint = "History unavailable / check Python 3"; return }
+    if backlog(d) > 1048576 || !connect_worker(mut d) { p.hint = "History unavailable / check Python 3"; return }
     p.request = d.next
     d.next += 1
     p.hint = if preview { "Reading messages..." } else { "Looking for conversations..." }
@@ -495,7 +468,7 @@ pub fn request_history(mut d: Desk,mut p: Picker,preview: bool) needs { Adapter 
 }
 
 pub fn request_removal(mut d: Desk,mut p: Picker,arg: str) needs { Adapter } {
-    if arg.len()+d.pending.len() > 1048576 || !connect_worker(mut d) {
+    if arg.len()+backlog(d) > 1048576 || !connect_worker(mut d) {
         p.hint = "Removal unavailable / check adapter"
         p.review = false
         return
@@ -514,7 +487,7 @@ pub fn refresh_search(mut d: Desk,mut p: Picker) needs { Adapter } {
     p.matches.clear()
     p.index = 0
     if p.mode == "GREP" && p.query.is_empty() { p.hint = "Type text to search the project"; return }
-    if d.pending.len() > 1048576 || !connect_worker(mut d) { p.hint = "Search unavailable / check Python 3"; return }
+    if backlog(d) > 1048576 || !connect_worker(mut d) { p.hint = "Search unavailable / check Python 3"; return }
     p.request = d.next
     d.next += 1
     p.hint = "Searching..."
@@ -528,7 +501,7 @@ pub fn refresh_search(mut d: Desk,mut p: Picker) needs { Adapter } {
 
 pub fn connect_chat(mut d: Desk) -> bool needs { Adapter } {
     if d.tasks[d.selected].reassign { d.feedback = "Confirm access / Space a w"; return false }
-    if d.pending.len() > 1048576 || running(d) >= 8 { d.feedback = "Task queue full"; return false }
+    if backlog(d) > 1048576 || running(d) >= 8 { d.feedback = "Task queue full"; return false }
     if !connect_worker(mut d) { d.feedback = "Missing adapters / Python 3"; return false }
     let provider = d.tasks[d.selected].provider.clone()
     queue_message(mut d,":chat",provider)
@@ -560,7 +533,7 @@ pub fn send_chat(mut d: Desk) needs { Adapter } {
     if text.trim().is_empty() { d.feedback = "Empty message"; return }
     if text.starts_with("@buffer ") { d.feedback = "Use :chat to attach a file"; return }
     if text.len() > 65536 { d.feedback = "Message exceeds 64 KiB"; return }
-    if d.pending.len() > 1048576 || (state == "draft" && running(d) >= 8) { d.feedback = "Task queue full"; return }
+    if backlog(d) > 1048576 || (state == "draft" && running(d) >= 8) { d.feedback = "Task queue full"; return }
     if state == "draft" {
         if !connect_worker(mut d) { d.feedback = "Missing adapters / Python 3"; return }
         let provider = d.tasks[i].provider.clone()

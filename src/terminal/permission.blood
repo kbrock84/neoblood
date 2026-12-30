@@ -7,6 +7,12 @@ pub fn open_permission(mut ws: Workspace,mut e: Editor,cmd: str,from_chat: bool)
     if !d.tasks.is_empty() {
         let t = d.tasks[d.selected]
         if cmd == ":yes" && (!d.show || d.visible_ask == t.id) { return false }
+        if install_question(t) {
+            ws.picker = Picker {mode:"PERMISSION",session:t.id,hint:":install",literal:t.ask.clone()}
+            ws.desk.show = true
+            e.command.clear()
+            return true
+        }
         if (agent_task(t) && !t.ask.is_empty()) || run_question(t) {
             ws.picker = Picker { mode:"PERMISSION",from_chat,session:t.id,literal:t.ask.clone(),hint:t.title.clone() }
             ws.desk.show = true
@@ -20,6 +26,19 @@ pub fn open_permission(mut ws: Workspace,mut e: Editor,cmd: str,from_chat: bool)
     if from_chat { ws.desk.feedback = "No pending tool request" }
     else { e.note = "No pending tool request" }
     true
+}
+
+pub fn install_question(t: Task) -> bool {
+    if !t.management || t.ask.is_empty() || !(t.title.starts_with(":install ") || t.title.starts_with(":update ")) { return false }
+    for i in 0..t.ask.len() { if t.ask.byte(i) < 32 || t.ask.byte(i) > 126 { return false } }
+    true
+}
+
+// Wait in the review the user requested. A late reply cannot reclaim focus.
+pub fn prepare_install(mut p: Picker,d: Desk) {
+    if d.tasks.is_empty() || d.tasks[d.selected].id != p.session || d.tasks[d.selected].done { p = Picker {}; return }
+    let t = d.tasks[d.selected]
+    if p.literal.is_empty() && install_question(t) { p.literal = t.ask.clone() }
 }
 
 pub fn permission_end(p: Picker,g: terminal.Grid) -> u64 {
@@ -40,7 +59,18 @@ pub fn draw_permission(mut g: terminal.Grid,p: Picker) {
     let end = permission_end(p,g)
     let title = p.hint
     let total = p.literal.len()
-    label(mut g,3,1,g.cols-6,"PERMISSION  /  $title  /  $end of $total",ROSE,PANEL)
+    if title == ":install" {
+        let items = p.literal.split(" | ")
+        label(mut g,3,1,g.cols-6,"EXTENSIONS   /   Review install",ROSE,PANEL)
+        if p.literal.is_empty() { label(mut g,3,3,g.cols-6,"Checking packages...",SOFT,PANEL); return }
+        let fit = p.index == 0 && end == total && items.len() <= g.rows-6
+        for item in items { if item.len() > g.cols-6 { fit = false } }
+        if fit {
+            for i in 0..items.len() { label(mut g,3,i+3,g.cols-6,items[i],TEXT,PANEL) }
+            label(mut g,3,g.rows-2,g.cols-6,"y install   n decline   Esc",GOLD,PANEL)
+            return
+        }
+    } else { label(mut g,3,1,g.cols-6,"PERMISSION  /  $title  /  $end of $total",ROSE,PANEL) }
     permission_text(mut g,p.literal,p.index,end,3,3,g.cols-6,PANEL)
     if p.hint == ":parallel" {
         let action = if end < total { "Space next" } else if p.review { "Enter confirm" } else { "y + Enter" }
@@ -57,6 +87,7 @@ pub fn permission_key(mut ws: Workspace,mut e: Editor,g: terminal.Grid,key: u32)
         ws.picker = Picker {}
         return
     }
+    if ws.picker.literal.is_empty() { return }
     let t = ws.desk.tasks[ws.desk.selected]
     if t.id != ws.picker.session || t.ask != ws.picker.literal || t.done {
         ws.picker = Picker {}

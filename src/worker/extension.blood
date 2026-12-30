@@ -1,0 +1,74 @@
+namespace neoblood
+
+@derive(std.Json)
+priv struct ExtensionTools {
+    extensions: Map<str,Vec<str>> = Map.new<str,Vec<str>>()
+}
+
+@derive(std.Json)
+priv struct ExtensionFrame {
+    command: str
+    revision: u64
+    text: str
+    cursor: u64
+    capabilities: Vec<str> = ["message","propose"]
+}
+
+@derive(std.Json)
+pub struct ExtensionResult {
+    revision: u64
+    kind: str
+    text: str = ""
+    at: u64 = 0
+    before: str = ""
+    after: str = ""
+}
+
+pub fn check_extension(args: Vec<str>,cwd: str,name: str,text: str,rev: u64,at: u64,timeout: u64)
+    -> ExtensionResult needs {std.sys.Process,JobInput} fails {JobError} {
+    let frame = ExtensionFrame {command:name.clone(),revision:rev,text:text.clone(),cursor:at}
+    let response = tool(args,cwd,"${std.json.encode(frame)}\n",timeout,false)?
+    let result = std.json.decode<ExtensionResult>(response) ?? fail JobError {message:"Invalid extension response"}
+    if result.revision != rev { fail JobError {message:"Stale extension"} }
+    if result.kind == "propose" {
+        if result.at > text.len() || !text.is_char_boundary(result.at) ||
+            !text[result.at..text.len()].starts_with(result.before) {
+            fail JobError {message:"Proposal does not match snapshot"}
+        }
+        if result.before.len()+result.after.len() > 32768 { fail JobError {message:"Patch exceeds review limit"} }
+        if !is_text(result.after) { fail JobError {message:"Unsupported text in proposal"} }
+    } else if result.kind != "message" || !is_text(result.text) || result.text.len() > 65536 {
+        fail JobError {message:"Invalid extension message"}
+    }
+    result
+}
+
+pub fn run_extension(job: Job,req: Request) needs {std.sys.Host,JobInput} fails {JobError} {
+    let name = if req.arg.is_empty() { "guard" } else { req.arg.clone() }
+    let file = "${job.home}/.config/neoblood/tools.json"
+    let tools = if std.sys.Fs.exists(file) ?? false {
+        let raw = std.sys.Fs.read_text(file) ?? fail JobError {message:"Cannot read tools.json"}
+        std.json.decode<ExtensionTools>(raw) ?? fail JobError {message:"Invalid extensions in tools.json"}
+    } else { ExtensionTools {} }
+    let args = tools.extensions.get(name) ?? {
+        let path = if name == "guard" { "${job.root}/examples/guard.blood" } else {
+            if !package_name(name) { fail JobError {message:"Invalid extension name"} }
+            "${job.data}/extensions/$name/current/main.blood"
+        }
+        if !(std.sys.Fs.exists(path) ?? false) { fail JobError {message:"Configure extensions.$name in ~/.config/neoblood/tools.json"} }
+        ["blood","run",path]
+    }
+    let dir = private_dir(std.sys.temp_dir(),"nb-extension")?
+    defer { std.sys.Fs.remove_tree(dir) ?? () }
+    let result = check_extension(args,dir,name,req.source,req.rev,req.at,12)?
+    if result.kind == "message" { post(job.id,"log",result.text) }
+    else { post(job.id,"patch","/ Proposed at byte ${result.at}",result.at,result.before,result.after) }
+}
+
+pub fn package_name(name: str) -> bool {
+    if name.is_empty() || name.len() > 36 || name.byte(0) < 97 || name.byte(0) > 122 { return false }
+    for c in name.chars() {
+        if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') { return false }
+    }
+    true
+}

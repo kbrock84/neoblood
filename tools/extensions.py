@@ -97,12 +97,19 @@ def demo():
         expect("No changes")
         link = root / ".local/share/neoblood/extensions/stats/current"
         assert not link.is_symlink()
-        send(":install stats", "Enter")
-        expect("Install stats", ":yes")
-        send(":yes", "Enter")
+        send("Space", "xi")
+        expect("LIBRARY", "Space/Tab mark")
+        send("stats", "Tab")
+        expect("1 marked", "[x] stats")
+        send("C-u", "dedupe", "Space")
+        expect("2 marked", "[x] dedupe")
+        send("Enter")
+        expect("Review install", "Install stats", "Install dedupe", "y install")
+        send("y")
         # Cold Blood startup can exceed the normal UI wait. Invocations get
         # 12 seconds in the adapter, while installation has its own deadline.
-        expect("Installed stats", absent="STALE", timeout=45)
+        expect("Installed 2/2", absent="STALE", timeout=45)
+        assert (link.parents[1] / "dedupe/current/main.blood").is_file()
         assert (link / "main.blood").is_file()
         send(":bind xs :extension stats", "Enter")
         expect("Space xs")

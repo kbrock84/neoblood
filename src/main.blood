@@ -15,6 +15,9 @@ priv const USAGE: str = """
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Tty, std.sys.Fs, std.os.Libc } {
     let args = std.os.args()
     let arg = args.get(0) ?? ""
+    if args.len() == 1 && arg == "--adapter-job" {
+        return provide { std.sys.Host, std.tasks.PoolTasks, JobInput } { worker_main() }
+    }
     let attached = args.len() == 2 && arg == "--workflow"
     let review = args.len() == 2 && arg == "--workflow-tui"
     let named = args.len() == 2 && (arg == "--" || attached || review)
