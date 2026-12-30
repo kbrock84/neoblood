@@ -316,7 +316,9 @@ def dialogue(root):
         send(":harnesses", "Enter")
         expect("WORKFLOW HARNESSES", "test/model, effort high", absent="gpt-6-luna")
         tm("resize-window", "-x", "80", "-y", "32")
-        send("gpt-6-luna", "C-r")
+        send("gemini-demo", "C-g")
+        expect("> gemini-demo", "gemini-demo, effort low", "^G agy")
+        send("C-u", "gpt-6-luna", "C-r")
         expect("> gpt-6-luna", "gpt-6-luna, effort max", "^R sync Codex")
         catalog = root / "catalog/models.json"
         original = catalog.read_text()
@@ -532,10 +534,14 @@ with TemporaryDirectory(prefix="nb-builder-ui-") as tmp:
     (root / "catalog").mkdir()
     (root / "catalog/models.json").write_text(json.dumps({"opencode": [
         {"id": "test/model", "efforts": ["high"]}, {"id": LONG_MODEL, "efforts": ["high"]}]}))
-    for name in ("opencode", "claude", "codex", "grok"):
+    for name in ("opencode", "claude", "codex", "grok", "agy"):
         tool = root / name
         tool.write_text(f"""#!/bin/sh
 if [ "$1" = --version ]; then echo '{name} v2.6.7'; exit 0; fi
+if [ "{name}" = agy ] && [ "$1" = models ]; then
+    printf 'gemini-demo-low\\tGemini Demo (Low)\\n'
+    exit 0
+fi
 if [ "{name}" = codex ] && [ "$1" = app-server ]; then
     exec {quote(sys.executable)} {quote(str(Path(__file__).resolve()))} models
 fi

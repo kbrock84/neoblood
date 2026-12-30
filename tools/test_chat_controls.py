@@ -1,5 +1,6 @@
 """Offline editor exercise for wrapped drafts, chat zoom and per-session approvals."""
 import json
+import os
 from pathlib import Path
 from shlex import quote
 import sys
@@ -7,6 +8,7 @@ from tempfile import TemporaryDirectory
 
 import extensions as editor
 from extensions import expect, repo, send, tm
+from graphics_pty import session, wait_for
 from peer import read, reply, sid, update
 
 draft = "FIRST " + "review this patch with care " * 4 + "last 🩸"
@@ -61,6 +63,14 @@ def exercise(root):
     clients = {n: [sys.executable, str(Path(__file__).resolve()), n] for n in provider_names}
     (cfg / "tools.json").write_text(json.dumps({"agents": clients}))
     (root / "note.md").write_text("editor stays put\n")
+    # CSI-u reports Shift separately. Both encodings should open a draft,
+    # leaving lowercase Space a g available to the all-workspace picker.
+    for shortcut in (b" aG", b" a\x1b[103;2u"):
+        with session(args=[root / "note.md"], HOME=str(root), NEOBLOOD_GRAPHICS="0",
+                     quit_keys=b"\x1b\x08:qa!\r") as fd:
+            wait_for(fd, b"editor stays put")
+            os.write(fd, shortcut)
+            wait_for(fd, b"ACP agy")
     tm("new-session", "-d", "-x", "114", "-y", "26",
        f"export HOME={quote(str(root))}; {quote(str(repo / 'neoblood'))} note.md; echo CLOSED; sleep 2")
     try:

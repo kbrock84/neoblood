@@ -62,7 +62,7 @@ pub fn builder_choices(mut p: Picker,r: Reply) {
     }
     if p.mode == "WORKFLOW HARNESSES" {
         if r.tag == "harness" {
-            if p.rows.is_empty() { p.hint = "^R Codex  ^G agy  ^A all  Enter one" }
+            if p.rows.is_empty() { p.hint = "^R sync Codex  ^G agy  ^A all  Enter one" }
             p.rows.push(.{title:r.text.clone(),path:r.text.clone()})
         }
         if r.tag == "override" { p.hint = "${r.text}   Enter one   ^A all" }

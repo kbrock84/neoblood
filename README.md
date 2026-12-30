@@ -630,7 +630,7 @@ To connect an existing ChatGPT subscription with OpenCode v2 in WSL, run `openco
 
 Install [Antigravity CLI](https://antigravity.google/docs/ide/extensions/acp/) and run `agy login` in the same environment as Neoblood. In WSL, use the Linux CLI. Check `agy acp --help`, then run `:acp agy` in Neoblood. If the binary is outside PATH, set `agents.agy` to `["/absolute/path/to/agy", "acp"]` in `~/.config/neoblood/tools.json`.
 
-Start a draft with `Space a G` or `:chat agy`. After connecting, use `Space a m` to choose a Gemini model and `Space a e` to set its reasoning effort. The options come from the current session. Lowercase `Space a g` still lists chats across workspaces.
+Start a draft with `Space a G` or `:chat agy`. After connecting, use `Space a m` to choose a Gemini model and `Space a e` to set its reasoning effort. The options come from the current session. Antigravity can default to another model family. Choose a Gemini model explicitly when it matters. Lowercase `Space a g` still lists chats across workspaces.
 
 For workflow steps, see [Gemini in the builder](docs/builder.md#gemini-in-the-builder).
 

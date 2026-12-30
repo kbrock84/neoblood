@@ -26,7 +26,7 @@ The **workflow harness** is the CLI that performs a particular agent step. From 
 
 Run `agy login` in your terminal. Choose **Gemini (agy)** in the designer picker if you want Gemini to write the workflow. To run steps with Gemini, open the step picker with **v** and press **Ctrl-G** or use `:harnesses agy` in Normal mode. This calls `braki harnesses --sync-agy --json`. Filter for `gemini` and choose a model and effort. **Ctrl-A** applies a choice to every agy step.
 
-Braki saves the list in `~/.braki/agy-models.json` by default. A manual `agy` list in `models.json` takes precedence. Omit model and effort to use the CLI default. For a specific Gemini model, choose an ID shown in your list. For example, an account with Gemini Neon can run
+Braki saves the list in `~/.braki/agy-models.json` by default. A manual `agy` list in `models.json` takes precedence. Braki looks up `agy` on PATH independently of the `agents.agy` setting. Omit model and effort to use the CLI default, which may be another model family. For a specific Gemini model, choose an ID shown in your list. For example, an account with Gemini Neon can run
 
 ```braki
 review = agy("Check coverage", "Read the tests and describe one missing case.")(model gemini-4-neon, effort low)
