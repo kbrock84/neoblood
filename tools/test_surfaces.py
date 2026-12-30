@@ -6,6 +6,16 @@ from pathlib import Path
 
 if __name__ == "__main__" and sys.argv[1:]:
     frame = json.load(sys.stdin)
+    if sys.argv[1].startswith("slow-"):
+        import time
+        time.sleep(.45)
+        result = dict(revision=frame["revision"])
+        if sys.argv[1] == "slow-status":
+            result.update(kind="component",slot="status",text="Late status")
+        else:
+            result.update(kind="pane",title="Slow pane",rows=[dict(title="Ready")])
+        print(json.dumps(result))
+        raise SystemExit
     ctx = frame["context"]
     if ctx["capability"] == "buffers":
         rows = [dict(title=b["title"],buffer=b["id"]) for b in ctx["buffers"] if not b["active"]]
@@ -28,8 +38,9 @@ with TemporaryDirectory() as tmp:
     commands = ["outline","outline-pane","outline-view","outline-status","outline-header"]
     tool = ["blood","run",str(repo / "examples/outline.blood")]
     tools = {k:tool for k in commands}
-    tools["nav"] = [sys.executable,str(Path(__file__).resolve()),"nav"]
-    commands.append("nav")
+    for key in ("nav","slow-status","slow-pane"):
+        tools[key] = [sys.executable,str(Path(__file__).resolve()),key]
+        commands.append(key)
     (cfg / "tools.json").write_text(json.dumps({"extensions":tools,"agents":{"codex":["/bin/true"]}}))
     (cfg / "extensions.json").write_text(json.dumps({
         "extensions":[dict(name=k,title=k,keys="") for k in commands],
@@ -85,7 +96,7 @@ with TemporaryDirectory() as tmp:
         send(":extension outline-status","Enter")
         expect("landmarks",timeout=15)
         send("A"," live","Escape")
-        expect("Alpha live",absent="landmarks")
+        expect("NORMAL","Alpha live",absent="landmarks")
         send(":surface","Enter")
         expect("No extension view for this revision")
         send("Space","cs")
@@ -106,6 +117,10 @@ with TemporaryDirectory() as tmp:
         expect("MY NAV","test.md")
         send("Enter")
         expect("Alpha live",absent="MY NAV")
+        send(":extension slow-status","Enter","j")
+        expect("Late status","NORMAL")
+        send(":surface clear","Enter")
+        expect("Components cleared",absent="Late status")
         send("C-l")
         expect("ACP PROVIDERS")
         send("codex")
@@ -114,6 +129,10 @@ with TemporaryDirectory() as tmp:
         expect("ACP codex","INSERT")
         send("retain this draft","C-h")
         expect("NORMAL","ACP codex")
+        send(":extension slow-pane","Enter",":extension outline-pane","Enter")
+        expect("DOCUMENT OUTLINE","j/k",timeout=15)
+        send("q")
+        expect("ACP codex",absent="DOCUMENT OUTLINE")
         send(":extension outline-status","Enter")
         expect("landmarks","ACP codex",timeout=15)
         send("C-l")

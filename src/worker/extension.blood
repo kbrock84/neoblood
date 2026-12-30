@@ -63,7 +63,7 @@ pub fn run_extension(job: Job,req: Request) needs {std.sys.Host,JobInput} fails 
     let result = check_extension(args,dir,name,req.source,req.rev,req.at,12,context)?
     if result.kind == "message" { post(job.id,"log",result.text) }
     else if result.kind == "propose" { post(job.id,"patch","/ Proposed at byte ${result.at}",result.at,result.before,result.after) }
-    else { post(job.id,"surface","",0,std.json.encode(result)) }
+    else { post(job.id,"surface",result.kind,0,std.json.encode(result)) }
 }
 
 pub fn package_name(name: str) -> bool {

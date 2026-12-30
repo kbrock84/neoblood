@@ -72,6 +72,8 @@ pub fn present_extension(mut ws: Workspace,mut e: Editor,manual: bool) {
         if !manual {
             if !ws.desk.tasks[i].done { return }
             ws.desk.present = 0
+            // Navigation cancels a focus change, not a passive status update.
+            if ws.desk.interrupted && !ws.desk.tasks[i].component { return }
             if i != ws.desk.selected || !ws.desk.show || ws.desk.composing || ws.desk.full || ws.desk.diff.open ||
                 ws.desk.pull.open || !ws.picker.mode.is_empty() || ws.viewer.open || e.insert || !e.command.is_empty() ||
                 e.sub.confirming || e.review.detail { return }

@@ -34,20 +34,38 @@ pub fn draw_surface(mut g: terminal.Grid,p: Picker) {
 
 // Components belong to a document revision. Editing invalidates the result.
 // Preserve command entry, file identity, modes and approval prompts.
-pub fn draw_components(mut g: terminal.Grid,e: Editor,ws: Workspace) {
-    if e.components.revision != e.doc.rev() || e.tutorial || is_terminal(e) || e.insert || !e.command.is_empty() ||
-        e.modal.visual || !e.modal.prefix.is_empty() || ws.split || ws.win.prefix || ws.win.dock || previewing(e.file.media) { return }
+priv fn show_components(e: Editor,ws: Workspace) -> bool {
+    !(e.components.revision != e.doc.rev() || e.tutorial || is_terminal(e) || e.insert || !e.command.is_empty() ||
+        e.modal.visual || !e.modal.prefix.is_empty() || ws.split || ws.win.prefix || ws.win.dock || previewing(e.file.media))
+}
+
+pub fn component_header(mut g: terminal.Grid,e: Editor,ws: Workspace) {
+    if !show_components(e,ws) { return }
     if !e.components.header.is_empty() && ws.tabs.is_empty() && !ws.desk.show && g.cols >= 64 {
         let reserve = if ws.tree.label.is_empty() { 18u64 } else { 14+std.num.min(34u64,g.cols/3) }
         let end = g.cols-reserve
         if end >= 46 {
             let x = std.num.max(30u64,end/2)
-            fill(mut g,x,0,end-x,1,LINE)
+            fill(mut g,x,0,g.cols-x,1,LINE)
             label(mut g,x+1,0,end-x-1,e.components.header,MINT,LINE)
         }
     }
-    if !e.components.status.is_empty() {
+}
+
+pub fn component_status(mut g: terminal.Grid,e: Editor,ws: Workspace) {
+    if show_components(e,ws) && !e.components.status.is_empty() {
         fill(mut g,0,g.rows-1,g.cols,1,LINE)
         label(mut g,1,g.rows-1,g.cols-2,e.components.status,ROSE,LINE)
     }
+}
+
+test "a header component never leaves a detached suffix of a long path" {
+    let g = terminal.new_grid(84,16)
+    let e = file_editor(.{path:"long/abcdefghijklmnopqrstuvwxyz/abcdefghijklmnopqrstuvwxyz/abcdefghijklmnopqrstuvwxyz.md",baseline:""})
+    e.components = Components {revision:e.doc.rev(),header:"Status"}
+    paint(mut g,e)
+    assert terminal.cell_text(g,76,0) == "d"
+    component_header(mut g,e,Workspace {})
+    assert terminal.cell_text(g,34,0) == "S"
+    assert terminal.cell_text(g,76,0) != "d"
 }

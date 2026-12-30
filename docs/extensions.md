@@ -229,7 +229,8 @@ Use `context.path` for the buffer name. The program runs in a temporary director
 Return a `component` with `slot` set to `header` or `status` and a plain `text`
 field to fill the right side of the single-buffer header or the bottom hint row.
 The editor keeps the command prompt and native mode indicators. Components
-disappear on edit. `:surface clear` clears both slots.
+survive cursor movement and disappear on edit. `:surface clear` clears both
+slots and cancels pending presentation.
 
 ```json
 {"revision":1,"kind":"component","slot":"status","text":"4 headings"}

@@ -5,7 +5,7 @@ native = [Built-in | Native action](round teal 210x72)
 worker = [Blood worker | Active tree and profile](round purple 240x72)
 result = [Validate result | Buffer and revision](round teal 240x72)
 panel = [Picker, pane or view | User chooses a row](round red 235x72)
-slots = [Buffer components | Header and status](round teal 215x72)
+slots = [Passive components | Header and status](round teal 215x72)
 changes = [Message or proposal | Review before applying](round purple 235x72)
 {action} > {route}
 {route} > {native}, {worker}

@@ -514,7 +514,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
     if e.command.starts_with(":") && (k == ENTER || activate) {
         let cmd = home_argument(std.mem.take(mut e.command))
         if cmd == ":surface" { present_extension(mut ws,mut e,true); return true }
-        if cmd == ":surface clear" { e.components = Components {}; e.note = "Components cleared"; return true }
+        if cmd == ":surface clear" { ws.desk.present = 0; e.components = Components {}; e.note = "Components cleared"; return true }
         if cmd == ":capabilities" || cmd == ":provide" || cmd.starts_with(":provide ") {
             e.note = choose_provider(mut ws,cmd)
             return true

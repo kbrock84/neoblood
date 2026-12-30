@@ -44,6 +44,7 @@ pub struct Reply {
 
 pub struct Task {
     surface: str = ""
+    component: bool = false
     builder: Builder = Builder {}
     id: u64
     owner: u64
@@ -80,6 +81,7 @@ pub struct Task {
 
 pub struct Desk {
     present: u64 = 0
+    interrupted: bool = false
     previous_task: u64 = 0
     pull: Pull = Pull {}
     library_changed: bool = false
@@ -179,7 +181,8 @@ priv fn event(mut d: Desk, r: Reply) {
         }
         if r.tag == "surface" && d.tasks[i].title == ":extension" {
             d.tasks[i].surface = r.before.clone()
-            append_log(mut d.tasks[i],"View ready / :surface")
+            d.tasks[i].component = r.text == "component"
+            append_log(mut d.tasks[i],if d.tasks[i].component { "Buffer component" } else { "View ready / :surface" })
             return
         }
         if r.tag == "library_changed" { d.library_changed = true; return }
@@ -329,7 +332,13 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str,workflow: str = "",cont
     let chat = op == ":chat" && !staged
     d.tasks.push(.{id,owner:e.identity,rev:e.doc.rev(),title,path:path.clone(),provider,chat})
     let snapshot = if op == ":extension" && context.capability.is_empty() && !context.selection { invocation(e) } else { context.clone() }
-    if op == ":extension" { d.present = id; d.previous_task = previous }
+    if op == ":extension" {
+        // An overlapping invocation replaces the transient task. On completion
+        // return to the dock that was visible before the first request.
+        if previous == 0 || previous != d.present { d.previous_task = previous }
+        d.present = id
+        d.interrupted = false
+    }
     let source = if op == ":plan" || (op == ":parallel" && !arg.is_empty()) { "" } else { e.doc.to_str() }
     enqueue(mut d,.{id,op:op.clone(),arg:arg.clone(),path,source,context:snapshot,rev:e.doc.rev(),at:cursor_at(e)})
 }
