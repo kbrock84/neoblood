@@ -10,9 +10,9 @@ import time
 EDITOR = Path(__file__).resolve().parents[1] / "neoblood"
 
 
-def run(home, expected="done", approve=True, cancel=False):
+def run(home, expected="done", approve=True, cancel=False, scope="all"):
     def frame(op):
-        return json.dumps(dict(id=1, op=op, arg="all", rev=0, at=0, path="", source="")) + "\n"
+        return json.dumps(dict(id=1, op=op, arg=scope, rev=0, at=0, path="", source="")) + "\n"
 
     env = dict(os.environ, HOME=str(home), BLOOD="must-not-leak")
     proc = subprocess.Popen([EDITOR, "--adapter-job"], cwd=home, env=env, stdin=subprocess.PIPE,
@@ -25,7 +25,8 @@ def run(home, expected="done", approve=True, cancel=False):
             reply = json.loads(line)
             messages.append(reply["text"])
             if reply["tag"] == "ask":
-                assert "Neoblood and managed extensions" in reply["text"], messages
+                assert "Build and switch Neoblood" in reply["text"], messages
+                assert ("managed extensions" in reply["text"]) == (scope.strip() == "all"), messages
                 proc.stdin.write(frame(":yes" if approve else ":no"))
                 proc.stdin.flush()
             if cancel and reply["text"].startswith("Building"):
@@ -99,7 +100,9 @@ fi
     (stats / "1.0.0-old").mkdir(parents=True)
     (stats / "1.0.0-old/main.blood").touch()
     (stats / "current").symlink_to("1.0.0-old")
-    assert any("Installed stats 2.0.0" in s for s in run(home))
+    run(home, scope=" editor ")
+    assert (stats / "current").readlink() == Path("1.0.0-old")
+    assert any("Installed stats 2.0.0" in s for s in run(home, scope=" all "))
     assert (stats / "current/main.blood").read_text() == "from new release"
     first = link.resolve(strict=True)
     repeated = run(home)

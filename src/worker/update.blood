@@ -122,7 +122,7 @@ priv fn build_editor(job: Job,old: str) -> str needs {std.sys.Host,JobInput} fai
 
 pub fn update_editor(job: Job,req: Request) needs {std.sys.Host,std.tasks.Tasks,JobInput} fails {JobError} {
     let previous = destination(job)?
-    let both = req.arg == "all"
+    let both = req.arg.trim() == "all"
     let scope = if both { " and managed extensions" } else { "" }
     post(job.id,"log","Source: github.com/kbrock84/neoblood main")
     post(job.id,"log","Switch ~/.local/bin/neoblood. Leave the source checkout unchanged.")

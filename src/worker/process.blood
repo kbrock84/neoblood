@@ -60,4 +60,3 @@ pub fn tool(args: Vec<str>,cwd: str,input: str = "",seconds: u64 = 900,merge: bo
     }
     text.trim().clone()
 }
-
