@@ -1,5 +1,8 @@
 """Native builder stream boundaries, isolated prompt, and settings verification."""
 import json
+import os
+from pathlib import Path
+import tempfile
 from workflow_peer import exercise
 
 harnesses = [
@@ -77,8 +80,18 @@ rows, calls, _ = exercise(":builder-harnesses", "sync-grok", harnesses=cold, syn
 assert calls == [refresh] and all(any(r["text"] == f"Use grok (model {m})." for r in rows) for m in ids)
 rows, calls, _ = exercise(":builder-harnesses", harnesses=cold, manual_grok=True)
 assert calls == [lookup] and any(r["tag"] == "override" for r in rows)
-rows, calls, _ = exercise(":builder-harnesses", harnesses=cold)
-assert calls == [lookup, refresh] and any(r["tag"] == "hint" and "retry" in r["text"] for r in rows)
+# A failed lookup should not stall every new worker. The invocation log spans
+# all four requests in this temporary home.
+with tempfile.TemporaryDirectory() as home:
+    rows, calls, _ = exercise(":builder-harnesses", harnesses=cold, home=home)
+    assert calls == [lookup, refresh] and any(r["tag"] == "hint" and "retry" in r["text"] for r in rows)
+    _, calls, _ = exercise(":builder-harnesses", harnesses=cold, home=home)
+    assert calls == [lookup, refresh, lookup]
+    rows, calls, _ = exercise(":builder-harnesses", "sync-grok", harnesses=cold, synced=warm, home=home)
+    assert calls[-1] == refresh and rows[-1]["tag"] == "done"
+    os.utime(Path(home) / ".local/share/neoblood/grok-discovery.failed", (1, 1))
+    rows, calls, _ = exercise(":builder-harnesses", harnesses=cold, synced=warm, home=home)
+    assert calls[-2:] == [lookup, refresh] and any("gpt-6.3-astra" in r["text"] for r in rows)
 rows, calls, _ = exercise(":builder", "peer local", harnesses=cold, reply=row(1))
 assert calls[:2] == [lookup, refresh] and rows[-2]["tag"] == "draft"
 rows, calls, _ = exercise(":builder", "peer unavailable", harnesses=warm, reply=row(1, tool="grok", model="unknown"))

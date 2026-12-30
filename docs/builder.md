@@ -38,11 +38,11 @@ The **workflow harness** is the CLI that performs a particular agent step. From 
 
 ### Cursor Unified and Grok Build
 
-Choose **Cursor** as designer to chat through Cursor ACP. Workflow steps use the `grok` program on PATH. They can use different model families through this one harness, regardless of which designer you picked.
+Pick any installed designer. If `cursor-agent` points to Grok Build, choose `grok` to chat through Unified. **Cursor Agent** needs a separate Cursor ACP client. Workflow steps use the `grok` program on PATH. They can use different model families through this one harness, regardless of which designer you picked.
 
 The first time the builder needs models for an installed Grok CLI with no saved list, it runs `braki harnesses --sync-grok --json`. Braki reads `grok models` and caches IDs in `~/.braki/grok-models.json` or under `$BRAKI_HOME`. A manual `grok` entry in `models.json` always wins, even an empty list.
 
-Open **v** and type `cursor` or part of a model ID. **Enter** applies one selection. Use **Ctrl-X** to refresh after a login or model change, or run `:harnesses cursor` or `:harnesses grok` in the builder. If the list is empty, check `grok models` and any manual override. The designer can still use other tools.
+Open **v** and type `cursor` or part of a model ID. **Enter** applies one selection. Use **Ctrl-X** to refresh after a login or model change, or run `:harnesses cursor` or `:harnesses grok` in the builder. If the list is empty, check `grok models` and any manual override. After a failed lookup, Neoblood waits one minute before retrying automatically. **Ctrl-X** retries immediately. Other tools stay available.
 
 For example, if your list includes these models, try this prompt.
 

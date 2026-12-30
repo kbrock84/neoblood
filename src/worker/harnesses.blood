@@ -25,14 +25,28 @@ pub fn needs_grok_models(list: HarnessList) -> bool {
     false
 }
 
+// Each builder turn may run in a fresh worker. Share just a timestamp,
+// never the provider response. Failure to record it must not block a draft.
+priv fn mark_grok_failure(dir: str,file: str) needs {std.sys.Fs} {
+    std.sys.Fs.make_dir_all(dir) ?? return
+    let marker = std.sys.AtomicFile.create(file,384) ?? return
+    std.sys.AtomicFile.commit(move marker) ?? ()
+}
+
 // On first use, discover the installed Grok CLI's model IDs. Explicit
 // refreshes report errors, automatic discovery preserves other harnesses.
 pub fn harnesses(job: Job,sync: str = "") -> HarnessList needs {std.sys.Host,JobInput} fails {JobError} {
     let list = read_harnesses(job,sync)?
     if !sync.is_empty() || !needs_grok_models(list) { return list }
+    let retry = "${job.data}/grok-discovery.failed"
+    if (try std.sys.Fs.lstat(retry)) is .Ok(st) && st.kind == .File {
+        let now = std.sys.Clock.wall().ns
+        if now >= st.modified.ns && now-st.modified.ns < 60000000000 { return list }
+    }
     read_harnesses(job,"sync-grok") catch {
         JobError {message} => {
             if message == "Cancelled" { fail JobError {message} }
+            mark_grok_failure(job.data,retry)
             list
         }
     }
