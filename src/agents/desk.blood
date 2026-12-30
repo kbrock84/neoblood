@@ -14,6 +14,7 @@ pub extern service Adapter {
 
 @derive(std.Json)
 struct Request {
+    builder: BuilderConfig = BuilderConfig {}
     id: u64
     auto_approve: bool = false
     project: bool = false
@@ -39,6 +40,7 @@ pub struct Reply {
 }
 
 pub struct Task {
+    builder: Builder = Builder {}
     id: u64
     owner: u64
     rev: u64
@@ -74,7 +76,6 @@ pub struct Task {
 
 pub struct Desk {
     pull: Pull = Pull {}
-    builder: Builder = Builder {}
     library_changed: bool = false
     full: bool = false
     armed: u64 = 0
@@ -154,7 +155,7 @@ priv fn disconnect(mut d: Desk) needs { Adapter } {
 priv fn event(mut d: Desk, r: Reply) {
     for i in 0..d.tasks.len() {
         if d.tasks[i].id != r.id || d.tasks[i].done { continue }
-        if d.tasks[i].title == ":builder" && (r.tag == "step" || r.tag == "draft") {
+        if d.tasks[i].title == ":builder" && (r.tag == "step" || r.tag == "draft" || r.tag == "message" || r.tag == "settings") {
             build_event(mut d.tasks[i],r)
             return
         }
@@ -164,6 +165,7 @@ priv fn event(mut d: Desk, r: Reply) {
         }
         if r.tag == "done" || r.tag == "error" || r.tag == "cancelled" {
             restore_prompt(mut d.tasks[i])
+            if r.tag == "done" { restore_builder_choices(mut d.tasks[i]) }
             finish_feed(mut d.tasks[i].feed)
             d.tasks[i].state = r.tag.clone()
             d.tasks[i].auto_approve = false
@@ -299,7 +301,7 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str,workflow: str = "") nee
         let _ = d.tasks.remove(drop) ?? return
         if d.selected > drop || d.selected >= d.tasks.len() { d.selected -= 1 }
     }
-    if op != ":compose" && !connect_worker(mut d) { e.note = "Missing adapters / Python 3"; return }
+    if op != ":compose" && op != ":builder-new" && !connect_worker(mut d) { e.note = "Missing adapters / Python 3"; return }
     let id = d.next
     d.next += 1
     if e.identity == 0 { e.identity = id }
@@ -313,11 +315,12 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str,workflow: str = "") nee
         d.tasks.push(.{id,owner:e.identity,rev:0,title:"ACP $arg",path:"",provider:arg.clone(),chat:true,state:"draft"})
         return
     }
-    if op == ":builder" || op == ":run-draft" {
-        let provider = if op == ":builder" { arg.split(" ")[0].clone() } else { "" }
-        let title = if op == ":builder" { ":builder" } else { ":parallel" }
-        let graph = if op == ":builder" { "" } else { arg.clone() }
-        d.tasks.push(.{id,owner:e.identity,rev:0,title,provider,graph,path:"",prior:if op == ":builder" { workflow.clone() } else { "" }})
+    if op == ":builder-new" {
+        d.tasks.push(.{id,owner:e.identity,rev:0,title:":builder",provider:arg.clone(),path:"",state:"new",done:true})
+        return
+    }
+    if op == ":run-draft" {
+        d.tasks.push(.{id,owner:e.identity,rev:0,title:":parallel",graph:arg.clone(),path:""})
         enqueue(mut d,.{id,op:op.clone(),arg:arg.clone(),path:"",source:workflow.clone(),rev:0,at:0})
         return
     }

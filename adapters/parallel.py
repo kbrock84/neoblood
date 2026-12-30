@@ -158,14 +158,18 @@ async def relay(job, proc, demo):
                     if event.get("agent") != agent["what"] or event.get("edits") is not agent["edits"]:
                         raise ValueError("Agent scope changed")
                     model = event["model"] or "default"
+                    if event.get("effort"):
+                        model += " / effort " + event["effort"]
                     scope = "can edit the Git worktree" if agent["edits"] else "read only"
                     prompt = f'{agent["what"]}@{model} / {scope}. May send files (billable). Send once? ' + event["prompt"]
                 else:
                     folder = "temp" if demo else "Git worktree" if editing else "project"
                     prompt = f"Run once in {folder}? " + event["command"]
                 prompt = f"{names[i]} / {prompt}"
-                if not prompt.isascii() or not prompt.isprintable() or len(prompt) > 280:
-                    raise ValueError("Request too long or not printable ASCII / refused")
+                # Long questions use the editor's permission pager. Preserve every
+                # byte, including the selected model, effort and expanded prompt.
+                if not prompt.isascii() or not prompt.isprintable():
+                    raise ValueError("Request is not printable ASCII / refused")
                 job.emit("waiting", "waiting", i)
             else:
                 raise ValueError("Unknown question target")

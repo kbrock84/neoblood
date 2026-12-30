@@ -1,24 +1,34 @@
 diagram[Neoblood   /   Workflow builder](down dark)
-ask = terminal[Space wb or b | Choose an ACP agent](round red 232x74)
-provider = [Private ACP session | Request and optional draft](round purple 244x74)
-stream = [Read step records | Validate stages and tools](round purple 246x74)
-preview = monitor[Workspace | Show each complete step](round teal 230x74)
-plan = terminal[Braki plan | Check without executing](round purple 236x74)
-review = [Review the draft | Inspect commands and prompts](round red 250x74)
-revise = [Revise | Request a new version](round purple 218x74)
-edit = file[Edit a copy | Save with :w](round teal 222x74)
-run = terminal[Run this draft | Approve the run and steps](round teal 238x74)
-grid(gap 64x58) {
-  ., {ask}, .
-  ., {provider}, .
-  ., {stream}, {preview}
-  ., {plan}, .
-  ., {review}, .
-  {revise}, {edit}, {run}
+chat = terminal[Builder chat  /  Space wb | Ask or refine a plan](round red 254x74)
+designer = [Designer  /  m and f | Check ACP model and effort](round purple 264x74)
+tools = [Workflow  /  v | Read local CLI and model list](round purple 264x74)
+turn = [Private ACP turn | Recent dialogue and last good draft](round purple 300x74)
+reply = [Question or explanation | i reply with the last plan](round teal 254x74)
+preview = monitor[Graph and composer | Type while steps arrive](round teal 260x74)
+plan = terminal[Braki plan and verify | Check scope, CLIs and settings](round purple 272x74)
+recover = [Failed or cancelled | i retry with the last plan](round red 260x74)
+review = [Checked draft  /  i revise | Inspect steps and model IDs](round red 264x74)
+edit = file[Edit a copy  /  e | Save with :w](round teal 232x74)
+run = terminal[Request a run  /  r | Verify again, then ask permission](round teal 290x74)
+approve = [Review each step | Allow once or decline](round red 238x74)
+refine = [Back to chat  /  i | Refine the original draft](round teal 238x74)
+grid(gap 48x52) {
+  {designer}, {chat}, {tools}
+  ., {turn}, .
+  {reply}, {preview}, .
+  {recover}, {plan}, .
+  ., {review}, {edit}
+  ., {run}, .
+  ., {approve}, {refine}
 }
-{ask} > {provider} > {stream}
-{stream} > {preview}
-{stream} > {plan} > {review}
-{review} > {revise}
+{designer} > {chat}
+{tools} > {chat}
+{chat} > {turn}
+{turn} > {reply}
+{turn} > {preview}
+{preview} > {plan}
+{plan} > {recover}
+{plan} > {review}
 {review} > {edit}
 {review} > {run}
+{run} > {approve} > {refine}

@@ -7,7 +7,7 @@ pub fn open_permission(mut ws: Workspace,mut e: Editor,cmd: str,from_chat: bool)
     if !d.tasks.is_empty() {
         let t = d.tasks[d.selected]
         if cmd == ":yes" && (!d.show || d.visible_ask == t.id) { return false }
-        if agent_task(t) && !t.ask.is_empty() {
+        if (agent_task(t) && !t.ask.is_empty()) || run_question(t) {
             ws.picker = Picker { mode:"PERMISSION",from_chat,session:t.id,literal:t.ask.clone(),hint:t.title.clone() }
             ws.desk.show = true
             e.command.clear()
@@ -42,6 +42,11 @@ pub fn draw_permission(mut g: terminal.Grid,p: Picker) {
     let total = p.literal.len()
     label(mut g,3,1,g.cols-6,"PERMISSION  /  $title  /  $end of $total",ROSE,PANEL)
     permission_text(mut g,p.literal,p.index,end,3,3,g.cols-6,PANEL)
+    if p.hint == ":parallel" {
+        let action = if end < total { "Space next" } else if p.review { "Enter confirm" } else { "y + Enter" }
+        label(mut g,3,g.rows-2,g.cols-6,"$action  d deny  k back",GOLD,PANEL)
+        return
+    }
     let action = if end == total { "y allow once" } else { "Space next" }
     label(mut g,3,g.rows-2,g.cols-6,"$action  n deny  k back  Esc",GOLD,PANEL)
 }
@@ -59,14 +64,23 @@ pub fn permission_key(mut ws: Workspace,mut e: Editor,g: terminal.Grid,key: u32)
         return
     }
     let page = ChatApproval {task:t.id,start:ws.picker.index,shown:ws.picker.scroll}
-    if !decide_permission(mut page,key,(g.cols-6)*(g.rows-6),t.ask.len()) {
+    // The runner requires a distinct Enter after y, including in this view.
+    let decision = key
+    if t.title == ":parallel" {
+        let armed = ws.picker.review
+        ws.picker.review = key == 'y' && page.shown == t.ask.len()
+        if key == 'y' || key == 'n' { return }
+        if key == 'd' { decision = 'n' }
+        if key == ENTER && armed { decision = 'y' }
+    }
+    if !decide_permission(mut page,decision,(g.cols-6)*(g.rows-6),t.ask.len()) {
         ws.picker.index = page.start
         ws.picker.scroll = page.shown
     } else {
         ws.desk.visible_ask = t.id
         ws.desk.composing = ws.picker.from_chat
         ws.picker = Picker {}
-        let _ = task_command(mut ws.desk,mut e,if key == 'y' { ":yes" } else { ":no" })
+        let _ = task_command(mut ws.desk,mut e,if decision == 'y' { ":yes" } else { ":no" })
     }
 }
 

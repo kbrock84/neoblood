@@ -17,13 +17,15 @@ from discover import discover
 from workflow import plan, workflow
 from parallel import parallel
 from builder import draft
+from builder_settings import workflow_choices
 from providers import agent, available_providers
 from review import git_diff
 from language import check, extension, git_status
 
 HANDLERS = {name: check for name in (":lsp", ":symbols", ":hover", ":definition", ":folds")}
 HANDLERS.update({":braki": discover, ":find": discover, ":grep": discover, ":chat": agent, ":plan": plan, ":flow": workflow, ":opencode": agent, ":acp": agent, ":extension": extension, ":git": git_status})
-HANDLERS.update({":parallel": parallel, ":builder": agent, ":run-draft": draft})
+HANDLERS.update({":parallel": parallel, ":builder": agent, ":builder-options": agent,
+                 ":builder-harnesses": workflow_choices, ":run-draft": draft})
 HANDLERS.update({":worktrees": worktrees.browse, ":worktree": worktrees.add, ":worktree-remove": worktrees.remove})
 HANDLERS.update({":library": browse, ":install": manage, ":update": manage, ":uninstall": manage})
 LIMIT = 4 << 20

@@ -1,0 +1,75 @@
+namespace neoblood
+
+// A choice is scoped to the designer. The workflow has separate harnesses.
+pub fn builder_options(mut ws: Workspace,cmd: str) needs { Adapter } {
+    let i = ws.desk.selected
+    let mode = if cmd == ":model" { "BUILDER MODELS" }
+        else if cmd == ":effort" { "BUILDER EFFORT" } else { "WORKFLOW HARNESSES" }
+    ws.picker = Picker {mode,after:":builder-options",hint:"Checking ACP settings / Esc cancel"}
+    if ws.desk.pending.len() > 1048576 || running(ws.desk) >= 8 || !connect_worker(mut ws.desk) {
+        ws.picker.hint = "Cannot check settings / check adapters or task queue"
+        return
+    }
+    let id = ws.desk.next
+    ws.desk.next += 1
+    ws.picker.request = id
+    if cmd == ":harnesses" {
+        ws.picker.hint = "Checking installed tools and local catalog"
+        enqueue(mut ws.desk,.{id,op:":builder-harnesses",arg:"",path:"",source:"",rev:0,at:0})
+        return
+    }
+    let provider = ws.desk.tasks[i].provider.clone()
+    let selected = if cmd == ":model" { "" } else { ws.desk.tasks[i].builder.config.model.clone() }
+    enqueue(mut ws.desk,.{id,op:":builder-options",arg:provider,path:"",source:"",rev:0,at:0,
+        builder:.{model:selected}})
+}
+
+pub fn builder_choices(mut p: Picker,r: Reply) {
+    let model = p.mode == "BUILDER MODELS"
+    if r.tag == "error" || r.tag == "cancelled" {
+        p.request = 0
+        p.rows.clear()
+        p.matches.clear()
+        p.hint = r.text.clone()
+        return
+    }
+    if p.mode == "WORKFLOW HARNESSES" {
+        if r.tag == "harness" { p.rows.push(.{title:r.text.clone(),path:r.text.clone()}) }
+        if r.tag == "done" {
+            p.request = 0
+            p.hint = if p.rows.is_empty() { "No agent CLIs on PATH / use local commands" }
+                else { "Enter adds a requirement to your message   Esc cancel" }
+            filter_picker(mut p)
+        }
+        return
+    }
+    if r.tag == "done" {
+        p.request = 0
+        if p.rows.is_empty() {
+            p.hint = if model { "No models advertised by ACP" } else { "No effort control advertised for this model" }
+        } else { p.hint = "* ACP current   Enter select   Esc cancel" }
+        p.rows.push(.{title:"Provider default",detail:if model { "Clear model and effort" } else { "Clear effort" }})
+        filter_picker(mut p)
+        return
+    }
+    if (model && r.tag == "model") || (!model && r.tag == "effort") {
+        p.rows.push(.{key:if r.at == 1 { "*" } else { "" },title:r.text.clone(),detail:r.before.clone(),path:r.before.clone()})
+    }
+}
+
+pub fn select_builder_option(mut ws: Workspace) {
+    if ws.picker.request != 0 { return }
+    let i = ws.desk.selected
+    let value = ws.picker.rows[ws.picker.matches[ws.picker.index]].path.clone()
+    if ws.picker.mode == "WORKFLOW HARNESSES" {
+        if !ws.desk.tasks[i].draft.insert { let _ = press(mut ws.desk.tasks[i].draft,'A') }
+        let gap = if ws.desk.tasks[i].draft.doc.len() > 0 { " " } else { "" }
+        insert_text(mut ws.desk.tasks[i].draft,"$gap$value ")
+        ws.desk.tasks[i].builder.config.choices.push(value)
+        ws.desk.tasks[i].builder.focused = true
+    } else if ws.picker.mode == "BUILDER MODELS" {
+        ws.desk.tasks[i].builder.config.model = value
+        ws.desk.tasks[i].builder.config.effort.clear()
+    } else { ws.desk.tasks[i].builder.config.effort = value }
+    ws.picker = Picker {}
+}

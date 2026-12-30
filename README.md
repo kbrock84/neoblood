@@ -110,25 +110,28 @@ Press Ctrl+C in the waiting bridge terminal to end the connection.
 
 ## Build a workflow with an agent
 
-Press **Space wb** or type `:builder`. From the full agent workspace (`Space af`), press `b`. Choose an installed ACP provider, type a request and press Enter. Tab fills in an example.
+Press **Space wb** or type `:builder`. From the full agent workspace (`Space af`), press `b`. Choose an installed ACP provider. Ask a question or describe a workflow, then press Enter. Tab inserts an example.
 
 > Check the diff, run tests and a Codex review in parallel, then summarize.
 
-Neoblood sends your request to a new ACP session in a temporary directory. It does not attach the current buffer. The graph grows as the provider returns complete steps. A provider that batches its reply may show several steps together. Braki checks the finished plan without running it.
+The composer stays below the graph. Press **i** to type a follow-up while steps arrive. Enter during generation keeps your message for you to send when ready. Press **Ctrl-G** to expand the conversation or return to the graph.
 
 | Key | In the [workflow builder](docs/diagrams/builder.braki.svg) |
 | --- | --- |
-| `h j k l` | Inspect stages, commands, prompts and edit access |
-| `i` | Ask the agent to revise the current draft or retry a failed request |
-| `r` | Request a run of this exact draft in the current workspace |
-| `e` | Open a separate unsaved `.braki` buffer. Use `:w` to save it |
-| `w` | Run the saved workflow currently open in the editor |
-| `x` | Cancel generation or the attached run |
-| `n` / Esc | Cycle through tasks and earlier drafts / return to the editor |
+| Enter / Ctrl-O | Send the prompt / insert a new line in Insert mode |
+| Esc / Ctrl-H | Switch to Vim Normal mode / focus graph review |
+| `:model`, `:effort`, `:harnesses` | Open settings from the prompt in Normal mode |
+| `m`, `f`, `v` | From graph review, choose the designer model, designer effort or a workflow agent setting |
+| `c` / PgUp, PgDn | Toggle the conversation from review / scroll it |
+| `h j k l` | Inspect stages, commands, agent prompts, model settings and edit access |
+| `i` / `p` | Reply or retry / revisit the previous checked plan |
+| `r` / `x` | Request a run of this checked draft / cancel generation or an attached run |
+| `e` / `w` | Open an unsaved copy / run the saved workflow open in the editor |
+| `n` / Esc | From review, cycle through tasks and earlier drafts / return to the editor |
 
-Revisions include the prior draft. Save a copy to keep it across editor restarts. To run your manual changes, save the file, press `Space af` and then `w`. The original draft stays unchanged.
+The designer can ask for clarification without replacing your plan. Each turn sends the request, up to eight recent exchanges, the last checked graph and installed workflow model choices to a fresh private ACP session. Your current buffer stays private. Conversations and earlier drafts stay in the editor workspace. Use `e` then `:w` to keep a copy across restarts.
 
-The builder follows the attached runner's graph limits of five stages and four parallel branches per stage, with a single join after a fork. Steps can run a local command or call OpenCode, Codex, Claude or Grok. The ACP provider designing the graph can differ from the tools used to run it. Agent calls can be billable. Review the run and each step before approving with `y` then Enter, or press `d` to deny.
+The designer and the agents that carry out each step can use different tools and models. See [model setup, local verification and the ACP response format](docs/builder.md). Braki checks the plan without running it, including the five-stage, four-branch graph limits and the selected harnesses. Agent calls can be billable. Review the run and each step before approving with `y` then Enter, or press `d` to deny. After the run finishes or stops, press **i** to refine the original draft. To run manual changes instead, save the file, press `Space af` and then `w`.
 
 ## Quick-run a Braki workflow
 

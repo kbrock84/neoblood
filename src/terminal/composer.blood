@@ -30,9 +30,10 @@ pub struct DraftLayout {
 pub fn prepare_draft(mut d: Desk,g: terminal.Grid) {
     let i = d.selected
     let draft = d.tasks[i].draft
-    let width = chat_width(d,g.cols)
+    let building = d.full && builder_selected(d)
+    let width = if building { g.cols } else { chat_width(d,g.cols) }
     let room = g.rows-chat_origin(d,g.cols,g.rows)
-    let limit = std.num.max(1u64,std.num.min(room-5,room*2/5))
+    let limit = if building { builder_rows(g.rows) } else { std.num.max(1u64,std.num.min(room-5,room*2/5)) }
     let count = draft.doc.line_count()
     let digits = "$count"
     let view = DraftLayout {gutter:std.num.max(2u64,digits.len())}
@@ -62,7 +63,7 @@ pub fn prepare_draft(mut d: Desk,g: terminal.Grid) {
 
 pub fn chat_top(g: terminal.Grid,d: Desk) -> u64 { g.rows-3-std.num.min(d.draft_layout.height,g.rows-3) }
 
-priv fn draw_draft(mut g: terminal.Grid,v: DraftLayout,x: u64,y: u64,width: u64) {
+pub fn draw_draft(mut g: terminal.Grid,v: DraftLayout,x: u64,y: u64,width: u64) {
     let first = scroll_row(0,v.caret,v.height)
     let start = x+v.gutter+3
     for i in first..std.num.min(v.rows.len(),first+v.height) {

@@ -91,7 +91,8 @@ pub fn braki_line(mut b: BrakiLexer,s: str,mut spans: Vec<syntax.Span>) {
             while letter(at(s,i)) || digit(at(s,i)) { i += 1 }
             let next = at(s,gap(s,i))
             if next == '=' || (ref_name && (next == ':' || next == '}')) { tone = .Type }
-            else if next == '(' || next == '[' || next == '{' { tone = .Keyword }
+            else if next == '(' || next == '[' || next == '{' || s[start..i] == "model" ||
+                s[start..i] == "effort" { tone = .Keyword }
             ref_name = ref_name && next == ':'
         } else if digit(c) {
             while digit(at(s,i)) { i += 1 }
@@ -134,4 +135,15 @@ test "Braki labels and edge outcomes" {
     assert h.spans[h.spans.len()-1].tone == .Comment
     highlight(mut h,"{check:ok} > [Done]")
     assert h.spans[1].tone == .Type && h.spans[2].tone == .StringLit
+}
+
+test "Braki model and effort are keywords outside quoted prompts" {
+    let h = highlighter("braki")
+    let line = "(model test, effort high)"
+    highlight(mut h,line)
+    let keys: Vec<str> = []
+    for span in h.spans {
+        if span.tone == .Keyword { keys.push(line[span.start..span.end].clone()) }
+    }
+    assert keys.len() == 2 && keys[0] == "model" && keys[1] == "effort"
 }

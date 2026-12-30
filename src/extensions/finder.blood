@@ -48,6 +48,7 @@ pub fn project_picker(p: Picker) -> bool {
 // Responses are addressed to one query, not to the currently visible list.
 pub fn search_reply(mut p: Picker,reply: Reply) {
     if reply.id != p.request || p.request == 0 { return }
+    if p.after == ":builder-options" { builder_choices(mut p,reply); return }
     if history_picker(p) { history_reply(mut p,reply); return }
     if tree_picker(p) { tree_reply(mut p,reply); return }
     if p.mode == "LIBRARY" { library_reply(mut p,reply); return }
