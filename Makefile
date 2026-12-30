@@ -95,6 +95,7 @@ endif
 	$(PYTHON) tools/test_terminal.py
 	$(PYTHON) tools/test_cloud.py
 	$(PYTHON) tools/vim.py
+	$(PYTHON) tools/test_visual_block.py
 	$(PYTHON) tools/test_substitute.py
 	$(PYTHON) tools/integrations.py
 	$(PYTHON) tools/chat_options.py

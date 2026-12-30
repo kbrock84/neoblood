@@ -46,6 +46,15 @@ with TemporaryDirectory(prefix="nb-yank-") as folder:
         send(":other\rP:w\r")
         written(second, "export PATH=local\nendexport PATH=local\nend\n")
 
+    first.write_text("ab12cd\nef34gh\n")
+    second.write_text("XY\nZZ\n")
+    with session(args=[first], HOME=folder, NEOBLOOD_GRAPHICS="0", quit_keys=b":qa!\r") as fd:
+        wait_for(fd, b"NORMAL")
+        send("2l\x16jl y")
+        copied("12\n34")
+        send(":vsplit ~/.bashrc\rp:w\r")
+        written(second, "X12Y\nZ34Z\n")
+
     first.write_text("export PATH=local\n")
     second.write_text("end\n")
     with session(args=[first], HOME=folder, NEOBLOOD_GRAPHICS="0", quit_keys=b":qa!\r") as fd:

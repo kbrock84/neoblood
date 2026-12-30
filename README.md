@@ -184,6 +184,8 @@ Open `./neoblood notes.txt` from the checkout. Press `i`, type a line, press `Es
 | `yy`, `yiw`, visual `y` | Yank a line, word or selection across tabs, splits and worktrees |
 | `p` / `P` | Put after or before the cursor. Over a selection, `p` saves the replaced text and `P` keeps the original yank. |
 | `Space y` | Copy the current line or visual selection to the system clipboard and the editor register |
+| `Ctrl-V`, `hjkl`, `Ctrl-G` | Select a rectangle, extend it and show the block key guide |
+| `gv`, `o`, `O` | Reselect the last visual range, swap ends or flip block corners |
 | `V`, `D C Y`, `s S` | Visual lines, delete or change to end, yank line, substitute |
 | `ysiw)`, `ysiw(`, `yss"` | Surround a word tightly, pad it with spaces, or quote a line |
 | `cs"'`, `csi]`, `ds)` | Change quotes, change the innermost pair, or remove parentheses |
@@ -213,7 +215,26 @@ Open `./neoblood notes.txt` from the checkout. Press `i`, type a line, press `Es
 
 Plain `y` keeps the yank inside Neoblood. For the system clipboard, `Space y` (`:clipboard`) asks the terminal to write via OSC 52. Enable clipboard writes in your terminal if needed. You can still paste with `p` inside Neoblood if the terminal declines.
 
-Insert mode accepts UTF-8 text, Enter, Backspace, Tab and bracketed paste. A paste is one undo step. Tabs display as four cells. This is native modal editing with selected Vim bindings. It does not provide full Vim compatibility. In documents `f` finds a character. Use `Space e` for the explorer. The demo reserves `W` for Braki and `p` for its patch.
+Insert mode accepts UTF-8 text, Enter, Backspace, Tab and bracketed paste. A paste is one undo step. The editor displays tabs at eight-column stops, matching motion and block selection. This is native modal editing with selected Vim bindings. It does not provide full Vim compatibility. In documents `f` finds a character. Use `Space e` for the explorer. The demo reserves `W` for Braki and `p` for its patch.
+
+### Edit a column on several lines
+
+To comment four lines at the same column, place the cursor on the first line, press `Ctrl-V`, `3j`, `I`, type `// ` and press `Esc`. The editor previews every affected row as you type. `Ctrl-C` cancels the preview. `u` undoes the edit as a unit. Use `.` at a new position to repeat the shape and edit.
+
+The footer shows the size of the selection. `Ctrl-G` expands the guide. With a block selected, try these commands.
+
+| Key | Effect |
+| --- | --- |
+| `I` / `A` | Insert at the left edge or append after the right edge. Insert skips rows that end before the block. Append pads shorter rows. |
+| `$` then `A` | Append at the actual end of each line, even when lengths differ. |
+| `c` / `C` | Replace the selected columns or change through the end of each line. Type once or paste one value per selected row. |
+| `r` then a character | Fill the selected cells. |
+| `d` / `D` | Cut the rectangle or cut through each line ending. |
+| `y`, then `p` / `P` | Copy a block and paste it after or before the cursor, including in other buffers. |
+| `S` then `)` | Wrap each row in parentheses. Other surround delimiters work too. |
+| `<` / `>`, `u` / `U`, `~` | Shift from the left edge, lowercase, uppercase or toggle case. |
+
+As in Vim, `:s` from a selection targets its lines. Use `:'<,'>s/\%Vx/y/g` to match `x` only inside the rectangle. The visual range is inserted when you type `:`.
 
 ### Workflow tools
 

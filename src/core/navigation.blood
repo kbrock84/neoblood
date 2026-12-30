@@ -121,7 +121,7 @@ priv fn sentence(s: str,at: u64,back: bool,count: u64) -> u64 {
 
 // Vim's default tab stops are eight cells apart. Both | and vertical
 // motion count terminal cells, never UTF-8 bytes.
-priv fn cell_step(line: str,at: u64,next: u64,col: u64) -> u64 {
+pub fn cell_step(line: str,at: u64,next: u64,col: u64) -> u64 {
     if line.byte(at) == 9 { return 8-col%8 }
     ui.tokens.str_width_range_with(line,at,next,.Unicode,8)
 }

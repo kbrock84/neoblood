@@ -1,0 +1,86 @@
+namespace neoblood
+
+pub fn reselect(mut e: Editor,s: str) {
+    let v = e.sub.visual
+    if v.first == 0 { e.note = "No previous selection"; return }
+    let lines = s.split("\n")
+    let top = std.num.min(v.first-1,last_row(lines))
+    let bottom = std.num.min(v.last-1,last_row(lines))
+    let a = if v.block { column_byte(lines[top],v.left) }
+        else { ui.doc.boundary(lines[top],std.num.min(v.left,lines[top].len()),.Before) }
+    e.modal.visual = true
+    e.modal.block = v.block
+    e.modal.tail = v.tail
+    e.modal.linewise = v.linewise
+    e.modal.anchor = offset(lines,top,a)
+    e.modal.preferred = .None
+    e.row = bottom
+    e.byte = if v.block { column_byte(lines[bottom],v.right-1) }
+        else { ui.doc.boundary(lines[bottom],std.num.min(v.right,lines[bottom].len()),.Before) }
+}
+
+pub fn swap_corner(mut e: Editor,s: str,horizontal: bool) {
+    let at = cursor_at(e)
+    let prev = e.modal.anchor
+    e.modal.tail = false
+    if !horizontal {
+        e.modal.anchor = at
+        seek(mut e,s,prev)
+        return
+    }
+    let lines = s.split("\n")
+    let other = std.bytes.count_byte(s[0..prev],10)
+    let a = virtual_column(lines[other],prev-motion(s,prev,'0'))
+    let b = virtual_column(lines[e.row],e.byte)
+    e.modal.anchor = offset(lines,other,column_byte(lines[other],b))
+    e.byte = column_byte(lines[e.row],a)
+    e.modal.preferred = .None
+}
+
+pub fn block_key(mut e: Editor,s: str,op: str,c: u32,count: u64) -> bool {
+    if !block_active(e) { return false }
+    let replace = op == "r" || op == "S"
+    let letter = std.text.from_scalar(c)
+    if replace {
+        if c < 32 || c == BACKSPACE || !is_text(letter) || (c >= 0xe000 && c <= 0xf8ff) { return true }
+    } else if op == "g" {
+        if !("uU~".contains(letter)) { return false }
+    } else if !op.is_empty() || !"IAscCdDxXyY<>uU~".contains(letter) { return false }
+    let lines = s.split("\n")
+    let area = selected_block(e,lines)
+    remember_selection(mut e)
+    let key = if replace { op.byte(0).to_u32() }
+        else if c == 'x' || c == 'D' || c == 'X' { 'd' }
+        else if c == 's' || c == 'C' { 'c' }
+        else if c == 'Y' { 'y' } else { c }
+    if is_terminal(e) && key != 'y' { e.note = "Read-only terminal"; return true }
+    if !replace && (c == 'C' || c == 'D') {
+        area.tail = true
+        for i in area.first..(area.last+1) {
+            area.right = std.num.max(area.right,virtual_column(lines[i],lines[i].len()))
+        }
+    }
+    let edit = BlockEdit {area,key,count,text:if replace { letter.clone() } else { "" }}
+    if key == 'S' && pair_keys(c).is_empty() { e.note = "Choose a quote or bracket"; return true }
+    if key == 'I' || key == 'A' || key == 'c' {
+        block_home(mut e,area,lines[area.first])
+        e.insert = true
+        e.note.clear()
+        e.modal.typing = move edit
+    } else { let _ = apply_block(mut e,edit) }
+    true
+}
+
+pub fn block_put(mut e: Editor,s: str,key: u32,count: u64,clip: str,width: u64) {
+    let lines = s.split("\n")
+    let area = Block {}
+    if block_active(e) {
+        area = selected_block(e,lines)
+        remember_selection(mut e)
+    } else {
+        let (x,end) = block_corner(lines[e.row],e.byte)
+        let col = if key == 'p' && !lines[e.row].is_empty() { end } else { x }
+        area = .{first:e.row,last:e.row+std.bytes.count_byte(clip,10),left:col,right:col}
+    }
+    let _ = apply_block(mut e,.{area,key,count,width,text:clip.clone()})
+}

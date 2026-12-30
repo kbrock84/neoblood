@@ -103,6 +103,16 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,layer: Pictu
         label(mut g,w-13-size,0,size-1,"/ ${ws.tree.label}",ROSE,LINE)
     }
     if ws.desk.composing { draw_composer(mut g,ws.desk,ws.tree.label); return }
+    if e.command.is_empty() && !e.tutorial && !ws.win.dock && !ws.win.prefix && !e.sub.confirming {
+        if e.modal.visual || e.modal.typing.key != 0 { visual_bar(mut g,e) }
+        else if !e.modal.prefix.is_empty() && !is_terminal(e) {
+            let tip = pending_tip(e.modal.prefix)
+            if !tip.is_empty() {
+                fill(mut g,0,h-1,w,1,BASE)
+                label(mut g,1,h-1,w-1,tip,GOLD,BASE)
+            }
+        }
+    }
     if ws.win.dock && ws.desk.show && e.command.is_empty() {
         terminal.hide_cursor(mut g)
         fill(mut g,0,h-2,w,1,LINE)

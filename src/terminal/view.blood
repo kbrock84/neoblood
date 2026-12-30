@@ -83,6 +83,13 @@ pub fn paint_code(mut g: terminal.Grid,e: Editor,a: Layout,left_edge: u64,top_ed
     let visual = focused && e.modal.visual
     let confirm = focused && e.sub.confirming
     let selected = focused && e.sub.visual.first > 0 && e.command.starts_with(":'<,'>")
+    let editing = focused && e.modal.typing.key != 0
+    let grid_mode = editing || (visual && e.modal.block) || (selected && e.sub.visual.block)
+    let area = if editing { e.modal.typing.area }
+        else if selected && e.sub.visual.block { Block {first:e.sub.visual.first-1,last:e.sub.visual.last-1,
+            left:e.sub.visual.left,right:e.sub.visual.right,tail:e.sub.visual.tail} }
+        else if grid_mode { selected_block(e,lines) } else { Block {} }
+    let shift = if grid_mode { block_scroll(e,lines[row],a.code-gutter-4) } else { 0u64 }
     let span = if selected {
         let text = e.doc.to_str()
         visual_bounds(e.sub.visual,row_offsets(text),text)
@@ -99,7 +106,13 @@ pub fn paint_code(mut g: terminal.Grid,e: Editor,a: Layout,left_edge: u64,top_ed
         if i >= first + a.body && a.rail == 0 { break }
         let base = next
         next += lines[i].len()+1
-        let s = lines[i].replace("\t", "    ")
+        let inside = grid_mode && i >= area.first && i <= area.last
+        let ghost = editing && inside && i >= first && i < first+a.body &&
+            (e.modal.typing.key == 'A' || virtual_column(lines[i],lines[i].len()) >= area.left)
+        let (raw,caret_byte) = if ghost {
+            block_row(lines[i],e.modal.typing,e.modal.typing.text) ?? (lines[i].clone(),0u64)
+        } else { (lines[i].clone(),if i == row && focused { e.byte } else { 0u64 }) }
+        let s = expand_tabs(raw)
         if a.rail > 0 && (s.starts_with("pub fn ") || s.starts_with("fn ") || s.starts_with("test ")) && outline < g.rows - 2 {
             let name = if s.starts_with("pub fn ") { s.split("(")[0].replace("pub fn ", "") } else { s.replace("test ", "").replace("\"", "").replace(" {", "") }
             label(mut g, 2, outline, x - 3, name, if i == row { MINT } else { TEXT }, PANEL)
@@ -117,18 +130,26 @@ pub fn paint_code(mut g: terminal.Grid,e: Editor,a: Layout,left_edge: u64,top_ed
         label(mut g, x + 1 + gutter - number.len(), y, gutter, number, if active { ROSE } else { SOFT }, bg)
         let start = x + gutter + 3
         let width = a.code - gutter - 4
-        let cursor = if active && focused { e.byte + 3 * std.bytes.count_byte(lines[i][0..e.byte], 9) } else { 0u64 }
-        let left = scroll_start(s, cursor, width, g.width_method)
+        let cursor = if active && focused { expanded_byte(raw,s,caret_byte) } else { 0u64 }
+        let left = if grid_mode { block_slice(s,shift,0).lo } else { scroll_start(s,cursor,width,g.width_method) }
+        let origin = if grid_mode && shift != 0 { virtual_column(s,left) } else { 0u64 }
         while hit < preview.len() && preview[hit].start < base { hit += 1 }
         let previewed = preview_row(mut g,lines[i],base,preview,hit,start,y,width,bg)
         if !previewed { draw_source(mut g,lexer,s,start,y,width,left,bg) }
         let mark = visual || confirm || (selected && preview.is_empty())
-        if mark && !previewed && high >= base && low < next {
+        if inside && !previewed && (!editing || ghost) {
+            let from = if !editing { area.left } else if e.modal.typing.key != 'A' { area.left }
+                else if area.tail { virtual_column(lines[i],lines[i].len()) } else { area.right }
+            let to = if editing { std.num.max(from+1,virtual_column(raw,caret_byte)) }
+                else if area.tail { virtual_column(raw,raw.len()) } else { area.right }
+            mark_block(mut g,s,start,y,width,origin,from,to,editing)
+            label(mut g,x+gutter+1,y,1,"▏",if editing { MINT } else { ROSE },bg)
+        } else if !grid_mode && mark && !previewed && high >= base && low < next {
             let a0 = if visual && e.modal.linewise { 0u64 } else { ui.doc.boundary(lines[i],std.num.max(base,low)-base,.Before) }
             let b0 = if visual && e.modal.linewise { lines[i].len() } else { ui.doc.boundary(lines[i],std.num.min(lines[i].len(),high-base),.After) }
             let b1 = if visual && b0 < lines[i].len() { std.text.next_grapheme(lines[i],b0) } else { b0 }
-            let a1 = std.num.max(left,a0+3*std.bytes.count_byte(lines[i][0..a0],9))
-            let end = b1+3*std.bytes.count_byte(lines[i][0..b1],9)
+            let a1 = std.num.max(left,expanded_byte(raw,s,a0))
+            let end = expanded_byte(raw,s,b1)
             let cells = ui.tokens.str_width_range_with(s,left,a1,g.width_method,4)
             if cells < width && end > a1 {
                 let tone = if confirm { ink(TEXT,CRIMSON) } else { ink(BASE,GOLD) }

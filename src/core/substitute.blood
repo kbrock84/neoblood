@@ -129,7 +129,7 @@ priv fn prepare_sub(e: Editor,cmd: str,view: bool) -> SubScan fails { SubError }
     let terminal_lf = text.ends_with("\n") && (spec.pattern.contains("\\n") || spec.pattern.contains("\\_")) &&
         !spec.pattern.contains("\\%$")
     let span = visual_bounds(e.sub.visual,rows,text)
-    let b = SubScan {spec:move spec,rows:move rows,lo:span.lo,hi:span.hi,bytes:text.len(),view,terminal_lf}
+    let b = SubScan {spec:move spec,rows:move rows,lo:span.lo,hi:span.hi,bytes:text.len(),view,terminal_lf,visual:e.sub.visual.clone()}
     let end = if text.ends_with("\n") && !terminal_lf { text.len()-1 } else { text.len() }
     scan_matches(mut b,text[0..end],e.sub.rhs)?
     b

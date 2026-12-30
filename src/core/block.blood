@@ -1,0 +1,151 @@
+namespace neoblood
+
+// Rows are inclusive. Columns are a half-open interval of display cells.
+// Neither the selection nor its register stores UTF-8 byte columns.
+@derive(Copy)
+pub struct Block {
+    first: u64 = 0
+    last: u64 = 0
+    left: u64 = 0
+    right: u64 = 0
+    tail: bool = false
+}
+
+pub struct BlockEdit {
+    area: Block = Block {}
+    key: u32 = 0
+    text: str = ""
+    count: u64 = 1
+    width: u64 = 0
+}
+
+pub fn block_active(e: Editor) -> bool { e.modal.visual && e.modal.block }
+
+pub fn block_corner(line: str,at: u64) -> (u64,u64) {
+    let col = virtual_column(line,at)
+    if at >= line.len() { return (col,col+1) }
+    (col,col+std.num.max(1u64,cell_step(line,at,std.text.next_grapheme(line,at),col)))
+}
+
+pub fn selected_block(e: Editor,lines: Vec<str>) -> Block {
+    let row = 0u64
+    let pos = e.modal.anchor
+    while row+1 < lines.len() && pos > lines[row].len() {
+        pos -= lines[row].len()+1
+        row += 1
+    }
+    let (x,x1) = block_corner(lines[row],std.num.min(pos,lines[row].len()))
+    let (y,y1) = block_corner(lines[e.row],e.byte)
+    let area = Block {first:std.num.min(row,e.row),last:std.num.max(row,e.row),
+        left:std.num.min(x,y),right:std.num.max(x1,y1),tail:e.modal.tail}
+    if area.tail {
+        area.left = x
+        area.right = x+1
+        for i in area.first..(area.last+1) {
+            area.right = std.num.max(area.right,virtual_column(lines[i],lines[i].len()))
+        }
+    }
+    area
+}
+
+// Byte offsets and actual cell edges of the glyphs touched by [left,right).
+// A tab or wide glyph may straddle either edge. Edit only the covered cells.
+@derive(Copy)
+pub struct BlockSlice { lo: u64, hi: u64, start: u64, stop: u64 }
+
+pub fn block_slice(line: str,left: u64,right: u64) -> BlockSlice {
+    let at = 0u64
+    let col = 0u64
+    while at < line.len() && col < left {
+        let next = std.text.next_grapheme(line,at)
+        let step = cell_step(line,at,next,col)
+        if col+step > left { break }
+        col += step
+        at = next
+    }
+    let lo = at
+    let start = col
+    while at < line.len() && col < right {
+        let next = std.text.next_grapheme(line,at)
+        col += cell_step(line,at,next,col)
+        at = next
+    }
+    .{lo,hi:at,start,stop:col}
+}
+
+pub fn blanks(n: u64) -> str {
+    let text = ""
+    for _ in 0..n { text.push(" ") }
+    text
+}
+
+pub fn expand_tabs(line: str,start: u64 = 0) -> str {
+    if !line.contains("\t") { return line.clone() }
+    let out = ""
+    let col = start
+    let at = 0u64
+    while at < line.len() {
+        let next = std.text.next_grapheme(line,at)
+        let step = cell_step(line,at,next,col)
+        if line.byte(at) == 9 { out.push(blanks(step)) }
+        else { out.push(line[at..next]) }
+        at = next
+        col += step
+    }
+    out
+}
+
+pub fn expanded_byte(raw: str,expanded: str,at: u64) -> u64 {
+    if !raw.contains("\t") { return at }
+    block_slice(expanded,virtual_column(raw,at),0).lo
+}
+
+pub fn block_text(lines: Vec<str>,area: Block) -> Option<str> {
+    let text = ""
+    for i in area.first..(area.last+1) {
+        if i > area.first { text.push("\n") }
+        let line = lines[i]
+        let cut = block_slice(line,area.left,area.right)
+        if cut.stop < area.left {
+            if text.len()+area.right-area.left > MAX_FILE_BYTES { return .None }
+            text.push(blanks(area.right-area.left))
+        } else {
+            let at = cut.lo
+            let col = cut.start
+            while at < cut.hi {
+                let next = std.text.next_grapheme(line,at)
+                let end = col+cell_step(line,at,next,col)
+                if line.byte(at) == 9 || col < area.left || end > area.right {
+                    text.push(blanks(std.num.min(end,area.right)-std.num.max(col,area.left)))
+                } else { text.push(line[at..next]) }
+                at = next
+                col = end
+            }
+        }
+        if text.len() > MAX_FILE_BYTES { return .None }
+    }
+    .Some(move text)
+}
+
+pub fn set_register(mut e: Editor,value: str,whole: bool,width: u64 = 0) {
+    e.registers.text = value.clone()
+    e.registers.linewise = whole
+    e.registers.width = width
+    if whole && !e.registers.text.ends_with("\n") { e.registers.text.push("\n") }
+    if e.modal.slot != 0 {
+        e.registers.named = e.modal.slot
+        e.registers.saved = e.registers.text.clone()
+        e.registers.saved_linewise = whole
+        e.registers.saved_width = width
+        e.modal.slot = 0
+    }
+}
+
+pub fn block_home(mut e: Editor,area: Block,line: str) {
+    e.row = area.first
+    e.byte = column_byte(line,area.left)
+    e.modal.preferred = .None
+    e.modal.visual = false
+    e.modal.block = false
+    e.modal.tail = false
+}

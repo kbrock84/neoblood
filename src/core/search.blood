@@ -8,7 +8,7 @@ pub fn search_matches(e: Editor,pattern: str) -> Vec<u64> fails { SubError } {
     let rows = row_offsets(text)
     let span = visual_bounds(e.sub.visual,rows,text)
     let scan = SubScan {spec:SubSpec {pattern:pattern.clone(),first:1,last:rows.len()},
-        rows:move rows,search:true,lo:span.lo,hi:span.hi}
+        rows:move rows,search:true,lo:span.lo,hi:span.hi,visual:e.sub.visual.clone()}
     scan_matches(mut scan,subject,e.sub.rhs)?
     std.mem.take(mut scan.positions)
 }

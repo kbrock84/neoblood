@@ -4,6 +4,10 @@ namespace neoblood
 // provisional until the entire command, including expressions, validates.
 pub struct SubScan {
     spec: SubSpec
+    visual: VisualRange = VisualRange {}
+    cached_row: u64 = 0
+    cached_start: u64 = 0
+    cached_end: u64 = 0
     rows: Vec<u64>
     view: bool = false
     terminal_lf: bool = false
@@ -70,6 +74,23 @@ priv fn next_start(s: str,i: u64) -> u64 {
     if i == s.len() { i+1 } else { std.text.next_grapheme(s,i) }
 }
 
+// A block has one interval per row. Cache it so a global substitution
+// scans the tab and grapheme boundaries only once on long lines.
+priv fn in_visual(mut b: SubScan,s: str,pos: u64) -> bool {
+    if pos < b.lo || pos >= b.hi { return false }
+    if !b.visual.block { return true }
+    let row = row_for(b.rows,pos)
+    if b.cached_row != row+1 {
+        let from = b.rows[row]
+        let to = if row+1 < b.rows.len() { b.rows[row+1]-1 } else { s.len() }
+        let slice = block_slice(s[from..to],b.visual.left,b.visual.right)
+        b.cached_row = row+1
+        b.cached_start = from+slice.lo
+        b.cached_end = if b.visual.tail { to } else { from+slice.hi }
+    }
+    pos >= b.cached_start && pos < b.cached_end
+}
+
 priv fn collect_hit(mut b: SubScan,p: VimPattern,mut slots: Vec<Option<regex.Span>>,s: str) fails { SubError } {
     let .Some(full) = slots[0] else { fail SubError {message:"Invalid match"} }
     if full.lo > b.stop { b.at = b.stop+1; return }
@@ -90,7 +111,7 @@ priv fn collect_hit(mut b: SubScan,p: VimPattern,mut slots: Vec<Option<regex.Spa
         if b.overlap > 8*MAX_FILE_BYTES { fail SubError {message:"Overlapping pattern limit exceeded"} }
     }
     for n in p.visual {
-        if slots[n] is .Some(mark) && (mark.lo < b.lo || mark.lo >= b.hi) {
+        if slots[n] is .Some(mark) && !in_visual(mut b,s,mark.lo) {
             b.at = next_start(s,full.lo)
             return
         }

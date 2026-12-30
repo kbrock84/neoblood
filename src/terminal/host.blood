@@ -483,6 +483,18 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                     dirty = true
                     continue
                 }
+                if mods == terminal.MOD_CTRL && code == 'c' && block_active(e) {
+                    let _ = press(mut e,ESC)
+                    dirty = true
+                    continue
+                }
+                if mods == terminal.MOD_CTRL && e.modal.typing.key != 0 {
+                    if code == 'c' { finish_block(mut e,false); dirty = true; continue }
+                    if code == 's' || code == 'l' {
+                        finish_block(mut e,true)
+                        if e.modal.typing.key != 0 { dirty = true; continue }
+                    }
+                }
                 if mods & terminal.MOD_CTRL != 0 && code == 'c' {
                     e.command.clear()
                     let _ = press(mut e, ESC)
@@ -508,7 +520,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                     continue
                 }
                 if !ws.desk.pull.open && !e.review.detail && !ws.desk.diff.open && !ws.viewer.open && ws.picker.mode.is_empty() && mods & terminal.MOD_CTRL != 0 && code == 's' { let _ = execute(mut e, ":w") }
-                if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) == 0 || (mods == terminal.MOD_CTRL && code == 'l') || (mods == terminal.MOD_CTRL && (code == 'i' || code == 'e' || code == 'y' || code == 'o' || code == 'r' || code == 'g' || code == 'p' || code == 'w' || code == 'd' || code == 'u' || code == 'f' || code == 'b') && !e.insert) {
+                if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) == 0 || (mods == terminal.MOD_CTRL && code == 'l') || (mods == terminal.MOD_CTRL && (code == 'v' || code == 'i' || code == 'e' || code == 'y' || code == 'o' || code == 'r' || code == 'g' || code == 'p' || code == 'w' || code == 'd' || code == 'u' || code == 'f' || code == 'b') && !e.insert) {
                     if w < 36 || h < 10 {
                         if !ws.tabs.is_empty() || !hub.parked.is_empty() { continue }
                         if code == ESC { e.command.clear(); let _ = press(mut e,ESC); dirty = true }
