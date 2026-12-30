@@ -98,9 +98,7 @@ priv fn stop_server(mut s: LanguageSession,mut proc: std.sys.IoChild,mut ts: Opt
 
 pub fn run_lsp(job: Job,req: Request) needs {std.sys.Host,JobInput} fails {JobError} {
     let cwd = std.sys.Fs.resolve(".") ?? fail JobError {message:"Missing workspace directory"}
-    let file = if req.path.is_empty() { "untitled.blood" } else { req.path.clone() }
-    let full = if file.starts_with("/") { file.clone() } else { "$cwd/$file" }
-    let path = std.sys.Fs.resolve(full) ?? std.path.normalize(full)
+    let path = server_file(cwd,req.path)
     let lang = language_id(path)
     let plan = server_plan(job,lang,path)?
     let root = if cwd == "/" || path.starts_with("$cwd/") { cwd.clone() } else { std.path.parent(path) ?? cwd.clone() }

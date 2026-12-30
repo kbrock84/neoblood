@@ -519,6 +519,11 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
     }
     if e.command.starts_with(":") && (k == ENTER || activate) {
         let cmd = home_argument(std.mem.take(mut e.command))
+        if cmd == ":inspect-tools" || cmd == ":profile" { inspect_picker(mut ws,e.file.path); return true }
+        if cmd.starts_with(":profile ") {
+            e.note = switch_profile(mut ws,std.sys.Env.var("HOME") ?? "",cmd[9..cmd.len()].trim())
+            return true
+        }
         if cmd == ":preview" { toggle_preview(mut e); return true }
         if cmd == ":clipboard" {
             // Use the modal yank directly so copying never accepts a proposed edit.

@@ -23,7 +23,15 @@ pub fn language_id(path: str) -> str {
     }
 }
 
+pub fn server_file(cwd: str,name: str) -> str needs {std.sys.Fs} {
+    let file = if name.is_empty() { "untitled.blood" } else { name.clone() }
+    let full = if file.starts_with("/") { file.clone() } else { "$cwd/$file" }
+    std.sys.Fs.resolve(full) ?? std.path.normalize(full)
+}
+
 pub struct ServerPlan {
+    script: str = ""
+    executable: str = ""
     args: Vec<str>
     vue: str = ""
 }
@@ -42,28 +50,14 @@ priv fn managed_path(job: Job,lang: str) -> str needs {std.sys.Fs} fails {JobErr
 }
 
 pub fn server_plan(job: Job,lang: str,path: str) -> ServerPlan needs {std.sys.Fs,std.sys.Env} fails {JobError} {
-    let config = "${job.home}/.config/neoblood/tools.json"
-    if std.sys.Fs.exists(config) ?? false {
-        let text = std.sys.Fs.read_text(config) ?? fail JobError {message:"Cannot read tools.json"}
-        let servers = attr(std.json.decode_value_bytes(text,64) ?? fail JobError {message:"Invalid tools.json"},"servers")
-        let suffix = path.split(".")
-        let command = servers.get(lang) ?? attr(servers,suffix[suffix.len()-1])
-        if !command.is_null() {
-            let args: Vec<str> = []
-            for v in elements(command) {
-                let arg = v.as_str() ?? ""
-                if arg.is_empty() || arg.contains("\x00") { fail JobError {message:"Check servers.$lang in tools.json"} }
-                args.push(arg)
-            }
-            if args.is_empty() { fail JobError {message:"Check servers.$lang in tools.json"} }
-            return .{args}
-        }
-    }
+    let suffix = path.split(".")
+    let entry = tool_setting(job.settings,"servers",lang,suffix[suffix.len()-1])?
+    if entry.source != "default" { return .{args:setting_args(entry,"servers.$lang",[])?} }
     let base = "${job.data}/languages-v1"
     if lang == "blood" { return .{args:["blood","lsp"]} }
     if lang == "braki" { return .{args:[if regular("$base/bin/braki") { "$base/bin/braki" } else { "braki" },"lsp"]} }
     if lang == "c" || lang == "cpp" { return .{args:["$base/bin/clangd","--background-index=false","--enable-config=false"]} }
-    if lang == "markdown" { return .{args:["/usr/bin/env","DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1","$base/bin/marksman","server"]} }
+    if lang == "markdown" { return .{executable:"$base/bin/marksman",args:["/usr/bin/env","DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1","$base/bin/marksman","server"]} }
     let package = managed_path(job,lang)?
     let local = !package.is_empty()
     let root = if local { package.clone() } else { base.clone() }
@@ -73,11 +67,12 @@ pub fn server_plan(job: Job,lang: str,path: str) -> ServerPlan needs {std.sys.Fs
     if lang == "ruby" {
         if !local { return .{args:["ruby-lsp"]} }
         let gems = std.sys.Env.var("GEM_PATH") ?? ""
-        return .{args:["/usr/bin/env","GEM_PATH=$root:$gems","PATH=$root/bin:${job.path}","$root/bin/ruby-lsp"]}
+        return .{executable:"$root/bin/ruby-lsp",args:["/usr/bin/env","GEM_PATH=$root:$gems","PATH=$root/bin:${job.path}","$root/bin/ruby-lsp"]}
     }
     let server = node_server(lang)
     if !server.is_empty() && regular("$root/bin/node") {
-        return .{args:["$root/bin/node","$root/node_modules/.bin/$server",if lang == "shellscript" { "start" } else { "--stdio" }],
+        let script = "$root/node_modules/.bin/$server"
+        return .{script:script.clone(),args:["$root/bin/node",script,if lang == "shellscript" { "start" } else { "--stdio" }],
             vue:if lang == "vue" { package.clone() } else { "" }}
     }
     fail JobError {message:"Configure servers.$lang in ~/.config/neoblood/tools.json"}

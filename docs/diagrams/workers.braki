@@ -1,8 +1,8 @@
 diagram[Neoblood   /   Native Blood workers](down dark)
 
-editor = terminal[Editor | Buffers, focus and approvals](round red 265x76)
-job = [Blood worker | One job in the active tree](round purple 265x76)
-prefs = file[User tools.json | Read at job start](round purple 226x76)
+editor = terminal[Editor | Inspect tools, switch profiles](round red 265x76)
+job = [Blood worker | Profile fixed when queued](round purple 265x76)
+prefs = file[Profile over worktree | Inherit user tools.json](round purple 226x76)
 files = [Find and grep | bgrep or custom finder](round teal 218x76)
 agents = [Agents and LSP | ACP, cloud and servers](round teal 218x76)
 runs = [Workflow and review | Braki, Git, gh and bdiff](round teal 218x76)

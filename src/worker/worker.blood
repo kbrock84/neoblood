@@ -13,6 +13,7 @@ pub struct Job {
     home: str
     path: str
     data: str
+    settings: ToolSettings
 }
 
 pub fn post(id: u64,tag: str,text: str,at: u64 = 0,before: str = "",after: str = "") needs {std.sys.Stdio} {
@@ -67,6 +68,7 @@ pub fn worker_main() -> u8 needs { std.sys.Host, std.tasks.Tasks, JobInput } {
 priv fn run_job(job: Job,req: Request,input: std.bytes.Bytes) needs { std.sys.Host,std.tasks.Tasks,JobInput } fails {JobError} {
     if req.op == ":providers" || req.op == ":chat" || req.op == ":acp" || req.op == ":opencode" { run_agent(job,req,input)?; return }
     if !input.is_empty() { fail JobError {message:"Cancelled"} }
+    if req.op == ":inspect-tools" { inspect_tools(job,req.path)?; return }
     if req.op == ":pr" { run_pull(job,req)?; return }
     if workflow_op(req.op) { run_workflow(job,req)?; return }
     if history_operation(req.op) { run_history(job,req)?; return }
@@ -83,5 +85,9 @@ pub fn current_job(id: u64) -> Job needs {std.sys.Host} fails {JobError} {
     let root = std.path.parent(std.sys.Process.self_path() ?? fail JobError {message:"Editor path missing"}) ?? fail JobError {message:"Editor path missing"}
     let home = std.sys.Env.var("HOME") ?? ""
     if !home.starts_with("/") { fail JobError {message:"Set HOME to an absolute path"} }
-    Job { id,root,path:std.sys.Env.var("PATH") ?? "",home:home.clone(),data:"$home/.local/share/neoblood" }
+    let profile = std.sys.Env.var("NEOBLOOD_TOOL_PROFILE") ?? ""
+    let settings = read_settings(home,profile) catch {
+        JobError {message} => ToolSettings {cwd:"",problem:message}
+    }
+    Job { id,root,settings,path:std.sys.Env.var("PATH") ?? "",home:home.clone(),data:"$home/.local/share/neoblood" }
 }

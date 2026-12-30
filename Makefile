@@ -85,6 +85,7 @@ smoke: build
 	$(PYTHON) tools/test_media.py
 	$(PYTHON) tools/hunt.py
 	$(PYTHON) tools/extensions.py
+	$(PYTHON) tools/test_profiles.py
 	$(PYTHON) tools/native_library.py
 	$(PYTHON) tools/native_lsp.py
 	$(PYTHON) tools/native_update.py

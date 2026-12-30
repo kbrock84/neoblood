@@ -76,7 +76,7 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
     }
     if p.index < total {
         let item = p.rows[p.matches[p.index]]
-        let detail = if mode == "ALL CHATS" { item.path.clone() }
+        let detail = if mode == "TOOL INSPECTOR" { item.detail.clone() } else if mode == "ALL CHATS" { item.path.clone() }
             else if mode == "LIBRARY" && w <= 64 { "${item.detail} / ${item.path}" }
             else if mode == "LIBRARY" { item.path.clone() }
             else if p.after == ":pr-agent" { "Choose a reviewer / confirm before sharing" }
@@ -90,7 +90,7 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
             else if p.session != 0 && !item.detail.is_empty() { item.detail.clone() }
             else if project && !item.detail.is_empty() { item.detail.clone() }
             else if project || w > 64 || item.detail.is_empty() { item.title.clone() } else { item.detail.clone() }
-        let offset = if mode == "BRAKI" || mode == "WORKFLOW HARNESSES" { scroll_start(detail,detail.len(),w-3,g.width_method) } else { 0u64 }
+        let offset = if mode == "TOOL INSPECTOR" || mode == "BRAKI" || mode == "WORKFLOW HARNESSES" { scroll_start(detail,detail.len(),w-3,g.width_method) } else { 0u64 }
         label(mut g,x+2,y+rows+2,w-3,detail[offset..detail.len()],ROSE,PANEL)
         if wide && !previewing(p.media) {
             let edge = x+w/2
