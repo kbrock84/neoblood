@@ -41,7 +41,7 @@ with TemporaryDirectory() as tmp:
     for key in ("nav","slow-status","slow-pane"):
         tools[key] = [sys.executable,str(Path(__file__).resolve()),key]
         commands.append(key)
-    (cfg / "tools.json").write_text(json.dumps({"extensions":tools,"agents":{"codex":["/bin/true"]}}))
+    (cfg / "tools.json").write_text(json.dumps({"extensions":tools,"agents":{"codex":[sys.executable]}}))
     (cfg / "extensions.json").write_text(json.dumps({
         "extensions":[dict(name=k,title=k,keys="") for k in commands],
         "providers":{"symbols":"outline","hover":"outline-pane","buffers":"nav","find":"nav"}}))
