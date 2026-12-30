@@ -18,6 +18,7 @@ deps:
 	$(BLOOD) pkg fetch
 
 build: deps
+	bash tools/bgrep.sh
 	$(BLOOD) build --release -o neoblood
 
 with-braki: build

@@ -442,7 +442,11 @@ pub fn begin_diff(mut d: Desk,e: Editor,split: bool) needs { Adapter } {
 }
 
 pub fn cancel_search(mut d: Desk,id: u64) {
-    if id != 0 && d.alive { enqueue(mut d,.{id,op:":cancel",arg:"",path:"",source:"",rev:0,at:0}) }
+    if id == 0 || !d.alive { return }
+    for i in 0..d.pending.len() {
+        if d.pending[i].id == id && d.pending[i].search { d.pending[i].obsolete = true; return }
+    }
+    enqueue(mut d,.{id,op:":cancel",arg:"",path:"",source:"",rev:0,at:0})
 }
 
 // A transient language request belongs to the popup.

@@ -3,6 +3,8 @@ namespace neoblood
 // ID zero is the shared connection for adapters still awaiting migration.
 pub struct Wire {
     id: u64
+    search: bool = false
+    obsolete: bool = false
     outgoing: std.bytes.Bytes = std.bytes.Bytes.new()
     incoming: std.bytes.Bytes = std.bytes.Bytes.new()
 }
@@ -14,7 +16,7 @@ pub fn backlog(d: Desk) -> u64 {
 }
 
 priv fn native_op(req: Request) -> bool {
-    lsp_operation(req.op) || req.op == ":providers" || req.op == ":chat" || req.op == ":opencode" || req.op == ":acp" ||
+    search_operation(req.op) || lsp_operation(req.op) || req.op == ":providers" || req.op == ":chat" || req.op == ":opencode" || req.op == ":acp" ||
         req.op == ":library" || req.op == ":install" || req.op == ":uninstall" ||
         req.op == ":update" || req.op == ":extension"
 }
@@ -25,7 +27,7 @@ pub fn enqueue(mut d: Desk,req: Request) {
     for wire in d.pending { if wire.id == req.id { id = req.id; break } }
     let i = 0u64
     while i < d.pending.len() && d.pending[i].id != id { i += 1 }
-    if i == d.pending.len() { d.pending.push(.{id}) }
+    if i == d.pending.len() { d.pending.push(.{id,search:search_operation(req.op)}) }
     d.pending[i].outgoing.push_str(std.json.encode(req))
     d.pending[i].outgoing.push_byte(10)
 }
@@ -48,6 +50,13 @@ pub fn poll_desk(mut d: Desk,mut picker: Picker) -> bool needs { Adapter } {
     let i = 0u64
     while i < d.pending.len() {
         let id = d.pending[i].id
+        // Collapse typeahead before allocating any worker slots. A superseded
+        // read-only search can be stopped immediately, including its subprocess.
+        if d.pending[i].obsolete {
+            Adapter.finish(id)
+            let _ = d.pending.remove(i) ?? return true
+            continue
+        }
         let failed = false
         if !d.pending[i].outgoing.is_empty() {
             let n = Adapter.send(id,d.pending[i].outgoing.view_of())

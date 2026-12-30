@@ -1,11 +1,20 @@
 """Project files, disk search and buffer identity through a real terminal."""
 from pathlib import Path
-from subprocess import run as execute
-import sys
+import json
+import os
+from subprocess import Popen, PIPE
 from tempfile import TemporaryDirectory
 from shlex import quote
 import extensions as editor
 from extensions import tm, send, expect, repo
+
+
+def search(root, op, arg):
+    with Popen([repo / "neoblood", "--adapter-job"], stdin=PIPE, stdout=PIPE, text=True,
+               cwd=root, env=dict(os.environ, HOME=str(root), PATH="/nonexistent")) as proc:
+        print(json.dumps(dict(id=1, op=op, arg=arg, path="", source="", rev=1, at=0)),
+              file=proc.stdin, flush=True)
+        return [json.loads(line) for line in proc.stdout]
 
 
 def run(root):
@@ -21,7 +30,7 @@ def run(root):
     (root / "ignored/private").write_text("unique phrase")
     (root / "link").symlink_to(root / "src")
     (root / "home.txt").write_text("home\n")
-    # Force the fallback even when rg and python3 are installed globally.
+    # A bundled bgrep must work with neither Python nor rg on PATH.
     tm("new-session", "-d", "-x", "116", "-y", "28",
        f"HOME={quote(str(root))} PATH=/nonexistent {quote(str(repo / 'neoblood'))} home.txt; sleep 2")
     try:
@@ -75,14 +84,28 @@ def run(root):
         send("Escape")
         expect("NORMAL", absent="FIND FILES")
         tm("resize-window", "-x", "110", "-y", "26")
-        scan = [sys.executable, "-I", str(repo / "adapters/scan.py")]
         (root / "secret").write_text("private")
         (root / ".gitignore").write_text("ignored/\n**/secret\n")
-        paths = execute(scan + [""], cwd=root, check=True, capture_output=True).stdout
-        assert b".zshrc" in paths and b".config/nestedrc" in paths and paths.count(b"nestedrc") == 1
-        assert b"src/feature.py" in paths and b"ignored/private" not in paths and b"secret" not in paths
-        (root / ".ignore").symlink_to(root / ".gitignore")
-        assert execute(scan + ["unique"], cwd=root, capture_output=True).returncode == 3
+        hits = search(root, ":find", "")
+        paths = [r["before"] for r in hits if r["tag"] == "hit"]
+        assert ".zshrc" in paths and ".config/nestedrc" in paths
+        assert "ignored/private" not in paths and "secret" not in paths, paths
+        assert sum("nestedrc" in p for p in paths) == 1
+        custom = root / "custom finder"
+        custom.write_text("""#!/bin/sh
+test "$1" = --mine && test "$2" = :grep && test "$3" = 'keep my spaces' || exit 2
+echo '{"path":"../bad","line":7}'
+echo '{"path":"src/feature.py","line":3,"text":"custom hit"}'
+""")
+        custom.chmod(0o755)
+        config = root / ".config/neoblood/tools.json"
+        config.parent.mkdir(exist_ok=True)
+        config.write_text(json.dumps({"commands":{"finder":[str(custom), "--mine"]}}))
+        hits = search(root, ":grep", "keep my spaces")
+        assert [r["text"] for r in hits if r["tag"] == "hit"] == ["custom hit"], hits
+        config.write_text(json.dumps({"commands":{"search":["/missing-tool"]}}))
+        assert search(root, ":find", "")[-1]["tag"] == "error"
+        config.unlink()
         send("C-p", "test", "C-c")
         expect("NORMAL", absent="FIND FILES")
         send("q")
