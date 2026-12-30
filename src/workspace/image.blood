@@ -1,0 +1,84 @@
+namespace neoblood
+
+// The caller owns the pixels and the encoded bytes. Nothing here opens a file
+// or invokes a viewer, so snapshots and unsaved SVG use the same path.
+priv fn image_fit(w: u64,h: u64,c: render.blood.Canvas) -> (u64,u64) {
+    if w*c.height > h*c.width { return (c.width,std.num.max(1u64,(h*c.width+w/2)/w)) }
+    (std.num.max(1u64,(w*c.height+h/2)/h),c.height)
+}
+
+priv fn matte(p: u8,a: u64,bg: u64) -> u8 {
+    ((p.to_u64()*a+bg*(255-a)+127)/255).to_u8()
+}
+
+priv fn composite(src: image.Image,mut c: render.blood.Canvas) {
+    let w = src.w.to_u64()
+    let h = src.h.to_u64()
+    let left = (c.width-w)/2
+    let top = (c.height-h)/2
+    if c.width != w || c.height != h { c.background(0x0b080a) }
+    for y in 0..h {
+        let out = ((top+y)*c.width+left)*3
+        for x in 0..w {
+            let p = (y*w+x)*4
+            let i = out+x*3
+            let a = src.pixels[p+3].to_u64()
+            c.rgb[i] = matte(src.pixels[p],a,11)
+            c.rgb[i+1] = matte(src.pixels[p+1],a,8)
+            c.rgb[i+2] = matte(src.pixels[p+2],a,10)
+        }
+    }
+}
+
+pub fn image_preview(data: [u8],format: str,mut c: render.blood.Canvas) -> bool {
+    if c.width == 0 || c.height == 0 || c.width > 8192 || c.height > 8192 ||
+       c.width*c.height > 4194304 || c.rgb.len() != c.width*c.height*3 ||
+       data.len == 0 || data.len > 16777216 { return false }
+    if format == "svg" {
+        if data.len > 1048576 { return false }
+        let doc = std.text.from_utf8_slice(data) ?? return false
+        if !doc.contains("<svg") { return false }
+        let size = svg.probe_svg_viewport(data,0,0) ?? return false
+        let (w,h) = image_fit(size.width,size.height,c)
+        let frame = svg.render(data,w,h) ?? return false
+        composite(image.Image {w:w.to_u32(),h:h.to_u32(),pixels:move frame.pixels},mut c)
+        return true
+    }
+    let caps = image.Caps { max_pixels:24000000 }
+    let hdr = image.inspect(data,caps) ?? return false
+    if !((format == "png" && hdr.format == .Png) || (format == "jpeg" && hdr.format == .Jpeg)) { return false }
+    let (w,h) = image_fit(hdr.w.to_u64(),hdr.h.to_u64(),c)
+    // Decode large JPEGs at the smallest IDCT size that covers the viewport.
+    let scale = 8u32
+    while scale > 1 && hdr.w.to_u64()*scale.to_u64() >= w*16 && hdr.h.to_u64()*scale.to_u64() >= h*16 { scale /= 2 }
+    let src = if hdr.format == .Jpeg {
+        image.jpeg_decode_with(data,caps,image.JpegOptions {scale}) ?? return false
+    } else { image.png_decode(data,caps,.Libpng) ?? return false }
+    if src.w.to_u64() == w && src.h.to_u64() == h { composite(src,mut c) }
+    else {
+        let scaled = image.resample(src,w.to_u32(),h.to_u32(),.Bilinear) ?? return false
+        composite(scaled,mut c)
+    }
+    true
+}
+
+test "image preview centers the image and blends PNG alpha on the pane background" {
+    let src = image.Image {w:2,h:1,pixels:[255,0,0,255,0,250,0,0]}
+    let bytes = image.png_encode(src) ?? { assert false; return }
+    let canvas = render.blood.Canvas.create(2,3,2.0)
+    assert image_preview(bytes.view_of(),"png",mut canvas)
+    assert canvas.rgb == [11,8,10,11,8,10,255,0,0,11,8,10,11,8,10,11,8,10]
+    assert !image_preview(bytes.view_of(),"jpeg",mut canvas)
+    let jpg = image.jpeg_encode(src,95) ?? { assert false; return }
+    assert image_preview(jpg.view_of(),"jpeg",mut canvas)
+    assert canvas.rgb[6] > 220 && canvas.rgb[10] > 220 && canvas.rgb[0] == 11
+    assert !image_preview(jpg.view_of()[0..10],"jpeg",mut canvas)
+}
+
+test "SVG honors the viewBox and rejects unsupported input" {
+    let data = "<svg viewBox=\"0 0 10 20\"><rect width=\"10\" height=\"20\" fill=\"#fab123\"/></svg>"
+    let canvas = render.blood.Canvas.create(6,4,6.0)
+    assert image_preview(data,"svg",mut canvas)
+    assert canvas.rgb[0] == 11 && canvas.rgb[6] == 250 && canvas.rgb[7] == 177
+    assert !image_preview("not an SVG","svg",mut canvas)
+}
