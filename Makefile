@@ -47,7 +47,7 @@ install-user: build
 demo-clients:
 	bash tools/demo.sh install
 
-demo-languages:
+demo-languages: build
 	bash tools/languages.sh
 	$(PYTHON) tools/test_languages.py
 
@@ -83,6 +83,7 @@ endif
 	$(PYTHON) tools/hunt.py
 	$(PYTHON) tools/extensions.py
 	$(PYTHON) tools/native_library.py
+	$(PYTHON) tools/native_lsp.py
 	$(PYTHON) tools/test_worktrees.py
 	$(PYTHON) tools/test_library.py
 	$(PYTHON) tools/test_update.py
