@@ -14,8 +14,8 @@ def packet(op, arg="", source="one two"):
     return json.dumps(dict(id=7, op=op, arg=arg, at=0, rev=1, source=source, path=""), ensure_ascii=False) + "\n"
 
 
-def run(op, arg="", answer=":yes", before=None, source="one two"):
-    env = dict(os.environ, HOME=str(home), PATH=f"{tools}:/usr/bin:/bin")
+def run(op, arg="", answer=":yes", before=None, source="one two", path=None):
+    env = dict(os.environ, HOME=str(home), PATH=path or f"{tools}:/usr/bin:/bin")
     with subprocess.Popen([repo / "neoblood", "--adapter-job"], env=env, cwd=home,
                           stdin=-1, stdout=-1, text=True, start_new_session=True) as worker:
         worker.stdin.write(packet(op, arg, source))
@@ -113,6 +113,21 @@ for f in $names; do touch "node_modules/.bin/$f"; done
     assert run(":uninstall", "scss")[-1]["tag"] == "done" and not active.is_symlink()
     assert run(":uninstall", "yaml", before=lambda: (packages / "yaml/current").unlink())[-1]["tag"] == "error"
 
+    # An editor started without the Go profile entry must still find the SDK.
+    def inspected_go():
+        rows = run(":inspect-tools", path=str(tools))
+        return next(r["after"] for r in rows if r["text"] == "commands.go")
+
+    sdk = Path("/usr/local/go/bin/go")
+    assert inspected_go() == (str(sdk) if sdk.is_file() and os.access(sdk, os.X_OK) else "missing / go")
+    config = home / ".config/neoblood"
+    config.mkdir(parents=True)
+    settings = config / "tools.json"
+    settings.write_text(json.dumps({"commands": {"go": [str(tools / "missing go")]}}))
+    rows = run(":install", "go")
+    assert rows[-1]["tag"] == "error" and "commands.go" in rows[-1]["text"], rows
+    settings.unlink()
+
     stub("go", r"""
 test "$GOWORK" = off
 case "$1" in
@@ -124,11 +139,10 @@ case "$1" in
         chmod +x "$GOBIN/gopls" ;;
 esac
 """)
+    assert inspected_go() == str(tools / "go")
     rows = run(":install", "go")
     assert rows[-1]["tag"] == "done" and sum(r["tag"] == "ask" for r in rows) == 2, rows
     assert run(":install", "go")[0]["tag"] == "log"
-    config = home / ".config/neoblood"
-    config.mkdir(parents=True)
     (config / "tools.json").write_text(json.dumps({"agents": {"cursor": False}, "extensions": {"example": ["example"]}}))
     stub("example", """cat >/dev/null
 echo '{"kind":"propose","revision":1,"at":1,"before":"invalid","after":"a"}'""")

@@ -10,7 +10,7 @@ You can also run `:install go yaml typescript`. Review the versions and sources 
 
 | Command | Adds | Needs |
 | --- | --- | --- |
-| `:install go` | Go via gopls | Go on PATH with a compatible toolchain |
+| `:install go` | Go via gopls | Compatible Go on PATH or in `/usr/local/go/bin` |
 | `:install typescript` | TypeScript, TSX, JavaScript, JSX | Node.js 22+ and npm |
 | `:install yaml` | YAML, YML | Node.js 22+ and npm |
 | `:install css` or `:install json` | CSS, SCSS, Less, HTML, JSON, JSONC | Node.js 22+ and npm |
@@ -23,7 +23,9 @@ You can also run `:install go yaml typescript`. Review the versions and sources 
 | `:install stats` | Word and byte counts | Bundled Blood |
 | `:install dedupe` | Propose removing the first adjacent duplicate line | Bundled Blood |
 
-For Go, Neoblood downloads the pinned `golang.org/x/tools/gopls` module before installation. This lets Go check its configured sources for the separate language server even when the first source only has the parent `x/tools` module. If the pin is missing, Neoblood can offer another stable release from the same configuration. Confirm the displayed version with `:yes` or keep your current setup with `:no`. The installer verifies the exact version before activating it and never downgrades an installed server.
+For Go, the installer honors `commands.go` in `~/.config/neoblood/tools.json`. By default it looks for `go` on PATH first, then in `/usr/local/go/bin`. The default gopls server gets the same fallback when loading a workspace, including in WSL. Your shell PATH stays unchanged. If `commands.go` points to a custom SDK elsewhere, put its `bin` directory on PATH for gopls or set `servers.go` to a wrapper that supplies it.
+
+Neoblood downloads the pinned `golang.org/x/tools/gopls` module before installation. This lets Go check its configured sources for the separate language server even when the first source only has the parent `x/tools` module. If the pin is missing, Neoblood can offer another stable release from the same configuration. Confirm the displayed version with `:yes` or keep your current setup with `:no`. The installer verifies the exact version before activating it and never downgrades an installed server.
 
 If the source has no gopls releases, check `go env GOPROXY` or put an approved `gopls` on PATH. Try `:symbols` in a Go file to check it.
 

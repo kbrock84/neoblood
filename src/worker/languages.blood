@@ -61,7 +61,14 @@ pub fn server_plan(job: Job,lang: str,path: str) -> ServerPlan needs {std.sys.Fs
     let package = managed_path(job,lang)?
     let local = !package.is_empty()
     let root = if local { package.clone() } else { base.clone() }
-    if lang == "go" { return .{args:[if regular("$root/gopls") { "$root/gopls" } else { "gopls" }]} }
+    if lang == "go" {
+        let server = if regular("$root/gopls") { "$root/gopls" } else { "gopls" }
+        let search = go_path(job.path)
+        if search != job.path && !find_client(job.path,server).is_empty() {
+            return .{executable:server.clone(),args:["/usr/bin/env","PATH=$search",server.clone()]}
+        }
+        return .{args:[server.clone()]}
+    }
     if lang == "kotlin" { return .{args:[if local { "$root/kotlin-server/bin/intellij-server" } else { "kotlin-lsp" },"--stdio"]} }
     if lang == "elixir" || lang == "heex" { return .{args:[if local { "$root/expert" } else { "expert" },"--stdio"]} }
     if lang == "ruby" {

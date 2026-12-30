@@ -24,6 +24,8 @@ def send(**packet):
 
 
 def server():
+    if sys.argv[1] == "go" and os.access("/usr/local/go/bin/go", os.X_OK):
+        assert "/usr/local/go/bin" in os.environ["PATH"].split(os.pathsep)
     init = receive()
     assert init["method"] == "initialize"
     folders = init["params"]["workspaceFolders"]
@@ -56,6 +58,9 @@ def server():
 
 async def test(home):
     from test_languages import request
+    # Simulate an editor launched before its shell added the Go SDK to PATH.
+    (home / "python3").symlink_to(sys.executable)
+    os.environ["PATH"] = str(home)
     version = home / ".local/share/neoblood/extensions/go/0.24.0-test"
     version.mkdir(parents=True)
     (version.parent / "current").symlink_to(version.name)
