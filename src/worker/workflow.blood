@@ -19,6 +19,10 @@ pub fn run_workflow(job: Job,req: Request) needs {std.sys.Host,JobInput} fails {
     if req.op == ":builder-harnesses" {
         let list = harnesses(job,req.arg)?
         for item in workflow_choices(list.harnesses) { post(job.id,"harness",item) }
+        if req.arg.is_empty() && needs_grok_models(list) {
+            post(job.id,"hint","Grok models unavailable / ^X retry")
+        }
+        if list.grokOverride { post(job.id,"override","models.json overrides the synced Grok list") }
         if list.agyOverride { post(job.id,"override","models.json overrides the synced agy list") }
         if list.codexOverride { post(job.id,"override","models.json overrides the synced GPT list") }
         return

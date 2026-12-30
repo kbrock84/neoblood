@@ -11,6 +11,16 @@ pub fn change_designer(mut t: Task,provider: str) {
     t.builder.config.effort.clear()
 }
 
+pub fn harness_sync(cmd: str) -> str {
+    match cmd {
+        ":harnesses sync" => "sync-codex"
+        ":harnesses agy" => "sync-agy"
+        ":harnesses grok" => "sync-grok"
+        ":harnesses cursor" => "sync-grok"
+        _ => ""
+    }
+}
+
 // A choice is scoped to the designer. The workflow has separate harnesses.
 pub fn builder_options(mut ws: Workspace,cmd: str) needs { Adapter } {
     let i = ws.desk.selected
@@ -30,8 +40,9 @@ pub fn builder_options(mut ws: Workspace,cmd: str) needs { Adapter } {
     ws.desk.next += 1
     ws.picker.request = id
     if ws.picker.mode == "WORKFLOW HARNESSES" {
-        let sync = match cmd { ":harnesses sync" => "sync-codex", ":harnesses agy" => "sync-agy", _ => "" }
+        let sync = harness_sync(cmd)
         ws.picker.hint = if sync == "sync-agy" { "Refreshing models from agy" }
+            else if sync == "sync-grok" { "Refreshing Cursor Unified models from Grok" }
             else if sync == "sync-codex" { "Refreshing models from Codex" } else { "Checking installed tools and local catalog" }
         enqueue(mut ws.desk,.{id,op:":builder-harnesses",arg:sync.clone(),path:"",source:"",rev:0,at:0})
         return
@@ -62,10 +73,11 @@ pub fn builder_choices(mut p: Picker,r: Reply) {
     }
     if p.mode == "WORKFLOW HARNESSES" {
         if r.tag == "harness" {
-            if p.rows.is_empty() { p.hint = "^R sync Codex  ^G agy  ^A all  Enter one" }
-            p.rows.push(.{title:r.text.clone(),path:r.text.clone()})
+            if p.rows.is_empty() { p.hint = "^X Grok/Cursor  ^R sync Codex  ^G agy  ^A all  Enter one" }
+            let detail = if r.text.starts_with("Use grok (") { "Cursor Unified" } else { "" }
+            p.rows.push(.{title:r.text.clone(),path:r.text.clone(),detail})
         }
-        if r.tag == "override" { p.hint = "${r.text}   Enter one   ^A all" }
+        if r.tag == "override" || r.tag == "hint" { p.hint = "${r.text}   Enter one   ^A all" }
         if r.tag == "done" {
             p.request = 0
             if p.rows.is_empty() { p.hint = "No agent CLIs on PATH / use local commands" }

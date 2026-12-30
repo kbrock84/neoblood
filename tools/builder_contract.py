@@ -1,5 +1,8 @@
 """Native builder stream boundaries, isolated prompt, and settings verification."""
 import json
+import os
+from pathlib import Path
+import tempfile
 from workflow_peer import exercise
 
 harnesses = [
@@ -56,6 +59,45 @@ for apply in (True, False):
     else:
         assert "Missing selected" in rows[-1]["text"]
 
+
+# Unified model brands stay on the same Grok harness, including the join.
+ids = ["grok-4.7", "gemini-4-neon", "gpt-6.3-astra"]
+cold = [dict(agent="grok", installed=True, models=[])]
+warm = [dict(cold[0], models=[dict(id=m, efforts=[]) for m in ids])]
+lookup = ["harnesses", "--json"]
+refresh = ["harnesses", "--sync-grok", "--json"]
+turn = "\n".join(row(i, stage=2 if i == 4 else 1, tool="grok", model=m)
+                 for i, m in enumerate(ids + ids[-1:], 1))
+for catalog_in, expected in [(cold, [lookup, refresh]), (warm, [lookup])]:
+    rows, calls, prompt = exercise(":builder", "peer Use Cursor for this review.", harnesses=catalog_in,
+                                   synced=warm, reply=turn)
+    assert calls[:-1] == expected and calls[-1][-2:] == ["--plan", "--verify"], (rows, calls)
+    assert "Cursor Unified" in prompt and all(m in prompt for m in ids)
+    draft = rows[-2]["before"]
+    assert draft.count(" = grok(") == 4 and draft.count("(model gpt-6.3-astra)") == 2
+    assert "{s1}, {s2}, {s3} > {s4}" in draft and all(f"(model {m})" in draft for m in ids)
+rows, calls, _ = exercise(":builder-harnesses", "sync-grok", harnesses=cold, synced=warm)
+assert calls == [refresh] and all(any(r["text"] == f"Use grok (model {m})." for r in rows) for m in ids)
+rows, calls, _ = exercise(":builder-harnesses", harnesses=cold, manual_grok=True)
+assert calls == [lookup] and any(r["tag"] == "override" for r in rows)
+# A failed lookup should not stall every new worker. The invocation log spans
+# all four requests in this temporary home.
+with tempfile.TemporaryDirectory() as home:
+    rows, calls, _ = exercise(":builder-harnesses", harnesses=cold, home=home)
+    assert calls == [lookup, refresh] and any(r["tag"] == "hint" and "retry" in r["text"] for r in rows)
+    _, calls, _ = exercise(":builder-harnesses", harnesses=cold, home=home)
+    assert calls == [lookup, refresh, lookup]
+    rows, calls, _ = exercise(":builder-harnesses", "sync-grok", harnesses=cold, synced=warm, home=home)
+    assert calls[-1] == refresh and rows[-1]["tag"] == "done"
+    os.utime(Path(home) / ".local/share/neoblood/grok-discovery.failed", (1, 1))
+    rows, calls, _ = exercise(":builder-harnesses", harnesses=cold, synced=warm, home=home)
+    assert calls[-2:] == [lookup, refresh] and any("gpt-6.3-astra" in r["text"] for r in rows)
+rows, calls, _ = exercise(":builder", "peer local", harnesses=cold, reply=row(1))
+assert calls[:2] == [lookup, refresh] and rows[-2]["tag"] == "draft"
+rows, calls, _ = exercise(":builder", "peer unavailable", harnesses=warm, reply=row(1, tool="grok", model="unknown"))
+assert calls == [lookup] and rows[-1]["tag"] == "error"
+rows, calls, _ = exercise(":builder-harnesses", "sync-grok", harnesses=warm)
+assert calls == [refresh] and rows[-1]["tag"] == "error"
 
 gemini = dict(model="gemini-test", effort="low")
 agys = [dict(agent="agy", installed=True, models=[dict(id=gemini["model"], efforts=["low"])])]

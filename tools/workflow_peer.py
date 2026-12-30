@@ -1,4 +1,5 @@
 """Black-box native worker harness. All fake subprocesses use an isolated HOME."""
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
@@ -22,7 +23,11 @@ def braki(script):
     with (Path.home() / "invocations").open("a") as log:
         print(json.dumps(argv), file=log)
     if argv in (["harnesses", "--json"], ["harnesses", "--sync-codex", "--json"], ["harnesses", "--sync-agy", "--json"]):
-        send({"harnesses": script["harnesses"]})
+        send({"harnesses": script["harnesses"], "grokOverride": script.get("manual_grok", False)})
+    elif argv == ["harnesses", "--sync-grok", "--json"]:
+        if "synced" not in script:
+            sys.exit("braki: Cannot read Cursor Unified models")
+        send({"harnesses": script["synced"]})
     elif "--plan" in argv:
         if script.get("reject"):
             sys.exit("braki: Unsupported option")
@@ -86,15 +91,15 @@ if __name__ == "__main__":
     sys.exit()
 
 
-def exercise(op, arg="", source="", builder=None, answer=":yes", **script):
+def exercise(op, arg="", source="", builder=None, answer=":yes", home=None, **script):
     def packet(command):
         return json.dumps(dict(id=1, op=command, arg=arg, source=source, path="", rev=1, at=0,
                                builder=builder or {}, auto_approve=True)) + "\n"
 
-    with tempfile.TemporaryDirectory() as tmp:
+    with (tempfile.TemporaryDirectory() if home is None else nullcontext(home)) as tmp:
         root = Path(tmp).resolve()
         config = root / ".config/neoblood"
-        config.mkdir(parents=True)
+        config.mkdir(parents=True, exist_ok=True)
         peer = [sys.executable, str(Path(__file__).resolve())]
         (config / "tools.json").write_text(json.dumps(dict(
             agents={"peer": peer + ["acp"]}, commands={"braki": peer + ["braki", "one fixed argument"]})))

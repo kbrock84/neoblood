@@ -129,6 +129,7 @@ If the designer produces an invalid step or graph, Neoblood shows the error in c
 | Space aj, Space am, Space ae | In Normal mode, change the next designer, model or effort |
 | `:designer`, `:model`, `:effort`, `:harnesses` | Open settings from the prompt in Normal mode |
 | `m`, `f`, `v` | From graph review, choose the designer model, designer effort or a workflow agent setting |
+| Ctrl-X in `v` | Refresh Cursor Unified models from `grok models`. The first lookup is automatic |
 | Ctrl-G in `v` | Refresh Antigravity models and efforts with `agy models` |
 | Ctrl-R in `v` | Refresh GPT models and efforts from the installed Codex CLI |
 | Enter / Ctrl-A in `v` | Insert a requirement for one step / every step using that provider |

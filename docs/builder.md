@@ -36,6 +36,20 @@ The header shows the current turn’s reported settings. The composer shows the 
 
 The **workflow harness** is the CLI that performs a particular agent step. From the builder prompt press **Ctrl-H**, then **v** for step models. You can also use `:harnesses` in Normal mode.
 
+### Cursor Unified and Grok Build
+
+Pick any installed designer. If `cursor-agent` points to Grok Build, choose `grok` to chat through Unified. **Cursor Agent** needs a separate Cursor ACP client. Workflow steps use the `grok` program on PATH. They can use different model families through this one harness, regardless of which designer you picked.
+
+The first time the builder needs models for an installed Grok CLI with no saved list, it runs `braki harnesses --sync-grok --json`. Braki reads `grok models` and caches IDs in `~/.braki/grok-models.json` or under `$BRAKI_HOME`. A manual `grok` entry in `models.json` always wins, even an empty list.
+
+Open **v** and type `cursor` or part of a model ID. **Enter** applies one selection. Use **Ctrl-X** to refresh after a login or model change, or run `:harnesses cursor` or `:harnesses grok` in the builder. If the list is empty, check `grok models` and any manual override. After a failed lookup, Neoblood waits one minute before retrying automatically. **Ctrl-X** retries immediately. Other tools stay available.
+
+For example, if your list includes these models, try this prompt.
+
+> Run all steps through Cursor Unified. Review the design with Grok 4.7, performance with Gemini Neon and correctness with GPT-6.3 Astra in parallel. Have Astra combine all three reports into a walkthrough.
+
+Check the step details for `grok` and the exact model ID before starting. The unified CLI lists model IDs without effort choices.
+
 ### Gemini in the builder
 
 Run `agy login` in your terminal. Choose **Gemini (agy)** in the designer picker if you want Gemini to write the workflow. To run steps with Gemini, open the step picker with **v** and press **Ctrl-G** or use `:harnesses agy` in Normal mode. This calls `braki harnesses --sync-agy --json`. Filter for `gemini` and choose a model and effort. **Ctrl-A** applies a choice to every agy step.
@@ -59,7 +73,7 @@ For example, `Use gpt (model gpt-6-luna, effort high) for every gpt step.` requi
 | `run` | Executable named by the step | No model, effort or agent edit flag |
 | `gpt` | `codex` | Exact model ID and optional supported effort |
 | `claude` | `claude` | Exact model ID and optional supported effort |
-| `grok` | `grok` | Exact model ID and optional supported effort |
+| `grok` | `grok` | Cursor Unified and Grok Build. Press Ctrl-X in the step picker to refresh models |
 | `agy` | `agy` | Gemini via Antigravity. Press Ctrl-G in the step picker to refresh models |
 | `opencode` | `opencode` | Use `provider/model`. Effort selects a variant |
 

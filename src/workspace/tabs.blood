@@ -373,11 +373,11 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
     }
     let activate = !ws.picker.mode.is_empty()
     if activate {
-        if ws.picker.mode == "WORKFLOW HARNESSES" && (k == 18 || k == 7 || k == 1) {
+        if ws.picker.mode == "WORKFLOW HARNESSES" && (k == 18 || k == 7 || k == 24 || k == 1) {
             if ws.picker.request != 0 { return true }
-            if k == 18 || k == 7 {
+            if k != 1 {
                 let filter = ws.picker.query.clone()
-                builder_options(mut ws,if k == 7 { ":harnesses agy" } else { ":harnesses sync" })
+                builder_options(mut ws,if k == 7 { ":harnesses agy" } else if k == 24 { ":harnesses grok" } else { ":harnesses sync" })
                 ws.picker.query = filter
             } else if ws.picker.index < ws.picker.matches.len() { select_builder_option(mut ws,true) }
             return true
