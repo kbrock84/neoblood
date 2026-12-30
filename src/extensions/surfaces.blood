@@ -39,16 +39,15 @@ pub fn valid_surface(r: ExtensionResult) -> bool {
     true
 }
 
-priv fn present_result(mut picker: Picker,mut e: Editor,t: Task,manual: bool) -> bool {
+priv fn present_result(mut picker: Picker,mut e: Editor,t: Task,interrupted: bool) -> bool {
     if t.surface.is_empty() || t.owner != e.identity || t.rev != e.doc.rev() || t.path != e.file.path && !is_demo(e) { return false }
     let result = std.json.decode<ExtensionResult>(t.surface) ?? return false
     if result.revision != t.rev || !valid_surface(result) { return false }
     if result.kind == "component" {
-        if manual { return false }
         if e.components.revision != t.rev { e.components = Components {revision:t.rev} }
         if result.slot == "header" { e.components.header = result.text.clone() }
         else { e.components.status = result.text.clone() }
-        e.note = "Extension / ${result.slot}"
+        if !interrupted { e.note = "Extension / ${result.slot}" }
         return true
     }
     let p = Picker {mode:"EXTENSION",surface:result.kind.clone(),heading:result.title.clone()}
@@ -68,6 +67,7 @@ pub fn present_extension(mut ws: Workspace,mut e: Editor,manual: bool) {
     let i = ws.desk.tasks.len()
     while i > 0 {
         i -= 1
+        if manual && ws.desk.tasks[i].component { continue }
         if !manual && ws.desk.tasks[i].id != ws.desk.present { continue }
         if !manual {
             if !ws.desk.tasks[i].done { return }
@@ -78,7 +78,7 @@ pub fn present_extension(mut ws: Workspace,mut e: Editor,manual: bool) {
                 ws.desk.pull.open || !ws.picker.mode.is_empty() || ws.viewer.open || e.insert || !e.command.is_empty() ||
                 e.sub.confirming || e.review.detail { return }
         }
-        if present_result(mut ws.picker,mut e,ws.desk.tasks[i],manual) {
+        if present_result(mut ws.picker,mut e,ws.desk.tasks[i],ws.desk.interrupted) {
             if !manual {
                 ws.desk.show = false
                 for j in 0..ws.desk.tasks.len() {
@@ -185,4 +185,20 @@ test "a late extension view cannot take focus from the user's next action" {
     e.identity = 4
     present_extension(mut ws,mut e,true)
     assert ws.picker.mode.is_empty()
+}
+
+test "a slow component can refresh the status without replacing a newer editor notice" {
+    let ws = Workspace {}
+    let e = file_editor(.{path:"readme.md",baseline:""})
+    e.identity = 2
+    e.note = "Write failed"
+    let status = ExtensionResult {kind:"component",slot:"status",text:"Ready",revision:e.doc.rev()}
+    ws.desk.tasks.push(.{id:3,owner:2,rev:e.doc.rev(),title:":extension",path:"readme.md",
+        done:true,state:"done",component:true,surface:std.json.encode(status)})
+    ws.desk.present = 3
+    ws.desk.show = true
+    ws.desk.interrupted = true
+    present_extension(mut ws,mut e,false)
+    assert e.components.status == "Ready" && e.note == "Write failed"
+    assert !ws.desk.show
 }
