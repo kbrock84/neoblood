@@ -191,7 +191,7 @@ Open `./neoblood notes.txt` from the checkout. Press `i`, type a line, press `Es
 | `gcc` / visual `gc` | Toggle line comments |
 | `gd` | Show definition results in the task dock |
 | `K`, `Space ch` | Float documentation by the cursor. Scroll with `j` and `k`, close with Esc |
-| `gt`, `gT` | Next and previous buffer |
+| `Shift+H`, `Shift+L` | Previous and next tab in Normal mode. Also `gT` and `gt`. |
 | `w b e`, `gg G`, `3j`, `2dw`, `diw`, `ciw` | Word and line motions, counts and objects |
 | `v`, `d c y`, `p P`, `"ayy`, `"ap` | Select, delete, change, copy and paste with an optional named register |
 | `/text`, `?text`, `n N`, `ma`, `'a`, `Ctrl-O` | Search by pattern, mark and return |
@@ -261,7 +261,7 @@ File edits checkpoint into private `~/.neoblood-recovery` snapshots. After inter
 | `[m` `]m`, `[M` `]M` | Previous or next method start or end in brace-based classes |
 | `gf` `gF` | Open the filename under the cursor, optionally at a `:line` suffix |
 | `+` `-` `_` `g_`, `ge` `gE`, `12\|` | Nonblank lines, previous word ends and columns |
-| `H` `M` `L`, `zt` `zz` `zb`, `Ctrl-E/Y` | Move within the visible window, reposition the current line or scroll |
+| `1H` `M` `1L`, `zt` `zz` `zb`, `Ctrl-E/Y` | Move within the visible window, reposition the current line or scroll |
 | `*` `#`, `g*` `g#`, `n` `N` | Search the identifier under the cursor, allow partial matches or repeat |
 | `ma` `'a`, `Ctrl-O` `Ctrl-I`, `g;` `g,` | Set a mark, visit its line, traverse jumps or visit previous and next changes |
 | `dip` `yap` `ci(` `di"` `va{` | Delete a paragraph, yank it with whitespace, edit pairs or select a block |
@@ -369,7 +369,11 @@ Press `Space e` to browse the current directory or use `:files ~` to browse your
 
 Open `:e ~/.zshrc` or `:vsplit ~/.bashrc` directly. Neoblood recognizes shell startup files including `.zprofile`, `.profile`, `.basic` and `.envrc` by name. Shell highlighting and `gcc` comments work without installing a language server. Common config files such as `.gitconfig`, `.editorconfig` and `.npmrc` also get highlighting.
 
-The editor keeps your changes and cursor in a tab. Press `\` for commands. Use `:tab` to cycle, `:other` to return to the previous view and `:split` to open an editable second view. Quitting closes one tab. Narrow windows collapse the split automatically.
+When you open a second buffer, a tab bar appears above the editor. Tabs stay in opening order. The red tab with `▸` is active and `+` marks unsaved edits. Each buffer keeps its own cursor, changes and undo history.
+
+In Normal mode, press `Shift+H` to move left or `Shift+L` to move right. Both wrap around. Use `Space fb` to pick a buffer by name or `:other` to return to the last one. With one buffer, `H` and `L` keep their Vim screen motions. Use `1H` and `1L` for those motions with multiple tabs.
+
+Press `\` for commands. Use `:split` to open an editable second view. Narrow windows collapse the split automatically. `:q` closes the focused split first. With one pane it closes the current buffer and selects the tab to its right, or the previous tab at the end.
 
 | In Files | Action |
 | --- | --- |

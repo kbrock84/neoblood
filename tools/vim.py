@@ -61,7 +61,7 @@ with TemporaryDirectory(prefix="nb-vim-") as tmp:
             send(jump)
             expect("int b;", cursor)
             if jump == "gF":
-                # The pane controls can replace the tab count in a split.
+                expect("2 TABS")
                 expect("VIEW   /", "link.txt", "other.c:2", "EDIT   /", "src/other.c")
                 send("C-w", "w")
                 expect("EDIT   /   src/link.txt", "VIEW   /   src/other.c")

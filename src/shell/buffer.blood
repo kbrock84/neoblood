@@ -12,8 +12,12 @@ priv fn shell_open(mut ws: Workspace,mut e: Editor,cmd: str,horizontal: bool,clo
     if ws.tabs.len() >= 24 { e.note = "24 buffers / close one first"; return }
     let w = std.num.max(36u64,ws.cols)
     let h = std.num.max(10u64,ws.rows)
-    let cols = if !horizontal && w >= 76 { w/2 } else { w }
-    let rows = if horizontal && h >= 14 { h-3-(h-2)/2 } else { h-3 }
+    // A new terminal always parks a buffer, so reserve the tab row even
+    // before the first PTY resize and use the same split as the painter.
+    let area = if split_fits(horizontal,w,h-1) { pane_area(Windows {horizontal},w,h-1,true) }
+        else { Layout {code:w,body:h-3} }
+    let cols = area.code
+    let rows = area.body
     let id = Linux.pty_open(cmd,cols.to_i32(),rows.to_i32(),if cloud { 1 } else { 0 })
     if id <= 0 { e.note = "Could not open a terminal"; return }
     checkpoint(mut e)
@@ -45,8 +49,7 @@ priv fn shell_toggle(mut ws: Workspace,mut e: Editor) needs { Linux, std.sys.Fs,
     if count > 0 {
         let i = count-1
         checkpoint(mut e)
-        swap_buffer(mut e,mut ws.tabs[i])
-        ws.alt = i
+        activate_tab(mut ws,mut e,i)
         ws.desk.show = false
         if visible { ws.win.lower = !ws.win.lower }
         else { ws.win = Windows {peer:i,horizontal:true,lower:true} }
@@ -90,11 +93,7 @@ pub fn shell_command(mut ws: Workspace,mut e: Editor,cmd: str) -> bool needs { L
         if e.shell.id > 0 && !cmd.ends_with("!") { e.note = "Running / :bd! stops the shell"; return true }
         if e.shell.id > 0 { Linux.pty_stop(e.shell.id) }
         let i = if ws.split && !ws.win.mirror { ws.win.peer } else { ws.alt }
-        let next = ws.tabs.remove(i) ?? file_editor(.{path:"",baseline:""})
-        replace_buffer(mut e,move next)
-        ws.alt = 0
-        ws.split = false
-        ws.win = Windows {}
+        close_tab(mut ws,mut e,i)
         return true
     }
     if cmd == ":startinsert" { shell_resume(mut e); return true }
@@ -183,8 +182,9 @@ pub fn poll_shells(mut ws: Workspace,mut e: Editor) -> bool needs { Linux } {
     let peer = Layout {code:0,body:0}
     if visible {
         if divide_windows(ws,w,h) {
-            active = pane_area(ws.win,w,h,ws.win.lower)
-            peer = pane_area(ws.win,w,h,!ws.win.lower)
+            let rows = split_rows(ws,h)
+            active = pane_area(ws.win,w,rows,ws.win.lower)
+            peer = pane_area(ws.win,w,rows,!ws.win.lower)
         } else if ws.desk.show {
             active = Layout {code:if w >= 94 { w-std.num.min(66u64,w/2) } else { w },body:window_page(ws,e)}
         } else { active = Layout {code:w,body:h-3} }

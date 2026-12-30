@@ -1,0 +1,77 @@
+namespace neoblood
+
+struct TabLabel {
+    path: str
+    dirty: bool
+    span: u64 = 0
+}
+
+priv fn tab_label(e: Editor) -> TabLabel {
+    .{path:buffer_title(e),dirty:e.dirty}
+}
+
+// Keep whole tabs on screen. When the list overflows, slide just far
+// enough to expose the current tab. Truncate paths from the left.
+pub fn draw_tabs(mut g: terminal.Grid,ws: Workspace,e: Editor,divided: bool) {
+    let n = ws.order.len()
+    let current = active_tab(ws)
+    let w = g.cols
+    fill(mut g,0,0,w,1,PANEL)
+    let right = w
+    if w >= 58 || (!ws.desk.show && !ws.desk.tasks.is_empty()) {
+        // Task counts and pending approvals have priority over this hint.
+        right -= 18
+        label(mut g,right,0,18,"   H/L   $n TABS",SOFT,PANEL)
+    }
+    if !divided && !ws.desk.show && !ws.tree.label.is_empty() && w >= 76 {
+        let size = std.num.min(34u64,w/4)
+        right -= size
+        fill(mut g,right,0,size,1,LINE)
+        label(mut g,right+1,0,size-2,"/ ${ws.tree.label}",ROSE,LINE)
+    }
+    let x = 1u64
+    if right >= 68 {
+        label(mut g,0,0,12,"  NEOBLOOD  ",CRIMSON,PANEL)
+        x = 13
+    }
+    let available = right-x-1
+    let limit = std.num.clamp(available/2,14u64,32u64)
+    let tabs: Vec<TabLabel> = []
+    for slot in ws.order {
+        if slot == 0 { tabs.push(tab_label(e)) }
+        else { tabs.push(tab_label(ws.tabs[slot-1])) }
+    }
+    let first = 0u64
+    let used = 0u64
+    for i in 0..n {
+        let s = tabs[i].path
+        let cells = ui.tokens.str_width_range_with(s,0,s.len(),g.width_method,4)
+        let padding = if i >= 9 { 7u64 } else { 6u64 }
+        tabs[i].span = std.num.min(limit,cells+padding)
+        if i <= current {
+            used += tabs[i].span
+            while used > available { used -= tabs[first].span; first += 1 }
+        }
+    }
+    if first > 0 { label(mut g,x-1,0,1,"<",ROSE,PANEL) }
+    for i in first..n {
+        let t = tabs[i]
+        if x+t.span > right-1 { label(mut g,x,0,1,">",ROSE,PANEL); break }
+        let active = i == current
+        let bg = if active { CRIMSON } else { 0x1b1215 }
+        let fg = if active { BASE } else { TEXT }
+        let offset = if i >= 9 { 5u64 } else { 4u64 }
+        let width = t.span-offset-2
+        fill(mut g,x,0,t.span-1,1,bg)
+        if active { label(mut g,x,0,1,"▸",BASE,bg) }
+        label(mut g,x+1,0,offset-2,"${i+1}",if active { BASE } else { SOFT },bg)
+        if t.dirty { label(mut g,x+offset-1,0,1,"+",if active { BASE } else { GOLD },bg) }
+        let start = scroll_start(t.path,t.path.len(),width+2,g.width_method)
+        if start == 0 { label(mut g,x+offset,0,width,t.path,fg,bg) }
+        else {
+            let tail = scroll_start(t.path,t.path.len(),width+1,g.width_method)
+            label(mut g,x+offset,0,width,"…${t.path[tail..t.path.len()]}",fg,bg)
+        }
+        x += t.span
+    }
+}

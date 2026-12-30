@@ -515,6 +515,9 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                         if code == 'q' && !e.insert && e.command.is_empty() && !e.dirty && !unsent_chat(ws.desk) { return }
                         continue
                     }
+                    // CSI-u can report a lowercase letter plus Shift where
+                    // a legacy terminal sends the uppercase letter directly.
+                    let typed = if mods == terminal.MOD_SHIFT && code >= 'a' && code <= 'z' { code-'a'+'A' } else { code }
                     let key = if mods == terminal.MOD_CTRL { code-'a'+1 }
                         else if code == terminal.KEY_HOME { '0' }
                         else if code == terminal.KEY_END { '$' }
@@ -524,8 +527,8 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                         else if code == terminal.KEY_RIGHT { 'l' }
                         else if code == terminal.KEY_UP { 'k' }
                         else if code == terminal.KEY_DOWN { 'j' }
-                        else { code }
-                    if e.insert && key != code && key != 12 { continue }
+                        else { typed }
+                    if e.insert && key != typed && key != 12 { continue }
                     if ws.viewer.open && ws.viewer.confirm && key == 'y' {
                         let target = ws.viewer.path.len()+ws.viewer.query.len()+1
                         if std.num.max(target,selected(ws.viewer).len())*2+33 > w.to_u64() {

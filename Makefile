@@ -86,6 +86,7 @@ smoke: build
 	$(PYTHON) tools/test_registers.py
 	$(PYTHON) tools/quick_runner.py
 	$(PYTHON) tools/windows.py
+	$(PYTHON) tools/test_tabs.py
 	$(PYTHON) tools/test_terminal.py
 	$(PYTHON) tools/test_cloud.py
 	$(PYTHON) tools/vim.py

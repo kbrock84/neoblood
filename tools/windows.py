@@ -12,7 +12,8 @@ def divider(col=0, row=0, role="VIEW"):
     end = monotonic() + 4
     while monotonic() < end:
         grid = tm("capture-pane", "-p").splitlines()
-        if len(grid) > row and grid[row][col+1:].startswith(role + "   /"):
+        caption = 1 if not row and grid and " TABS" in grid[0] else row
+        if len(grid) > caption and grid[caption][col+1:].startswith(role + "   /"):
             return
         sleep(.04)
     raise AssertionError((col, row, role, grid))
@@ -44,7 +45,7 @@ def resize(root):
         expect("Terminal too small")
         tm("resize-window", "-x", "144")
         divider(col=60, role="EDIT")
-        expect("EDIT   /   other.c", absent="TABS")
+        expect("EDIT   /   other.c", "2 TABS")
         tm("resize-window", "-x", "121")
         send("C-w", "=")
         divider(col=61, role="EDIT")
@@ -55,7 +56,7 @@ def resize(root):
         send("C-w", "h", "C-w", "o", "C-w", "s", "3", "C-w", "+")
         divider(row=15)
         send("C-d")
-        expect("8:1")
+        expect("7:1")  # 13 text rows after the tab strip and pane caption
         send("C-w", "j")
         divider(row=15, role="EDIT")
         expect("1:1")
@@ -151,7 +152,8 @@ def run(root):
         assert first.read_text() == "alphaleft\nbeta\ngamma\n"
         assert second.read_text() == "deltaright\nepsilon\n"
         send("C-w", "o", ":vs first.c", "Enter")
-        expect("VIEW   /   first.c", "EDIT   /   first.c", absent="other.c")
+        grid = expect("VIEW   /   first.c", "EDIT   /   first.c", "2 TABS")
+        assert "other.c" in grid.splitlines()[0] and "other.c" not in grid.splitlines()[1]
         send("ggv", "C-w", "w")
         expect("NORMAL", absent="VISUAL")
         send("C-w", "o", "gg", "C-w", "s", "j")
