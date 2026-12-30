@@ -54,7 +54,7 @@ priv fn grok_alias(file: str,path: str) -> bool needs {std.sys.Fs} {
 
 pub fn clients(job: Job) -> Vec<Provider> needs {std.sys.Fs} fails {JobError} {
     let path = client_path(job)
-    let names = tool_keys(job.settings,"agents",["opencode","codex","claude","cursor","grok"])
+    let names = tool_keys(job.settings,"agents",["opencode","codex","claude","cursor","grok","agy"])
     let results: Vec<Provider> = []
     for name in names {
         if !valid_key(name) || name.len() > 96 || name.contains("@") || name.contains(" ") { continue }
@@ -76,6 +76,7 @@ pub fn clients(job: Job) -> Vec<Provider> needs {std.sys.Fs} fails {JobError} {
                 "codex" => ["codex-acp"]
                 "claude" => ["claude-agent-acp"]
                 "cursor" => ["cursor-agent","acp"]
+                "agy" => ["agy","acp"]
                 "grok" => ["grok","agent","stdio"]
                 _ => []
             }

@@ -5,7 +5,7 @@ pub struct HarnessModel { id: str, efforts: Vec<str> }
 @derive(std.Json)
 pub struct Harness { agent: str, installed: bool, models: Vec<HarnessModel> }
 @derive(std.Json)
-pub struct HarnessList { harnesses: Vec<Harness>, codexOverride: bool = false }
+pub struct HarnessList { harnesses: Vec<Harness>, codexOverride: bool = false, agyOverride: bool = false }
 
 priv fn catalog_token(value: str,model: bool) -> bool {
     if value.is_empty() { return false }
@@ -17,8 +17,11 @@ priv fn catalog_token(value: str,model: bool) -> bool {
     true
 }
 
-pub fn harnesses(job: Job,sync_codex: bool = false) -> HarnessList needs {std.sys.Host,JobInput} fails {JobError} {
-    let argv = workflow_tool(job,if sync_codex { ["harnesses","--sync-codex","--json"] } else { ["harnesses","--json"] })?
+pub fn harnesses(job: Job,sync: str = "") -> HarnessList needs {std.sys.Host,JobInput} fails {JobError} {
+    let args: Vec<str> = ["harnesses"]
+    if sync == "sync-codex" || sync == "sync-agy" { args.push("--$sync") }
+    args.push("--json")
+    let argv = workflow_tool(job,args)?
     let raw = tool(argv,".","",30) catch {
         JobError {message} => {
             if message == "Cancelled" { fail JobError {message} }
@@ -45,7 +48,7 @@ pub fn harnesses(job: Job,sync_codex: bool = false) -> HarnessList needs {std.sy
         }
         available.push(h.clone())
     }
-    HarnessList {harnesses:move available,codexOverride:list.codexOverride}
+    HarnessList {harnesses:move available,codexOverride:list.codexOverride,agyOverride:list.agyOverride}
 }
 
 pub fn harness_choice(agent: str,options: Vec<str>) -> str {

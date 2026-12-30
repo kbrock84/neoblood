@@ -163,6 +163,44 @@ exit {status}
         assert calls.read_text().splitlines() == before + ["acp"] * 4
 
 
+def check_agy():
+    with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, HOME=tmp, PATH=tmp):
+        root = Path(tmp)
+        assert "agy" not in available_providers()
+        agy = root / "agy"
+        agy.write_text(f"#!{sys.executable}\n" + """
+import json, sys
+from pathlib import Path
+assert sys.argv[1:] == ["acp"]
+Path.home().joinpath("called").touch()
+config = [dict(type="select", id=k, category=k, currentValue=v, options=[dict(value=v, name=v)])
+          for k, v in (("model","gemini-test"),("thought_level","low"))]
+for method, result in [
+    ("initialize", dict(protocolVersion=1)),
+    ("session/new", dict(sessionId="session", configOptions=config)),
+]:
+    msg = json.loads(input())
+    assert msg["method"] == method
+    reply = dict(jsonrpc="2.0", id=msg["id"])
+    if method == "session/new" and (Path.home() / "signed-out").exists():
+        reply["error"] = dict(code=-32000, message="private")
+    else:
+        reply["result"] = result
+    print(json.dumps(reply), flush=True)
+sys.stdin.read()
+""")
+        agy.chmod(0o755)
+        assert "agy" in available_providers() and not (root / "called").exists()
+        assert any(row["text"] == "gemini-test" for row in worker(":acp", "agy"))
+        (root / "signed-out").touch()
+        error = worker(":acp", "agy", expected="error")[-1]["text"]
+        assert "agy login" in error and "private" not in error
+        config = root / ".config/neoblood/tools.json"
+        config.parent.mkdir(parents=True)
+        config.write_text(json.dumps({"agents": {"agy": False}}))
+        assert "agy" not in available_providers()
+
+
 def check_extensions():
     with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, HOME=tmp):
         home = Path(tmp)
@@ -186,5 +224,6 @@ def check_extensions():
 if __name__ == "__main__":
     signal.alarm(60)
     check_cursor()
+    check_agy()
     check_extensions()
-    print("Native Cursor discovery, trust, session diagnostics and extension offsets passed.")
+    print("Native agy and Cursor discovery, trust, session diagnostics and extension offsets passed.")

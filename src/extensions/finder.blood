@@ -76,6 +76,7 @@ pub fn search_reply(mut p: Picker,reply: Reply) {
             let id = reply.text.clone()
             let title = if id == "opencode" { "OpenCode" } else if id == "codex" { "Codex" }
                 else if id == "claude" { "Claude Code" } else if id == "cursor" { "Cursor Agent" }
+                else if id == "agy" { "Gemini (agy)" }
                 else { id.clone() }
             p.rows.push(.{key:id,title})
         } else if reply.tag == "done" || reply.tag == "error" {

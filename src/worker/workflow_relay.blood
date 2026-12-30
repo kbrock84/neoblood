@@ -10,6 +10,7 @@ pub fn workflow_provider(key: str) -> str {
     if key == "gpt" { return "Codex" }
     if key == "claude" { return "Claude" }
     if key == "opencode" { return "OpenCode" }
+    if key == "agy" { return "Gemini" }
     if key == "grok" { return "Grok" }
     ""
 }

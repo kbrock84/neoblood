@@ -22,6 +22,16 @@ The header shows the current turn’s reported settings. The composer shows the 
 
 The **workflow harness** is the CLI that performs a particular agent step. From the builder prompt press **Ctrl-H**, then **v** for step models. You can also use `:harnesses` in Normal mode.
 
+### Gemini in the builder
+
+Run `agy login` in your terminal. Choose **Gemini (agy)** in the designer picker if you want Gemini to write the workflow. To run steps with Gemini, open the step picker with **v** and press **Ctrl-G** or use `:harnesses agy` in Normal mode. This calls `braki harnesses --sync-agy --json`. Filter for `gemini` and choose a model and effort. **Ctrl-A** applies a choice to every agy step.
+
+Braki saves the list in `~/.braki/agy-models.json` by default. A manual `agy` list in `models.json` takes precedence. Omit model and effort to use the CLI default. For a specific Gemini model, choose an ID shown in your list. For example, an account with Gemini Neon can run
+
+```braki
+review = agy("Check coverage", "Read the tests and describe one missing case.")(model gemini-4-neon, effort low)
+```
+
 ### Use GPT-6 Luna for all Codex steps
 
 1. In the step picker press **Ctrl-R** to refresh from Codex. You can also use `:harnesses sync`. This asks the installed Codex CLI for its model list without starting an agent turn.
@@ -36,6 +46,7 @@ For example, `Use gpt (model gpt-6-luna, effort high) for every gpt step.` requi
 | `gpt` | `codex` | Exact model ID and optional supported effort |
 | `claude` | `claude` | Exact model ID and optional supported effort |
 | `grok` | `grok` | Exact model ID and optional supported effort |
+| `agy` | `agy` | Gemini via Antigravity. Press Ctrl-G in the step picker to refresh models |
 | `opencode` | `opencode` | Use `provider/model`. Effort selects a variant |
 
 Run `braki harnesses --json` to inspect installed programs and the local catalog. The builder requires a Braki version with that command and `run --plan --verify`. Run `make` in the Neoblood checkout to build the pinned tools.

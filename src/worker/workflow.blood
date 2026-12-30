@@ -17,8 +17,9 @@ pub fn run_workflow(job: Job,req: Request) needs {std.sys.Host,JobInput} fails {
         return
     }
     if req.op == ":builder-harnesses" {
-        let list = harnesses(job,req.arg == "sync-codex")?
+        let list = harnesses(job,req.arg)?
         for item in workflow_choices(list.harnesses) { post(job.id,"harness",item) }
+        if list.agyOverride { post(job.id,"override","models.json overrides the synced agy list") }
         if list.codexOverride { post(job.id,"override","models.json overrides the synced GPT list") }
         return
     }

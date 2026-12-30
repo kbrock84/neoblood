@@ -131,6 +131,7 @@ pub fn acp_rpc(mut c: Acp,mut proc: std.sys.IoChild,method: str,params: str,skil
         if !error.is_null() {
             let code = std.json.encode(attr(error,"code"))
             if code == "-32000" {
+                if c.name == "agy" { fail JobError {message:"Run agy login in a terminal, then reconnect"} }
                 if c.name == "cursor" { fail JobError {message:"Run cursor-agent login in a terminal, then reconnect"} }
                 fail JobError {message:"Authenticate in the provider CLI, then reconnect"}
             }

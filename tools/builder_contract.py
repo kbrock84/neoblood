@@ -57,6 +57,15 @@ for apply in (True, False):
         assert "Missing selected" in rows[-1]["text"]
 
 
+gemini = dict(model="gemini-test", effort="low")
+agys = [dict(agent="agy", installed=True, models=[dict(id=gemini["model"], efforts=["low"])])]
+rows, calls, _ = exercise(":builder-harnesses", "sync-agy", harnesses=agys)
+assert calls == [["harnesses", "--sync-agy", "--json"]]
+assert any(r["text"] == "Use agy (model gemini-test, effort low)." for r in rows)
+rows, calls, _ = exercise(":builder", "peer review", harnesses=agys, reply=row(1, tool="agy", **gemini))
+assert 'agy("Task 1", "git status")(model gemini-test, effort low)' in rows[-2]["before"], rows
+assert calls[-1][-2:] == ["--plan", "--verify"]
+
 luna = dict(model="gpt-6-luna", effort="high")
 catalog = [dict(agent="gpt", installed=True, models=[dict(id=luna["model"], efforts=["low", "high"])]),
            dict(agent="claude", installed=True, models=[])]

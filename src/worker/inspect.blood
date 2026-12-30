@@ -30,7 +30,7 @@ pub fn inspect_tools(job: Job,path: str) needs {std.sys.Host} fails {JobError} {
         describe(job,"commands.$name",entry.source,args[0],if name == "go" && args[0] == "go" { go_search } else { job.path })
     }
     let providers = clients(job)?
-    for name in tool_keys(job.settings,"agents",["opencode","codex","claude","cursor","grok"]) {
+    for name in tool_keys(job.settings,"agents",["opencode","codex","claude","cursor","grok","agy"]) {
         let entry = tool_setting(job.settings,"agents",name)?
         let binary = ""
         for item in providers { if item.name == name { binary = item.args[0].clone() } }
