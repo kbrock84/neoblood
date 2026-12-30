@@ -5,6 +5,7 @@ pub const MAX_FILE_BYTES: u64 = 1048576
 priv const BOM: str = "\u{feff}"
 
 pub struct FileBuffer {
+    media: Media = Media {}
     path: str
     baseline: str
     crlf: bool = false
@@ -63,10 +64,10 @@ pub fn pinned(fd: i32,path: str) -> str {
 }
 
 pub fn open_file(path: str) -> FileBuffer needs { std.sys.Fs, Linux } fails { FileError } {
-    open_in_directory(path,"")?
+    open_in_directory(path,"",false)?
 }
 
-pub fn open_in_directory(path: str,expected: str) -> FileBuffer needs { std.sys.Fs, Linux } fails { FileError } {
+pub fn open_in_directory(path: str,expected: str,preview: bool = true) -> FileBuffer needs { std.sys.Fs, Linux } fails { FileError } {
     let fd = pin_parent(path)
     if fd < 0 { fail FileError { message: "Cannot open parent directory" } }
     defer { Linux.unpin(fd) }
@@ -74,7 +75,16 @@ pub fn open_in_directory(path: str,expected: str) -> FileBuffer needs { std.sys.
     if identity.is_empty() || !expected.is_empty() && expected != identity {
         fail FileError { message: "Directory changed / refresh" }
     }
-    let file = read_buffer(pinned(fd,path))?
+    let format = if preview { media_format(path) } else { "" }
+    let location = pinned(fd,path)
+    if raster(format) {
+        let media = media_snapshot(location,format)
+        if media.format.is_empty() { fail FileError { message:"Expected a regular image up to 16 MiB (no symlinks)" } }
+        let hex = std.text.join(hex_lines(media.bytes.view_of()),"\n")
+        return .{path:path.clone(),directory:identity.clone(),baseline:move hex,media:move media}
+    }
+    let file = read_buffer(location)?
+    file.media = text_media(format,format == "md" || !file.exists)
     file.path = path.clone()
     file.directory = identity.clone()
     file
@@ -144,6 +154,7 @@ priv fn replace_existing(path: str,raw: str,st: std.sys.Stat) needs { std.sys.Fs
 }
 
 pub fn save_file(mut f: FileBuffer, text: str,root: str = "") needs { std.sys.Fs, std.os.Libc, Linux } fails { FileError } {
+    if raster(f.media.format) { fail FileError {message:"Read-only image"} }
     if f.conflict { fail FileError { message: "Disk changed / :w NEW or :e!" } }
     let raw = encode_file(f, text)
     if raw.len() > MAX_FILE_BYTES { fail FileError { message: "Save exceeds 1 MiB limit" } }

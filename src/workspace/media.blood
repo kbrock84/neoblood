@@ -1,0 +1,78 @@
+namespace neoblood
+
+// Keep image bytes away from the text document. Only the displayed file
+// gets a decoded canvas. The generation identifies each newly read snapshot.
+pub struct Media {
+    format: str = ""
+    bytes: std.bytes.Bytes = std.bytes.Bytes.new()
+    generation: u64 = 0
+    source: bool = false
+    unsaved: bool = false
+    first: u64 = 0
+    limit: u64 = 0
+}
+
+pub fn media_format(path: str) -> str {
+    match source_language(path).lower() {
+        "jpeg" | "jpg" => "jpeg"
+        "png" => "png"
+        "svg" => "svg"
+        "md" | "markdown" | "mdown" | "mdx" => "md"
+        _ => ""
+    }
+}
+
+pub fn raster(format: str) -> bool { format == "jpeg" || format == "png" }
+
+pub fn text_media(format: str,source: bool) -> Media {
+    if format != "md" && format != "svg" { return .{} }
+    .{format:format.clone(),source,generation:std.perf.now_ns()}
+}
+
+pub fn media_snapshot(path: str, format: str) -> Media needs { std.sys.Fs } {
+    if format.is_empty() { return .{} }
+    let limit = if raster(format) { 16*MAX_FILE_BYTES } else { MAX_FILE_BYTES }
+    let data = std.sys.Fs.read_regular_bounded_nofollow(path,limit) ?? return .{}
+    .{format:format.clone(),bytes:move data,generation:std.perf.now_ns()}
+}
+
+pub fn scroll_media(mut m: Media,k: u32,height: u64) -> bool {
+    let step = if k == 4 || k == 21 { std.num.max(1u64,height/2) }
+        else if k == 2 || k == 6 { std.num.max(2u64,height)-1 } else { 1u64 }
+    if k == 'g' { m.first = 0 }
+    else if k == 'G' { m.first = m.limit }
+    else if k == 'j' || k == 'J' || k == 4 || k == 6 { m.first = std.num.min(m.limit,m.first+step) }
+    else if k == 'k' || k == 'K' || k == 21 || k == 2 { m.first -= std.num.min(m.first,step) }
+    else { return false }
+    true
+}
+
+pub fn toggle_preview(mut e: Editor) {
+    if e.file.media.format.is_empty() { e.note = "Preview SVG, PNG, JPEG or Markdown"; return }
+    let _ = press(mut e,ESC)
+    e.file.media.source = !e.file.media.source
+    e.note = if raster(e.file.media.format) { "Read-only image / first 512 B" }
+        else if e.dirty { "Modified" } else { "Source" }
+}
+
+// Preview never redirects a mutation to a hidden document. Explicit editing
+// switches back to the same source buffer, keeping cursor, undo and dirty state.
+pub fn media_key(mut e: Editor,k: u32,height: u64) -> bool {
+    let binary = raster(e.file.media.format)
+    if k == ENTER || (k == ESC && previewing(e.file.media)) {
+        toggle_preview(mut e)
+        return true
+    }
+    if previewing(e.file.media) && scroll_media(mut e.file.media,k,height) { return true }
+    if k == ':' || k == ' ' || k == '\\' || k == 'q' || k == 16 || k == 23 { return false }
+    if binary {
+        if e.file.media.source && (k == 'j' || k == 'k' || k == 4 || k == 21 || k == 2 || k == 6 || k == 'G') { return false }
+        e.note = "Read-only image"
+        return true
+    }
+    if k == 'i' || k == 'a' || k == 'I' || k == 'A' || k == '/' || k == '?' {
+        toggle_preview(mut e)
+        return false
+    }
+    true
+}

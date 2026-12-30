@@ -4,7 +4,7 @@ namespace neoblood
 pub enum Page { Welcome, Guide, Edit }
 
 @derive(Copy, Eq)
-pub enum Artwork { None, Mark, Flow, Pulse, Hunt, Run }
+pub enum Artwork { None, Mark, Flow, Pulse, Hunt, Run, Preview }
 
 // A zero size means the terminal has not supplied a usable measurement.
 @derive(Copy, Eq)
@@ -115,6 +115,7 @@ priv fn draw_flow(mut c: render.blood.Canvas, cols: u64) {
 }
 
 pub struct Pictures {
+    media: MediaFrame = MediaFrame {}
     run: RunArt = RunArt {}
     room: RoomLayer
     stream: render.blood.PixelStream

@@ -5,7 +5,7 @@ pub fn draw_beat(mut g: terminal.Grid,d: Desk,x: u64,y: u64) {
     label(mut g,x,y,10," ${frames[d.beat]} ",CRIMSON,LINE)
 }
 
-priv fn fragment_style(tone: str,bg: u32) -> terminal.Style {
+pub fn fragment_style(tone: str,bg: u32) -> terminal.Style {
     let fg = if tone == "head" || tone == "rose" { ROSE } else if tone == "key" { 0xeaa4ffu32 }
         else if tone == "blue" { 0x90ccffu32 } else if tone == "green" { MINT }
         else if tone == "gold" || tone == "bold" { GOLD } else if tone == "prompt" { ROSE }
@@ -49,7 +49,7 @@ pub fn flow_text(mut rows: Vec<ChatLine>,line: ChatLine,w: u64,m: ui.tokens.Widt
 }
 
 // Both in-flight previews and committed messages use the same block layout.
-priv fn chat_block(mut rows: Vec<ChatLine>,lines: Vec<ChatLine>,i: u64,w: u64,m: ui.tokens.WidthMethod) -> u64 {
+pub fn chat_block(mut rows: Vec<ChatLine>,lines: Vec<ChatLine>,i: u64,w: u64,m: ui.tokens.WidthMethod) -> u64 {
     let block = lines[i].block
     if block == "table_head" { return chat_table(mut rows,lines,i,w,m) }
     if !block.starts_with("source:") {

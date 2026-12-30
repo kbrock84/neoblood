@@ -12,6 +12,10 @@ Select a diagram to open its editable Braki source. Each full-size SVG is also a
 
 [![Choose and activate editor and extension updates.](updates.braki.svg)](updates.braki)
 
+## Document previews
+
+[![Preview SVG, PNG, JPEG and Markdown from Files, the finder or a buffer.](previews.braki.svg)](previews.braki)
+
 ## Native workers
 
 [![Blood workers resolve user tools and return typed events to the editor.](workers.braki.svg)](workers.braki)

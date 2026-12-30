@@ -14,7 +14,7 @@ pub struct Recovery {
 }
 
 pub fn reserve(mut e: Editor) needs { std.sys.Fs, Linux } {
-    if is_scratch(e) { return }
+    if is_scratch(e) || raster(e.file.media.format) { return }
     let buf = Vec.zeroed_u8(4096)
     e.recovery.lock = Linux.reserve(e.file.path,mut buf.items.slice_mut(0,4096))
     if e.recovery.lock < 0 {

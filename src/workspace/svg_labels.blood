@@ -1,0 +1,93 @@
+namespace neoblood
+
+// Blood's SVG rasterizer handles geometry but has no text engine. Paint ordinary
+// horizontal labels (including Braki's nested groups) with the editor font.
+@derive(Copy)
+priv struct LabelState {
+    tf: svg.Transform
+    x: f64 = 0.0
+    y: f64 = 0.0
+    size: f64 = 16.0
+    align: f64 = 0.0
+    color: u32 = 0
+    visible: bool = true
+    text: bool = false
+}
+
+priv fn label_number(t: xml.Token,b: [u8],name: str,default_value: f64) -> f64 {
+    let a = t.attr(b,name) ?? return default_value
+    let raw = a.raw_value(b)
+    let v = std.num.parse_f64_bytes(raw) ?? return default_value
+    if v.is_finite() { v } else { default_value }
+}
+
+priv fn label_style(mut s: LabelState,t: xml.Token,b: [u8]) {
+    if t.named(b,"defs") || t.named(b,"symbol") || t.named(b,"clipPath") || t.named(b,"mask") { s.visible = false }
+    if t.attr(b,"display") is .Some(a) && a.value(b) == "none" { s.visible = false }
+    if !s.visible { return }
+    if t.attr(b,"transform") is .Some(a) {
+        s.tf = svg.tf_mul(s.tf,svg.parse_transform(b,.{start:a.value_start,end:a.value_end}))
+    }
+    if t.attr(b,"fill") is .Some(a) {
+        if a.value(b) == "none" { s.visible = false }
+        if svg.parse_color(b,.{start:a.value_start,end:a.value_end}) is .Some(color) {
+            s.color = color.r.to_u32()*65536 + color.g.to_u32()*256 + color.b.to_u32()
+        }
+    }
+    s.size = label_number(t,b,"font-size",s.size)
+    if t.attr(b,"text-anchor") is .Some(a) {
+        s.align = match a.value(b) { "middle" => 0.5, "end" => 1.0, _ => 0.0 }
+    }
+    s.text = t.named(b,"text") || (s.text && t.named(b,"tspan"))
+    if s.text {
+        s.x = label_number(t,b,"x",s.x)+label_number(t,b,"dx",0.0)
+        s.y = label_number(t,b,"y",s.y)+label_number(t,b,"dy",0.0)
+    }
+}
+
+pub fn svg_labels(data: [u8],w: u64,h: u64,mut c: render.blood.Canvas) {
+    let viewport = svg.probe_svg_viewport(data,w,h) ?? return
+    let scanner = xml.Scanner.new()
+    scanner.push(data)
+    scanner.finish()
+    let font = render.blood.default_font()
+    let stack: Vec<LabelState> = []
+    let s = LabelState {tf:viewport.root_tf}
+    let budget = 16384u64
+    loop {
+        let step = scanner.next() ?? return
+        let .Token {token:t} = step else { return }
+        let b = scanner.buffer()
+        if t.kind is .StartTag {
+            if stack.len() >= 128 { return }
+            stack.push(s)
+            label_style(mut s,t,b)
+        } else if t.kind is .EndTag {
+            s = stack.pop() ?? return
+        } else if t.kind is .Text && s.text && s.visible && s.tf.is_finite() && s.tf.b == 0.0 && s.tf.c == 0.0 {
+            let label = xml.decode(t.content(b))
+            if label.len() > budget { return }
+            budget -= label.len()
+            let size = s.size*s.tf.d
+            if size < 2.0 || size > 512.0 { continue }
+            let at = s.tf.apply(s.x,s.y)
+            let x = at.x+((c.width-w)/2).to_f64()-s.align*font.measure(label,size)
+            let y = at.y+((c.height-h)/2).to_f64()-size*0.8
+            if !x.is_finite() || !y.is_finite() || x > c.width.to_f64() || y > c.height.to_f64() || y+size < 0.0 { continue }
+            c.label(font,render.blood.xy(x/c.scale,y/c.scale),label,size/c.scale,s.color)
+        }
+    }
+}
+
+test "Braki SVG text honors grouping, font color and anchor" {
+    let doc = "<svg viewBox=\"0 0 80 40\"><g transform=\"translate(40 20)\"><text text-anchor=\"middle\" fill=\"#ee4040\">A</text></g></svg>"
+    let c = render.blood.Canvas.create(160,80,80.0)
+    assert image_preview(doc,"svg",mut c)
+    let count = 0u64
+    for i in 0..(160*80u64) {
+        if c.rgb[3*i] <= 50 { continue }
+        assert i%160 >= 55 && i%160 <= 105
+        count += 1
+    }
+    assert count > 40
+}

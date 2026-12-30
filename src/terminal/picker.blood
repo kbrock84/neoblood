@@ -35,6 +35,8 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
         else if mode == "ACP PROVIDERS" && is_control(p.after) { "Enter connect for choices   Esc close" }
         else if mode == "ACP PROVIDERS" { if w < 54 { "Enter chat   Esc close" } else { "Type to filter   Up/Down move   Enter chat   Esc close" } }
         else if mode == "ATTACH FILE" { "Enter attach snapshot    Esc keep typed text" }
+        else if wide && p.media.unsaved { "Unsaved buffer   Enter open   Ctrl-R preview / source   Ctrl-V split" }
+        else if wide && !p.media.format.is_empty() { "Enter open   Ctrl-R preview / source   Ctrl-V split   Esc close" }
         else if project || mode == "BUFFERS" { "Enter open   Ctrl-V split   Ctrl-N/P move   Esc close" }
         else if mode == "SPACE" && total > rows { "Up/Down more   Enter select   Backspace undo   Esc close" }
         else if mode == "SPACE" { "Type a shortcut    Backspace undo    Esc close" }
@@ -89,7 +91,7 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
             else if project || w > 64 || item.detail.is_empty() { item.title.clone() } else { item.detail.clone() }
         let offset = if mode == "BRAKI" || mode == "WORKFLOW HARNESSES" { scroll_start(detail,detail.len(),w-3,g.width_method) } else { 0u64 }
         label(mut g,x+2,y+rows+2,w-3,detail[offset..detail.len()],ROSE,PANEL)
-        if wide {
+        if wide && !previewing(p.media) {
             let edge = x+w/2
             fill(mut g,edge,y+2,w-w/2,rows,BASE)
             if item.index > p.sample.len() {

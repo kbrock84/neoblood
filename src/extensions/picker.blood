@@ -25,6 +25,7 @@ pub struct Picker {
     from_chat: bool = false
     shown: str = ""
     sample: Vec<str> = []
+    media: Media = Media {}
     query: str = ""
     rows: Vec<Choice> = []
     matches: Vec<u64> = []
@@ -122,6 +123,7 @@ pub fn command_picker(mut p: Picker,r: Registry,mode: str,summons: bool = false)
         explain(mut p,":yes :no","Allow once / decline")
         explain(mut p,":accept","Apply reviewed edit or :reject")
         explain(mut p,"Ctrl-P","Find files from normal mode")
+        explain(mut p,":preview","Toggle rich Markdown or image preview")
         explain(mut p,"Ctrl-V","Open result in split")
         explain(mut p,"Ctrl-N/P","Next / previous picker result")
     }

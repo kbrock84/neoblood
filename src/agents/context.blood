@@ -46,6 +46,10 @@ pub fn stage_reference(mut d: Desk,move item: Attachment) {
 }
 
 pub fn context_picker(mut ws: Workspace,mut e: Editor,cmd: str) needs { Adapter } {
+    if cmd != ":attachments" && raster(e.file.media.format) {
+        e.note = "Images cannot be attached as text"
+        return
+    }
     ws.win.dock = false
     if !ws.desk.composing {
         focus_chat(mut ws.desk,mut ws.picker)
@@ -90,6 +94,8 @@ pub fn preview_context(mut ws: Workspace,e: Editor) needs { std.sys.Fs, Linux } 
     ws.picker.sample.clear()
     ws.picker.hint.clear()
     if !chat_file(path) { ws.picker.hint = "File moved or linked"; return }
+    // An open raster's document contains only the first 512 bytes as hex.
+    if raster(media_format(path)) { ws.picker.hint = "Images cannot be attached as text"; return }
     if !is_scratch(e) && same_file(path,e.file.path) { preview_buffer(mut ws.picker,e) }
     for tab in ws.tabs {
         if ws.picker.snapshot.is_some() { break }
