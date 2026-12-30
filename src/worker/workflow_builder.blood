@@ -15,6 +15,7 @@ pub struct WorkflowDraft {
     delegate: str = ""
     brief: str = ""
     ids: Vec<str> = []
+    inputs: u64 = 0
     stages: Vec<Vec<str>> = []
     source: str = "diagram[Neoblood workflow](right dark)\n"
 }
@@ -105,18 +106,30 @@ priv fn design_step(mut d: WorkflowDraft,id: u64,line: str) needs {std.sys.Stdio
     if !builder_id(key) || d.ids.contains(key) { fail JobError {message:"Use unique lowercase step IDs"} }
     let name = string_field(row,"name")
     let text = string_field(row,"text")
+    let agent = string_field(row,"tool")
+    let input = agent == "input"
+    if input {
+        if stage != 1 || (!d.stages.is_empty() && d.inputs == 0) || (try row.get("edit")) is .Ok(_) ||
+            (try row.get("model")) is .Ok(_) || (try row.get("effort")) is .Ok(_) {
+            fail JobError {message:"Put inputs alone in stage 1 without edit or model settings"}
+        }
+        if (try row.get("text")) is .Ok(field) {
+            if field.as_str().is_none() || (!text.is_empty() && !valid_input(text)) {
+                fail JobError {message:"Use a single-line input suggestion or omit text"}
+            }
+        }
+    } else if stage == 1 && d.inputs > 0 { fail JobError {message:"Start work at stage 2 after inputs"} }
     if !workflow_label(name) {
         fail JobError {message:"Step $key needs a single-line label of 1-256 bytes (got ${name.len()})"}
     }
-    if !workflow_line(text) { fail JobError {message:"Step $key needs a nonempty, single-line prompt or command"} }
+    if !input && !workflow_line(text) { fail JobError {message:"Step $key needs a nonempty, single-line prompt or command"} }
     d.repair_at.clear()
-    let agent = string_field(row,"tool")
     let provider = if agent == "run" { "local" } else { workflow_provider(agent) }
     let edit = (row.get("edit") ?? .Bool(false)).as_bool() ?? fail JobError {message:"Expected boolean edit scope"}
     if provider.is_empty() || agent == "runs a command" || (edit && agent == "run") {
         fail JobError {message:"Unsupported workflow tool or edit scope"}
     }
-    let options = workflow_settings(d.available,agent,row)?
+    let options: Vec<str> = if input { [] } else { workflow_settings(d.available,agent,row)? }
     let choice = harness_choice(agent,options)
     for rule in d.every {
         if rule.starts_with("Use $agent (") && rule != choice {
@@ -135,6 +148,14 @@ priv fn design_step(mut d: WorkflowDraft,id: u64,line: str) needs {std.sys.Stdio
     }
     d.ids.push(key.clone())
     d.stages[stage-1].push("{$key}")
+    if input {
+        // A suggested value belongs only to this invocation. Saving the
+        // reusable source or reopening the chat must ask again.
+        d.inputs += 1
+        d.source.push("$key = input(${json_str(name)})\n")
+        post(id,"step",name,0,"Input",text)
+        return
+    }
     let suffix = if options.is_empty() { "" } else { "(${std.text.join(options,", ")})" }
     d.source.push("$key = $agent(${json_str(name)}, ${json_str(text)})$suffix\n")
     let detail = if edit { "$provider +edit" } else { provider.clone() }
@@ -166,6 +187,7 @@ priv fn design_source(mut d: WorkflowDraft,id: u64) -> str needs {std.sys.Stdio}
         if d.message || !d.delegate.is_empty() { return "" }
         fail JobError {message:"No workflow steps / i retry"}
     }
+    if d.inputs == d.ids.len() { fail JobError {message:"Add a workflow step after the inputs"} }
     if !d.required.is_empty() { fail JobError {message:"Missing selected workflow settings / ${d.required[0]}"} }
     if d.stages.len() == 1 && d.stages[0].len() > 1 {
         d.repair_at = "stage 1"
@@ -211,6 +233,12 @@ priv const DESIGN_SPEC: str = """
     {"stage":1,"id":"scope","name":"Scope","tool":"run","text":"git status --short"}
     {"stage":2,"id":"diff","name":"Diff","tool":"run","text":"git diff --check"}
     {"stage":2,"id":"test","name":"Tests","tool":"run","text":"make test"}
+    For reusable values such as a PR URL, issue or branch, put tool=input nodes alone in stage 1.
+    Example: {"stage":1,"id":"pr","name":"PR link","tool":"input"}
+    Use \x24{pr} in later instructions, e.g. {"stage":2,"id":"review","name":"Review","tool":"run","text":"gh pr view \x24{pr}"}.
+    For an input only, optional text suggests a value for this run. Use it when the user supplies
+    the value, otherwise omit text. Do not invent a value, put secrets in inputs, or inline the
+    link in the command. The runner collects missing values, so do not ask for them in chat.
     Use 1-5 consecutive stages in order. Each stage waits for ALL steps in the previous one.
     Use 1-4 independent steps per stage. A one-stage plan must have just one step.
     Follow each parallel stage with a single join if more steps follow.

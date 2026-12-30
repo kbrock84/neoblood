@@ -108,6 +108,11 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool,behind_menu
     else { label(mut g,x,y,10,"  $count / $tasks   ",BASE,tone) }
     let caption = if agent && width < 42 { "$title  /  $state" } else { "$title  /  $state   $name" }
     label(mut g,x+11,y,width-12,caption,TEXT,LINE)
+    if filling(d) {
+        log_line(mut g,x,y+1,width,"INPUT  /  Space a f to answer",GOLD)
+        log_line(mut g,x,y+2,width,task.input.label,TEXT)
+        return
+    }
     if (agent || task.management) && !question && task.state == "running" && width >= 40 { draw_beat(mut g,d,x+width-10,y) }
     if approving(d) {
         draw_approval(mut g,d,x,y,width)

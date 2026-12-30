@@ -814,6 +814,14 @@ time since dispatch, including waits between batches. Each bar shows Braki's
 reported duration. Braki checks permissions before dispatching a batch and
 reports its results together. A pending permission can hold the whole batch.
 
+**Run the same workflow on different PRs.** Try
+`:parallel examples/pr-review.braki` with GitHub CLI and Codex signed in.
+Approve the start with **y** then **Enter**. Paste a PR link into the highlighted
+input and press **Enter**. Or type a hint, press **Tab** and choose an ACP
+agent. Edit its suggestion before submitting. **Esc** cancels the run.
+Review the GitHub command and the expanded Codex prompt separately.
+[See the graph](examples/pr-review.svg) or [build a reusable workflow](docs/builder.md#workflow-inputs).
+
 For a trusted project, `:parallel path.braki` runs from the working directory.
 Save the workflow first, even if it is open in another buffer. Alternate names
 for the same active workflow cannot start a second attached run.
@@ -840,11 +848,11 @@ The [three-provider example](examples/parallel-review.braki) needs installed,
 signed-in Codex, Claude and Grok CLIs. Braki checks executable versions before
 asking to start. Commands have your local permissions. Agents can
 send project contents to their provider and incur charges. Check each prompt.
-The adapter accepts unconditional command and agent graphs with
-up to five stages, four sibling steps per fork and a single join. Use short
-printable ASCII labels and prompts. Long or unsupported requests fail closed.
-This is an attached session with a 90-second decision limit and a 15-minute
-overall limit. Exiting ends the connection. There is no detached cloud job or
+The runner accepts unconditional command and agent graphs with
+up to five stages, including an optional first stage of up to four inputs.
+Use up to four sibling steps per fork and a single join. Keep labels and
+prompts to one line. Each approval has a 90-second limit. The 15-minute
+inactivity timer pauses while the runner waits for your input. Exiting ends the connection. There is no detached cloud job or
 automatic merge.
 
 `make agent-test` drives the built CLI and editor in tmux with local provider

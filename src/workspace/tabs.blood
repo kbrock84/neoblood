@@ -421,6 +421,13 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             return true
         }
         if ws.picker.after == ":builder-options" { select_builder_option(mut ws); return true }
+        if ws.picker.after == ":suggest-input" {
+            let provider = ws.picker.rows[ws.picker.matches[ws.picker.index]].key.clone()
+            let session = ws.picker.session
+            ws.picker = Picker {}
+            suggest_input(mut ws.desk,session,provider)
+            return true
+        }
         if ws.picker.session != 0 { select_control(mut ws); return true }
         if project_picker(ws.picker) || ws.picker.mode == "BUFFERS" {
             finder_select(mut ws,mut e,k)

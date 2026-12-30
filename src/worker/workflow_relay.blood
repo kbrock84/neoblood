@@ -6,6 +6,7 @@ struct WorkflowStep { step: u64, label: str, what: str, edits: bool, text: str =
 struct WorkflowPlan { conditional: bool, edges: Vec<Vec<u64>>, steps: Vec<WorkflowStep> }
 
 pub fn workflow_provider(key: str) -> str {
+    if key == "input" { return "Input" }
     if key == "runs a command" { return "local" }
     if key == "gpt" { return "Codex" }
     if key == "claude" { return "Claude" }
@@ -26,24 +27,33 @@ pub fn workflow_label(name: str) -> bool { name.len() <= 256 && workflow_line(na
 priv fn workflow_board(plan: WorkflowPlan) -> Vec<RunNode> fails {JobError} {
     let n = plan.steps.len()
     if plan.conditional { fail JobError {message:"Use 1-20 unconditional steps"} }
+    // Braki collects inputs before running any step, even when a workflow
+    // references them only through interpolation and has no drawn input edges.
+    let inputs = 0u64
     let parents: Vec<u64> = []
-    for step in plan.steps { parents.push(0) }
+    for step in plan.steps {
+        if step.what == "input" { inputs |= 1u64 << step.step }
+        parents.push(0)
+    }
     for edge in plan.edges {
         if edge.len() != 2 || edge[0] >= n || edge[1] >= n { fail JobError {message:"Unsupported graph edge"} }
-        parents[edge[1]] |= 1u64 << edge[0]
+        if (inputs & (1u64 << edge[1])) != 0 { fail JobError {message:"Inputs must come before workflow steps"} }
+        if (inputs & (1u64 << edge[0])) == 0 { parents[edge[1]] |= 1u64 << edge[0] }
     }
     let rows: Vec<RunNode> = []
     let prior = 0u64
     let remaining = (1u64 << n)-1
+    if remaining == inputs { fail JobError {message:"Add a step after the inputs"} }
     for stage in 0..5 {
         let group = 0u64
         let width = 0u64
         for step in plan.steps {
             let i = step.step
             if remaining & (1u64 << i) == 0 || parents[i] != prior { continue }
+            if stage == 0 && inputs != 0 && step.what != "input" { continue }
             let name = step.label.clone()
             let tool = workflow_provider(step.what)
-            if tool.is_empty() || (tool == "local" && step.edits) { fail JobError {message:"Unsupported workflow tool or edit scope"} }
+            if tool.is_empty() || ((tool == "local" || tool == "Input") && step.edits) { fail JobError {message:"Unsupported workflow tool or edit scope"} }
             if !workflow_label(name) { fail JobError {message:"Step $i needs a single-line label of 1-256 bytes"} }
             rows.push(.{index:i,stage,name,tool})
             group |= 1u64 << i
@@ -52,7 +62,7 @@ priv fn workflow_board(plan: WorkflowPlan) -> Vec<RunNode> fails {JobError} {
         if width == 0 || width > 4 || (width > 1 && prior != 0 && (prior & (prior-1)) != 0) { break }
         remaining ^= group
         if remaining == 0 { return rows }
-        prior = group
+        prior = if group == inputs { 0u64 } else { group }
     }
     fail JobError {message:"Use up to five stages with up to four branches per fork and a single join"}
 }
@@ -65,6 +75,7 @@ struct Relay {
     question: u64 = 0
     origin: u64 = 0
     approved: u64 = 0
+    awaiting_value: Option<u64> = .None
     started: u64 = 0
     finished: u64 = 0
     worked: bool = false
@@ -102,6 +113,7 @@ priv fn workflow_question(r: Relay,v: std.json.Value,i: u64) -> str fails {JobEr
     }
     if i >= r.steps.len() || r.question == 1 || (r.started & (1u64 << i)) != 0 { fail JobError {message:"Unknown question target"} }
     let s = r.steps[i]
+    if s.what == "input" { fail JobError {message:"An input cannot request permission"} }
     if s.what == "runs a command" {
         let command = string_field(v,"command")
         if command.is_empty() { fail JobError {message:"Missing command"} }
@@ -170,9 +182,23 @@ priv fn relay_event(mut r: Relay,job: Job,mut child: std.sys.IoChild,v: std.json
     if kind == "question" {
         r.question += 1
         if (attr(v,"id").as_u64() ?? 0) != r.question { fail JobError {message:"Unexpected Braki decision"} }
+        if string_field(v,"kind") == "value" {
+            if r.repair || r.demo || r.question == 1 || i >= r.steps.len() || r.steps[i].what != "input" ||
+                r.started != 0 || (r.finished & (1u64 << i)) != 0 || r.awaiting_value.is_some() ||
+                string_field(v,"question") != r.steps[i].label {
+                fail JobError {message:"Unexpected workflow input"}
+            }
+            let answer = workflow_value(job,i,r.steps[i].label,string_field(v,"default"))?
+            r.awaiting_value = .Some(i)
+            write_protocol(mut child,"{\"id\":${r.question},\"answer\":${std.json.encode(answer)}}\n")?
+            return
+        }
+        if r.awaiting_value.is_some() { fail JobError {message:"Missing Braki input receipt"} }
         let prompt = workflow_question(r,v,i)?
-        if !workflow_line(prompt) { fail JobError {message:"Approval has empty text or control characters"} }
-        // The approval pager indexes bytes. Keep the actual workflow unchanged.
+        // Agent prompts can include a multiline result (e.g. a PR diff).
+        // The byte-indexed pager receives escaped text, never raw controls.
+        let agent = i < r.steps.len() && r.steps[i].what != "runs a command" && !r.repair
+        if !workflow_line(prompt) && !(agent && is_text(prompt)) { fail JobError {message:"Approval has empty text or control characters"} }
         let shown = permission_ascii(prompt)
         if shown.len() > 240000 { fail JobError {message:"Approval exceeds review capacity"} }
         if !r.repair && r.question > 1 { post(job.id,"waiting","waiting",i) }
@@ -181,8 +207,13 @@ priv fn relay_event(mut r: Relay,job: Job,mut child: std.sys.IoChild,v: std.json
         write_protocol(mut child,"{\"id\":${r.question},\"answer\":\"$answer\"}\n")?
         if !yes { fail JobError {message:"Declined"} }
         if r.question > 1 { r.approved |= 1u64 << i }
+    } else if kind == "input" {
+        let pending = std.mem.take(mut r.awaiting_value) ?? fail JobError {message:"Unexpected Braki input receipt"}
+        if pending != i { fail JobError {message:"Wrong workflow input"} }
+        r.finished |= 1u64 << i
+        post(job.id,"supplied","",i)
     } else if kind == "started" {
-        if i >= r.steps.len() || r.question == 0 || (r.started & (1u64 << i)) != 0 ||
+        if i >= r.steps.len() || r.steps[i].what == "input" || r.question == 0 || (r.started & (1u64 << i)) != 0 ||
             ((!r.demo || r.steps[i].label == "Verify") && (r.approved & (1u64 << i)) == 0) {
             fail JobError {message:"Unexpected or repeated step"}
         }

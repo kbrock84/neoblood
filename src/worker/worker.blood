@@ -22,7 +22,7 @@ pub fn post(id: u64,tag: str,text: str,at: u64 = 0,before: str = "",after: str =
     std.sys.Stdio.write_out_no_sigpipe("$line\n") ?? ()
 }
 
-priv fn read_request(mut bytes: std.bytes.Bytes,ms: i32) -> Request needs {std.sys.Stdio,JobInput} fails {JobError} {
+pub fn read_request(mut bytes: std.bytes.Bytes,ms: i32) -> Request needs {std.sys.Stdio,JobInput} fails {JobError} {
     let scanned = 0u64
     loop {
         let raw = wire_line(mut bytes,scanned)?

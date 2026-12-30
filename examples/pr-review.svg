@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 571 148" width="571" height="148" role="img" aria-label="Pull request review" font-family="&#39;Segoe UI&#39;, system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif">
+<title>Pull request review</title>
+<rect width="100%" height="100%" fill="#11151c"/>
+<text x="285.5" y="41.25" font-size="18" font-weight="600" text-anchor="middle" fill="#e9edf3">Pull request review</text>
+<g transform="translate(24 93.5)">
+<path d="M109,0L146.7,0" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M153,0L144,4.05L144,-4.05Z" fill="#78869b"/>
+<path d="M308,0L345.7,0" fill="none" stroke="#78869b" stroke-width="1.5"/><path d="M352,0L343,4.05L343,-4.05Z" fill="#78869b"/>
+<g transform="translate(0 -21)"><path d="M8,0H101A8,8 0 0 1 109,8V34A8,8 0 0 1 101,42H8A8,8 0 0 1 0,34V8A8,8 0 0 1 8,0Z" fill="#282242" stroke="#916edd" stroke-width="1.5" stroke-linejoin="round"/><path d="M4 20l1-4.5L16.5 4l3.5 3.5L8.5 19ZM14 6.5l3.5 3.5" transform="translate(16.07 11) scale(0.83)" fill="none" stroke="#916edd" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><text x="68.5" y="25.5" font-size="14" font-weight="600" text-anchor="middle" fill="#cfc8ed">PR link</text></g>
+<g transform="translate(153 -21)"><path d="M8,0H147A8,8 0 0 1 155,8V34A8,8 0 0 1 147,42H8A8,8 0 0 1 0,34V8A8,8 0 0 1 8,0Z" fill="#222832" stroke="#78869b" stroke-width="1.5" stroke-linejoin="round"/><path d="M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM7 8.5l3.5 3.5L7 15.5M13 15.5h4" transform="translate(16.18 11) scale(0.83)" fill="none" stroke="#78869b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><text x="91.5" y="25.5" font-size="14" font-weight="600" text-anchor="middle" fill="#c8cfd9">Read changes</text></g>
+<g transform="translate(352 -30.5)"><path d="M8,0H163A8,8 0 0 1 171,8V53A8,8 0 0 1 163,61H8A8,8 0 0 1 0,53V8A8,8 0 0 1 8,0Z" fill="#173029" stroke="#4baa72" stroke-width="1.5" stroke-linejoin="round"/><path d="M10.5 4l2 5.5 5.5 2-5.5 2-2 5.5-2-5.5-5.5-2 5.5-2ZM18.5 15.5v5M16 18h5M19 4v3M17.5 5.5h3" transform="translate(15.78 20.5) scale(0.83)" fill="none" stroke="#4baa72" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><text x="99.5" y="25.5" font-size="14" font-weight="600" text-anchor="middle" fill="#bbd9cd">Review changes</text><text x="99.5" y="45" font-size="12" font-weight="400" text-anchor="middle" fill="#a2c0b4">GPT</text></g>
+</g>
+</svg>
