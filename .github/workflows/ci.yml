@@ -10,9 +10,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+
+      - name: Test SemVer and atomic updates against a local remote
+        run: bash tools/test-dev-release.sh
+      - name: Prepare development version
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+        run: bash tools/dev-release.sh prepare
 
       - name: Install terminal test dependencies
         run: |
@@ -24,3 +30,18 @@ jobs:
           make ci
           .blood/bin/blood --version
           git diff --exit-code -- package.blood package.lock
+          test "$(./neoblood --version)" = "neoblood $(bash tools/dev-release.sh current)"
+
+  dev-release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.deleted
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - name: Commit and tag the tested development version
+        run: bash tools/dev-release.sh publish

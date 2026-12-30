@@ -715,6 +715,14 @@ The sample extension is compiled in. The ACP pane starts offline. Use `Ctrl+L` t
 
 The [deferred Neovim compatibility layer](docs/feasibility.md#deferred-neovim-compatibility) would run selected plugin commands in headless Neovim and return proposed edits for review. The editor runs independently of Neovim.
 
+## Development releases
+
+The [release workflow](.github/workflows/ci.yml) tests the next development version on pull requests and pushes to `main`. Only a successful Linux build of the current `main` tip can commit the version and push its annotated tag. The two updates land together. Reruns skip a superseded commit.
+
+`package.blood` supplies the SemVer base. For example, `0.1.1-dev` becomes `0.1.2-dev` with tag `v0.1.2-dev`. Major and minor changes require an explicit change to the base. The welcome screen, `neoblood --version` and the ACP handshake use the same version as the manifest.
+
+[Release diagram](docs/diagrams/dev-release.braki.svg) · Run `bash tools/test-dev-release.sh` to rehearse with a temporary local Git remote.
+
 ## Development
 
 | Command | Purpose |
