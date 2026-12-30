@@ -406,9 +406,9 @@ Open a Blood package, position the cursor, then use `:lsp` for diagnostics, `:ho
 
 Try `:extension` in `--demo` to run the [Blood width guard](examples/guard.blood) in a temporary working directory. Review the patch and use `:accept` or `:reject`. Acceptance requires the entire diff to fit on screen, the original buffer and an unchanged revision. Press `u` to undo. The ordinary demo keys work with the dock hidden.
 
-Neoblood runs direct ACP conversations, provider discovery, extension commands and the package library in Blood. Each job runs in a separate process. The editor keeps ownership of buffers, focus and approvals.
+Neoblood runs direct ACP conversations, provider discovery, language-server sessions, extension commands and the package library in Blood. Each job runs in a separate process. The editor keeps ownership of buffers, focus and approvals.
 
-Use Python 3.11+ for the remaining integrations, including language servers, external transcript discovery, the worktree index, review and workflow adapters, and editor updates. On macOS, those adapters use an absolute `NEOBLOOD_PYTHON` path first, then `/opt/homebrew/bin/python3`, then `/usr/bin/python3`. Linux uses `/usr/bin/python3`. Keep the `adapters`, `extensions` and `examples` directories beside the binary.
+Use Python 3.11+ for the remaining integrations, including external transcript discovery, the worktree index, review and workflow adapters, and editor updates. On macOS, those adapters use an absolute `NEOBLOOD_PYTHON` path first, then `/opt/homebrew/bin/python3`, then `/usr/bin/python3`. Linux uses `/usr/bin/python3`. Keep the `adapters`, `extensions` and `examples` directories beside the binary.
 
 In `~/.config/neoblood/tools.json`, configure trusted tools with argument arrays. A process has the user's filesystem privileges. The protocol limits editor operations, not OS access. The bundled guard uses the snapshot and response types in its source. External extensions have 12 seconds to return a UTF-8 JSON line. Their messages remain text and edits require approval.
 

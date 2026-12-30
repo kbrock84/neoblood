@@ -25,7 +25,10 @@ pub struct Acp {
 }
 
 pub fn acp_write(mut proc: std.sys.IoChild,body: str) needs {std.sys.Clock} fails {JobError} {
-    let wire = "{\"jsonrpc\":\"2.0\",$body}\n"
+    write_protocol(mut proc,"{\"jsonrpc\":\"2.0\",$body}\n")?
+}
+
+pub fn write_protocol(mut proc: std.sys.IoChild,wire: str) needs {std.sys.Clock} fails {JobError} {
     let raw: [u8] = wire
     let sent = 0u64
     let deadline = std.perf.now_ns()+10000000000

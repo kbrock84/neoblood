@@ -8,7 +8,7 @@ build = [Blood worker | Up to three installs](round purple 230x74)
 binary = [Kotlin or Expert | Verify release SHA-256](round purple 230x74)
 check = [Verify files | Keep old on failure](round purple 230x74)
 swap = [Activate | Switch current link](round purple 230x74)
-server = [Language server | On request](round teal 230x74)
+server = [Blood LSP client | Snapshot on request](round teal 230x74)
 command = [Blood command | Review proposed edits](round teal 230x74)
 grid(gap 86x64) {
   {browse}, {choose}, .

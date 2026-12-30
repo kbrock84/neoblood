@@ -4,12 +4,14 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from time import sleep
 
 from unittest.mock import AsyncMock, Mock, patch
 
 from test_languages import test as symbols
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "adapters"))
 from main import Job
 from parallel import parallel
 

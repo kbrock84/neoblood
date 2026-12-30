@@ -1,0 +1,151 @@
+namespace neoblood
+
+pub struct LspBuffer {
+    bytes: std.bytes.Bytes = std.bytes.Bytes.new()
+    size: u64 = 0
+}
+
+pub fn lsp_packet(mut buf: LspBuffer) -> Option<std.json.Value> fails {JobError} {
+    if buf.size == 0 {
+        let end = 0u64
+        while end+3 < buf.bytes.len() {
+            let p = buf.bytes.view_of()
+            if p[end] == 13 && p[end+1] == 10 && p[end+2] == 13 && p[end+3] == 10 { break }
+            end += 1
+        }
+        if end > 8192 { fail JobError {message:"Invalid LSP headers"} }
+        if end+3 >= buf.bytes.len() { return .None }
+        let header = std.text.from_utf8_slice(buf.bytes.view_of()[0..end]) ?? fail JobError {message:"Invalid LSP header"}
+        for part in header.split("\r\n") {
+            if part.lower().starts_with("content-length:") {
+                buf.size = std.num.parse_u64(part[15..part.len()].trim()) ?? 0
+            }
+        }
+        if buf.size == 0 || buf.size > 4194304 { fail JobError {message:"Invalid LSP frame"} }
+        buf.bytes.consume(end+4)
+    }
+    if buf.bytes.len() < buf.size { return .None }
+    let value = std.json.decode_value_bytes(buf.bytes.view_of()[0..buf.size],128) ?? fail JobError {message:"Malformed LSP response"}
+    buf.bytes.consume(buf.size)
+    buf.size = 0
+    .Some(value)
+}
+
+pub fn read_lsp(mut proc: std.sys.IoChild,mut buf: LspBuffer,until: u64) -> std.json.Value needs {JobInput} fails {JobError} {
+    loop {
+        if JobInput.ready(0) != 0 { fail JobError {message:"Cancelled"} }
+        if std.perf.now_ns() >= until { fail JobError {message:"Timed out"} }
+        if lsp_packet(mut buf)? is .Some(packet) { return packet }
+        let n = proc.read_stdout_within(mut buf.bytes,25000000) catch {
+            std.sys.IoError {kind,..} => {
+                if kind is .TimedOut { continue }
+                fail JobError {message:"Peer disconnected"}
+            }
+        }
+        if n == 0 { fail JobError {message:"Peer disconnected"} }
+    }
+}
+
+pub fn send_lsp(mut proc: std.sys.IoChild,body: str) needs {std.sys.Clock} fails {JobError} {
+    let message = "{\"jsonrpc\":\"2.0\",$body}"
+    write_protocol(mut proc,"Content-Length: ${message.len()}\r\n\r\n$message")?
+}
+
+pub fn spawn_server(args: Vec<str>,dir: str) -> std.sys.IoChild from {}
+    needs {std.sys.Process} fails {JobError} {
+    let cmd = std.sys.command(args[0])
+    for i in 1..args.len() { std.sys.arg(mut cmd,args[i]) }
+    std.sys.in_dir(mut cmd,dir)
+    let opts = std.sys.SpawnOptions {stdin:.Pipe,stdout:.Capture,stderr:.Null,own_group:false,reset_sigpipe:true}
+    std.sys.spawn_io(cmd,opts) ?? fail JobError {message:"Not installed: ${args[0]}"}
+}
+
+pub struct LanguageSession {
+    id: u64
+    lang: str
+    uri: str
+    folders: str
+    check: bool
+    until: u64
+    frames: LspBuffer = LspBuffer {}
+    typescript: LspBuffer = LspBuffer {}
+    sequence: u64 = 0
+}
+
+priv fn query_ts(mut s: LanguageSession,mut proc: std.sys.IoChild,command: str,params: str) -> str
+    needs {std.sys.Clock,JobInput} fails {JobError} {
+    s.sequence += 1
+    let packet = "{\"seq\":${s.sequence},\"type\":\"request\",\"command\":${json_str(command)},\"arguments\":$params}"
+    write_protocol(mut proc,"$packet\n")?
+    loop {
+        let msg = read_lsp(mut proc,mut s.typescript,s.until)?
+        if string_field(msg,"type") == "response" && (attr(msg,"request_seq").as_u64() ?? 0) == s.sequence {
+            return std.json.encode(attr(msg,"body"))
+        }
+    }
+}
+
+pub fn ts_command(mut s: LanguageSession,mut ts: Option<std.sys.IoChild>,command: str,params: str) -> str
+    needs {std.sys.Clock,JobInput} fails {JobError} {
+    let child = (move ts) ?? { ts = .None; return "null" }
+    defer { ts = .Some(move child) }
+    query_ts(mut s,mut child,command,params)?
+}
+
+priv fn ts_response(mut s: LanguageSession,mut ts: Option<std.sys.IoChild>,request: std.json.Value) -> str
+    needs {std.sys.Clock,JobInput} fails {JobError} {
+    let command = (request.at(1) ?? .Null).as_str() ?? ""
+    if !command.starts_with("_vue:") { return "null" }
+    ts_command(mut s,mut ts,command,std.json.encode(request.at(2) ?? .Null))?
+}
+
+pub fn diagnostics(id: u64,items: std.json.Value,count: bool) needs {std.sys.Stdio} {
+    for i in 0..std.num.min(items.len(),40u64) {
+        let item = items.at(i) ?? continue
+        let line = attr(attr(attr(item,"range"),"start"),"line").as_u64() ?? continue
+        post(id,"log","! L${line+1}   ${string_field(item,"message")}")
+    }
+    if count { post(id,"log",if items.len() == 1 { "1 diagnostic" } else { "${items.len()} diagnostics" }) }
+}
+
+pub fn lsp_response(mut s: LanguageSession,mut proc: std.sys.IoChild,mut ts: Option<std.sys.IoChild>,number: u64)
+    -> std.json.Value needs {std.sys.Stdio,std.sys.Clock,JobInput} fails {JobError} {
+    loop {
+        let packet = read_lsp(mut proc,mut s.frames,s.until)?
+        let method = string_field(packet,"method")
+        let id = attr(packet,"id")
+        let params = attr(packet,"params")
+        if !method.is_empty() && !id.is_null() {
+            let rid = std.json.encode(id)
+            if method == "workspace/configuration" {
+                let values: Vec<str> = []
+                for _ in 0..attr(params,"items").len() { values.push("null") }
+                send_lsp(mut proc,"\"id\":$rid,\"result\":[${std.text.join(values,",")}]")?
+            } else if method == "workspace/workspaceFolders" {
+                send_lsp(mut proc,"\"id\":$rid,\"result\":${s.folders}")?
+            } else { send_lsp(mut proc,"\"id\":$rid,\"error\":{\"code\":-32601,\"message\":\"Unsupported\"}")? }
+        } else if method == "tsserver/request" && s.lang == "vue" {
+            let request = params.at(0) ?? continue
+            let seq = std.json.encode(request.at(0) ?? .Null)
+            let body = ts_response(mut s,mut ts,request)?
+            send_lsp(mut proc,"\"method\":\"tsserver/response\",\"params\":[[$seq,$body]]")?
+        } else if method == "textDocument/publishDiagnostics" {
+            let version = attr(params,"version")
+            if string_field(params,"uri") != s.uri || (!version.is_null() && (version.as_u64() ?? 0) != 1) { continue }
+            if number == 0 || !s.check { diagnostics(s.id,attr(params,"diagnostics"),number == 0) }
+            if number == 0 { return .Null }
+        } else if method.is_empty() && number != 0 && (id.as_u64() ?? 0) == number {
+            if !attr(packet,"error").is_null() { fail JobError {message:"Language server rejected request"} }
+            return attr(packet,"result")
+        }
+    }
+}
+
+test "LSP frames keep split UTF-8 bodies and the next packet" {
+    let b = LspBuffer {}
+    b.bytes.push_str("Content-Length: 4\r\n\r\n\"")
+    assert lsp_packet(mut b)?.is_none()
+    b.bytes.push_str("ü\"\r\nContent-Length: 4\r\n\r\nnull")
+    assert (lsp_packet(mut b)? ?? .Null).as_str() == .Some("ü")
+    assert (lsp_packet(mut b)? ?? .Null).is_null() && b.bytes.is_empty()
+}

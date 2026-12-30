@@ -62,7 +62,7 @@ pub fn regular(path: str,executable: bool = false) -> bool needs {std.sys.Fs} {
     info.kind == .File && (!executable || info.mode & 73 != 0)
 }
 
-priv fn node_server(lang: str) -> str {
+pub fn node_server(lang: str) -> str {
     match lang {
         "typescript"|"typescriptreact"|"javascript"|"javascriptreact" => "typescript-language-server"
         "python" => "pyright-langserver"

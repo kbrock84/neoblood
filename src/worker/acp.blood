@@ -63,13 +63,13 @@ priv fn handshake(mut c: Acp,mut proc: std.sys.IoChild,resume: str,model: str)
     }
 }
 
-priv fn context_uri(name: str) -> str {
+pub fn resource_uri(name: str,prefix: str = "neoblood://snapshot/") -> str {
     let bytes = std.bytes.Bytes.new()
-    bytes.push_str("neoblood://snapshot/")
+    bytes.push_str(prefix)
     let hex = "0123456789ABCDEF"
     for i in 0..name.len() {
         let b = name.byte(i)
-        if (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 46 || b == 45 || b == 95 || b == 126 {
+        if (b == 47 && prefix == "file://") || (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 46 || b == 45 || b == 95 || b == 126 {
             bytes.push_byte(b)
         } else {
             bytes.push_byte(37)
@@ -90,7 +90,7 @@ priv fn prompt_packet(c: Acp,prompt: str,files: Vec<Attachment>) -> str fails {J
         let label = "@${file.name}"
         if !c.embedded { text = "$text\n\n$label\n${file.text}"; continue }
         extra = "$extra,{\"type\":\"text\",\"text\":${json_str(label)}}"
-        let resource = "{\"uri\":${json_str(context_uri(file.name))},\"mimeType\":\"text/plain\",\"text\":${json_str(file.text)}}"
+        let resource = "{\"uri\":${json_str(resource_uri(file.name))},\"mimeType\":\"text/plain\",\"text\":${json_str(file.text)}}"
         extra = "$extra,{\"type\":\"resource\",\"resource\":$resource}"
     }
     "{\"sessionId\":${json_str(c.sid)},\"prompt\":[{\"type\":\"text\",\"text\":${json_str(text)}}$extra]}"
