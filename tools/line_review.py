@@ -9,10 +9,6 @@ from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 
 repo = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(repo / "adapters"))
-from review import parse_notes, parse_diff
-from main import Job
-from unittest.mock import Mock
 
 
 def tm(*args):
@@ -34,31 +30,6 @@ def expect(*parts, absent=""):
     raise AssertionError((parts, text))
 
 
-for bad in ["not-json", '[{"line":true,"text":"abc"}]', '[{"line":3,"text":"x"}]',
-            '[{"line":1,"text":"\\u001b"}]', '[{"line":2,"end":1,"text":"x"}]']:
-    try:
-        parse_notes(bad, "a\nb\n")
-    except ValueError:
-        continue
-    raise AssertionError(bad)
-assert len(parse_diff("@@ -1,2 +1,1 @@\n-a\n-b\n+c\n")) == 3
-
-try:
-    parse_diff("@@ -0,0 +1,6000 @@\n" + "+a\n" * 6000)
-except ValueError as exc:
-    assert "5000" in str(exc)
-else:
-    raise AssertionError("Unbounded review")
-
-writer = Mock()
-job = Job({"id": 1}, writer)
-try:
-    job.emit("", "diff", before='"' * 300000)
-except ValueError as exc:
-    assert "512 KiB" in str(exc)
-else:
-    raise AssertionError("Oversized frame")
-writer.write.assert_not_called()
 
 with TemporaryDirectory(prefix="nb-review-") as temp:
     root = Path(temp)

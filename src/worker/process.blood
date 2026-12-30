@@ -2,7 +2,8 @@ namespace neoblood
 
 // Each job owns a process group. Drain tools while sending a large snapshot,
 // enforcing the same deadline for a blocked write and a slow reply.
-pub fn tool(args: Vec<str>,cwd: str,input: str = "",seconds: u64 = 900,merge: bool = true,env: Option<Vec<str>> = .None) -> str
+pub fn tool(args: Vec<str>,cwd: str,input: str = "",seconds: u64 = 900,merge: bool = true,env: Option<Vec<str>> = .None,
+    trim: bool = true,allow_one: bool = false,limit: u64 = 1048576) -> str
     needs {std.sys.Process,JobInput} fails {JobError} {
     if args.is_empty() || args[0].is_empty() { fail JobError {message:"Missing tool"} }
     let name = args[0]
@@ -12,7 +13,7 @@ pub fn tool(args: Vec<str>,cwd: str,input: str = "",seconds: u64 = 900,merge: bo
     cmd.env = env.clone()
     let opts = std.sys.SpawnOptions {stdin:.Pipe,stdout:.Capture,stderr:if merge { .MergeStdout } else { .Null },own_group:false,reset_sigpipe:true}
     let child = std.sys.spawn_io(cmd,opts) ?? fail JobError {message:"Not installed: $name"}
-    let limit = std.perf.now_ns()+seconds*1000000000
+    let deadline = std.perf.now_ns()+seconds*1000000000
     let bytes = std.bytes.Bytes.new()
     // A short pipe write can end in the middle of a UTF-8 scalar.
     let raw: [u8] = input
@@ -21,7 +22,7 @@ pub fn tool(args: Vec<str>,cwd: str,input: str = "",seconds: u64 = 900,merge: bo
     if input.is_empty() { child.close_stdin() }
     loop {
         if JobInput.ready(0) != 0 { problem = "Cancelled"; break }
-        if std.perf.now_ns() >= limit { problem = "Timed out"; break }
+        if std.perf.now_ns() >= deadline { problem = "Timed out"; break }
         if sent < input.len() {
             let n = child.write_some(raw[sent..raw.len]) catch {
                 std.sys.IoError {kind,..} => {
@@ -41,7 +42,7 @@ pub fn tool(args: Vec<str>,cwd: str,input: str = "",seconds: u64 = 900,merge: bo
                 break
             }
         }
-        if bytes.len() > 1048576 {
+        if bytes.len() > limit {
             if !merge { problem = "Extension reply too large"; break }
             bytes.consume(bytes.len()-4096)
         }
@@ -53,12 +54,12 @@ pub fn tool(args: Vec<str>,cwd: str,input: str = "",seconds: u64 = 900,merge: bo
     }
     let out = std.sys.IoChild.close(move child) ?? fail JobError {message:"Cannot read $name result"}
     let text = bytes.to_str() ?? fail JobError {message:"Invalid tool output"}
-    if out.status != (.Code {code:0}) {
+    if out.status != (.Code {code:0}) && !(allow_one && out.status == (.Code {code:1})) {
         let detail = ""
         for line in text.split("\n") {
             if !line.is_empty() && is_text(line) && line.len() <= 256 { detail = line.clone() }
         }
         fail JobError {message:"$name failed / $detail"}
     }
-    text.trim().clone()
+    if trim { text.trim().clone() } else { text }
 }

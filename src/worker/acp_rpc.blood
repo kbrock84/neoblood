@@ -25,6 +25,7 @@ pub fn acp_notice(mut c: Acp,msg: std.json.Value,prompting: bool) needs {std.sys
         let text = string_field(part,"text")
         c.received += text.len()
         if c.received > 524288 { fail JobError {message:"Task output limit"} }
+        if c.inspecting { c.streaming.push(text); return }
         c.streaming.push(clean_text(text,text.len()*4))
         acp_flush(mut c,false)?
     } else if kind == "tool_call" || kind == "tool_call_update" {

@@ -16,7 +16,7 @@ pub fn backlog(d: Desk) -> u64 {
 }
 
 priv fn native_op(req: Request) -> bool {
-    worktree_operation(req.op) || search_operation(req.op) || lsp_operation(req.op) || req.op == ":providers" || req.op == ":chat" || req.op == ":opencode" || req.op == ":acp" ||
+    review_op(req.op) || worktree_operation(req.op) || search_operation(req.op) || lsp_operation(req.op) || req.op == ":providers" || req.op == ":chat" || req.op == ":opencode" || req.op == ":acp" ||
         req.op == ":library" || req.op == ":install" || req.op == ":uninstall" ||
         req.op == ":update" || req.op == ":extension"
 }

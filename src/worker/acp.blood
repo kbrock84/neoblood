@@ -128,7 +128,7 @@ priv fn conversation(mut c: Acp,mut proc: std.sys.IoChild,req: Request,text: str
             c.calls.clear()
             let labels = ""
             for item in files { labels = "$labels  @${item.name}" }
-            post(c.id,"prompt","> $prompt$labels")
+            if !c.inspecting { post(c.id,"prompt","> $prompt$labels") }
             if c.context { prompt = "$prompt\n\nSelected snapshot: ${c.dir}/buffer.txt\n${req.source}" }
             let params = prompt_packet(c,prompt,files)?
             let result = acp_rpc(mut c,mut proc,"session/prompt",params)?
@@ -157,10 +157,19 @@ priv fn conversation(mut c: Acp,mut proc: std.sys.IoChild,req: Request,text: str
 }
 
 pub fn run_agent(job: Job,req: Request,input: std.bytes.Bytes) needs {std.sys.Host,JobInput} fails {JobError} {
+    let _ = agent_session(job,req,input)?
+}
+
+pub fn inspect_agent(job: Job,provider: str,prompt: str) -> str needs {std.sys.Host,JobInput} fails {JobError} {
+    let req = Request {id:job.id,op:":review",arg:"$provider $prompt",path:"",source:"",rev:0,at:0}
+    agent_session(job,req,std.bytes.Bytes.new())?
+}
+
+priv fn agent_session(job: Job,req: Request,input: std.bytes.Bytes) -> str needs {std.sys.Host,JobInput} fails {JobError} {
     let available = clients(job)?
     if req.op == ":providers" {
         for client in available { post(job.id,"provider",client.name) }
-        return
+        return ""
     }
     let chat = req.op == ":chat"
     let n = req.arg.find(" ") ?? req.arg.len()
@@ -181,7 +190,7 @@ pub fn run_agent(job: Job,req: Request,input: std.bytes.Bytes) needs {std.sys.Ho
         } else if !(std.sys.Fs.exists("$dir/.git") ?? false) { fail JobError {message:"Assigned worktree is no longer available"} }
         post(job.id,"log","/ Assigned worktree / $dir")
     }
-    let context = text.starts_with("@buffer ")
+    let context = req.op != ":review" && text.starts_with("@buffer ")
     if context && assigned { fail JobError {message:"Snapshot commands require an isolated session"} }
     for client in available {
         if client.name != name { continue }
@@ -208,8 +217,9 @@ pub fn run_agent(job: Job,req: Request,input: std.bytes.Bytes) needs {std.sys.Ho
         let proc = std.sys.spawn_io(cmd,opts) ?? fail JobError {message:"Not installed: $name"}
         defer { std.sys.IoChild.abort(move proc) }
         let c = Acp {id:job.id,name:name.clone(),dir:dir.clone(),context,project:assigned,chat,auto:req.auto_approve,controls:input.clone()}
+        c.inspecting = req.op == ":review"
         conversation(mut c,mut proc,req,text,model)?
-        return
+        return move c.streaming
     }
     if name == "cursor" { fail JobError {message:"Cursor ACP unavailable / check agents.cursor in tools.json"} }
     fail JobError {message:"Not installed: $name / check agents in tools.json"}

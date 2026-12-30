@@ -67,6 +67,7 @@ pub fn worker_main() -> u8 needs { std.sys.Host, std.tasks.Tasks, JobInput } {
 priv fn run_job(job: Job,req: Request,input: std.bytes.Bytes) needs { std.sys.Host,std.tasks.Tasks,JobInput } fails {JobError} {
     if req.op == ":providers" || req.op == ":chat" || req.op == ":acp" || req.op == ":opencode" { run_agent(job,req,input)?; return }
     if !input.is_empty() { fail JobError {message:"Cancelled"} }
+    if review_op(req.op) { review_job(job,req)?; return }
     if worktree_operation(req.op) { run_worktrees(job,req)?; return }
     if search_operation(req.op) { run_search(job,req)?; return }
     if lsp_operation(req.op) { run_lsp(job,req)?; return }
