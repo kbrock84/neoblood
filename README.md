@@ -287,7 +287,7 @@ Run `./neoblood` for the welcome screen. Press `n` for a memory-only scratch buf
 - Open Neoblood directly in Windows Terminal over WSL. It checks for SIXEL and measures the raster cell size. If a bridge drops the replies, try `NEOBLOOD_GRAPHICS=sixel RENDER_CELL=10x20 ./neoblood` with Windows Terminal. The size refers to virtual SIXEL pixels.
 - Direct Kitty and Ghostty sessions use Kitty graphics. In Noctty, try `NEOBLOOD_GRAPHICS=1 ./neoblood` to select that protocol explicitly.
 - Run `python3 tools/graph_probe.py` in that window to compare the terminal size with the actual preview image and label mode. The probe opens an isolated demo without starting a workflow.
-- `NEOBLOOD_GRAPHICS=0 ./neoblood` selects the ASCII intro. Multiplexers, `NO_COLOR=1` and small windows also use ASCII. Razor fills a 110×18 terminal, with a smaller stencil from 72×15. The logo adapts down to 36×10 and leaves all the shortcuts visible.
+- `NEOBLOOD_GRAPHICS=0 ./neoblood` selects the ASCII intro. Multiplexers, `NO_COLOR=1` and small windows also use ASCII. Razor underlines the word in 240 ms, cuts back from the upper right to the lower left in 300 ms, then drips slowly. It fills a 110×18 terminal, with a smaller stencil from 72×15. The logo adapts down to 36×10 and leaves all the shortcuts visible.
 - `NEOBLOOD_MOTION=0 ./neoblood` displays the final mark immediately.
 
 ## Extensions and shortcuts

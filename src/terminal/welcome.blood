@@ -5,13 +5,20 @@ pub fn half_color(c: render.blood.Canvas, x: u64, y: u64) -> u32 {
     (c.rgb[i].to_u32()<<16) | (c.rgb[i+1].to_u32()<<8) | c.rgb[i+2].to_u32()
 }
 
-pub const ASCII_CUT_MS: u64 = 240
+priv const ASCII_CUT_MS: u64 = 240
+pub const ASCII_SWEEP_MS: u64 = 540
+
+pub fn razor_edge(width: u64,ms: u64) -> u64 {
+    if ms <= ASCII_CUT_MS { return width }
+    if ms >= ASCII_SWEEP_MS { return 0 }
+    width-width*(ms-ASCII_CUT_MS)/(ASCII_SWEEP_MS-ASCII_CUT_MS)
+}
 
 // The wordmark lives entirely in the text grid when there is no pixel
 // placement. The two halves share a slanted seam on the wide lettering.
 priv fn ascii_intro(mut g: terminal.Grid,ms: u64) -> u64 {
     if g.cols >= 72 && g.rows >= 15 {
-        let (cut,depth,w) = draw_razor(mut g,g.cols >= 110 && g.rows >= 18)
+        let (cut,depth,w) = draw_razor(mut g,g.cols >= 110 && g.rows >= 18,ms)
         let stroke = "...-==//"
         while stroke.len() < w-9 { stroke.push("=") }
         stroke.push("==//---..")
@@ -43,6 +50,12 @@ priv fn ascii_intro(mut g: terminal.Grid,ms: u64) -> u64 {
         let row = lines[i]
         label(mut g,x,y+i,seam,row[0..seam],TEXT,BASE)
         label(mut g,x+seam,y+i,width-seam,row[seam..row.len()],if i == 0 { ROSE } else { CRIMSON },BASE)
+    }
+    // A glint crosses the smaller marks without obscuring their lettering at rest.
+    let edge = razor_edge(width,ms)
+    if edge > 0 && edge < width {
+        let row = (width-edge)*lines.len()/width
+        label(mut g,x+edge,y+row,1,"/",TEXT,BASE)
     }
     draw_scratch(mut g,scratch,y+lines.len(),depth,ms,wide)
 }
@@ -100,4 +113,19 @@ pub fn welcome(mut g: terminal.Grid, page: Page, box: Placement, ms: u64) {
     label(mut g,x,y+4,32,"t    Tutor / Hunt   q   Quit",SOFT,BASE)
     label(mut g,x,y+5,32,"f    Browse files   ^P  Find",MINT,BASE)
     label(mut g,x,y+6,32,"NEOBLOOD   /   0.1.0-dev",SOFT,BASE)
+}
+
+test "Razor finishes the underline before cutting from the upper right to the lower left" {
+    for (width,height,right,top,left,bottom) in [(130u64,31u64,121u64,2u64,4u64,13u64),(76,24,72,1,1,9)] {
+        let g = terminal.new_grid(width,height)
+        for ms in [0u64,120,240,390,540,SPLASH_MS] {
+            terminal.clear(mut g)
+            let _ = ascii_intro(mut g,ms)
+            let end = if width == 130 { 121u64 } else { 72u64 }
+            let line = if width == 130 { 16u64 } else { 10u64 }
+            assert (terminal.cell_text(g,end,line) == ".") == (ms >= 240)
+            assert (terminal.cell_text(g,right,top) == "/") == (ms > 240)
+            assert (terminal.cell_text(g,left,bottom) == "-") == (ms >= 540)
+        }
+    }
 }
