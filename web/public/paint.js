@@ -6,27 +6,44 @@ export function renderer(canvas) {
   const art = tile.getContext('2d');
   const color = n => '#'+(n & 0xffffff).toString(16).padStart(6,'0');
   let cells;
+  // Match the compositor at fractional zoom as well as on Retina displays.
+  // Round shared edges, never each cell width, so the last cell still fits.
+  const pixels=(a,b)=>Math.round(b*devicePixelRatio)-Math.round(a*devicePixelRatio);
   return ({fg,ink,caret,columns,glyphs,overlay},report) => {
     const n=fg.length/2;
-    if(canvas.width!==columns*16 || canvas.height!==n/columns*32){
-      canvas.width=columns*16;
-      canvas.height=n/columns*32;
-    }
-    ctx.font='26px monospace';
-    ctx.textBaseline='middle';
-    ctx.imageSmoothingEnabled=false;
+    const rect=canvas.getBoundingClientRect();
+    if(!rect.width || !rect.height)return '';
+    const width=pixels(rect.left,rect.right), height=pixels(rect.top,rect.bottom);
+    if(canvas.width!==width)canvas.width=width;
+    if(canvas.height!==height)canvas.height=height;
+    const count=n/columns;
+    const cw=width/columns, cellHeight=height/count;
+    const xAt=x=>Math.round(x*cw), yAt=y=>Math.round(y*cellHeight);
+    const size=Math.round(Math.min(cw*1.62,cellHeight*.82));
+    ctx.font=`${size}px ui-monospace, "Cascadia Mono", Consolas, "Liberation Mono", monospace`;
+    const metrics=ctx.measureText('M');
+    const dx=Math.round((cw-metrics.width)/2);
+    const baseline=Math.round(cellHeight/2+metrics.actualBoundingBoxAscent/2);
     const rows=[];
     for(let y=0;y<n/columns;y++){
+      const top=yAt(y);
+      // Fill complete runs first. Wide glyphs may cover more than one cell.
+      for(let x=0;x<columns;){
+        const i=y*columns+x, bg=ink[2*i+1];
+        let end=x+1;
+        while(end<columns && i!==caret && y*columns+end!==caret && ink[2*(y*columns+end)+1]===bg)end++;
+        ctx.fillStyle=i===caret?'#ff465b':color(bg);
+        ctx.fillRect(xAt(x),top,xAt(end)-xAt(x),yAt(y+1)-top);
+        x=end;
+      }
       let row='';
       for(let x=0;x<columns;x++){
         const i=y*columns+x, code=fg[2*i];
         const ch=code>>>31 ? glyphs[code&0x7fffffff] : String.fromCodePoint(code||32);
         if(report)row+=ch;
-        ctx.fillStyle=i===caret ? '#ff465b' : color(ink[2*i+1]);
-        ctx.fillRect(x*16,y*32,16,32);
         if(ch!==' '){
           ctx.fillStyle=i===caret ? '#080507' : color(ink[2*i]);
-          ctx.fillText(ch,x*16,y*32+17,16);
+          ctx.fillText(ch,xAt(x)+dx,top+baseline);
         }
       }
       if(report)rows.push(row.trimEnd());
@@ -46,7 +63,8 @@ export function renderer(canvas) {
         cells.data[j+2]=rgb[i+2];
       }
       art.putImageData(cells,0,0);
-      ctx.drawImage(tile,x*16,y*32,w*16,h*32);
+      ctx.imageSmoothingEnabled=width>xAt(x+w)-xAt(x);
+      ctx.drawImage(tile,xAt(x),yAt(y),xAt(x+w)-xAt(x),yAt(y+h)-yAt(y));
     }
     return rows.join('\n');
   };

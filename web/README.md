@@ -1,6 +1,6 @@
 # neoblood.dev
 
-Static Worker assets for neoblood.dev. [Open editor](https://neoblood.dev/#editor) loads one Blood WASM workspace directly into a file. Press Space for the editor's commands, `Space t` for Blood Hunt or `Space af` for agents. `:q` returns to the homepage without dropping the session. The valley is generated locally from a deterministic seed. The lettering and drop use the editor's own outlines. The gallery shows desktop captures. Agent chat and tool call screenshots use local ACP test clients.
+Static Worker assets for neoblood.dev. [Open editor](https://neoblood.dev/#editor) loads one Blood WASM workspace directly into a file. Press Space for the editor's commands, `Space t` for Blood Hunt or `Space af` for agents. `:q` returns to the homepage without dropping the session. Choose **Preview a fix** to try a patch on the open buffer, **Plan it in chat** for the simulated workflow or **Watch checks run** to skip to its graph. Typing dismisses the introduction. The valley is generated locally from a deterministic seed. The lettering and drop use the editor's own outlines. The gallery shows desktop captures. Agent chat and tool call screenshots use local ACP test clients.
 
 ## Build and preview
 

@@ -5,30 +5,32 @@ const area=$('#next'), panel=$('#playground'), canvas=$('#terminal');
 const pad=$('#pad'), status=$('#status'), hint=$('#hint'), guide=$('#guide');
 const huntMotion=$('#hunt-motion'), touch=$('#touch');
 const paint=renderer(canvas);
+const intro=$('#first-cut');
 
 // Entry points are only for links from the site. All subsequent navigation,
 // including quit, is decided by the editor in the worker.
 const entry={edit:0,hunt:1,practice:2,project:4,find:5,code:6,panes:7,
-  chat:10,transcript:11,review:12,parallel:13,timeline:14};
+  chat:10,transcript:11,review:12,parallel:13,timeline:14,flow:15,guard:16};
 const modes=['Normal','Blood Hunt','Practice','Insert','Command','Files','Find','Picker',
-  'Chat','Workflow','Timeline','Review'];
+  'Chat','Workflow','Timeline','Review','Visual'];
 const hints={
   edit:'Press i to type or paste. Esc returns to Normal. Use :w to save, u to undo and :q to return to the site. Press Space for commands, Space e for files, Space ff to find, Space aj for chats, Space af for agents or Space t for Blood Hunt.',
-  hunt:'Jump along your row with w, b and e. Press f or F to light letters. Try w e fx x, then f+ for a flask. Drink with p. Descend with 4j f> Enter. Press ? for help or q to leave the dungeon.',
+  hunt:'Press Space to start the floor. Jump along your row with w, b and e. Press f or F to light letters. Try w e fx x, then f+ for a flask. Drink with p. Descend with 4j f> Enter. Press ? for help or q to leave the dungeon.',
   practice:'Follow the hints on screen. Start with j l k h then Enter. R retries a drill. Use the Ctrl-W button for window commands.',
   project:'Move with j and k. Enter opens the file. v opens it in a split. Press / to filter, Esc to leave.',
   find:'Type a filename. Ctrl-N and Ctrl-P move the selection. Enter opens it. Try Space fg to search saved text.',
   panes:'Space wh and wl move left and right. Space wj and wk move down and up. Space wo keeps one pane. Use the Ctrl-W button if the browser reserves that shortcut.',
-  chat:'Type a message in Insert. Esc returns to Normal. Enter sends in Normal. Use Ctrl-H to return to the file. Replies are simulated locally.',
+  chat:'Type a message in Insert. Esc returns to Normal. Enter sends in Normal. In Normal, Space wf toggles workflow mode. Send to watch the viewport checks run. Ctrl-H returns to the file. Agents and runs are simulated locally.',
   parallel:'Press r to run the sample. Use g for graph, t for timeline and Esc to return to editing. This run uses local samples.',
   review:'Inspect the proposed change before applying it. Use u in the editor to undo.'
 };
-const actions={'Ctrl-W':23,'Ctrl-R':18,'Ctrl-N':14,'Ctrl-P':16,'Ctrl-H':8,'Ctrl-L':12,Enter:13,Esc:27,Space:32,Backspace:127};
+const actions={'Ctrl-W':23,'Ctrl-V':22,'Ctrl-R':18,'Ctrl-N':14,'Ctrl-P':16,'Ctrl-H':8,'Ctrl-L':12,Enter:13,Esc:27,Space:32,Backspace:127};
 let worker,queue,ready=false,visible=false,watchdog,previousFocus,lastSize;
 let destination='edit', view, animateHunt=true;
 
 function send(keys){
   if(!queue)return;
+  if(keys[0] && keys[0]<0x200000 && keys[0]!==0x110000)intro.hidden=true;
   const write=Atomics.load(queue,0), room=queue.length-4;
   if(keys.length+write-Atomics.load(queue,1)>room){status.textContent='Input full · slow down';return}
   keys.forEach((key,i)=>queue[4+(write+i)%room]=key);
@@ -52,14 +54,15 @@ function guideFor(info){
   const next=({1:'hunt',2:'practice',5:'project',6:'find',8:'chat',9:'parallel',10:'parallel',11:'review'})[info.mode]
     || (info.split?'panes':'edit');
   $('#shortcuts').hidden=info.mode!==0;
+  $('#simulated').hidden=![8,9,10,11].includes(info.mode);
   if(view===next)return;
   view=next;
   panel.dataset.view=view;
   hint.textContent=hints[view];
   pad.replaceChildren();
-  const keys=view==='hunt' ? 'h j k l w b e f F x + p 4 > m ? Enter q Esc' :
+  const keys=view==='hunt' ? 'Space h j k l w b e f F x + p 4 > m ? Enter q Esc' :
     view==='practice' ? 'h j k l w x A s u n d Esc Enter R Ctrl-R Ctrl-W' :
-    'Esc Space : h j k l i u Enter Ctrl-W Ctrl-N Ctrl-P Ctrl-H Ctrl-L';
+    'Esc Space : h j k l i u Enter Ctrl-V Ctrl-W Ctrl-N Ctrl-P Ctrl-H Ctrl-L';
   for(const label of keys.split(' ')){
     const key=document.createElement('button');
     key.textContent=label;
@@ -72,8 +75,16 @@ function fit(){
   if(!visible || !queue || !canvas.clientWidth || !canvas.clientHeight)return;
   const cols=Math.max(60,Math.min(210,Math.floor(canvas.clientWidth/9)));
   const rows=Math.max(23,Math.min(80,Math.floor(canvas.clientHeight*cols/(2*canvas.clientWidth))));
-  const size=0x200000+rows*256+cols;
-  if(size!==lastSize && send([size]))lastSize=size;
+  const pitch=Math.min(32,Math.ceil(canvas.clientWidth*devicePixelRatio/cols));
+  const size=0x200000+pitch*65536+rows*256+cols;
+  // Even if the grid is unchanged, zoom and monitor changes need a new raster.
+  if(send([size===lastSize ? 0 : size]))lastSize=size;
+}
+function watchDensity(){
+  matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change',()=>{
+    watchDensity();
+    fit();
+  },{once:true});
 }
 function setOpen(on){
   if(on===visible)return;
@@ -81,6 +92,7 @@ function setOpen(on){
   if(on)previousFocus=document.activeElement;
   area.classList.toggle('playing',on);
   panel.hidden=!on;
+  if(!on)intro.hidden=true;
   for(const node of document.querySelectorAll('main>section:not(#next),footer'))node.inert=on;
   if(!on){
     if(document.fullscreenElement)document.exitFullscreen();
@@ -128,9 +140,10 @@ function failure(reason){
 }
 function start(){
   view=null;lastSize=0;
+  intro.hidden=destination!=='edit';
+  $('#shortcuts').hidden=true;
   status.textContent='Loading Blood WASM…';
   const cols=100;
-  canvas.width=cols*16;canvas.height=24*32;
   queue=new Int32Array(new SharedArrayBuffer((4096+4)*4));
   worker=new Worker('/terminal.js');
   watchdog=setTimeout(()=>failure('Timed out'),20000);
@@ -165,7 +178,14 @@ function init(){
   const jump=$('.jump');
   jump.hidden=false;
   jump.onclick=()=>open($('#inside [aria-pressed="true"]').dataset.id);
-  canvas.onpointerdown=focus;
+  canvas.onpointerdown=()=>{intro.hidden=true;focus()};
+  $('#dismiss').onclick=()=>{intro.hidden=true;focus()};
+  for(const button of panel.querySelectorAll('[data-go]')){
+    button.onclick=()=>{
+      send([0x110000+entry[button.dataset.go]]);
+      focus();
+    };
+  }
   canvas.onkeydown=e=>{
     if(e.isComposing || e.altKey || e.metaKey || e.key==='Tab')return;
     const arrows={ArrowUp:0x110011,ArrowDown:0x110012,ArrowLeft:0x110013,ArrowRight:0x110014};
@@ -181,6 +201,7 @@ function init(){
   };
   $('#capture').onclick=()=>leave(false);
   $('#keys').onclick=()=>{
+    intro.hidden=true;
     guide.hidden=!guide.hidden;
     $('#keys').setAttribute('aria-expanded',String(!guide.hidden));
     focus();
@@ -207,6 +228,13 @@ function init(){
     send([0x120000+chars.length,...chars]);
   }
   canvas.onpaste=touch.onpaste=paste;
+  for(const button of document.querySelectorAll('#touchbar button')){
+    button.onpointerdown=event=>event.preventDefault();
+    button.onclick=()=>{
+      send([actions[button.textContent]]);
+      if(document.activeElement!==touch)focus();
+    };
+  }
   touch.oninput=e=>{
     if(e.isComposing)return;
     send([...touch.value].map(s=>s.codePointAt(0)));
@@ -219,6 +247,7 @@ function init(){
     }
   };
   document.addEventListener('visibilitychange',pause);
+  watchDensity();
   new ResizeObserver(fit).observe(canvas);
   route();
 }

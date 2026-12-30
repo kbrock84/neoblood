@@ -735,7 +735,7 @@ The [release workflow](.github/workflows/ci.yml) tests the next development vers
 
 Each day the workflow checks Blood, render.blood, Braki and Drip for patches within the current major, minor and release channel. It also checks bgrep, bdiff, demo clients and the npm, Ruby and Go extension pins. You can also run **Linux** manually on `main`. A read-only job resolves exact versions and checksums. The Linux and Apple Silicon builds must pass before the same changes and the next development tag land together. An empty check leaves the version alone.
 
-The [browser host](web/play/build.py) builds the archived editor source with the same compiler and frozen package lock as the native editor. CI exercises the WASM demo before publication. Changes to GitHub Actions, standalone server archives and date-based releases need separate review.
+The [browser host](web/play/build.py) stages the current editor source with the same compiler and frozen package lock as the native editor. CI exercises the WASM demo before publication. Changes to GitHub Actions, standalone server archives and date-based releases need separate review.
 
 [Release diagram](docs/diagrams/dev-release.braki.svg) · Run `bash tools/test-dev-release.sh` to rehearse with a temporary local Git remote.
 

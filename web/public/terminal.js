@@ -9,6 +9,7 @@ self.onmessage = async ({data:{buffer,cols,seed,motion}}) => {
   const env = {
     // No directory handles, external processes or persistent recovery files.
     nb_directory:()=>1, nb_release(){}, nb_reserve:()=>-1, nb_start:()=>-1, nb_stop(){},
+    nb_pty_open:()=>-1, nb_pty_stop(){}, nb_unpin(){},
     nb_paused:()=>Atomics.load(queue,2),
     nb_now:()=>BigInt(Math.floor(performance.now()*1e6)+1),
     nb_glyph(i,p,n){ glyphs[i]=text(p,n); },

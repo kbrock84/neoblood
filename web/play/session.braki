@@ -1,11 +1,11 @@
 diagram[Neoblood   /   Browser editor](down dark)
-page = [Browser page | Open, quit and resume](round red 216x72)
-worker = [Browser worker | Input and motion clock](round purple 216x72)
-blood = [Blood WASM | One editor workspace](round red 216x72)
+page = [Browser page | First cut, quit, resume](round red 216x72)
+worker = [Browser worker | Keys, density and clock](round purple 216x72)
+blood = [Blood WASM | Current editor source](round red 216x72)
 files = [Memory files | Buffers and undo](round teal 216x72)
-game = [Blood Hunt | Idle poses and firelight](round purple 216x72)
-adapter = [Local adapter | Chat, reviews and runs](round teal 216x72)
-grid = [Terminal surface | Reuse grid and sprite layer](round red 216x72)
+game = [Blood Hunt | Lessons and live combat](round purple 216x72)
+adapter = [Local adapter | Chat, plans and playback](round teal 216x72)
+grid = [Terminal surface | Device pixels + RGB art](round red 216x72)
 grid(gap 112x82) {
   {page}, {worker}, {grid}
   {files}, {blood}, {game}

@@ -2,6 +2,8 @@ namespace neoblood
 
 // Keep Desk, Composer, Feed, approval checks and graph rendering in native
 // Blood. Only the adapter is local. Nothing here launches a command or ACP.
+pub const SAMPLE_GRAPH:str = "diagram[Width guard](right dark)\nsource = [Snapshot]\nsig = [Signature]\ncover = [Coverage]\nbug = [Underflow]\nfix = [Guard]\na = [Standard]\nb = [Narrow]\nc = [Equal]\nd = [Empty]\nverify = [Verify]\n{source} > {sig} > {fix} > {a} > {verify}\n{source} > {cover} > {fix} > {b} > {verify}\n{source} > {bug} > {fix} > {c} > {verify}\n{fix} > {d} > {verify}\n"
+
 priv fn reply(id:u64,tag:str,text:str = "",body:str = "") -> Reply {
     .{id,tag:tag.clone(),text:text.clone(),before:body.clone(),after:"",at:0}
 }
@@ -13,6 +15,31 @@ pub fn select_run(mut d:Desk) {
     }
 }
 
+// The designer and runner use the same fixture. No prompt or edited file
+// can become executable code in the browser.
+priv fn sample_outputs() -> Vec<str> {
+    ["Read viewport.blood","available(cols, gutter)","Found narrow-width test","4 - 6 underflows",
+        "Clamp the gutter","80 columns -> 74","4 columns -> 0","6 columns -> 0","0 columns -> 0","Try Space xg in the editor"]
+}
+
+priv fn sample_steps(mut t:Task,draft:bool) {
+    let names = ["Snapshot","Signature","Coverage","Underflow","Guard","Standard","Narrow","Equal","Empty","Verify"]
+    let stages = [0u64,1,1,1,2,3,3,3,3,4]
+    let tools = ["local","Gemini","Codex","Claude","Gemini","Codex","Claude","Grok","local","local"]
+    let outputs = sample_outputs()
+    for i in 0..names.len() {
+        if draft {
+            build_event(mut t,.{id:t.id,tag:"step",at:stages[i],text:names[i].clone(),before:tools[i].clone(),after:outputs[i].clone()})
+        } else {
+            t.branches.push(.{index:i,stage:stages[i],name:names[i].clone(),tool:tools[i].clone()})
+        }
+    }
+    if draft {
+        build_event(mut t,reply(t.id,"message","Sample plan / Check viewport width, guard subtraction and run four cases."))
+        build_event(mut t,reply(t.id,"draft","",SAMPLE_GRAPH))
+    }
+}
+
 // A deterministic recording of a small run. Native run_event owns the
 // graph state and the very same projection feeds the timeline and artwork.
 priv fn sample_run(mut t:Task,now:u64) -> bool {
@@ -20,15 +47,9 @@ priv fn sample_run(mut t:Task,now:u64) -> bool {
     if t.playback == 0 {
         t.playback = now
         t.graph = "review.braki  /  sample"
-        let names = ["Snapshot","Signature","Coverage","Underflow","Guard","Standard","Narrow","Equal","Empty","Verify"]
-        let stages = [0u64,1,1,1,2,3,3,3,3,4]
-        let tools = ["local","OpenCode","Codex","Claude","OpenCode","Codex","Claude","Grok","local","local"]
-        for i in 0..names.len() {
-            t.branches.push(.{index:i,stage:stages[i],name:names[i].clone(),tool:tools[i].clone()})
-        }
+        sample_steps(mut t,false)
     }
-    let outputs = ["Read viewport.blood","available(cols, gutter)","Found narrow-width test","4 - 6 underflows",
-        "Clamp the gutter","80 columns -> 74","4 columns -> 0","6 columns -> 0","0 columns -> 0","Try Space xg in the editor"]
+    let outputs = sample_outputs()
     let elapsed = (now-t.playback)/1000000
     let at = [0u64,950,3950,5550,8550,9800]
     for i in 0..t.branches.len() {
@@ -76,6 +97,11 @@ priv fn sample_chat(mut d:Desk,r:Request) {
     }
     if !prompt.is_empty() {
         event(mut d,reply(r.id,"prompt","> $prompt"))
+        if !r.workflow.is_empty() {
+            sample_steps(mut d.tasks[i],true)
+            event(mut d,reply(r.id,"ready"))
+            return
+        }
         let call = ToolCall {id:"width",title:"Inspect viewport.blood",state:"completed",
             detail:"available(4, 6) should return 0. Bound gutter before subtraction."}
         event(mut d,reply(r.id,"tool","",std.json.encode(call)))
@@ -86,7 +112,7 @@ priv fn sample_chat(mut d:Desk,r:Request) {
 
 priv fn memory_reply(mut ws:Workspace,r:Request) needs {std.sys.Fs} {
     if r.op == ":providers" {
-        for name in ["opencode","codex","claude","cursor","grok"] {
+        for name in ["opencode","codex","claude","cursor","grok","agy"] {
             search_reply(mut ws.picker,reply(r.id,"provider",name))
         }
         search_reply(mut ws.picker,reply(r.id,"done"))
@@ -115,7 +141,12 @@ priv fn memory_reply(mut ws:Workspace,r:Request) needs {std.sys.Fs} {
         layout_diff(mut ws.desk.diff,split)
         return
     }
-    if r.op == ":parallel" { return }
+    if r.op == ":builder" {
+        for t in mut ws.desk.tasks { if t.id == r.id { sample_steps(mut t,true) } }
+        event(mut ws.desk,reply(r.id,"done"))
+        return
+    }
+    if r.op == ":parallel" || r.op == ":run-draft" { return }
     if r.op == ":cancel" { event(mut ws.desk,reply(r.id,"cancelled")); return }
     if r.op == ":chat" || r.op == ":say" || r.op == ":model" || r.op == ":effort" || r.op == ":acp" || r.op == ":opencode" {
         sample_chat(mut ws.desk,r)
@@ -152,9 +183,14 @@ pub fn memory_poll(mut ws:Workspace,mut e:Editor,now:u64) -> bool needs {std.sys
         }
     }
     collect_notes(mut e,ws.desk)
-    let changed = false
+    let changed = ws.picker.mode.is_empty() && advance_chat_plan(mut ws.desk,mut e)
+    let finished:Vec<u64> = []
     for t in mut ws.desk.tasks {
-        if t.title == ":parallel" && !t.done && sample_run(mut t,now) { changed = true }
+        if t.title == ":parallel" && !t.done && sample_run(mut t,now) {
+            changed = true
+            if t.done { finished.push(t.id) }
+        }
     }
+    for id in finished { report_chat_run(mut ws.desk,id,"done") }
     changed && ws.desk.show
 }

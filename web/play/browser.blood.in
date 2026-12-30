@@ -18,7 +18,36 @@ priv const SCENE:u32 = 0x110000
 priv const RESIZE:u32 = 0x200000
 priv const WIDTH_FILE:str = "viewport.blood"
 
+// Keep native bindings for features that can run in this tab.
+priv fn browser_actions() -> Registry {
+    let r = defaults()
+    let actions = std.mem.take(mut r.actions)
+    for a in actions {
+        match a.command {
+            ":surface" | ":capabilities" | ":inspect-tools" | ":library" | ":terminal-toggle" | ":terminal" |
+            ":vert term" | ":lsp" | ":hover" | ":definition" | ":symbols" | ":folds" | ":pr" | ":git" |
+            ":autoapprove" | ":permission" | ":cloud" | ":flow" | ":plan" | ":update" | ":reload" |
+            ":agentmove" | ":history" | ":allchats" | ":recover" | ":clipboard" => {},
+            _ => if a.group != "Projects" { r.actions.push(a.clone()) },
+        }
+    }
+    r
+}
+
 priv fn scene(mut ws:Workspace,mut e:Editor,which:u32) needs {std.sys.Fs,std.os.Libc,Linux,Adapter} {
+    if which == 15 {
+        choose_chat(mut ws.desk,mut e,"agy")
+        let _ = toggle_workflow(mut ws.desk,":workflow on",true)
+        chat_paste(mut ws.desk,"Check the viewport width and plan a fix for the narrow test.")
+        chat_key(mut ws.desk,ESC,0)
+        ws.desk.feedback = "Sample workflow / Enter send   i edit"
+        return
+    }
+    if which == 16 {
+        launch(mut ws.desk,mut e,":extension","")
+        return
+    }
+    if which == 4 && !e.tutorial && !is_scratch(e) { browse(mut ws); return }
     ws.viewer.open = false
     ws.picker = Picker {}
     ws.desk.show = false
@@ -100,24 +129,29 @@ priv fn firelight(mut room:RoomLayer,d:Dungeon,tick:u64) {
     }
 }
 
-priv fn frame(mut g:terminal.Grid,mut layer:Pictures,mut ws:Workspace,e:Editor,now:u64,motion:bool) -> i32 needs { Browser, std.sys.Fs, Linux } {
-    if ws.refresh { preview(mut ws.viewer); ws.refresh = false }
+priv fn frame(mut g:terminal.Grid,mut layer:Pictures,mut ws:Workspace,e:Editor,now:u64,motion:bool,pitch:u64) -> i32 needs { Browser, std.sys.Fs, Linux } {
+    if ws.refresh { preview(mut ws.viewer,e,ws.tabs); ws.refresh = false }
     if ws.picker.mode == "ATTACH FILE" { preview_context(mut ws,e) }
-    else { finder_preview(mut ws.picker) }
-    if ws.desk.composing {
-        ws.desk.tasks[ws.desk.selected].draft.modal.height = g.rows-3-chat_top(g,ws.desk)
+    else { finder_preview(mut ws.picker,e,ws.tabs) }
+    if ws.desk.composing || (ws.desk.full && builder_selected(ws.desk)) {
+        prepare_draft(mut ws.desk,g)
     }
-    prepare_feed(mut ws.desk,g,true)
+    prepare_feed(mut ws.desk,g,true,ws.registry)
     let d = e.hunt.game
     let overlay = e.review.detail || ws.desk.diff.open || ws.viewer.open || !ws.picker.mode.is_empty() || ws.desk.show || ws.split || d.help || d.atlas
     let box = if overlay { Placement {} } else { placement(.Edit,e,g.cols,g.rows) }
     if ws.desk.show && !e.review.detail && !ws.desk.diff.open && !ws.viewer.open && ws.picker.mode.is_empty() {
         box = if ws.desk.full { run_picture(ws.desk,g.cols,g.rows) } else { pulse(ws.desk,g.cols,g.rows) }
     }
-    if box.art == .Run { let _ = layer.run_frame(box,ws.desk,now,true,false) }
+    if box.art == .Run {
+        // Render the graph at the display density, within the CLI pixel budget.
+        box.cell = CellPixels {w:pitch,h:2*pitch}
+        fit_graph(mut box)
+        let _ = layer.run_frame(box,ws.desk,now,true,false)
+    }
     else { let _ = layer.advance(box,.Pixels,now) }
     layer.action_ms = if motion && d.started > 0 && now >= d.started { (now-d.started)/1000000 } else { 500u64 }
-    let idle = motion && d.state.life > 0
+    let idle = motion && !d.briefing && !d.paused && d.state.life > 0
     let tick = now/90000000
     layer.room.pose = if idle { (tick/2)%4+1 } else { 0u64 }
     let _ = layer.room.redraw(d,g.cols,g.rows,.Pixels,layer.action_ms,!overlay)
@@ -140,11 +174,11 @@ priv fn frame(mut g:terminal.Grid,mut layer:Pictures,mut ws:Workspace,e:Editor,n
     else if box.art != .None { send_art(layer.canvas,box) }
     if motion && box.art == .Run && layer.canvas.animate { return 66 }
     for task in ws.desk.tasks {
-        if ws.desk.show && task.playback > 0 && !task.done { return 150 }
+        if ws.desk.show && task.title == ":parallel" && !task.done { return 150 }
     }
     if !motion { return -1 }
     if game && layer.action_ms < ATTACK_MS { return 30 }
-    if game && idle { return 90 }
+    if game && !d.briefing && !d.paused { return 90 }
     if box.art == .Hunt && layer.canvas.animate { return 80 }
     -1
 }
@@ -158,7 +192,7 @@ priv fn browser_snapshot(ws:Workspace,e:Editor) needs { Browser } {
         else if ws.desk.composing { 8u32 } else if e.review.detail || ws.desk.diff.open { 11u32 }
         else if ws.viewer.open { 5u32 } else if project_picker(ws.picker) { 6u32 } else if covered(ws,e) { 7u32 }
         else if e.hunt.game.level != 0 { 1u32 } else if e.tutorial { 2u32 }
-        else if e.insert { 3u32 } else if !e.command.is_empty() { 4u32 }
+        else if e.modal.visual { 12u32 } else if e.insert { 3u32 } else if !e.command.is_empty() { 4u32 }
         else if show_notes(e) && !ws.split && !ws.desk.show { 11u32 } else { 0u32 }
     Browser.info(e.file.path,mode,e.dirty,e.doc.rev().to_u32(),ws.split)
 }
@@ -180,10 +214,10 @@ pub fn browser(cols:u32,seed:u32,motion:bool) {
         let source = demo().doc.to_str()
         std.sys.write_text("/viewport.blood",source) ?? return
         std.sys.write_text("/pulse.c","#include <stdio.h>\n\nint main(void) {\n    puts(\"Neoblood\");\n    return 0;\n}\n") ?? return
-        std.sys.write_text("/README.md","# The vault\n\nEdit anything here. All files live in this tab.\n\n- Space e   files\n- Space ff  find\n- Space fb  buffers\n- Space t   Blood Hunt\n- Ctrl-L    chat with a simulated provider, Ctrl-H to return\n- Space aj  switch conversations\n- Space af  agent workspace, r to replay the workflow\n- Space rv  review the current buffer\n- Space xg  width guard, :accept applies its patch\n- :w        save in memory\n- :q        return home with your buffers intact\n") ?? return
+        std.sys.write_text("/README.md","# The vault\n\nEdit anything here. All files live in this tab.\n\n- Space e   files\n- Space ff  find\n- Space fb  buffers\n- Space t   Blood Hunt\n- Ctrl-L    chat with a simulated provider, Ctrl-H to return\n- Space aj  switch conversations\n- Space af  agent workspace, r to replay the workflow\n- Space aG  simulated Gemini chat, Esc then Space wf for a workflow\n- Space wb  sketch a sample plan in the builder\n- Space rv  review the current buffer\n- Space xg  width guard, :accept applies its patch\n- :w        save in memory\n- :q        return home with your buffers intact\n") ?? return
         std.sys.write_text("/first-cut.txt","FIRST CUT   /   scratch lesson\n\nMove down with j. Append your name with A.\nPress Esc and undo with u.\nHello, ") ?? return
-        std.sys.write_text("/review.braki","diagram[Width guard](right dark)\nsource = [Read viewport.blood]\nsig = [Signature]\ncover = [Coverage]\nbug = [Underflow]\nfix = [Guard]\na = [Standard]\nb = [Narrow]\nc = [Equal]\nd = [Empty]\nverify = [Verify]\n{source} > {sig} > {fix} > {a} > {verify}\n{source} > {cover} > {fix} > {b} > {verify}\n{source} > {bug} > {fix} > {c} > {verify}\n{fix} > {d} > {verify}\n") ?? return
-        let ws = Workspace {registry:defaults(),rows:24,cols:if cols == 72 { 72u64 } else { 100u64 }}
+        std.sys.write_text("/review.braki",SAMPLE_GRAPH) ?? return
+        let ws = Workspace {registry:browser_actions(),rows:24,cols:if cols == 72 { 72u64 } else { 100u64 }}
         let e = file_editor(.{path:WIDTH_FILE,baseline:move source})
         let g = terminal.new_grid(if cols == 72 { 72u64 } else { 100u64 },24)
         let layer = Pictures {
@@ -191,6 +225,7 @@ pub fn browser(cols:u32,seed:u32,motion:bool) {
             stream:render.blood.PixelStream.create(2100),canvas:render.blood.Canvas.create(0,0,1.0),
             motion:if motion { .Animate } else { .Still } }
         let k = Browser.next(-1)
+        let pitch = 12u64
         let first = true
         loop {
             let now = Browser.now()
@@ -199,9 +234,11 @@ pub fn browser(cols:u32,seed:u32,motion:bool) {
             if k == 0xffffffff { return }
             if k > SCENE+16 && k <= SCENE+20 { k = arrow(ws,e,k-SCENE-16) }
             if k == 8 && ws.picker.mode == "ACP PROVIDERS" { k = ESC }
-            if k >= RESIZE && k < RESIZE+65536 {
+            if k >= RESIZE && k < RESIZE+33*65536 {
                 let w = (k%256).to_u64()
-                let h = ((k-RESIZE)/256).to_u64()
+                let h = (k/256%256).to_u64()
+                let cell = ((k-RESIZE)/65536).to_u64()
+                if cell > 0 { pitch = cell }
                 if w >= 60 && w <= 210 && h >= 23 && h <= 80 && (w != g.cols || h != g.rows) {
                     g = terminal.new_grid(w,h)
                     ws.rows = h; ws.cols = w
@@ -218,17 +255,17 @@ pub fn browser(cols:u32,seed:u32,motion:bool) {
                 if ws.desk.composing { chat_paste(mut ws.desk,text) }
                 else if e.insert && !covered(ws,e) { insert_text(mut e,text) }
             }
-            else if k >= SCENE && k <= SCENE+14 {
+            else if k >= SCENE && k <= SCENE+16 {
                 if k > SCENE { scene(mut ws,mut e,k-SCENE) }
             }
-            else if ws.desk.full && k != 0 {
-                if k == ':' {
-                    run_key(mut ws.desk,mut e,ws.tabs,ESC)
+            else if ws.desk.full && ws.picker.mode.is_empty() && !ws.desk.composing && k != 0 {
+                if k == ':' && !builder_selected(ws.desk) {
+                    workspace_run_key(mut ws,mut e,ESC)
                     e.command = ":"
-                } else { run_key(mut ws.desk,mut e,ws.tabs,k) }
+                } else { workspace_run_key(mut ws,mut e,k) }
             }
             else if e.review.detail && k != 0 { note_key(mut e,k,g) }
-            else if ws.desk.composing && k != 0 {
+            else if ws.desk.composing && ws.picker.mode.is_empty() && k != 0 {
                 if k == 8 { chat_key(mut ws.desk,'h',terminal.MOD_CTRL) }
                 else if k == 18 { chat_key(mut ws.desk,'r',terminal.MOD_CTRL) }
                 else if !chat_completion(mut ws,k,0) && !(k == ' ' && chat_leader(mut ws)) {
@@ -248,7 +285,7 @@ pub fn browser(cols:u32,seed:u32,motion:bool) {
                 if e.hunt.game.state.time != turn { e.hunt.game.started = now }
             }
             if first && e.hunt.game.level > 0 {
-                e.hunt.game = dungeon(1,seed.to_u64())
+                e.hunt.game = enter_floor(1,seed.to_u64())
                 first = false
             }
             // Stack a vertical split only while the two panes cannot fit.
@@ -261,8 +298,12 @@ pub fn browser(cols:u32,seed:u32,motion:bool) {
                 ws.win.compact = false
             }
             let changed = memory_poll(mut ws,mut e,now)
-            if k != 0 || changed { browser_snapshot(ws,e) }
             let animate = motion && Browser.paused() == 0
+            if e.hunt.game.level != 0 {
+                let active = animate && !covered(ws,e) && !ws.desk.show && !ws.split && e.command.is_empty()
+                if dungeon_tick(mut e.hunt.game,now,active) { changed = true }
+            }
+            if k != 0 || changed { browser_snapshot(ws,e) }
             // Retire finished actions like the terminal host. Otherwise a
             // fresh motion inherits camera travel from the previous turn.
             let started = e.hunt.game.started
@@ -270,7 +311,7 @@ pub fn browser(cols:u32,seed:u32,motion:bool) {
                 e.hunt.game.started = 0
             }
             layer.motion = if animate { .Animate } else { .Still }
-            let delay = frame(mut g,mut layer,mut ws,e,now,animate)
+            let delay = frame(mut g,mut layer,mut ws,e,now,animate,pitch)
             k = Browser.next(delay)
         }
     }
