@@ -145,7 +145,7 @@ pub fn draw_run(mut g: terminal.Grid,d: Desk,e: Editor,art: bool = false) {
         label(mut g,1,h-1,w-2,keys,SOFT,PANEL)
         return
     }
-    if w >= 65 { label(mut g,w-34,0,34,"g Graph    t Timeline    e Editor",SOFT,LINE) }
+    if w >= 65 && !filling(d) { label(mut g,w-34,0,34,"g Graph    t Timeline    e Editor",SOFT,LINE) }
     let demo_key = if is_demo(e) { "  r demo" } else { "" }
     label(mut g,1,h-1,w-2,"b build   Esc editor  n next$demo_key  t time  x cancel  hjkl select  w run saved .braki",SOFT,PANEL)
     if d.tasks.is_empty() {
@@ -172,14 +172,15 @@ pub fn draw_run(mut g: terminal.Grid,d: Desk,e: Editor,art: bool = false) {
     let done = 0u64
     let live = 0u64
     for b in t.branches {
+        if b.state == "skipped" { total -= 1 }
         if b.state == "done" { done += 1 }
         if b.state == "running" { live += 1 }
     }
     let title = if t.title == ":parallel" { t.graph.clone() } else { t.title.clone() }
-    let status = if !t.ask.is_empty() { "awaiting approval" } else { t.state.clone() }
+    let status = if filling(d) { "awaiting input" } else if !t.ask.is_empty() { "awaiting approval" } else { t.state.clone() }
     label(mut g,1,2,if w >= 86 { w-34 } else { w-2 },"R-${t.id} / $title    $status",TEXT,PANEL)
     if w >= 86 && total > 0 {
-        let activity = if !t.ask.is_empty() { "1 permission" } else { "$live running" }
+        let activity = if filling(d) { "input" } else if !t.ask.is_empty() { "1 permission" } else { "$live running" }
         label(mut g,w-32,2,32,"$done/$total done   $activity",if !t.ask.is_empty() { GOLD } else { MINT },PANEL)
     }
     if w >= 108 && total > 0 && h >= 28 && !d.chart {
@@ -200,6 +201,19 @@ pub fn draw_run(mut g: terminal.Grid,d: Desk,e: Editor,art: bool = false) {
         let rows = bottom-4
         let start = std.num.max(rows,t.log.len())-rows
         for i in start..t.log.len() { label(mut g,2,4+i-start,w-4,t.log[i],SOFT,PANEL) }
+    }
+    if filling(d) {
+        fill(mut g,0,bottom,w,h-bottom,PANEL)
+        label(mut g,1,bottom,w-2,"INPUT   /   ${t.input.label}",GOLD,PANEL)
+        let info = if t.draft.note.is_empty() { t.input.origin.clone() } else { t.draft.note.clone() }
+        label(mut g,1,bottom+1,w-2,info,if t.draft.note.is_empty() { MINT } else { GOLD },PANEL)
+        fill(mut g,0,bar,w,1,LINE)
+        let keys = if t.input.busy { "Esc cancel run" }
+            else if w < 66 { "Enter send  Tab agent  Esc cancel" }
+            else { "Enter submit    Tab ask agent using this hint    Ctrl-U clear    Esc cancel run" }
+        label(mut g,1,bar,w-2,keys,TEXT,LINE)
+        command_line(mut g,t.draft)
+        return
     }
     let message = if !e.note.is_empty() { e.note.clone() } else if !t.edits.is_empty() { "Patch ready / e review in editor" }
         else if t.done && t.state != "done" && !t.log.is_empty() { t.log[t.log.len()-1].clone() }

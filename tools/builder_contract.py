@@ -39,6 +39,15 @@ assert "Previous verified workflow" in prompt and "test-gpt" in prompt and "grok
 assert any(r["tag"] == "step" and r["before"] == "Claude +edit" for r in rows)
 assert design('{"message":"Should I add a check?"}', True)[0][-2]["tag"] == "message"
 
+field = json.dumps(dict(stage=1, id="pr", tool="input", name="PR link"))
+preview = row(2, stage=2, text="gh pr view -- ${pr}")
+rows, _ = design(field + "\n" + preview, True)
+assert 'pr = input("PR link")' in rows[-2]["before"]
+for bad in (field, field + "\n" + row(2), row(1) + "\n" + row(2, stage=2, tool="input"),
+            row(1, tool="input", model="test-gpt") + "\n" + preview,
+            row(1, tool="input", text="a\nb") + "\n" + preview):
+    design(bad)
+
 for text in ['{"message":""}', '{"message":"Why?", "stage":1}', row(1) + '\n{"message":"after steps"}',
              '{"message":"one"}\n{"message":"two"}', "", "not JSON", "x" * 32769, row(1, stage=True),
              row(1, id="bad id"), row(1, text="hello\nnext"), row(1, tool="unknown"), row(1, edit=True),

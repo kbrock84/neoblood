@@ -1,0 +1,157 @@
+namespace neoblood
+
+pub struct InputOffer { step: u64, label: str, text: str }
+pub struct RunInput {
+    offers: Vec<InputOffer> = []
+    step: u64 = 0
+    label: str = ""
+    origin: str = ""
+    busy: bool = false
+}
+
+pub fn valid_input(text: str) -> bool {
+    text.len() <= 4095 && workflow_line(text)
+}
+
+pub fn filling(d: Desk) -> bool {
+    d.selected < d.tasks.len() && !d.tasks[d.selected].input.label.is_empty()
+}
+
+pub fn clear_run_input(mut t: Task) {
+    t.input = RunInput {}
+    t.draft.command.clear()
+    t.draft.edit = CommandEdit {}
+    t.draft.note.clear()
+}
+
+pub fn input_event(mut t: Task,r: Reply) {
+    let input = t.input
+    if r.tag == "suggestion" {
+        if r.at != input.step || !input.busy { return }
+        t.input.busy = false
+        if !valid_input(r.text) { t.draft.note = r.before.clone(); return }
+        t.draft.command = ">${r.text}"
+        t.draft.edit = CommandEdit {}
+        t.draft.note.clear()
+        t.input.origin = "Suggested by ${r.before} / review before sending"
+        return
+    }
+    for i in 0..t.branches.len() {
+        let b = t.branches[i]
+        if b.index != r.at || b.tool != "Input" { continue }
+        if r.tag == "supplied" {
+            t.branches[i].state = "done"
+            t.branches[i].output = "Value supplied"
+            return
+        }
+        if r.tag != "value" || b.name != r.text || !input.label.is_empty() { return }
+        let text = r.before.clone()
+        let origin = if text.is_empty() { "Required" } else { "Default / edit or accept" }
+        for offer in mut t.input.offers {
+            if offer.step == r.at && offer.label == r.text && valid_input(offer.text) {
+                text = std.mem.take(mut offer.text)
+                origin = "Designer suggestion / review before sending"
+                break
+            }
+        }
+        t.input.label = r.text.clone()
+        t.input.step = r.at
+        t.input.origin = move origin
+        t.cursor = i
+        t.branches[i].state = "waiting"
+        t.draft.command = ">$text"
+        t.draft.edit = CommandEdit {}
+        t.draft.note.clear()
+        return
+    }
+}
+
+priv fn field_text(t: Task) -> str {
+    let s = t.draft.command
+    if s.is_empty() { "" } else { s[1..s.len()].trim().clone() }
+}
+
+pub fn suggest_input(mut d: Desk,session: u64,provider: str) {
+    if !filling(d) { return }
+    let i = d.selected
+    if d.tasks[i].id != session || d.tasks[i].input.busy { return }
+    let hint = field_text(d.tasks[i])
+    if !valid_input(hint) { return }
+    let index = d.tasks[i].input.step
+    d.tasks[i].input.busy = true
+    d.tasks[i].draft.note = "Asking $provider for a suggestion..."
+    enqueue(mut d,.{id:session,op:":suggest-input",arg:provider.clone(),path:"",source:hint,rev:0,at:index})
+}
+
+pub fn input_paste(mut d: Desk,text: str) {
+    let i = d.selected
+    if d.tasks[i].input.busy { return }
+    d.tasks[i].draft.note.clear()
+    command_paste(mut d.tasks[i].draft,text)
+    if !d.tasks[i].draft.note.is_empty() {
+        d.tasks[i].draft.note = "Paste skipped / use one line up to 4095 bytes"
+    }
+}
+
+// Reuse the command line's UTF-8 editing and cursor without ever dispatching
+// its contents as editor commands. Letters such as y and x are ordinary text.
+pub fn input_key(mut ws: Workspace,mut e: Editor,k: u32,mods: u8) needs {Adapter} {
+    let i = ws.desk.selected
+    if k == ESC || (mods == terminal.MOD_CTRL && k == 'c') {
+        let _ = task_command(mut ws.desk,mut e,":cancel")
+        clear_run_input(mut ws.desk.tasks[i])
+        return
+    }
+    if ws.desk.tasks[i].input.busy { return }
+    ws.desk.tasks[i].draft.note.clear()
+    if (k == ENTER || k == 9) && mods == 0 && !ws.desk.tasks[i].draft.edit.register {
+        let value = field_text(ws.desk.tasks[i])
+        if !valid_input(value) {
+            ws.desk.tasks[i].draft.note = if k == 9 { "Type a hint first, then Tab to ask an agent" } else { "A value is required" }
+            return
+        }
+        let id = ws.desk.tasks[i].id
+        if k == 9 {
+            ws.picker = Picker {mode:"ACP PROVIDERS",after:":suggest-input",session:id}
+            refresh_search(mut ws.desk,mut ws.picker)
+            return
+        }
+        let index = ws.desk.tasks[i].input.step
+        enqueue(mut ws.desk,.{id,op:":input",arg:value,path:"",source:"",rev:0,at:index})
+        ws.desk.tasks[i].input.label.clear()
+        ws.desk.tasks[i].draft.command.clear()
+        ws.desk.tasks[i].draft.edit = CommandEdit {}
+        return
+    }
+    if edit_prompt_key(mut ws.desk.tasks[i].draft,k,mods) {
+        if ws.desk.tasks[i].draft.command.is_empty() { ws.desk.tasks[i].draft.command = ">" }
+    } else if k >= 32 && k <= 0x10ffff && !(k >= 0xe000 && k <= 0xf8ff) &&
+        mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) == 0 {
+        input_paste(mut ws.desk,std.text.from_scalar(k))
+    }
+}
+
+test "answers stay with the matching input, never an approval or a later field" {
+    assert valid_input("révision #7") && valid_input(":yes")
+    assert !valid_input("  ") && !valid_input("a\nb") && !valid_input("a\tb") && !valid_input("\x1b")
+    let t = Task {id:1,owner:1,rev:0,path:"",title:":parallel"}
+    t.branches.push(.{index:2,stage:0,name:"PR",tool:"Input"})
+    t.input.offers.push(.{step:1,label:"PR",text:"other"})
+    let r = Reply {id:1,tag:"value",at:2,text:"PR",before:"default",after:""}
+    input_event(mut t,r)
+    assert t.draft.command == ">default" && t.ask.is_empty()
+    t.input.busy = true
+    r.tag = "suggestion"
+    r.text = "late"
+    r.at = 1
+    input_event(mut t,r)
+    assert t.input.busy && t.draft.command == ">default"
+    r.at = 2
+    r.text = "first\nsecond"
+    input_event(mut t,r)
+    assert !t.input.busy && t.draft.command == ">default"
+    clear_run_input(mut t)
+    r.text = "late"
+    input_event(mut t,r)
+    assert t.draft.command.is_empty() && t.input.label.is_empty() && t.input.offers.is_empty()
+}

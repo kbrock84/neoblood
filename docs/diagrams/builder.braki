@@ -12,6 +12,7 @@ recover = [Failed or cancelled | p older, P newer, i retry](round red 260x74)
 review = [Checked draft  /  i revise | Inspect steps and model IDs](round red 264x74)
 edit = file[Edit a copy  /  e | Save with :w](round teal 232x74)
 run = terminal[Request a run  /  r | Verify again, then ask permission](round teal 290x74)
+fields = [Inputs  /  when requested | Type or ask an agent, then confirm](round teal 294x74)
 approve = [Review each step | Allow once or decline](round red 238x74)
 refine = [Back to chat  /  i | Refine the original draft](round teal 238x74)
 grid(gap 48x52) {
@@ -21,6 +22,7 @@ grid(gap 48x52) {
   {recover}, {plan}, .
   ., {review}, {edit}
   ., {run}, .
+  ., {fields}, .
   ., {approve}, {refine}
 }
 {designer} > {chat}
@@ -37,4 +39,4 @@ grid(gap 48x52) {
 {plan} > {review}
 {review} > {edit}
 {review} > {run}
-{run} > {approve} > {refine}
+{run} > {fields} > {approve} > {refine}

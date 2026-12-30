@@ -406,6 +406,13 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                 let left = (mods == terminal.MOD_CTRL && code == 'h') ||
                     (code == BACKSPACE && mods == 0 && scr.keys.at > 0 && scr.rx.view_of()[scr.keys.at-1] == 8)
                 if ws.desk.full && ws.picker.mode.is_empty() {
+                    if filling(ws.desk) {
+                        if (code == ESC || (w >= 36 && h >= 10)) && !(kind == terminal.KEY_REPEAT && code == ENTER) {
+                            input_key(mut ws,mut e,code,mods)
+                        }
+                        dirty = true
+                        continue
+                    }
                     if (!builder_focused(ws.desk) || code == ENTER) && kind == terminal.KEY_REPEAT && code != 'h' && code != 'j' && code != 'k' && code != 'l' { continue }
                     if builder_focused(ws.desk) && !left && w >= 36 && h >= 10 &&
                         feed_cursor_key(mut ws.desk,mut e,scr.grid,code,mods) { dirty = true; continue }
@@ -626,6 +633,10 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                     ws.desk.pull.input.push(text.replace("\n"," "))
                     dirty=true
                 }
+            } else if ev is .Paste { span } && ws.desk.full && ws.picker.mode.is_empty() && filling(ws.desk) {
+                let pasted = std.text.from_utf8_slice(scr.rx.view_span(span)) ?? ""
+                input_paste(mut ws.desk,pasted)
+                dirty = true
             } else if ev is .Paste { span } && ws.desk.full && ws.picker.mode.is_empty() && builder_focused(ws.desk) {
                 let pasted = std.text.from_utf8_slice(scr.rx.view_span(span)) ?? ""
                 chat_paste(mut ws.desk,pasted)

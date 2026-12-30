@@ -68,6 +68,7 @@ pub struct Task {
     management: bool = false
     chat: bool = false
     flow: ChatFlow = ChatFlow {}
+    input: RunInput = RunInput {}
     zoom: bool = false
     auto_approve: bool = false
     reassign: bool = false
@@ -156,6 +157,7 @@ pub fn disconnect(mut d: Desk) needs { Adapter } {
             restore_prompt(mut d.tasks[i])
             finish_feed(mut d.tasks[i].feed)
             end_builder_turn(mut d.tasks[i],"disconnected","! Designer disconnected")
+            if d.tasks[i].title == ":parallel" { clear_run_input(mut d.tasks[i]) }
             d.tasks[i].state = "disconnected"
             d.tasks[i].auto_approve = false
             d.tasks[i].ask.clear()
@@ -173,8 +175,14 @@ priv fn event(mut d: Desk, r: Reply) {
             return
         }
         if d.tasks[i].title == ":parallel" {
+            if r.tag == "value" || r.tag == "suggestion" || r.tag == "supplied" {
+                input_event(mut d.tasks[i],r)
+                if i == d.selected { d.visible_ask = 0; d.armed = 0 }
+                return
+            }
             run_event(mut d.tasks[i],r)
             if r.tag == "done" || r.tag == "error" || r.tag == "cancelled" {
+                clear_run_input(mut d.tasks[i])
                 report_chat_run(mut d,r.id,r.tag)
             }
             if r.tag == "graph" || r.tag == "waiting" { return }
@@ -356,6 +364,15 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str,workflow: str = "",cont
     let id = d.next
     d.next += 1
     if e.identity == 0 { e.identity = id }
+    // Only one run may consume the designer's proposed field values.
+    let input = RunInput {}
+    if op == ":run-draft" && builder_selected(d) {
+        for b in mut d.tasks[d.selected].branches {
+            if b.tool == "Input" && !b.output.is_empty() {
+                input.offers.push(.{label:b.name.clone(),step:b.index,text:std.mem.take(mut b.output)})
+            }
+        }
+    }
     d.selected = d.tasks.len()
     d.show = true
     d.reveal.clear()
@@ -371,7 +388,7 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str,workflow: str = "",cont
         return
     }
     if op == ":run-draft" {
-        d.tasks.push(.{id,owner:e.identity,rev:0,title:":parallel",graph:arg.clone(),path:""})
+        d.tasks.push(.{id,owner:e.identity,rev:0,title:":parallel",graph:arg.clone(),path:"",input:move input})
         enqueue(mut d,.{id,op:op.clone(),arg:arg.clone(),path:"",source:workflow.clone(),rev:0,at:0})
         return
     }

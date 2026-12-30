@@ -62,6 +62,7 @@ agent-test: build
 	$(PYTHON) tools/test_parallel.py
 	$(PYTHON) tools/test_builder.py
 	$(PYTHON) tools/test_chat_workflow.py
+	$(PYTHON) tools/test_workflow_inputs.py
 
 workflow-test: build
 	PATH="$$PWD/.blood/bin:$$PATH" $(PYTHON) tools/test_workflow.py

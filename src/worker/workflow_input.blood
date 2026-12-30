@@ -1,0 +1,31 @@
+namespace neoblood
+
+// Values use Braki's current question ID on the stdio channel. They never
+// become CLI options, permission answers, or edits to the workflow source.
+pub fn workflow_value(job: Job,index: u64,label: str,preset: str) -> str needs {std.sys.Host,JobInput} fails {JobError} {
+    if !preset.is_empty() && !valid_input(preset) { fail JobError {message:"Expected a single-line input default"} }
+    post(job.id,"value",label,index,preset)
+    let bytes = std.bytes.Bytes.new()
+    loop {
+        let req = read_request(mut bytes,-1)?
+        if req.id != job.id || req.op == ":cancel" { fail JobError {message:"Cancelled"} }
+        if req.at != index { fail JobError {message:"Input step changed"} }
+        if req.op == ":input" && valid_input(req.arg) { return req.arg.trim().clone() }
+        if req.op != ":suggest-input" || req.arg.is_empty() || req.arg.contains(" ") ||
+            !workflow_line(req.arg) || !valid_input(req.source) {
+            fail JobError {message:"Invalid workflow input"}
+        }
+        // Fresh ACP request. Only share the label and the user's hint.
+        let prompt = "Suggest a single workflow input value. Return just the value on one line, without quotes or Markdown. Do not use tools. If uncertain, return an empty response.\nField: ${json_str(label)}\nUser hint: ${json_str(req.source)}"
+        let value = inspect_agent(job,req.arg,prompt) catch {
+            JobError {message} => {
+                // Losing the optional provider still leaves the user and Braki connected.
+                if message == "Cancelled" { fail JobError {message} }
+                post(job.id,"suggestion","",index,"Agent unavailable / edit the value or retry")
+                continue
+            }
+        }
+        if valid_input(value.trim()) { post(job.id,"suggestion",value.trim(),index,req.arg) }
+        else { post(job.id,"suggestion","",index,"No single-line suggestion / edit the value") }
+    }
+}

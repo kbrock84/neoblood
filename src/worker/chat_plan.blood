@@ -9,7 +9,7 @@ pub fn chat_plan(mut c: Acp,mut proc: std.sys.IoChild,job: Job,mode: str,text: s
     let req = Request {id:job.id,op:":builder",arg:"",path:"",source:"",rev:0,at:0}
     let prompt = "Workflow-first chat. Each verified plan goes straight to Braki for approval and execution. "
     if mode == "first" {
-        prompt.push("Build a complete workflow for this task. Ask a question only if essential information is missing.")
+        prompt.push("Build a complete workflow for this task. Use input nodes for missing runtime values. Only ask design questions here.")
     } else {
         prompt.push("Follow-up. Decide if another workflow is needed. For discussion or explanations reply with just a message. ")
         prompt.push("Never repeat a run unless the user requests work. Last workflow status: $mode.")
