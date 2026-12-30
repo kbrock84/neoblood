@@ -112,10 +112,11 @@ def ascii_only(data):
 # No pixel protocol or half blocks, including while probing an unknown terminal.
 with session(80, 24, TERM="xterm-256color", TERM_PROGRAM="") as fd:
     data = wait_for(fd, b"Key guide")
-    scratch = read(fd, .9)
-    drips = read(fd, 3.9)
+    scratch = read(fd, .45)
+    drips = read(fd, 4.35)
     ascii_only(data + scratch + drips)
     assert b"/ | / //" in data and b"=" in scratch
+    assert b"=" not in drips, "scratch continued into the slow drip phase"
     assert b"|" in drips and b"o" in drips, "missing falling beads"
     assert not read(fd, .2), "ASCII mark must stop drawing when settled"
 

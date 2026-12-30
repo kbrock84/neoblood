@@ -177,10 +177,12 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
             if art.art == .Run && !sixel { fit_graph(mut art) }
         } else if pixels && !sixel { querying = false }
         let now = std.perf.now_ns()
-        // ASCII needs no canvas. Sample on the existing 100 ms idle poll and
-        // keep the same origin on resize, even if a SIXEL reply arrives late.
-        if page == .Welcome && art.art != .Mark && layer.motion == .Animate && w >= 36 && h >= 10 {
-            let ms = std.num.min(SPLASH_MS,(now-opened)/100000000*100)
+        // Only the quick cut needs extra frames. Keep the same origin on
+        // resize and use the normal idle cadence for the slower drips.
+        let ascii = page == .Welcome && art.art != .Mark && layer.motion == .Animate && w >= 36 && h >= 10
+        if ascii {
+            let elapsed = (now-opened)/1000000
+            let ms = if elapsed < ASCII_CUT_MS { elapsed } else { std.num.min(SPLASH_MS,std.num.max(ASCII_CUT_MS,elapsed/100*100)) }
             if ms != intro_ms { intro_ms = ms; dirty = true }
         }
         if e.hunt.game.level != 0 {
@@ -286,7 +288,8 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
         let fragment = scr.esc_due != 0 && (querying || probing) && partial_size(scr)
         let wait = if scr.esc_due != 0 {
             if fragment { 150i32 } else { 26i32 }
-        } else if layer.action_ms < ATTACK_MS { 30i32 }
+        } else if ascii && intro_ms < ASCII_CUT_MS { 24i32 }
+        else if layer.action_ms < ATTACK_MS { 30i32 }
         else if layer.canvas.animate {
             let now = std.perf.now_ns()
             ((std.num.max(now,layer.due) - now + 999999)/1000000).to_i32()

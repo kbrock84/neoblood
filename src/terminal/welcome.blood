@@ -5,6 +5,8 @@ pub fn half_color(c: render.blood.Canvas, x: u64, y: u64) -> u32 {
     (c.rgb[i].to_u32()<<16) | (c.rgb[i+1].to_u32()<<8) | c.rgb[i+2].to_u32()
 }
 
+pub const ASCII_CUT_MS: u64 = 240
+
 // The wordmark lives entirely in the text grid when there is no pixel
 // placement. The two halves share a slanted seam on the wide lettering.
 priv fn ascii_intro(mut g: terminal.Grid,ms: u64) -> u64 {
@@ -36,7 +38,7 @@ priv fn ascii_intro(mut g: terminal.Grid,ms: u64) -> u64 {
         label(mut g,x+seam,y+i,width-seam,row[seam..row.len()],if i == 0 { ROSE } else { CRIMSON },BASE)
     }
     let cut = y+lines.len()
-    let edge = width*std.num.min(ms,700u64)/700
+    let edge = width*std.num.min(ms,ASCII_CUT_MS)/ASCII_CUT_MS
     label(mut g,x,cut,edge,scratch[0..edge],CRIMSON,BASE)
     if edge < width { label(mut g,x+edge,cut,1,"/",TEXT,BASE) }
     // Delay the beads independently. Positions are fractions of the scratch,
