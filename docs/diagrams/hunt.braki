@@ -1,14 +1,17 @@
 diagram[Blood Hunt   /   The living floor](down dark)
+entry = [New floor or retry | Learn moves with time stopped](round red 240x74)
 key = terminal[Vim command | Resolve a complete action](round purple 228x74)
 clock = [Dungeon clock | One beat when idle](round red 228x74)
-pause = [Pause | Map, aim or focus loss](round teal 228x74)
+pause = [Pause | L lesson, map, aim or blur](round teal 228x74)
 warn = [Read the last warning | Dodge, strike or block](round red 228x74)
 step = [Move enemies | Mark the next attack](round purple 228x74)
 view = monitor[Draw the room | Still or animated](round teal 228x74)
 grid(gap 100x80) {
+  ., {entry}, .
   {pause}, {clock}, {view}
   {key}, {warn}, {step}
 }
+{entry} -Space> {clock}
 {key} -Act> {warn}
 {clock} -Wait> {warn}
 {pause} -Resume> {clock}

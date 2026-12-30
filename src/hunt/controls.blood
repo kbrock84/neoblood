@@ -42,7 +42,19 @@ priv fn twin(mut d: Dungeon,k: u32) {
     } else { d.message = "Ctrl-W w switches twins" }
 }
 
+// New runs, retries and stairs all enter through the same stopped clock.
+pub fn enter_floor(depth: u64,seed: u64,life: u64 = 5) -> Dungeon {
+    let d = dungeon(depth,seed,life)
+    d.briefing = true
+    d
+}
+
 pub fn play(mut d: Dungeon,k: u32) {
+    if d.briefing {
+        // Enter descends or restarts. Repeating it must not skip the lesson.
+        if k == ' ' { d.briefing = false }
+        return
+    }
     if d.atlas { d.atlas = false; return }
     if d.paused {
         if k == 'P' || k == ESC { d.paused = false }
@@ -54,6 +66,13 @@ pub fn play(mut d: Dungeon,k: u32) {
         return
     }
     if d.help { guide_key(mut d,k); return }
+    if k == 'L' && d.state.life > 0 && d.prefix.is_empty() && d.aim == 0 {
+        d.deadline = 0
+        d.started = 0
+        d.count = 0
+        d.briefing = true
+        return
+    }
     if (k == '?' || k == 'a') && d.prefix.is_empty() && d.aim == 0 {
         d.help = true
         d.guide = if k == 'a' { 3u64 } else { 0u64 }
@@ -65,12 +84,12 @@ pub fn play(mut d: Dungeon,k: u32) {
     if k == ESC { reset_aim(mut d); d.message.clear(); return }
     let s = d.state
     if s.life == 0 {
-        if k == ENTER || k == 'R' { d = dungeon(1,std.perf.now_ns()) }
+        if k == ENTER || k == 'R' { d = enter_floor(1,std.perf.now_ns()) }
         return
     }
     if k == ENTER && s.hp == 0 && d.aim == 0 && s.hero == d.stairs && d.prefix.is_empty() {
         let difficulty = d.difficulty.clone()
-        d = dungeon(d.depth+1,d.seed,s.life)
+        d = enter_floor(d.depth+1,d.seed,s.life)
         d.difficulty = move difficulty
         d.state.flasks = s.flasks
         d.state.charms = s.charms

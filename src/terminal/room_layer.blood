@@ -15,7 +15,7 @@ pub struct RoomLayer {
 }
 
 pub fn RoomLayer.redraw(mut room: RoomLayer,d: Dungeon,w: u64,h: u64,display: Display,ms: u64,visible: bool) -> bool {
-    if !visible || d.level == 0 || display == .Plain || w < 60 || h < 23 {
+    if !visible || d.briefing || d.level == 0 || display == .Plain || w < 60 || h < 23 {
         room.bounds = Placement {}
         return room.stream.current != 0
     }

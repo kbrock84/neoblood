@@ -5,7 +5,7 @@ namespace neoblood
 // after slow draws, machine sleep, switching buffers or a frozen menu.
 pub fn dungeon_tick(mut d: Dungeon,now: u64,active: bool) -> bool {
     let s = d.state
-    if !active || d.level == 0 || d.help || d.atlas || d.paused || d.count != 0 ||
+    if !active || d.level == 0 || d.help || d.atlas || d.briefing || d.paused || d.count != 0 ||
         !d.prefix.is_empty() || d.aim != 0 || s.life == 0 || (s.hp == 0 && s.rat == 0 && s.wisp == 0) {
         d.deadline = 0
         return false

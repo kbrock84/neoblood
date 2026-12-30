@@ -64,7 +64,7 @@ priv fn target(d: Dungeon,kind: str) -> u64 {
 
 pub fn hunt_command(mut d: Dungeon,cmd: str) -> bool {
     let s = d.state
-    if s.life == 0 || d.paused { return false }
+    if s.life == 0 || d.briefing || d.paused { return false }
     if agent_command(mut d,cmd) { return true }
     if cmd == ":1" || cmd == ":4" {
         take_turn(mut d,if cmd == ":1" { VERSE } else { HOME },"blink")
