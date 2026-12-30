@@ -406,7 +406,11 @@ Open a Blood package, position the cursor, then use `:lsp` for diagnostics, `:ho
 
 Try `:extension` in `--demo` to run the [Blood width guard](examples/guard.blood) in a temporary working directory. Review the patch and use `:accept` or `:reject`. Acceptance requires the entire diff to fit on screen, the original buffer and an unchanged revision. Press `u` to undo. The ordinary demo keys work with the dock hidden.
 
-Use Python 3.11+ for the full toolset. On macOS, the worker uses an absolute `NEOBLOOD_PYTHON` path first, then `/opt/homebrew/bin/python3`, then `/usr/bin/python3`. The library and Cursor ACP also work with the Python 3.9 fallback. Linux uses `/usr/bin/python3`. Keep the `adapters` and `examples` directories beside the binary. Offline editing has no Python dependency. In `~/.config/neoblood/tools.json`, configure trusted tools with argument arrays. A process has the user's filesystem privileges. The protocol limits editor operations, not OS access. The bundled guard uses the snapshot and response types in its source. External extensions have 12 seconds to return a UTF-8 JSON line. Their messages remain text and edits require approval.
+Neoblood runs direct ACP conversations, provider discovery, extension commands and the package library in Blood. Each job runs in a separate process. The editor keeps ownership of buffers, focus and approvals.
+
+Use Python 3.11+ for the remaining integrations, including language servers, external transcript discovery, the worktree index, review and workflow adapters, and editor updates. On macOS, those adapters use an absolute `NEOBLOOD_PYTHON` path first, then `/opt/homebrew/bin/python3`, then `/usr/bin/python3`. Linux uses `/usr/bin/python3`. Keep the `adapters`, `extensions` and `examples` directories beside the binary.
+
+In `~/.config/neoblood/tools.json`, configure trusted tools with argument arrays. A process has the user's filesystem privileges. The protocol limits editor operations, not OS access. The bundled guard uses the snapshot and response types in its source. External extensions have 12 seconds to return a UTF-8 JSON line. Their messages remain text and edits require approval.
 
 ```json
 {
@@ -478,7 +482,7 @@ Neoblood selects the provider's [one-time ACP approval](https://agentclientproto
 
 **Read the response.** Streamed Markdown supports headings, emphasis, lists, quotes, inline code and highlighted code blocks. Tables align by terminal cell width, wrap long values and switch to labeled records in narrow panes. Press `Ctrl-G` in chat to see the table full width.
 
-Core formatting works with the system Python. For broader Markdown and code language coverage on Ubuntu, install `python3-markdown-it` and `python3-pygments`. The terminal never executes embedded links, HTML or control codes.
+Direct chats use the Blood Markdown renderer and the editor's own syntax highlighting for fenced code blocks. The terminal never executes embedded links, HTML or control codes.
 
 [![Agent transcript](docs/diagrams/transcript.braki.svg)](docs/diagrams/transcript.braki)
 
@@ -542,7 +546,7 @@ Prompts only include the text you type by default. For a single edit turn type `
 
 On Linux x86-64 or Apple Silicon, run `make demo-clients` once with Node.js 22+ and npm, then `make demo`. This installs optional clients in `~/.local/share/neoblood/clients-v1`. It leaves shell startup files untouched. ACP checks your PATH first, then the private clients, even when you launch `./neoblood` directly.
 
-Sign in through each provider CLI in the same user account. Check `codex login status` and `claude auth status`. Run `python3 tools/live_acp.py codex claude` to test both connections without sending a prompt. Omit the names to include OpenCode. A connection check does not verify model access.
+Sign in through each provider CLI in the same user account. Check `codex login status` and `claude auth status`. After building Neoblood, run `python3 tools/live_acp.py codex claude` to test both connections without sending a prompt. Omit the names to include OpenCode. A connection check does not verify model access.
 
 To connect an existing ChatGPT subscription with OpenCode v2 in WSL, run `opencode auth login openai --method chatgpt-token-sharing` and complete the browser approval. Check `opencode auth list`, then use `:opencode` to inspect model IDs and `:chat opencode@MODEL` to choose one. In `tools.json`, optional `"agents": {"local": ["/path/to/client", "acp"]}` entries add named providers. Use trusted executables only. Each one runs as you, in a fresh temporary directory. This isolates session state and staged edits, but is not an OS sandbox.
 

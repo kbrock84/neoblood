@@ -17,7 +17,7 @@ from permissions import ToolCalls, permission
 from providers import agent, available_providers, Session
 
 
-def check_cursor():
+def check_cursor(legacy=True):
     # Exercise discovery, CLI selection and the real worker without any installed agent.
     with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, HOME=tmp, PATH=tmp):
         root = Path(tmp)
@@ -66,6 +66,9 @@ sys.stdin.read()
         assert "cursor" not in available_providers({"cursor": False})
         assert not calls.exists()
         cmd = [sys.executable, str(Path(__file__).with_name("live_acp.py").resolve()), "cursor"]
+
+        if legacy:
+            cmd.append("--legacy")
 
         def handshake():
             return subprocess.run(cmd, timeout=15, capture_output=True, text=True)
@@ -399,5 +402,7 @@ async def check():
 
 if __name__ == "__main__":
     check_cursor()
+    if (Path(__file__).resolve().parents[1] / "neoblood").is_file():
+        check_cursor(legacy=False)
     asyncio.run(check())
     print("Cursor ACP, extension offsets, blocked writes and language server shutdown passed.")

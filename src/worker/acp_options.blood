@@ -1,0 +1,74 @@
+namespace neoblood
+
+pub struct AgentSettings {
+    model: str = ""
+    effort: str = ""
+    options: Vec<ChatOption> = []
+    legacy: std.json.Value = .Null
+    skills: Vec<ChatOption> = []
+}
+
+pub fn elements(v: std.json.Value) -> Vec<std.json.Value> {
+    let out: Vec<std.json.Value> = []
+    if v.is_array() {
+        for i in 0..v.len() { out.push(v.at(i) ?? continue) }
+    }
+    out
+}
+
+pub fn publish_choices(id: u64,c: AgentSettings) needs {std.sys.Stdio} {
+    let rows = c.options.clone()
+    for skill in c.skills { rows.push(skill.clone()) }
+    let data = std.json.encode(rows)
+    if data.len() < 131072 { post(id,"controls","",0,data) }
+}
+
+pub fn agent_skills(mut c: AgentSettings,commands: std.json.Value) {
+    c.skills.clear()
+    for cmd in elements(commands) {
+        let label = string_field(cmd,"name")
+        let name = if label.starts_with("/") { label[1..label.len()].clone() } else { label.clone() }
+        if !valid_key(name) || name.contains(" ") { continue }
+        c.skills.push(.{kind:"skill",value:name.clone(),title:"/$name",detail:provider_label(string_field(cmd,"description")),active:false})
+    }
+}
+
+pub fn agent_options(mut c: AgentSettings,options: std.json.Value) {
+    c.options.clear()
+    c.model.clear()
+    c.effort.clear()
+    for opt in elements(options) {
+        let id = string_field(opt,"id")
+        if string_field(opt,"type") != "select" || !valid_key(id) { continue }
+        let group = string_field(opt,"category")
+        let kind = match (if group.is_empty() { id.clone() } else { group }) {
+            "model" => "model"
+            "thought_level"|"reasoning_effort"|"reasoning-effort"|"effort" => "effort"
+            _ => continue
+        }
+        if !(if kind == "model" { c.model.is_empty() } else { c.effort.is_empty() }) { continue }
+        let current = string_field(opt,"currentValue")
+        let start = c.options.len()
+        for entry in elements(attr(opt,"options")) {
+            let nested = attr(entry,"options")
+            let rows: Vec<std.json.Value> = if nested.is_array() { elements(nested) } else { [entry.clone()] }
+            for row in rows {
+                let value = string_field(row,"value")
+                if !valid_key(value) { continue }
+                let title = provider_label(string_field(row,"name"))
+                let note = if nested.is_array() { string_field(entry,"name") } else { string_field(row,"description") }
+                c.options.push(.{kind:kind.clone(),value:value.clone(),title:if title.is_empty() { value.clone() } else { title },detail:provider_label(note),active:current == value})
+            }
+        }
+        if start < c.options.len() { if kind == "model" { c.model = id.clone() } else { c.effort = id.clone() } }
+    }
+    if c.model.is_empty() {
+        let current = string_field(c.legacy,"currentModelId")
+        for row in elements(attr(c.legacy,"availableModels")) {
+            let value = string_field(row,"modelId")
+            if !valid_key(value) { continue }
+            let label = provider_label(string_field(row,"name"))
+            c.options.push(.{kind:"model",value:value.clone(),title:if label.is_empty() { value.clone() } else { label },detail:"",active:value == current})
+        }
+    }
+}

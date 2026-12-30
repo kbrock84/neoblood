@@ -1,0 +1,138 @@
+namespace neoblood
+
+pub struct Acp {
+    id: u64
+    name: str
+    chat: bool
+    dir: str
+    context: bool
+    project: bool
+    auto: bool
+    sid: str = ""
+    seq: u64 = 0
+    turn: u64 = 0
+    embedded: bool = false
+    streaming: str = ""
+    last: u64 = 0
+    received: u64 = 0
+    calls: Vec<AcpCall> = []
+    follow: Option<Request> = .None
+    settings: AgentSettings = AgentSettings {}
+    early: Vec<std.json.Value> = []
+    scanned: u64 = 0
+    incoming: std.bytes.Bytes = std.bytes.Bytes.new()
+    controls: std.bytes.Bytes = std.bytes.Bytes.new()
+}
+
+pub fn acp_write(mut proc: std.sys.IoChild,body: str) needs {std.sys.Clock} fails {JobError} {
+    let wire = "{\"jsonrpc\":\"2.0\",$body}\n"
+    let raw: [u8] = wire
+    let sent = 0u64
+    let deadline = std.perf.now_ns()+10000000000
+    while sent < wire.len() {
+        if std.perf.now_ns() >= deadline { fail JobError {message:"Agent input timed out"} }
+        let n = proc.write_some(raw[sent..raw.len]) catch {
+            std.sys.IoError {kind,..} => {
+                if !(kind is .WouldBlock) { fail JobError {message:"Peer disconnected"} }
+                0u64
+            }
+        }
+        if n == 0 { std.sys.Clock.sleep(std.time.millis(1)) }
+        sent += n
+    }
+}
+
+pub fn wire_line(mut buf: std.bytes.Bytes,start: u64 = 0) -> str fails {JobError} {
+    for i in start..buf.len() {
+        if i >= 4194304 { fail JobError {message:"Frame exceeds 4 MiB"} }
+        if buf.view_of()[i] != 10 { continue }
+        let value = std.text.from_utf8_slice(buf.view_of()[0..i]) ?? fail JobError {message:"Invalid UTF-8"}
+        buf.consume(i+1)
+        return value
+    }
+    ""
+}
+
+pub fn next_control(mut c: Acp,wait: i32) -> Option<Request> needs {std.sys.Stdio,JobInput} fails {JobError} {
+    let raw = wire_line(mut c.controls)?
+    if raw.is_empty() {
+        if JobInput.ready(wait) == 0 { return .None }
+        if (std.sys.Stdio.read_in(mut c.controls) ?? 0) == 0 { fail JobError {message:"Cancelled"} }
+        raw = wire_line(mut c.controls)?
+        if raw.is_empty() { return .None }
+    }
+    let msg = std.json.decode<Request>(raw) ?? fail JobError {message:"Malformed follow-up"}
+    if msg.id != c.id { fail JobError {message:"Mismatched session"} }
+    if msg.op == ":autoapprove" { c.auto = msg.arg == "on" }
+    .Some(msg)
+}
+
+pub fn next_message(mut c: Acp,mut proc: std.sys.IoChild) -> std.json.Value fails {JobError} {
+    let line = wire_line(mut c.incoming,c.scanned)?
+    if line.is_empty() {
+        c.scanned = c.incoming.len()
+        let n = proc.read_stdout_within(mut c.incoming,25000000) catch {
+            std.sys.IoError {kind,..} => {
+                if kind is .TimedOut { return .Null }
+                fail JobError {message:"Peer disconnected"}
+            }
+        }
+        if n == 0 { fail JobError {message:"Peer disconnected"} }
+        line = wire_line(mut c.incoming,c.scanned)?
+        if line.is_empty() { return .Null }
+    }
+    c.scanned = 0
+    std.json.decode_value_bytes(line,64) ?? fail JobError {message:"Invalid ACP response"}
+}
+
+pub fn acp_flush(mut c: Acp,final: bool) needs {std.sys.Stdio} fails {JobError} {
+    if c.streaming.is_empty() { return }
+    let now = std.perf.now_ns()
+    if !final && now-c.last < 160000000 && c.streaming.len() < 32768 { return }
+    while !c.streaming.is_empty() {
+        let n = std.num.min(c.streaming.len(),32768u64)
+        while !c.streaming.is_char_boundary(n) { n -= 1 }
+        let commit = final || c.streaming.len() >= 32768
+        let lines = chat_markdown(c.streaming[0..n].clone())
+        let packet = std.json.encode(lines)
+        if packet.len() > 235000 { fail JobError {message:"Chat message exceeds display size"} }
+        post(c.id,if commit { "markdown" } else { "preview" },"",0,packet)
+        if !commit { break }
+        c.streaming = c.streaming[n..c.streaming.len()].clone()
+    }
+    c.last = now
+}
+
+pub fn answer_tool(mut c: Acp,mut proc: std.sys.IoChild,id: str,p: std.json.Value,prompting: bool)
+    needs {std.sys.Clock,std.sys.Stdio,JobInput} fails {JobError} {
+    let prefix = "\"id\":$id,\"result\":{\"outcome\":"
+    let cancelled = "$prefix{\"outcome\":\"cancelled\"}}"
+    if !prompting {
+        acp_write(mut proc,cancelled)?
+        post(c.id,"log","! Denied / no interactive turn")
+        return
+    }
+    let call = merge_call(mut c.calls,attr(p,"toolCall"),c.turn)
+    let label = if call.title.is_empty() { "Tool" } else { provider_label(call.title) }
+    let choice = permission_for(call,p,c.auto) catch {
+        JobError {message} => {
+            acp_write(mut proc,cancelled)?
+            post(c.id,"log","! Denied / $label / $message")
+            return
+        }
+    }
+    let allow = c.auto
+    if !allow {
+        post(c.id,"ask",choice.question)
+        loop {
+            let response = next_control(mut c,-1)? ?? continue
+            if response.op == ":cancel" { acp_write(mut proc,cancelled)?; fail JobError {message:"Cancelled"} }
+            if c.auto { post(c.id,"answered",""); allow = true; break }
+            if response.op == ":yes" || response.op == ":no" { allow = response.op == ":yes"; break }
+        }
+    }
+    let answer = if allow { choice.once.clone() } else { choice.deny.clone() }
+    if answer.is_empty() { acp_write(mut proc,cancelled)? }
+    else { acp_write(mut proc,"$prefix{\"outcome\":\"selected\",\"optionId\":${json_str(answer)}}}")? }
+    post(c.id,"log",if c.auto { "+ Auto-approved / $label" } else if allow { "+ Approved once / $label" } else { "/ Declined / $label" })
+}

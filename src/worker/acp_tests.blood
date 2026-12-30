@@ -1,0 +1,44 @@
+namespace neoblood
+
+test "ACP reads only one frame and keeps any following control" {
+    let bytes = std.bytes.Bytes.new()
+    bytes.push_str("{\"id\":1")
+    assert wire_line(mut bytes)? == ""
+    let seen = bytes.len()
+    bytes.push_str("}\n{\"id\":2}\n")
+    assert wire_line(mut bytes,seen)? == "{\"id\":1}"
+    assert wire_line(mut bytes)? == "{\"id\":2}"
+    assert bytes.is_empty()
+}
+
+test "ACP pending tool details stay within their turn and the permission is printable" {
+    let calls: Vec<AcpCall> = []
+    let update = std.json.decode_value_bytes("{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"abc\",\"kind\":\"execute\",\"title\":\"Build\",\"rawInput\":{\"command\":\"echo 🩸\"}}",16)?
+    let before = merge_call(mut calls,update,1)
+    assert before.title == "Build"
+    let params = std.json.decode_value_bytes("{\"toolCall\":{\"toolCallId\":\"abc\",\"rawInput\":null},\"options\":[{\"kind\":\"allow_once\",\"optionId\":\"once\"},{\"kind\":\"allow_always\",\"optionId\":\"always\"}]}",16)?
+    let call = merge_call(mut calls,attr(params,"toolCall"),1)
+    let decision = permission_for(call,params,false)?
+    assert decision.once == "once" && decision.deny == ""
+    assert decision.question.contains("echo \\ud83e\\ude78") && decision.question.contains("Build")
+    let late = merge_call(mut calls,attr(params,"toolCall"),2)
+    assert late.title.is_empty() && late.input.is_null()
+    assert (try permission_for(late,params,false)) is .Err(_)
+}
+
+test "ACP never approves an ambiguous choice or a permanent rule" {
+    let call = AcpCall {title:"Read"}
+    let duplicate = std.json.decode_value_bytes("{\"toolCall\":{\"title\":\"Read\"},\"options\":[{\"kind\":\"allow_once\",\"optionId\":\"x\"},{\"kind\":\"reject_once\",\"optionId\":\"x\"}]}",16)?
+    let permanent = std.json.decode_value_bytes("{\"toolCall\":{\"title\":\"Read\"},\"options\":[{\"kind\":\"allow_always\",\"optionId\":\"yes\"}]}",16)?
+    for automatic in [false,true] {
+        assert (try permission_for(call,duplicate,automatic)) is .Err(_)
+        assert (try permission_for(call,permanent,automatic)) is .Err(_)
+    }
+}
+
+test "native Markdown preserves alignment and language labels" {
+    let lines = chat_markdown("| Left | Count |\n| :-- | --: |\n| **one** | 1 |\n```go\npackage main\n```")
+    assert lines.len() == 4
+    assert lines[0].block == "table_head" && lines[1].parts[2].tone == "cell:right"
+    assert lines[1].parts[1].text == "one" && lines[3].block == "source:go"
+}
