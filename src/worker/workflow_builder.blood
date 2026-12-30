@@ -24,10 +24,16 @@ pub fn design_prompt(mut draft: WorkflowDraft,req: Request,text: str) -> str fai
         }
         let selected = for option in options { if every_step(option) == choice { break option.clone() } } else { "" }
         if selected.is_empty() { fail JobError {message:"Harness settings changed / choose :harnesses again"} }
-        if !draft.every.contains(selected) {
-            draft.every.push(selected.clone())
-            draft.required.push(selected.clone())
+        if !draft.every.contains(selected) { draft.every.push(selected.clone()) }
+    }
+    for rule in draft.every {
+        let agent = rule.split(" ")[1]
+        for other in draft.required {
+            if other.starts_with("Use $agent (") && other != rule {
+                fail JobError {message:"Conflicting $agent settings / edit your message to keep one choice"}
+            }
         }
+        if !draft.required.contains(rule) { draft.required.push(rule.clone()) }
     }
     let prompt = "$DESIGN_SPEC\nInstalled workflow harnesses and catalog models:\n${std.json.encode(draft.available)}"
     if !req.builder.history.is_empty() { prompt.push("\nRecent conversation (context):\n${std.json.encode(req.builder.history)}") }

@@ -5,7 +5,7 @@ pub struct HarnessModel { id: str, efforts: Vec<str> }
 @derive(std.Json)
 pub struct Harness { agent: str, installed: bool, models: Vec<HarnessModel> }
 @derive(std.Json)
-struct HarnessList { harnesses: Vec<Harness> }
+pub struct HarnessList { harnesses: Vec<Harness>, codexOverride: bool = false }
 
 priv fn catalog_token(value: str,model: bool) -> bool {
     if value.is_empty() { return false }
@@ -17,7 +17,7 @@ priv fn catalog_token(value: str,model: bool) -> bool {
     true
 }
 
-pub fn harnesses(job: Job,sync_codex: bool = false) -> Vec<Harness> needs {std.sys.Host,JobInput} fails {JobError} {
+pub fn harnesses(job: Job,sync_codex: bool = false) -> HarnessList needs {std.sys.Host,JobInput} fails {JobError} {
     let argv = workflow_tool(job,if sync_codex { ["harnesses","--sync-codex","--json"] } else { ["harnesses","--json"] })?
     let raw = tool(argv,".","",30) catch {
         JobError {message} => {
@@ -45,7 +45,7 @@ pub fn harnesses(job: Job,sync_codex: bool = false) -> Vec<Harness> needs {std.s
         }
         available.push(h.clone())
     }
-    available
+    HarnessList {harnesses:move available,codexOverride:list.codexOverride}
 }
 
 pub fn harness_choice(agent: str,options: Vec<str>) -> str {

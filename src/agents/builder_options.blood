@@ -35,11 +35,14 @@ pub fn builder_choices(mut p: Picker,r: Reply) {
         return
     }
     if p.mode == "WORKFLOW HARNESSES" {
-        if r.tag == "harness" { p.rows.push(.{title:r.text.clone(),path:r.text.clone()}) }
+        if r.tag == "harness" {
+            if p.rows.is_empty() { p.hint = "^R sync Codex  ^A all  Enter one" }
+            p.rows.push(.{title:r.text.clone(),path:r.text.clone()})
+        }
+        if r.tag == "override" { p.hint = "${r.text}   Enter one   ^A all" }
         if r.tag == "done" {
             p.request = 0
-            p.hint = if p.rows.is_empty() { "No agent CLIs on PATH / use local commands" }
-                else { "Enter one step   ^A every matching step   ^R sync Codex" }
+            if p.rows.is_empty() { p.hint = "No agent CLIs on PATH / use local commands" }
             filter_picker(mut p)
         }
         return

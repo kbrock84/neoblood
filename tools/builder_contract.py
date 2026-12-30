@@ -81,6 +81,15 @@ rows, calls, prompt = exercise(":builder", "peer " + requirement, builder=dict(c
                                harnesses=harnesses, reply=row(1))
 assert "settings changed" in rows[-1]["text"] and not prompt and len(calls) == 1
 
+for other in (requirement.replace("high", "low"), "Use gpt (CLI defaults)."):
+    rows, calls, prompt = exercise(":builder", "peer " + requirement + " " + other,
+                                   builder=dict(choices=[requirement, other]), harnesses=catalog, reply=row(1))
+    assert "Conflicting gpt settings" in rows[-1]["text"] and not prompt and len(calls) == 1
+one = "Use gpt (model gpt-6-luna, effort high)."
+for choices in ([one, requirement], [requirement, one], [requirement, requirement]):
+    rows, calls, _ = exercise(":builder", "peer " + " ".join(choices), builder=dict(choices=choices),
+                              harnesses=catalog, reply=row(1, tool="gpt", **luna))
+    assert rows[-2]["tag"] == "draft" and calls[1][-2:] == ["--plan", "--verify"]
 rows, prompt = design(row(1), model="selected")
 assert "did not confirm model" in rows[-1]["text"] and not prompt
 rows, calls, _ = exercise(":run-draft", source='run("Safe", "echo hello")', reject=True)
