@@ -52,6 +52,10 @@ pub fn stage_reference(mut d: Desk,move item: Attachment) {
 }
 
 pub fn context_picker(mut ws: Workspace,mut e: Editor,cmd: str) needs { Adapter } {
+    if ws.desk.selected < ws.desk.tasks.len() && builder_chat(ws.desk.tasks[ws.desk.selected]) {
+        e.note = "Workflow builder accepts paths only / Ctrl-L then @"
+        return
+    }
     if cmd != ":attachments" && raster(e.file.media.format) {
         e.note = "Images cannot be attached as text"
         return

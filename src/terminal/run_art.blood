@@ -197,14 +197,27 @@ priv fn paint_graph(mut c: render.blood.Canvas,mut art: RunArt,steps: Vec<Branch
     }
 }
 
-// Each run has an immutable plan. Log lines and arming a permission can
-// change the grid without changing the image.
+// A running plan is immutable, but browsing a checked revision in the
+// same builder can change every label without moving the cursor.
 priv fn graph_stamp(d: Desk) -> str {
     if d.tasks.is_empty() { return "preview" }
     let t = d.tasks[d.selected]
-    let key = "${t.id}:${t.cursor}:${t.state}:${t.builder.repair}"
+    let key = "${plan_id(t)}:${t.cursor}:${t.state}:${t.builder.repair}"
     for b in t.branches { key.push("/${b.state}:${b.elapsed}") }
     key
+}
+
+test "same-sized builder revisions invalidate the graph image" {
+    let d = Desk {}
+    d.tasks.push(.{id:3,owner:1,rev:0,title:":builder",path:"",done:true,state:"done",graph:"second",
+        branches:[Branch {index:0,stage:0,name:"Second",tool:"local"}]})
+    d.tasks[0].builder.past.push(.{id:2,graph:"first",cursor:0,
+        branches:[Branch {index:0,stage:0,name:"First",tool:"local"}]})
+    let current = graph_stamp(d)
+    assert browse_plan(mut d.tasks[0],true)
+    assert d.tasks[0].branches[0].name == "First" && graph_stamp(d) != current
+    assert browse_plan(mut d.tasks[0],false)
+    assert d.tasks[0].branches[0].name == "Second" && graph_stamp(d) == current
 }
 
 // Once the five stages and four lanes reach maximum spacing, extra

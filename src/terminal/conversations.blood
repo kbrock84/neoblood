@@ -102,6 +102,7 @@ pub fn draw_history(mut g: terminal.Grid,p: Picker) {
     if total == 0 || !p.hint.is_empty() {
         label(mut g,x+2,footer+1,w-3,if p.hint.is_empty() { "No matches / Ctrl-U clear" } else { p.hint },GOLD,PANEL)
     }
-    label(mut g,x+2,footer+2,w-3,if wide { "Enter preview    Ctrl-G here/all    Ctrl-R refresh    Esc back" }
-        else { "Enter preview  ^G scope  Esc" },ROSE,PANEL)
+    let action = if p.index < total && p.rows[p.matches[p.index]].index != 0 { "open" } else { "preview" }
+    label(mut g,x+2,footer+2,w-3,if wide { "Enter $action    Ctrl-G here/all    Ctrl-R refresh    Esc back" }
+        else { "Enter $action  ^G scope  Esc" },ROSE,PANEL)
 }

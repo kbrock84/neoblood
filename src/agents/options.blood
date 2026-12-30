@@ -46,6 +46,7 @@ pub fn pick_control(mut ws: Workspace,cmd: str) needs { Adapter } {
         if ws.picker.mode == "ACP PROVIDERS" { ws.picker.after = cmd.clone(); return }
     }
     let i = ws.desk.selected
+    if builder_chat(ws.desk.tasks[i]) { builder_options(mut ws,cmd); return }
     reopen_chat(mut ws.desk)
     if ws.desk.tasks[i].done { ws.desk.feedback = "Session closed"; return }
     if ws.desk.tasks[i].state == "draft" && !connect_chat(mut ws.desk) { return }

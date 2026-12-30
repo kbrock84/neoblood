@@ -19,7 +19,8 @@ In any ACP chat, press **Esc** then **Space wf**. The composer shows **WORKFLOW*
 **Space wb** starts a builder chat. Write a multiline request in Insert mode. Press **Esc** then **Enter** to send. The editor keeps your conversation, draft and graph together as you switch.
 
 - **Space aj** opens the same chat picker from the editor, the graph or either chat pane in Normal mode. Type `builder`, the designer name or words from the first prompt. You can also use `:chats builder`.
-- **Space ag** searches chats in open workspaces. **Space ah** includes saved builder conversations for this workspace alongside provider history. Opening a builder sends nothing.
+- **Space ag** searches chats in open workspaces. **Space ah** finds saved builders alongside provider history. Open a local builder directly, or preview a transcript from another workspace. Opening a builder sends nothing.
+- To free a workspace slot, open a finished builder and use `:delete-chat!` in its chat in Normal mode. This removes that builder, its unsent text and local history. Saved `.braki` files stay on disk.
 - On the graph, **n** cycles workspace entries. **p** and **P** step backward and forward through up to eight earlier checked plans in this conversation. A follow-up revises the displayed plan. Your transcript stays in order.
 - With workspace history enabled, the editor saves the transcript, recent successful exchanges and checked source as local context. After restarting, ask the designer to rebuild the plan before running it. Save a runnable file with **e** then `:w`. Unsent input stays in memory.
 

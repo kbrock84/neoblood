@@ -302,6 +302,31 @@ pub fn chat_control(mut d: Desk,cmd: str,from_chat: bool) -> bool {
     true
 }
 
+// Prefer a disposable result over a conversation. A completed designer
+// turn still owns the whole builder history, including its checked plans.
+priv fn disposable_task(d: Desk,keep_selected: bool) -> Option<u64> {
+    let fallback: Option<u64> = .None
+    for i in 0..d.tasks.len() {
+        let t = d.tasks[i]
+        if !t.done || !t.edits.is_empty() || has_draft(t) || (keep_selected && i == d.selected) { continue }
+        if !is_chat_session(t) { return .Some(i) }
+        if builder_chat(t) && !t.feed.lines.is_empty() { continue }
+        if fallback is .None { fallback = .Some(i) }
+    }
+    fallback
+}
+
+test "a full task list retains builder conversations before disposable results" {
+    let d = Desk {}
+    d.tasks.push(.{id:1,owner:1,rev:0,title:":builder",path:"",done:true,state:"done"})
+    feed_log(mut d.tasks[0].feed,"+ Plan checked")
+    assert disposable_task(d,false) is .None
+    for i in 1..24u64 {
+        d.tasks.push(.{id:i+1,owner:1,rev:0,title:":extension",path:"",done:true,state:"done"})
+    }
+    assert (disposable_task(d,false) ?? 0) == 1
+}
+
 pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str,workflow: str = "",context: Invocation = Invocation {}) needs { Adapter } {
     let provider = if op == ":acp" || op == ":chat" { arg.split(" ")[0].clone() }
         else if op == ":opencode" { "opencode" } else { "" }
@@ -314,10 +339,16 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str,workflow: str = "",cont
     let previous = if op == ":extension" && d.show && d.selected < d.tasks.len() { d.tasks[d.selected].id } else { 0u64 }
     if backlog(d) > 1048576 || running(d) >= 8 { e.note = "Task queue full"; return }
     if d.tasks.len() >= 24 {
-        let drop = 0u64
-        while drop < d.tasks.len() && (!d.tasks[drop].done || !d.tasks[drop].edits.is_empty() ||
-            has_draft(d.tasks[drop]) || (op == ":run-draft" && drop == d.selected)) { drop += 1 }
-        if drop == d.tasks.len() { e.note = "Review or cancel old tasks first"; return }
+        let drop = disposable_task(d,op == ":run-draft") ?? {
+            e.note = "Review or cancel old tasks first"
+            for t in d.tasks {
+                if builder_chat(t) && t.done {
+                    e.note = "Workspace full / Space aj, open an old builder, Esc then :delete-chat"
+                    break
+                }
+            }
+            return
+        }
         let _ = d.tasks.remove(drop) ?? return
         if d.selected > drop || d.selected >= d.tasks.len() { d.selected -= 1 }
     }
@@ -522,14 +553,14 @@ pub fn request_hover(mut d: Desk,mut p: Picker,e: Editor) needs { Adapter } {
     enqueue(mut d,.{id:p.request,op:":hover",arg:"",path,source:e.doc.to_str(),rev:e.doc.rev(),at:cursor_at(e)})
 }
 
-pub fn request_history(mut d: Desk,mut p: Picker,preview: bool) needs { Adapter } {
+pub fn request_history(mut d: Desk,mut p: Picker,preview: bool,opened: str = "") needs { Adapter } {
     if backlog(d) > 1048576 || !connect_worker(mut d) { p.hint = "History unavailable / check workspace"; return }
     p.request = d.next
     d.next += 1
     p.hint = if preview { "Reading messages..." } else { "Looking for conversations..." }
     let op = if preview { ":transcript" } else { ":history" }
     let arg = if preview { p.rows[p.matches[p.index]].command.clone() } else { p.after.clone() }
-    enqueue(mut d,.{id:p.request,op,arg,path:"",source:"",rev:0,at:0})
+    enqueue(mut d,.{id:p.request,op,arg,path:opened.clone(),source:"",rev:0,at:0})
 }
 
 pub fn request_removal(mut d: Desk,mut p: Picker,arg: str) needs { Adapter } {

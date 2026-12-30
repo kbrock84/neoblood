@@ -273,6 +273,19 @@ priv fn builder_input(mut ws: Workspace,mut e: Editor,k: u32) needs { Adapter, s
         }
         let cmd = std.mem.take(mut ws.desk.tasks[i].draft.command)
         if substitute(mut ws.desk.tasks[i].draft,cmd) { e.note = ws.desk.tasks[i].draft.note.clone(); return }
+        if cmd == ":delete-chat" || cmd == ":delete-chat!" {
+            if !ws.desk.tasks[i].done { e.note = "Wait for this turn or cancel it first"; return }
+            if cmd == ":delete-chat" { e.note = ":delete-chat! removes this builder, draft and local history"; return }
+            let _ = ws.desk.tasks.remove(i) ?? return
+            ws.desk.selected = i-std.num.min(i,1u64)
+            ws.desk.show = false
+            ws.desk.full = false
+            ws.desk.feedback.clear()
+            save_history(mut ws)
+            e.note = if ws.desk.feedback.is_empty() { "Removed workflow builder chat" }
+                else { "Removed from memory only / ${ws.desk.feedback}" }
+            return
+        }
         if cmd == ":q" || cmd == ":q!" {
             if cmd == ":q" && has_draft(ws.desk.tasks[i]) {
                 e.note = "Unsent builder prompt / :q! discard"

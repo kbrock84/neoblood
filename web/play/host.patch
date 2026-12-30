@@ -7,14 +7,21 @@
 +    ffi: .Some { value: Ffi { symbols: ["nb_*"], common: Link { ld_flags: ["--allow-undefined"] } } }
 --- a/src/agents/builder.blood
 +++ b/src/agents/builder.blood
-@@ -114,5 +114,5 @@
+@@ -127,5 +127,5 @@
          if !t.graph.is_empty() {
              let steps = if t.branches.len() == 1 { "1 step" } else { "${t.branches.len()} steps" }
 -            feed_log(mut t.feed,"+ Plan checked / $steps")
 +            feed_log(mut t.feed,"+ Sample plan / $steps")
          }
          return
-@@ -301,5 +301,5 @@
+@@ -282,5 +282,5 @@
+             ws.desk.full = false
+             ws.desk.feedback.clear()
+-            save_history(mut ws)
++            // Browser conversations only exist in memory.
+             e.note = if ws.desk.feedback.is_empty() { "Removed workflow builder chat" }
+                 else { "Removed from memory only / ${ws.desk.feedback}" }
+@@ -344,5 +344,5 @@
 
  priv fn workflow_exists(path: str) -> bool needs { std.sys.Fs } {
 -    let _ = std.sys.Fs.lstat(path) ?? return false

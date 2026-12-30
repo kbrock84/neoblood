@@ -29,7 +29,7 @@ pub fn list_history(mut ws: Workspace,here: bool,back: bool) needs { Adapter } {
             date:"",session:"",identity:"",assigned:false})
     }
     filter_picker(mut ws.picker)
-    request_history(mut ws.desk,mut ws.picker,false)
+    request_history(mut ws.desk,mut ws.picker,false,ws.tree.history)
 }
 
 pub fn history_reply(mut p: Picker,r: Reply) {
@@ -109,12 +109,12 @@ pub fn history_key(mut hub: Hub,mut ws: Workspace,mut e: Editor,k: u32)
         } else if k == 7 || k == 18 {
             let here = ws.picker.after == "here"
             list_history(mut ws,if k == 7 { !here } else { here },back)
-        } else if ws.picker.request == 0 || ws.picker.rows.is_empty() {
-            if picker_key(mut ws.picker,k) && ws.picker.request == 0 {
-                let local = ws.picker.rows[ws.picker.matches[ws.picker.index]].index
-                if local != 0 { switch_chat(mut ws,local) }
-                else { request_history(mut ws.desk,mut ws.picker,true) }
-            }
+        } else if picker_key(mut ws.picker,k) {
+            let local = ws.picker.rows[ws.picker.matches[ws.picker.index]].index
+            if local != 0 {
+                cancel_search(mut ws.desk,ws.picker.request)
+                switch_chat(mut ws,local)
+            } else if ws.picker.request == 0 { request_history(mut ws.desk,mut ws.picker,true) }
         }
         return
     }

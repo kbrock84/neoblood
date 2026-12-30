@@ -27,6 +27,7 @@ pub struct ChatFile {
 }
 
 pub struct SavedChat {
+    builder: bool = false
     folder: str = ""
     title: str = ""
     provider: str = ""
@@ -163,14 +164,14 @@ priv fn remember(mut hits: Vec<ChatHit>,loc: ChatLocation,file: ChatFile,item: S
     let short = clean_text(item.title,140)
     let title = std.text.join(std.text.split_whitespace(short)," ")
     if title.is_empty() { title = "${loc.source} conversation" }
-    let entry = HistoryEntry {source:loc.source.clone(),provider,title,folder,date:"",assigned:item.assigned,
+    let entry = HistoryEntry {source:if item.builder { "Builder" } else { loc.source.clone() },provider,title,folder,date:"",assigned:item.assigned,
         session:if identity.is_empty() { "" } else { item.session.clone() },identity}
     let ticket = file.ticket.clone()
     ticket.key = item.key.clone()
     hits.push(.{stamp:if item.stamp != 0 {item.stamp} else {file.stamp},ticket,entry})
 }
 
-priv fn discover_chats(job: Job,locations: Vec<ChatLocation>,here: str) needs {std.sys.Host,JobInput} fails {JobError} {
+priv fn discover_chats(job: Job,locations: Vec<ChatLocation>,here: str,opened: str) needs {std.sys.Host,JobInput} fails {JobError} {
     let available: Vec<str> = []
     for client in clients(job)? { available.push(client.name.clone()) }
     let hits: Vec<ChatHit> = []
@@ -184,7 +185,11 @@ priv fn discover_chats(job: Job,locations: Vec<ChatLocation>,here: str) needs {s
         for file in files {
             if JobInput.ready(0) != 0 { fail JobError {message:"Cancelled"} }
             let items = if loc.desktop { cursor_listing(loc.root,file.path)? } else { describe_chats(loc,file,titles) }
-            for item in items { remember(mut hits,loc,file,item,here,available) }
+            for item in items {
+                // The editor lists the current archive's builders from live sessions.
+                if item.builder && file.path == opened { continue }
+                remember(mut hits,loc,file,item,here,available)
+            }
         }
     }
     hits.sort_by(|a,b| { if a.stamp > b.stamp { .Less } else if a.stamp < b.stamp { .Greater } else { .Equal } })
@@ -223,5 +228,5 @@ pub fn run_history(job: Job,req: Request) needs {std.sys.Host,JobInput} fails {J
         return
     }
     let here = if req.arg == "here" { std.sys.Fs.resolve(".") ?? fail JobError {message:"Missing workspace"} } else { "" }
-    discover_chats(job,locations,here)?
+    discover_chats(job,locations,here,req.path)?
 }

@@ -575,15 +575,50 @@ def sessions(root):
         expect("CLOSED")
     finally:
         tm("kill-server")
+    archive, = (home / ".local/share/neoblood/sessions").glob("*.json")
     tm("new-session", "-d", "-x", "140", "-y", "36", command)
     try:
         expect("private buffer")
         send("Space", "ah")
         expect("HISTORY", "inspect changes", "Enter to open workflow builder")
-        send("builder", "Enter")
+        send("builder")
+        frame = expect("> builder", "Enter to open workflow builder")
+        assert frame.count("inspect changes") == 1, frame
+        send("Enter")
         expect("Saved chat", "Continue workflow", "rework", absent="Plan ready")
         submit("rework")
         expect("Turn 3", "Plan ready", "Record result")
+        send("b")
+        choose()
+        send("another workflow", "C-h", "n")
+        expect("Turn 3", "Plan ready", "Record result")
+        send("n")
+        expect("another workflow", "i CHAT", absent="Record result")
+    finally:
+        tm("kill-server")
+    # Even a full set of archived conversations must have a way to make room.
+    data = json.loads(archive.read_text())
+    data["chats"] = [data["chats"][0]] * 24
+    archive.write_text(json.dumps(data))
+    tm("new-session", "-d", "-x", "140", "-y", "36", command)
+    try:
+        expect("private buffer")
+        send("Space", "wb")
+        expect("ACP PROVIDERS", "streamer")
+        send("streamer", "Enter")
+        expect("Workspace full", ":delete-chat")
+        send("C-l")
+        expect("Saved chat", "INSERT")
+        send("Escape")
+        expect("NORMAL")
+        send(":delete-chat", "Enter")
+        expect(":delete-chat! removes", "Saved chat")
+        send(":delete-chat!", "Enter")
+        expect("Removed workflow builder chat", "private buffer")
+        assert len(json.loads(archive.read_text())["chats"]) == 23
+        send("Space", "wb")
+        choose()
+        expect("Describe a workflow", "INSERT")
     finally:
         tm("kill-server")
 
