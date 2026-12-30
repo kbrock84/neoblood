@@ -82,6 +82,7 @@ endif
 	$(PYTHON) tools/workspace.py
 	$(PYTHON) tools/hunt.py
 	$(PYTHON) tools/extensions.py
+	$(PYTHON) tools/native_library.py
 	$(PYTHON) tools/test_worktrees.py
 	$(PYTHON) tools/test_library.py
 	$(PYTHON) tools/test_update.py

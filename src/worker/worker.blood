@@ -1,0 +1,68 @@
+namespace neoblood
+
+pub shareable extern service JobInput {
+    fn ready(timeout: i32) -> i32 = "nb_job_ready";
+}
+
+pub struct JobError { message: str }
+
+pub struct Job {
+    id: u64
+    root: str
+    home: str
+    path: str
+    data: str
+}
+
+pub fn post(id: u64,tag: str,text: str,at: u64 = 0,before: str = "",after: str = "") needs {std.sys.Stdio} {
+    let line = std.json.encode(Reply { id,tag:tag.clone(),text:text.clone(),at,before:before.clone(),after:after.clone() })
+    std.sys.Stdio.write_out_no_sigpipe("$line\n") ?? ()
+}
+
+pub fn read_request(ms: i32) -> Request needs {std.sys.Stdio,JobInput} fails {JobError} {
+    let bytes = std.bytes.Bytes.new()
+    loop {
+        if JobInput.ready(ms) <= 0 { fail JobError {message:"Timed out"} }
+        let n = std.sys.Stdio.read_in(mut bytes) ?? 0
+        if n == 0 || bytes.len() > 4194304 { fail JobError {message:"Worker disconnected"} }
+        if bytes.view_of()[bytes.len()-1] == 10 { break }
+    }
+    let raw = bytes.to_str() ?? fail JobError {message:"Invalid request"}
+    std.json.decode<Request>(raw) ?? fail JobError {message:"Invalid request"}
+}
+
+pub fn confirm(job: Job,msg: str) -> bool needs {std.sys.Stdio,JobInput} fails {JobError} {
+    post(job.id,"ask",msg)
+    let reply = read_request(90000)?
+    if reply.id != job.id || reply.op == ":cancel" { fail JobError {message:"Cancelled"} }
+    reply.op == ":yes"
+}
+
+pub fn private_dir(parent: str,prefix: str) -> str needs {std.sys.Fs} fails {JobError} {
+    let (_,seed) = std.sys.Fs.temp_seed(prefix)
+    let path = "$parent/$prefix-$seed"
+    std.sys.Fs.create_dir_mode(path,448) ?? fail JobError {message:"Could not create private directory"}
+    path
+}
+
+pub fn worker_main() -> u8 needs { std.sys.Host, std.tasks.Tasks, JobInput } {
+    let req = read_request(30000) ?? return 1
+    let root = std.path.parent(std.sys.Process.self_path() ?? return 1) ?? return 1
+    let home = std.sys.Env.var("HOME") ?? ""
+    if !home.starts_with("/") { post(req.id,"error","! Set HOME to an absolute path"); return 1 }
+    let job = Job { id:req.id,root,path:std.sys.Env.var("PATH") ?? "",home:home.clone(),data:"$home/.local/share/neoblood" }
+    run_job(job,req) catch {
+        JobError {message} => {
+            if message == "Cancelled" { post(req.id,"cancelled",message) }
+            else { post(req.id,"error","! $message") }
+            return 1
+        }
+    }
+    post(req.id,"done","+ Finished")
+    0
+}
+
+priv fn run_job(job: Job,req: Request) needs { std.sys.Host,std.tasks.Tasks,JobInput } fails {JobError} {
+    if req.op == ":extension" { run_extension(job,req)?; return }
+    run_library(job,req)?
+}

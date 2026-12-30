@@ -37,7 +37,7 @@ priv fn desk_body(g: terminal.Grid,d: Desk,pixels: bool) -> DeskBody {
             body.question = wrap(task.ask,width,g.width_method)
         }
         if body.question.is_empty() || body.question.len() > body.height {
-            body.question = [if agent { ":permission review / :no deny" } else { "Expand to answer / :no deny" }]
+            body.question = [if agent || install_question(task) { ":permission review / :no deny" } else { "Expand to answer / :no deny" }]
         }
         body.height -= body.question.len()
     }

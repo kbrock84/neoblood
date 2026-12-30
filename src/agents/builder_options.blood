@@ -6,7 +6,7 @@ pub fn builder_options(mut ws: Workspace,cmd: str) needs { Adapter } {
     let mode = if cmd == ":model" { "BUILDER MODELS" }
         else if cmd == ":effort" { "BUILDER EFFORT" } else { "WORKFLOW HARNESSES" }
     ws.picker = Picker {mode,after:":builder-options",hint:"Checking ACP settings / Esc cancel"}
-    if ws.desk.pending.len() > 1048576 || running(ws.desk) >= 8 || !connect_worker(mut ws.desk) {
+    if backlog(ws.desk) > 1048576 || running(ws.desk) >= 8 || !connect_worker(mut ws.desk) {
         ws.picker.hint = "Cannot check settings / check adapters or task queue"
         return
     }

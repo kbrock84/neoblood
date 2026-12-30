@@ -13,6 +13,22 @@ pub fn library_reply(mut p: Picker,r: Reply) {
     }
 }
 
+// Marks live on catalog rows so filtering or moving the cursor never retargets them.
+pub fn marked_packages(p: Picker) -> Vec<str> {
+    let names: Vec<str> = []
+    for row in p.rows { if row.marked { names.push(row.key.clone()) } }
+    names
+}
+
+pub fn library_enter(mut ws: Workspace,mut e: Editor) needs { Adapter } {
+    let names = marked_packages(ws.picker)
+    if names.is_empty() { library_actions(mut ws.picker); return }
+    let id = ws.desk.next
+    launch(mut ws.desk,mut e,":install",std.text.join(names," "))
+    if ws.desk.next == id { ws.picker.hint = e.note.clone(); return }
+    ws.picker = Picker {mode:"PERMISSION",session:id,hint:":install"}
+}
+
 pub fn library_actions(mut p: Picker) {
     let item = p.rows[p.matches[p.index]]
     let name = item.key.clone()
@@ -44,6 +60,19 @@ test "library routes installed commands by package name, not title" {
     library_actions(mut p)
     assert p.rows[0].command == ":extension stats"
     assert p.rows[2].command == ":uninstall stats"
+}
+
+test "library marks survive filters and empty results, clear on close" {
+    let p = Picker {mode:"LIBRARY",rows:[Choice {key:"go",title:"Go"},Choice {key:"yaml",title:"YAML"}]}
+    filter_picker(mut p)
+    assert !picker_key(mut p,' ') && p.index == 1
+    assert !picker_key(mut p,'y')
+    assert !picker_key(mut p,9)
+    assert !picker_key(mut p,'z') && p.matches.is_empty()
+    assert picker_key(mut p,ENTER) && std.text.join(marked_packages(p)," ") == "go yaml"
+    assert !picker_key(mut p,21)
+    assert !picker_key(mut p,' ') && std.text.join(marked_packages(p)," ") == "yaml"
+    assert !picker_key(mut p,ESC) && marked_packages(p).is_empty()
 }
 
 // Refresh only managed commands. Keep session bindings and user overrides.

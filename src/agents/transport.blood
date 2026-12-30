@@ -1,0 +1,85 @@
+namespace neoblood
+
+// ID zero is the shared connection for adapters still awaiting migration.
+pub struct Wire {
+    id: u64
+    outgoing: std.bytes.Bytes = std.bytes.Bytes.new()
+    incoming: std.bytes.Bytes = std.bytes.Bytes.new()
+}
+
+pub fn backlog(d: Desk) -> u64 {
+    let size = 0u64
+    for w in d.pending { size += w.outgoing.len() }
+    size
+}
+
+priv fn native_op(req: Request) -> bool {
+    req.op == ":library" || req.op == ":install" || req.op == ":uninstall" ||
+        (req.op == ":update" && req.arg != "editor" && req.arg != "all") || req.op == ":extension"
+}
+
+pub fn enqueue(mut d: Desk,req: Request) {
+    let id = if native_op(req) { req.id } else { 0u64 }
+    // Approvals, cancellation and follow-ups belong to the originating job.
+    for wire in d.pending { if wire.id == req.id { id = req.id; break } }
+    let i = 0u64
+    while i < d.pending.len() && d.pending[i].id != id { i += 1 }
+    if i == d.pending.len() { d.pending.push(.{id}) }
+    d.pending[i].outgoing.push_str(std.json.encode(req))
+    d.pending[i].outgoing.push_byte(10)
+}
+
+// A failed shared connection must leave in-flight native jobs alone.
+priv fn shared_closed(mut d: Desk,mut picker: Picker) {
+    let ids: Vec<u64> = [d.pull.request,d.diff.request,picker.request]
+    for t in d.tasks { if !t.done && t.state != "draft" { ids.push(t.id) } }
+    for id in ids {
+        if id == 0 { continue }
+        let native = false
+        for w in d.pending { if w.id == id { native = true; break } }
+        if !native { deliver_reply(mut d,mut picker,.{id,tag:"error",at:0,before:"",after:"",text:"! Adapter disconnected"}) }
+    }
+}
+
+pub fn poll_desk(mut d: Desk,mut picker: Picker) -> bool needs { Adapter } {
+    if !d.alive { return false }
+    let dirty = false
+    let i = 0u64
+    while i < d.pending.len() {
+        let id = d.pending[i].id
+        let failed = false
+        if !d.pending[i].outgoing.is_empty() {
+            let n = Adapter.send(id,d.pending[i].outgoing.view_of())
+            if n < 0 { failed = true }
+            else { d.pending[i].outgoing.consume(n.to_u64()) }
+        }
+        let n = if failed { -1i32 } else { Adapter.receive(id,mut d.buffer.items.slice_mut(0,65536)) }
+        if n == 0 { i += 1; continue }
+        dirty = true
+        let done = false
+        if n > 0 {
+            let start = 0u64
+            for j in 0..n.to_u64() {
+                if d.buffer[j] != 10 { continue }
+                d.pending[i].incoming.push_bytes(d.buffer.view_of()[start..j])
+                let raw = d.pending[i].incoming.to_str() ?? ""
+                d.pending[i].incoming.clear()
+                start = j+1
+                let r = std.json.decode<Reply>(raw) ?? { failed = true; break }
+                if id != 0 && r.id != id { failed = true; break }
+                done = id != 0 && (r.tag == "done" || r.tag == "error" || r.tag == "cancelled")
+                deliver_reply(mut d,mut picker,r)
+                if done { break }
+            }
+            d.pending[i].incoming.push_bytes(d.buffer.view_of()[start..n.to_u64()])
+            if d.pending[i].incoming.len() > 524288 { failed = true }
+        } else { failed = true }
+        if failed && id == 0 { shared_closed(mut d,mut picker) }
+        if failed || done {
+            Adapter.finish(id)
+            let _ = d.pending.remove(i) ?? return true
+            if failed && id != 0 { deliver_reply(mut d,mut picker,.{id,tag:"error",at:0,before:"",after:"",text:"! Worker disconnected"}) }
+        } else { i += 1 }
+    }
+    dirty
+}
