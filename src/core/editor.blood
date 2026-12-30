@@ -4,8 +4,10 @@ namespace neoblood
 // without copying the yanked text or sharing cursor and undo state.
 pub struct Registers {
     text: str = ""
+    linewise: bool = false
     named: u32 = 0
     saved: str = ""
+    saved_linewise: bool = false
 }
 
 pub struct Editor {
@@ -181,7 +183,8 @@ pub fn press(mut e: Editor, c: u32) -> bool {
     e.modal.top = scroll_row(e.modal.top,e.row,e.modal.height)
     let current = e.doc.to_str().split("\n")[e.row]
     let last = if current.is_empty() { 0u64 } else { std.text.prev_grapheme(current, current.len()) }
-    if e.insert { return true }
+    // Visual $ includes the line break. Normal mode stops on the last glyph.
+    if e.insert || (e.modal.visual && !e.modal.linewise && c == '$') { return true }
     e.byte = ui.doc.boundary(current, std.num.min(e.byte, last), .Before)
     true
 }

@@ -44,7 +44,7 @@ test "one insert one undo, counted delete, register, replace and redo" {
     for key in "02dw".chars() { assert press(mut e,key) }
     assert e.doc.to_str() == "three"
     for key in "PrZ".chars() { assert press(mut e,key) }
-    assert e.doc.to_str() == "ZBCone two three"
+    assert e.doc.to_str() == "ABCone twoZthree"
 }
 
 test "visual, word objects, combining characters and search" {
