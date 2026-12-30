@@ -32,7 +32,7 @@ def server():
         diagnosticProvider={}, hoverProvider=True, definitionProvider=True, foldingRangeProvider=True)))
     assert receive()["method"] == "initialized"
     doc = receive()["params"]["textDocument"]
-    assert doc["text"] == "x\nü🩸y"
+    assert doc["text"] == "x\nü🩸y" + "🩸" * 30000
     assert doc["uri"] == Path("a #ü." + sys.argv[1]).resolve().as_uri()
     query = receive()
     send(id="roots", method="workspace/workspaceFolders", params={})
@@ -70,7 +70,7 @@ async def test(home):
             (":lsp", "go", ["! L10   new", "1 diagnostic"]),
             (":definition", "yml", ["L10   " + Path("a #ü.yml").resolve().as_uri()]),
             (":folds", "yml", ["L1 .. 6"])]:
-        replies = await request("a #ü." + ext, "x\nü🩸y", op, home, at=8)
+        replies = await request("a #ü." + ext, "x\nü🩸y" + "🩸" * 30000, op, home, at=8)
         assert replies[1:] == expected, replies
 
 

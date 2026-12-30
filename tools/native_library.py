@@ -10,15 +10,15 @@ repo = Path(__file__).resolve().parents[1]
 signal.alarm(60)
 
 
-def packet(op, arg=""):
-    return json.dumps(dict(id=7, op=op, arg=arg, at=0, rev=1, source="one two", path="")) + "\n"
+def packet(op, arg="", source="one two"):
+    return json.dumps(dict(id=7, op=op, arg=arg, at=0, rev=1, source=source, path=""), ensure_ascii=False) + "\n"
 
 
-def run(op, arg="", answer=":yes", before=None):
+def run(op, arg="", answer=":yes", before=None, source="one two"):
     env = dict(os.environ, HOME=str(home), PATH=f"{tools}:/usr/bin:/bin", NEOBLOOD_PYTHON="/missing")
     with subprocess.Popen([repo / "neoblood", "--adapter-job"], env=env, cwd=home,
                           stdin=-1, stdout=-1, text=True, start_new_session=True) as worker:
-        worker.stdin.write(packet(op, arg))
+        worker.stdin.write(packet(op, arg, source))
         worker.stdin.flush()
         replies = []
         try:
@@ -123,5 +123,9 @@ echo '{"kind":"propose","revision":1,"at":1,"before":"invalid","after":"a"}'""")
     stub("example", """cat >/dev/null
 echo '{"kind":"message","revision":1,"text":"hello from an external extension"}'""")
     assert run(":extension", "example")[0]["text"] == "hello from an external extension"
+
+    # Require repeated nonblocking writes including offsets within UTF-8 scalars.
+    stub("example", """python3 -c 'import json; data=json.loads(input()); print(json.dumps(dict(kind="message", revision=1, text=str(len(data["text"])))))'""")
+    assert run(":extension", "example", source="XY東"*40001)[0]["text"] == "120003"
 
 print("Native extension worker passed concurrent staging, approvals, aliases, repair, failure isolation and snapshots.")
