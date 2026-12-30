@@ -4,7 +4,7 @@ A modal terminal editor written in [Blood](https://blood-lang.org/). Browse a pr
 
 ## Install
 
-For a full build, install Git, curl, tar, shasum, Node.js 22.12+ and Python 3.11+.
+For a full build, install Git, curl, tar, shasum and Node.js 22.12+.
 
 - **[Apple Silicon macOS 15+](#apple-silicon-macos)** — Run `xcode-select --install` for the Xcode Command Line Tools. Use Apple's built-in Make.
 - **[Linux x86-64 or Ubuntu in WSL](#start-on-linux-or-ubuntu-in-wsl)** — Install Make, Clang 16+ and LLD. In WSL, clone under your Linux home directory.
@@ -16,9 +16,9 @@ make
 ./neoblood
 ```
 
-`make` sets up [Blood](#build-neoblood) and builds Neoblood, Braki and Drip. For the editor alone, use `make build` without Node.js or Python.
+`make` sets up [Blood](#build-neoblood) and builds Neoblood, Braki and Drip. For the editor alone, use `make build` without Node.js. Python is only needed for optional development tools and test suites.
 
-To launch `neoblood` from any project, press `q` on the welcome screen to quit, then run `make install-user` with Python 3 installed. This links `~/.local/bin/neoblood` to the checkout. It leaves any other launcher at that path untouched. Add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile if needed. Rerun `make` after switching branches.
+To launch `neoblood` from any project, press `q` on the welcome screen to quit, then run `make install-user`. This links `~/.local/bin/neoblood` to the checkout. It leaves any other launcher at that path untouched. Add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile if needed. Rerun `make` after switching branches.
 
 **Updates**  Press `Space x u` or run `:update`. Choose All and approve with `:yes` to build the latest GitHub `main` and update your installed library extensions. Reopen with `~/.local/bin/neoblood`. The original checkout stays untouched. [How updates work](docs/extensions.md#update-neoblood).
 
@@ -148,7 +148,7 @@ Try it from this checkout. Type `quick` in the picker and press Enter. [Quick ch
 
 Use trusted projects only. Braki's TUI approval covers the entire run, including branches, retries and substituted arguments. Save the selected workflow and finish active tasks first. Other unsaved edits stay in memory. The editor pauses while Braki owns the terminal. It runs `braki run ./PATH --tui --agent gpt` from the project root. Workflows can change files on disk. Neoblood checks for external changes on save.
 
-Discovery needs Python 3.11+. Use `make with-braki` or put a Braki build with `run --tui` on PATH. To test the real terminal handoff, run `python3 tools/quick_runner.py --live`.
+Use `make with-braki` or put a Braki build with `run --tui` on PATH. To test the real terminal handoff, run `python3 tools/quick_runner.py --live`.
 
 ## Build Neoblood
 
@@ -160,7 +160,7 @@ Use `./.blood/bin/blood` for direct commands in this checkout, for example `./.b
 
 Use a native arm64 terminal. Check that `clang --version` reports Clang 16 or newer, then follow the [install steps](#install).
 
-Run `./neoblood --demo`. Press `Space af` then `r` for a local parallel run. Use `make demo-languages` to configure the language servers and `make demo-clients` for the private ACP tools. Each provider needs its own login to send prompts. The editor finds Homebrew Python under `/opt/homebrew/bin`. For another installation, set `export NEOBLOOD_PYTHON="$(command -v python3)"`.
+Run `./neoblood --demo`. Press `Space af` then `r` for a local parallel run. Use `make demo-languages` to configure the language servers and `make demo-clients` for the private ACP tools. Each provider needs its own login to send prompts.
 
 ### Start on Linux or Ubuntu in WSL
 
@@ -312,15 +312,31 @@ From normal mode use `Ctrl-P` or `Space ff` for fuzzy file search, `Space fg` fo
 
 Project search runs in a Blood worker using [bgrep](https://github.com/anomalyco/blood/tree/v0.0.27/apps/bgrep). The build downloads the pinned binary and verifies its checksum. To supply an existing compatible executable at build time use `make BGREP=/absolute/path/to/rg`. The root is the directory where you launch Neoblood. Searches include dotfiles and hidden directories on disk, honor ignore rules and skip symlinks, `.git`, `.blood`, `.neoblood-recovery`, `.cache`, `.venv` and `node_modules`. Grep uses smart case and a 1 MiB file limit. Results are capped at 120 and file discovery examines at most 50,000 paths. Buffer switching works offline without either tool.
 
-### Change search tools at runtime
+### Change tools at runtime
 
 Add a `commands` object to `~/.config/neoblood/tools.json`. Each command is an executable and arguments, passed directly. Changes apply on the next invocation.
 
 ```json
-{"commands":{"search":["rg"],"git":["git"],"braki":["braki"]}}
+{
+  "commands": {
+    "search": ["rg"],
+    "git": ["git"],
+    "braki": ["/opt/tools/braki"],
+    "cloud.codex": ["codex"]
+  }
+}
 ```
 
 Use `search` for a ripgrep-compatible executable. For a different search engine set `commands.finder` to an argv array instead. The worker appends the operation (`:find`, `:braki` or `:grep`) and literal query, runs in the active workspace, and reads one JSON object per line. Return `{"path":"src/main.blood"}` for files or `{"path":"src/main.blood","line":42,"text":"match"}` for grep. Paths are relative and lines start at one. Typing a new query cancels the previous process group.
+
+| Setting inside `commands` | Used for |
+| --- | --- |
+| `braki` | Planning, builder verification, attached runs, foreground review and PR maps |
+| `git`, `gh` | Git operations, GitHub review and Git in the editor updater |
+| `cloud.codex`, `cloud.claude`, `cloud.grok` | Provider CLI sign-in and cloud handoffs |
+| `go`, `npm`, `gem`, `curl`, `tar`, `make` | Extension setup or editor builds |
+
+The command must speak the expected protocol. Use an absolute executable path to select a particular installation, even when a bundled tool has the same name. Arguments after the executable are fixed, including spaces. Use the top-level `agents`, `servers` and `extensions` sections for individual chat providers, language servers and extension commands. For example, `servers.braki` controls the language server independently from `commands.braki`. Reopen an active session to start its replacement. Only your user configuration supplies these commands.
 
 ## Move between panes
 
@@ -416,9 +432,9 @@ Open a Blood package, position the cursor, then use `:lsp` for diagnostics, `:ho
 
 Try `:extension` in `--demo` to run the [Blood width guard](examples/guard.blood) in a temporary working directory. Review the patch and use `:accept` or `:reject`. Acceptance requires the entire diff to fit on screen, the original buffer and an unchanged revision. Press `u` to undo. The ordinary demo keys work with the dock hidden.
 
-Neoblood runs direct ACP conversations, provider discovery, language-server sessions, extension commands, the package library and updates in Blood. Each job runs in a separate process. The editor keeps ownership of buffers, focus and approvals.
+Neoblood runs its [workers](src/worker/) in Blood. Each request has a job ID and its own process. Chat sessions keep the same worker for follow-ups. The editor owns focus, buffers and approvals. [See the worker diagram](docs/diagrams/workers.braki.svg).
 
-Use Python 3.11+ for the remaining integrations, including external transcript discovery, the worktree index, review and workflow adapters. On macOS, those adapters use an absolute `NEOBLOOD_PYTHON` path first, then `/opt/homebrew/bin/python3`, then `/usr/bin/python3`. Linux uses `/usr/bin/python3`. Keep the `adapters`, `extensions` and `examples` directories beside the binary.
+Search, Git and GitHub review, worktree indexing, history, the extension library, updates, language servers, ACP, Braki and cloud handoffs share the installed editor binary. The native workers call the selected tools directly. Keep `.blood/bin`, `extensions`, `examples` and `workflows` beside it. Existing worktree and review databases stay in place.
 
 In `~/.config/neoblood/tools.json`, configure trusted tools with argument arrays. A process has the user's filesystem privileges. The protocol limits editor operations, not OS access. The bundled guard uses the snapshot and response types in its source. External extensions have 12 seconds to return a UTF-8 JSON line. Their messages remain text and edits require approval.
 
@@ -653,7 +669,7 @@ The sample extension is compiled in. The ACP pane starts offline. Use `Ctrl+L` t
 | [Terminal](src/terminal/) | Input decoding, responsive layout, syntax highlighting and frame rendering |
 | [Extensions](src/extensions/) | Example Blood command that proposes a guarded edit |
 | [Agents](src/agents/) | Task queue, revision checks, visible decisions and live ACP sessions |
-| [Adapters](adapters/) | Optional stdio protocols, isolated snapshots and Braki event relay |
+| [Blood workers](src/worker/) | Search, chat, workflow relay, local history, Git, review, extensions and updates |
 | [Demo](src/demo/) | Scratch buffer and measurement probe |
 
 The [deferred Neovim compatibility layer](docs/feasibility.md#deferred-neovim-compatibility) would run selected plugin commands in headless Neovim and return proposed edits for review. The editor runs independently of Neovim.
@@ -711,7 +727,7 @@ and then **r**. Review the request and press **y**, then **Enter**. Three inspec
 in parallel. Braki applies the guard in a temporary project and checks four
 terminal sizes concurrently. Approve `blood test` separately. Press **e** to
 inspect the proposed edit in the dock. Use `:accept` or `:reject`, then `u` to
-undo an accepted change. The demo needs Python 3, Blood, grep, wc and sed.
+undo an accepted change. The demo needs Blood, grep, wc and sed.
 It uses no model account.
 
 | Key | In the workspace |
