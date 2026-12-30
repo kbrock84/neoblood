@@ -64,7 +64,11 @@ with TemporaryDirectory() as tmp:
         send(":preview","Enter")
         expect("MARKDOWN")
         send("K")
-        assert expect("DOCUMENT OUTLINE","j/k","## Beta",timeout=15).count("## Beta") == 2
+        # Check both sides of the pane after the preview-to-source transition.
+        frame = expect("DOCUMENT OUTLINE","j/k","NORMAL","## Beta",timeout=15)
+        divider = frame.index("DOCUMENT OUTLINE")
+        assert all(any("## Beta" in row[part] for row in frame.splitlines())
+                   for part in (slice(divider),slice(divider,None))), frame
         send("q")
         expect("MARKDOWN",absent="DOCUMENT OUTLINE")
         send(":preview","Enter")
