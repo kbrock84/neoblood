@@ -254,7 +254,7 @@ make build           # editor only
 ./neoblood --demo    # Space a f, then r for the offline workflow
 ```
 
-[Build diagram](docs/diagrams/build.braki.svg) · [Pinned sources and compilers](tools/build-tool.sh)
+[Build diagram](docs/diagrams/build.braki.svg) · [Pinned sources and compilers](tools/bundled.lock)
 
 The workflow targets fetch exact Git commits and reuse matching binaries in `.blood/bin`.
 Neoblood, Braki and Drip each use the Blood version pinned for their source. The [toolchain setup](tools/toolchain.sh) verifies downloads and caches each compiler separately.
@@ -340,7 +340,7 @@ From normal mode use `Ctrl-P` or `Space ff` for fuzzy file search, `Space fg` fo
 
 ![Project file picker](docs/finder.png)
 
-Project search runs in a Blood worker using [bgrep](https://github.com/anomalyco/blood/tree/v0.0.27/apps/bgrep). The build downloads the pinned binary and verifies its checksum. To supply an existing compatible executable at build time use `make BGREP=/absolute/path/to/rg`. The root is the directory where you launch Neoblood. Searches include dotfiles and hidden directories on disk, honor ignore rules and skip symlinks, `.git`, `.blood`, `.neoblood-recovery`, `.cache`, `.venv` and `node_modules`. Grep uses smart case and a 1 MiB file limit. Results are capped at 120 and file discovery examines at most 50,000 paths. Buffer switching works offline without either tool.
+Project search runs in a Blood worker using [bgrep](https://github.com/anomalyco/blood/tree/v0.0.28/apps/bgrep). The build downloads the pinned binary and verifies its checksum. To supply an existing compatible executable at build time use `make BGREP=/absolute/path/to/rg`. The root is the directory where you launch Neoblood. Searches include dotfiles and hidden directories on disk, honor ignore rules and skip symlinks, `.git`, `.blood`, `.neoblood-recovery`, `.cache`, `.venv` and `node_modules`. Grep uses smart case and a 1 MiB file limit. Results are capped at 120 and file discovery examines at most 50,000 paths. Buffer switching works offline without either tool.
 
 ### Change tools at runtime
 
@@ -363,7 +363,7 @@ Use `search` for a ripgrep-compatible executable. For a different search engine 
 | Setting inside `commands` | Used for |
 | --- | --- |
 | `braki` | Planning, builder verification, attached runs, foreground review and PR maps |
-| `diff` | Compare HEAD with an unsaved buffer. [bdiff](https://github.com/anomalyco/blood/tree/v0.0.27/apps/bdiff) is bundled by default. Replacements receive `-u old new` in a temporary directory and emit unified patches. Use `make BDIFF=/absolute/path/to/diff` to override the download. |
+| `diff` | Compare HEAD with an unsaved buffer. [bdiff](https://github.com/anomalyco/blood/tree/v0.0.28/apps/bdiff) is bundled by default. Replacements receive `-u old new` in a temporary directory and emit unified patches. Use `make BDIFF=/absolute/path/to/diff` to override the download. |
 | `git`, `gh` | Git operations, GitHub review and Git in the editor updater |
 | `cloud.codex`, `cloud.claude`, `cloud.grok` | Provider CLI sign-in and cloud handoffs |
 | `go`, `npm`, `gem`, `curl`, `tar`, `make` | Extension setup or editor builds |
@@ -720,6 +720,10 @@ The [deferred Neovim compatibility layer](docs/feasibility.md#deferred-neovim-co
 The [release workflow](.github/workflows/ci.yml) tests the next development version on pull requests and pushes to `main`. Only a successful Linux build of the current `main` tip can commit the version and push its annotated tag. The two updates land together. Reruns skip a superseded commit.
 
 `package.blood` supplies the SemVer base. For example, `0.1.1-dev` becomes `0.1.2-dev` with tag `v0.1.2-dev`. Major and minor changes require an explicit change to the base. The welcome screen, `neoblood --version` and the ACP handshake use the same version as the manifest.
+
+Each day the workflow checks Blood, render.blood, Braki and Drip for patches within the current major, minor and release channel. It also checks bgrep, bdiff, demo clients and the npm, Ruby and Go extension pins. You can also run **Linux** manually on `main`. A read-only job resolves exact versions and checksums. The Linux and Apple Silicon builds must pass before the same changes and the next development tag land together. An empty check leaves the version alone.
+
+The [browser host](web/play/build.py) builds the archived editor source with the same compiler and frozen package lock as the native editor. CI exercises the WASM demo before publication. Changes to GitHub Actions, standalone server archives and date-based releases need separate review.
 
 [Release diagram](docs/diagrams/dev-release.braki.svg) · Run `bash tools/test-dev-release.sh` to rehearse with a temporary local Git remote.
 

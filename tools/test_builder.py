@@ -486,9 +486,12 @@ def recovery(root):
         expect("i retry", absent="Start project workflow")
         send("p")
         expect("Plan ready", "Navigation and layout")
-        tm("resize-window", "-x", "80", "-y", "20")
         send("Enter")
-        expect("STEP DETAILS", "Navigation and layout")
+        expect("STEP DETAILS", "Navigation and layout", "Café — END")
+        tm("resize-window", "-x", "80", "-y", "20")
+        # The wide popup already fits the whole step. Wait for the narrow
+        # layout to expose scrolling before asking it to jump to the end.
+        expect("STEP DETAILS", "Navigation and layout", "j/k scroll", absent="Café — END")
         send("G")
         expect("STEP DETAILS", "Café — END")
         send("Escape")

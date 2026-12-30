@@ -26,8 +26,16 @@ case "$(uname -sm)" in
 esac
 install -m 755 "$scratch/marksman" "$root/bin/marksman"
 ln -sfn "$(command -v node)" "$root/bin/node"
-npm install --prefix "$root" --no-audit --no-fund --ignore-scripts --save-exact \
-    typescript@5.9.3 typescript-language-server@6.1.0 pyright@1.1.414 \
-    vscode-langservers-extracted@4.10.0 yaml-language-server@2.0.0 bash-language-server@5.8.1
+# Install the same pins that the in-editor extension picker offers.
+packages=()
+while read -r spec; do packages+=("$spec"); done < <(node -e '
+  const catalog = require("./extensions/catalog.json")
+  for (const id of ["typescript","python","json","yaml","bash"]) {
+    const { source,version,extra=[] } = catalog[id]
+    console.log(source+"@"+version)
+    for (const other of extra) console.log(other)
+  }')
+[[ ${#packages[@]} -ge 5 ]]
+npm install --prefix "$root" --no-audit --no-fund --ignore-scripts --save-exact "${packages[@]}"
 "$root/bin/clangd" --version
 DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 "$root/bin/marksman" --version

@@ -1,15 +1,17 @@
 diagram[Neoblood   /   Development releases](down dark)
+pins = [Daily or manual check | New patches on the pinned line](round purple 290x74)
 source = [Pull request or main | Read package.blood](round purple 290x74)
 patch = [Prepare next patch | 0.1.1-dev to 0.1.2-dev](round teal 290x74)
-test = terminal[Linux build | Editor, terminal and version tests](round teal 290x74)
+test = terminal[Linux and macOS | Test editor and bundled CLIs](round teal 290x74)
 gate = [Successful main build | Check the tested commit is current](round purple 290x74)
 skip = [Stop | PR, failure or superseded build](round red 275x74)
 push = [Atomic Git push | Version commit and v0.1.2-dev tag](round teal 290x74)
 grid(gap 52x48) {
-  {source}, {patch}
+  {pins}, {source}
+  {patch}
   {skip}, {test}
   {gate}, {push}
 }
-{source} > {patch} > {test}
+{source}, {pins} > {patch} > {test}
 {test} > {skip}
 {test} > {gate} > {push}

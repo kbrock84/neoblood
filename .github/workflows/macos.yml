@@ -1,17 +1,29 @@
 name: macOS
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_call:
+    inputs:
+      patch:
+        type: string
+        required: true
 permissions:
   contents: read
 
 jobs:
   apple-silicon:
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    if: inputs.patch != '' || github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: macos-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Prepare the same dependency update as Linux
+        if: inputs.patch != ''
+        env:
+          DEPENDENCY_PATCH: ${{ inputs.patch }}
+        run: bash tools/dev-release.sh prepare
       - name: Install test dependencies
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
@@ -32,6 +44,7 @@ jobs:
       - name: Check editor, Braki, Drip and user launcher
         run: |
           /usr/bin/make -k ci full-test install-user
+          node --test tools/test-pins.mjs
           ~/.local/bin/neoblood --measure
       - name: Verify language servers and ACP entry points
         if: success() || failure()

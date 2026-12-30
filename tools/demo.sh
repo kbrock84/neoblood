@@ -9,9 +9,11 @@ if [[ ${1:-} == install ]]; then
         "Darwin arm64") target=darwin-arm64 ;;
         *) echo "Use Linux x86-64 or Apple Silicon macOS" >&2; exit 1 ;;
     esac
-    npm install --prefix "$tools" --no-audit --no-fund --ignore-scripts --save-exact \
-        "@opencode/cli-$target@2.6.7" @agentclientprotocol/codex-acp@2.18.0 \
-        @agentclientprotocol/claude-agent-acp@0.119.2
+    packages=()
+    while read -r name version; do
+        packages+=("${name/PLATFORM/$target}@$version")
+    done < tools/clients.lock
+    npm install --prefix "$tools" --no-audit --no-fund --ignore-scripts --save-exact "${packages[@]}"
     mkdir -p "$tools/bin"
     ln -sfn "$(command -v node)" "$tools/bin/node"
     exit

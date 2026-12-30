@@ -25,7 +25,7 @@ A different review round is a new visit. A replacement runner inspecting an exis
 
 ## Evidence from the experiment
 
-Run from the root of the Linux checkout with Blood 0.0.23 and Python 3. The experiment has its own package and lockfile. It does not change the editor build.
+Run from the root of the Linux checkout with the [pinned Blood compiler](../experiments/worker/package.blood) and Python 3. The experiment has its own package and lockfile. It does not change the editor build.
 
 ```sh
 cd experiments/worker

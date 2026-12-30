@@ -63,6 +63,13 @@ mkdir -p node_modules/.bin
 case "$8" in
   yaml-language-server@*) names=yaml-language-server; id=yaml ;;
   vscode-langservers-extracted@*) names='vscode-json-language-server vscode-css-language-server vscode-html-language-server'; id=json ;;
+  svelte-language-server@*)
+    names=svelteserver; id=svelte
+    shift 8
+    for spec in "$@"; do
+        mkdir -p "node_modules/${spec%@*}"
+        printf '{"version":"%s"}' "${spec##*@}" >"node_modules/${spec%@*}/package.json"
+    done ;;
   pyright@*) echo 'fake npm error' >&2; exit 2 ;;
   *) echo "unexpected package $8"; exit 3 ;;
 esac
@@ -88,6 +95,13 @@ for f in $names; do touch "node_modules/.bin/$f"; done
     assert sorted((home / "attempted").read_text().splitlines()) == ["json", "yaml"]
     assert not list((packages / "python").iterdir())
     assert run(":install", "yaml css")[0]["tag"] == "log"
+    assert all(r["tag"] != "ask" for r in run(":update", "extensions"))
+    assert run(":install", "svelte")[-1]["tag"] == "done"
+    extra = packages / "svelte/current/node_modules/svelte/package.json"
+    expected = extra.read_text()
+    extra.write_text('{"version":"0.0.0"}')
+    repair = run(":update", "extensions")
+    assert repair[-1]["tag"] == "done" and extra.read_text() == expected, repair
     assert all(r["tag"] != "ask" for r in run(":update", "extensions"))
     active = packages / "json/current"
     assert active.is_symlink()
