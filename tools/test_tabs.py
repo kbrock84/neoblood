@@ -11,7 +11,9 @@ from graphics_pty import session, wait_for
 
 def active(number, *text):
     marker = f"▸{number} "
-    top = expect(marker, *text).splitlines()[0]
+    # A changed line can paint before the standalone Escape is decoded.
+    # Wait for Normal mode so the next letter cannot become an Alt chord.
+    top = expect("NORMAL", marker, *text).splitlines()[0]
     assert marker in top, top
     return top
 
@@ -37,7 +39,9 @@ with TemporaryDirectory(prefix="nb-tabs-") as folder:
                 send(key)
             row = active(number, body, "4 TABS")
             assert sorted(labels, key=row.index) == labels, row
-        send("jAHLR", "Escape")
+        send("jAHLR")
+        expect("INSERT", "line twoHLR")
+        send("Escape")
         active(3, "+b/main.c", "line twoHLR")
         send("L")
         active(4, "+b/main.c", "fourth")
