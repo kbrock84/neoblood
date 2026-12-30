@@ -44,7 +44,7 @@ test "one insert one undo, counted delete, register, replace and redo" {
     for key in "02dw".chars() { assert press(mut e,key) }
     assert e.doc.to_str() == "three"
     for key in "PrZ".chars() { assert press(mut e,key) }
-    assert e.doc.to_str() == "ZBCone two three"
+    assert e.doc.to_str() == "ABCone twoZthree"
 }
 
 test "visual, word objects, combining characters and search" {
@@ -73,4 +73,18 @@ test "operators stop at punctuation and replay their counts" {
     let lines = file_editor(.{path:"lines",baseline:"a\nb\nc\nd\ne\n"})
     for k in "2dd.".chars() { assert press(mut lines,k) }
     assert lines.doc.to_str() == "e\n"
+}
+
+test "visual puts replace one selection and P preserves the register" {
+    let e = file_editor(.{path:"one",baseline:"word\n"})
+    let file = file_editor(.{path:"two",baseline:"old old\n"})
+    for c in "yiw".chars() { assert press(mut e,c) }
+    swap_buffer(mut e,mut file)
+    for c in "viwP".chars() { assert press(mut e,c) }
+    assert e.doc.to_str() == "word old\n" && e.registers.text == "word" && !e.modal.visual
+    for c in "wviwp".chars() { assert press(mut e,c) }
+    assert e.doc.to_str() == "word word\n" && e.registers.text == "old"
+    assert press(mut e,'u') && e.doc.to_str() == "word old\n"
+    swap_buffer(mut e,mut file)
+    assert e.doc.to_str() == "word\n" && e.registers.text == "old"
 }

@@ -15,7 +15,7 @@ pub fn pack_syntax(name: str) -> PackSyntax {
 
 pub fn pack_lexer(name: str,kind: PackSyntax) -> syntax.Lexer {
     match kind {
-        .Base => syntax.start(name),
+        .Base => syntax.start(if name == "config" { "toml" } else if name == "vim" { "generic" } else { name }),
         .Ruby | .Elixir => syntax.start("generic"),
         .Style | .Component => syntax.start("ts"),
     }

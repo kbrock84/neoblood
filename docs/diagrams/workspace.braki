@@ -1,6 +1,6 @@
 diagram[Neoblood   /   Workspace changes in review](down dark)
 keys = terminal[Space or Ctrl-W | Configurable bindings](round red 226x74)
-code = file[Source buffer | Markdown, Braki or C](round red 226x74)
+code = file[File or dotfile | Detect by name or suffix](round red 226x74)
 hover = [Menu or hover | Shortcut or language help](round red 226x74)
 action = [Window action | Focus or resize](round purple 226x74)
 syntax = [Highlight spans | Source and fenced code](round purple 226x74)

@@ -63,8 +63,8 @@ pub fn edit_prompt_key(mut e: Editor,code: u32,mods: u8) -> bool {
         e.edit.register = false
         let insert = if ctrl && code == 'w' { word_under_cursor(e) }
             else if code == '/' { e.modal.find.clone() }
-            else if code == 34 { e.modal.register.clone() }
-            else if code == e.modal.slot { e.modal.saved.clone() } else { "" }
+            else if code == 34 { e.registers.text.clone() }
+            else if code == e.registers.named { e.registers.saved.clone() } else { "" }
         command_paste(mut e,insert)
         return true
     }

@@ -45,7 +45,7 @@ priv fn shell_toggle(mut ws: Workspace,mut e: Editor) needs { Linux, std.sys.Fs,
     if count > 0 {
         let i = count-1
         checkpoint(mut e)
-        std.mem.swap(mut ws.tabs[i],mut e)
+        swap_buffer(mut e,mut ws.tabs[i])
         ws.alt = i
         ws.desk.show = false
         if visible { ws.win.lower = !ws.win.lower }
@@ -90,7 +90,8 @@ pub fn shell_command(mut ws: Workspace,mut e: Editor,cmd: str) -> bool needs { L
         if e.shell.id > 0 && !cmd.ends_with("!") { e.note = "Running / :bd! stops the shell"; return true }
         if e.shell.id > 0 { Linux.pty_stop(e.shell.id) }
         let i = if ws.split && !ws.win.mirror { ws.win.peer } else { ws.alt }
-        e = ws.tabs.remove(i) ?? file_editor(.{path:"",baseline:""})
+        let next = ws.tabs.remove(i) ?? file_editor(.{path:"",baseline:""})
+        replace_buffer(mut e,move next)
         ws.alt = 0
         ws.split = false
         ws.win = Windows {}

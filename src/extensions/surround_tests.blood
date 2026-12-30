@@ -40,11 +40,11 @@ test "surround changes preserve interior content and target nested pairs" {
 test "surround uses one undo entry, can be cancelled and preserves yanks" {
     let e = file_editor(.{path:"test",baseline:"one two"})
     for c in "yiwwysiw".chars() { assert press(mut e,c) }
-    assert e.doc.rev() == 0 && e.modal.register == "one"
+    assert e.doc.rev() == 0 && e.registers.text == "one"
     assert press(mut e,ESC) && e.doc.rev() == 0 && e.modal.prefix.is_empty()
     assert edit_extension(mut e,":surround")
     assert press(mut e,']') && e.doc.to_str() == "one [two]"
-    assert e.doc.rev() == 1 && e.modal.register == "one"
+    assert e.doc.rev() == 1 && e.registers.text == "one"
     assert press(mut e,'u') && !e.dirty
     assert press(mut e,18) && e.doc.to_str() == "one [two]"
     for c in "cs]".chars() { assert press(mut e,c) }

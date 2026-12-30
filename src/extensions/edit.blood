@@ -4,14 +4,16 @@ pub fn edit_commands(mut r: Registry) {
     register(mut r,"Edit","","Surround word or selection",":surround")
     register(mut r,"Edit","","Change surround",":change-surround")
     register(mut r,"Edit","","Delete surround",":delete-surround")
+    register(mut r,"Edit","y","Copy selection or line to clipboard",":clipboard")
     register(mut r,"Edit","cc","Toggle line comment",":comment")
     register(mut r,"Edit","ct","Trim trailing whitespace",":trim")
 }
 
 priv fn comment_token(path: str) -> str {
-    let parts = path.split(".")
-    let ext = parts[parts.len()-1].lower()
-    if ext == "py" || ext == "rb" || ext == "sh" || ext == "yml" || ext == "yaml" || ext == "toml" || path.ends_with("Makefile") { "#" }
+    let ext = source_language(path).lower()
+    if ext == "vim" { "\"" }
+    else if ext == "config" || ext == "bash" || ext == "zsh" || ext == "ksh" || ext == "fish" ||
+        ext == "py" || ext == "rb" || ext == "sh" || ext == "yml" || ext == "yaml" || ext == "toml" || path.ends_with("Makefile") { "#" }
     else if ext == "lua" || ext == "sql" { "--" }
     else if path.is_empty() || " blood braki c h cc hh cpp hpp cxx rs go ts tsx js jsx jsonc java cs swift kt scala ".contains(" $ext ") { "//" }
     else { "" }

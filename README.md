@@ -181,6 +181,9 @@ Open `./neoblood notes.txt` from the checkout. Press `i`, type a line, press `Es
 | `f F t T`, `; ,` | Find or stop before a character, repeat or reverse |
 | `W B E`, `^` | Whitespace-delimited words and first nonblank |
 | `Ctrl-D/U`, `Ctrl-F/B` | Half-page and full-page movement |
+| `yy`, `yiw`, visual `y` | Yank a line, word or selection across tabs, splits and worktrees |
+| `p` / `P` | Put after or before the cursor. Over a selection, `p` saves the replaced text and `P` keeps the original yank. |
+| `Space y` | Copy the current line or visual selection to the system clipboard and the editor register |
 | `V`, `D C Y`, `s S` | Visual lines, delete or change to end, yank line, substitute |
 | `ysiw)`, `ysiw(`, `yss"` | Surround a word tightly, pad it with spaces, or quote a line |
 | `cs"'`, `csi]`, `ds)` | Change quotes, change the innermost pair, or remove parentheses |
@@ -207,6 +210,8 @@ Open `./neoblood notes.txt` from the checkout. Press `i`, type a line, press `Es
 | `:qa`, `:qa!` | Quit all, or discard edits and unsent chat drafts and quit |
 | `:q`, normal-mode `q` or `Ctrl-C` | Quit if there are no unsaved file changes |
 | `:wq`, `:q!` | Save and quit, or discard changes and quit |
+
+Plain `y` keeps the yank inside Neoblood. For the system clipboard, `Space y` (`:clipboard`) asks the terminal to write via OSC 52. Enable clipboard writes in your terminal if needed. You can still paste with `p` inside Neoblood if the terminal declines.
 
 Insert mode accepts UTF-8 text, Enter, Backspace, Tab and bracketed paste. A paste is one undo step. Tabs display as four cells. This is native modal editing with selected Vim bindings. It does not provide full Vim compatibility. In documents `f` finds a character. Use `Space e` for the explorer. The demo reserves `W` for Braki and `p` for its patch.
 
@@ -305,7 +310,7 @@ From normal mode use `Ctrl-P` or `Space ff` for fuzzy file search, `Space fg` fo
 
 ![Project file picker](docs/finder.png)
 
-Project search needs Python 3.11+. Install ripgrep (`rg`) for fast results and full ignore-file syntax. A built-in scanner handles common glob exclusions when ripgrep is unavailable. Negation rules are ignored by that fallback. The root is the directory where you launch Neoblood. Searches use files on disk, honor ignore rules and skip hidden paths and symlinks. Grep uses smart case and a 1 MiB file limit. Results are capped at 120 and file discovery examines at most 50,000 paths. Buffer switching works offline without either tool.
+Project search needs Python 3.11+. Install ripgrep (`rg`) for fast results and full ignore-file syntax. A built-in scanner handles common glob exclusions when ripgrep is unavailable. Negation rules are ignored by that fallback. The root is the directory where you launch Neoblood. Searches include dotfiles and hidden directories on disk, honor ignore rules and skip symlinks, `.git`, `.blood`, `.neoblood-recovery`, `.cache`, `.venv` and `node_modules`. Grep uses smart case and a 1 MiB file limit. Results are capped at 120 and file discovery examines at most 50,000 paths. Buffer switching works offline without either tool.
 
 ## Move between panes
 
@@ -360,7 +365,11 @@ The native editor supports text, ANSI colors, cursor movement, alternate screens
 
 ![Native browser with Blood syntax preview](docs/project.png)
 
-Press `Space e` to browse the current directory. The editor keeps your changes and cursor in a tab. Press `\` for commands. Use `:tab` to cycle, `:other` to return to the previous view and `:split` to open an editable second view. Quitting closes one tab. Narrow windows collapse the split automatically.
+Press `Space e` to browse the current directory or use `:files ~` to browse your home folder. Dotfiles are visible by default. Press `.` to toggle them and `S` to save that preference for this workspace.
+
+Open `:e ~/.zshrc` or `:vsplit ~/.bashrc` directly. Neoblood recognizes shell startup files including `.zprofile`, `.profile`, `.basic` and `.envrc` by name. Shell highlighting and `gcc` comments work without installing a language server. Common config files such as `.gitconfig`, `.editorconfig` and `.npmrc` also get highlighting.
+
+The editor keeps your changes and cursor in a tab. Press `\` for commands. Use `:tab` to cycle, `:other` to return to the previous view and `:split` to open an editable second view. Quitting closes one tab. Narrow windows collapse the split automatically.
 
 | In Files | Action |
 | --- | --- |
@@ -371,7 +380,7 @@ Press `Space e` to browse the current directory. The editor keeps your changes a
 | `a m c D` | Create, move or rename, copy, or trash a regular file. Confirm the target with `y`. |
 | `L i t S` | Cycle layouts, toggle icons, switch accent or save workspace preferences |
 
-Trash moves a file to a hidden `.trash-` sibling. Show hidden files and move it back to restore. Close a file before moving it. Destinations are relative to the displayed directory. Operations refuse existing targets and symlink parents. Preview reads at most 8 KiB, binary mode shows up to 512 bytes, and copies are limited to 8 MiB. The workspace holds up to 25 editors.
+Trash moves a file to a `.trash-` sibling. Move it back to restore it. Close a file before moving it. Destinations are relative to the displayed directory. Operations refuse existing targets and symlink parents. Preview reads at most 8 KiB, binary mode shows up to 512 bytes, and copies are limited to 8 MiB. The workspace holds up to 25 editors.
 
 ## Try the language servers
 

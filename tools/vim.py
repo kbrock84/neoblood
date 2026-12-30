@@ -75,6 +75,9 @@ with TemporaryDirectory(prefix="nb-vim-") as tmp:
     compare(editor.root, "ljx", first_line="界ab\n12345")
     compare(editor.root, "ljx", first_line="\tab\n0123456789")
     compare(editor.root, "3|x", first_line="界abcd")
+    compare(editor.root, "02dwPrZ", first_line="ABCone two three")
+    for trace in ["yyjviwp", "yyjwviwP", "yyjv$p", "yiwjv$P", "yiwjv2lpp", "yiwjVp", "yyjVp", "v$yj0p"]:
+        compare(editor.root, trace, first_line="new line")
     for trace in ["2fax", "fa;x", "$Fax", "t.x", "df.", "dt.", "Wx", "WD", "Vjd",
                   "dj", "jYp", "jdG", "2dG", "1dG", "dj.", "^ldTax", "$bdW", "999^x"]:
         compare(editor.root, trace)

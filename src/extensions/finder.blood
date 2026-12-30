@@ -118,7 +118,7 @@ pub fn finder_select(mut ws: Workspace,mut e: Editor,key: u32) needs { Adapter, 
             split_windows(mut ws,false,true,e)
         } else if index > 0 && index <= ws.tabs.len() {
             checkpoint(mut e)
-            std.mem.swap(mut ws.tabs[index-1],mut e)
+            swap_buffer(mut e,mut ws.tabs[index-1])
             ws.alt = index-1
             ws.split = split
             ws.win = Windows { peer:ws.alt }

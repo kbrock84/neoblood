@@ -197,7 +197,7 @@ pub fn select_space(mut hub: Hub,mut ws: Workspace,mut e: Editor,path: str,key: 
     // Key mappings belong to the user, while edits, tasks and layouts are local.
     std.mem.swap(mut ws.registry,mut parked.ws.registry)
     std.mem.swap(mut ws,mut parked.ws)
-    std.mem.swap(mut e,mut parked.editor)
+    swap_buffer(mut e,mut parked.editor)
     if !branch.is_empty() { ws.tree.label = branch.clone() }
     if fresh { open_history(mut ws,hub.history) }
     if closing { close_space(mut parked.ws,mut parked.editor) }
@@ -220,7 +220,7 @@ priv fn parked_buffers(mut item: Parked,cmd: str,root: str) -> bool needs { std.
 }
 
 pub fn hub_key(mut hub: Hub,mut ws: Workspace,mut e: Editor,k: u32) -> bool
-    needs { Adapter, Linux, std.sys.Fs, std.os.Libc } {
+    needs { std.sys.Env, std.sys.Stdio, Adapter, Linux, std.sys.Fs, std.os.Libc } {
     let returning = ws.picker.from_chat
     if history_picker(ws.picker) { history_key(mut hub,mut ws,mut e,k); return true }
     if ws.picker.mode == "AGENT WORKTREE" || ws.picker.mode == "ALL CHATS" {

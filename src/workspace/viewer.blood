@@ -14,7 +14,7 @@ pub struct Viewer {
     files: Vec<Entry> = []
     matches: Vec<u64> = []
     index: u64 = 0
-    hidden: bool = false
+    hidden: bool = true
     reverse: bool = false
     layout: u64 = 0
     filter: str = ""
@@ -54,7 +54,7 @@ pub fn match_files(mut v: Viewer) {
     v.index = 0
     for i in 0..v.files.len() {
         let name = v.files[i].name
-        if !v.hidden && (name.starts_with(".") || (!v.ignore.is_empty() && name.contains(v.ignore))) { continue }
+        if (!v.hidden && name.starts_with(".")) || (!v.ignore.is_empty() && name.contains(v.ignore)) { continue }
         if fuzzy(name,v.filter) { v.matches.push(i) }
     }
 }
@@ -141,6 +141,15 @@ test "filter preserves order" {
     let v = Viewer {}
     v.files.push(.{name:".hidden",dir:false,link:false})
     v.files.push(.{name:"neoblood",dir:false,link:false})
+    match_files(mut v)
+    assert v.matches.len() == 2
+    v.ignore = "hidden"
+    match_files(mut v)
+    assert v.matches.len() == 1
+    v.ignore.clear()
+    v.hidden = false
+    match_files(mut v)
+    assert v.matches.len() == 1 && selected(v) == "neoblood"
     v.filter = "nbd"
     match_files(mut v)
     assert selected(v) == "neoblood"
