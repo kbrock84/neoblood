@@ -5,8 +5,10 @@ pub fn workflow_op(op: str) -> bool {
         op == ":builder-options" || op == ":builder-harnesses" || op == ":run-draft"
 }
 
-pub fn workflow_tool(job: Job,args: Vec<str>) -> Vec<str> needs {std.sys.Fs} fails {JobError} {
-    let argv = configured_tool(job,"braki",["braki"])?
+pub fn workflow_tool(job: Job,args: Vec<str>) -> Vec<str> needs {std.sys.Fs,std.sys.Env} fails {JobError} {
+    let local = "${job.root}/.blood/bin/braki"
+    let bundled = (std.sys.Env.var("NEOBLOOD_SYSTEM_TOOLS") ?? "") != "1" && regular(local,true)
+    let argv = configured_tool(job,"braki",[if bundled { local.clone() } else { "braki" }])?
     for arg in args { argv.push(arg.clone()) }
     argv
 }
@@ -47,7 +49,9 @@ pub fn verify_draft(job: Job,source: str,run: bool) needs {std.sys.Host,JobInput
     let _ = tool(args,".") catch {
         JobError {message} => {
             if message == "Cancelled" { fail JobError {message} }
-            fail JobError {message:"Braki / $message"}
+            let prefix = "braki failed / braki: "
+            let detail = if message.starts_with(prefix) { message[prefix.len()..message.len()].clone() } else { message.clone() }
+            fail JobError {message:"Braki / $detail"}
         }
     }
     if run { follow_workflow(job,graph,".",[],false)? }

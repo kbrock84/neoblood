@@ -50,7 +50,7 @@ priv fn graph_evidence(job:Job,mut files:Vec<ReviewCard>) -> str needs {std.sys.
         patch.push_str("diff --git a/$path b/$path\n--- a/$path\n+++ b/$path\n${f.patch}\n")
     }
     if files.is_empty() {return "Map unavailable / empty or over 8 MiB"}
-    let args=configured_tool(job,"braki",["braki"])?
+    let args=workflow_tool(job,[])?
     for arg in ["review","-","--json","--no-open"] {args.push(arg.clone())}
     let raw=tool(args,".",patch.to_str() ?? "",12,false,.None,true,false,16777216) catch {
         JobError {message} => {

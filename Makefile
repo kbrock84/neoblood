@@ -35,6 +35,7 @@ full-test: full workflow-test agent-test
 	$(PYTHON) tools/test_bundled.py
 
 dev: deps
+	bash tools/bgrep.sh
 	$(BLOOD) build --dev -o neoblood
 
 demo: full
@@ -43,7 +44,7 @@ demo: full
 install-user: build
 	mkdir -p "$(HOME)/.local/bin"
 	@test "$$(readlink "$(HOME)/.local/bin/neoblood")" = "$(CURDIR)/tools/neoblood" || \
-		$(PYTHON) -c 'import os,sys; os.symlink(*sys.argv[1:])' "$(CURDIR)/tools/neoblood" "$(HOME)/.local/bin/neoblood"
+		ln -s "$(CURDIR)/tools/neoblood" "$(HOME)/.local/bin/neoblood"
 
 demo-clients:
 	bash tools/demo.sh install
@@ -70,11 +71,6 @@ check: test
 	$(BLOOD) lint
 
 smoke: build
-ifeq ($(shell uname -s),Darwin)
-	# Exercise the worker fallback even when the build uses Homebrew Python.
-	/usr/bin/python3 tools/adapter_contract.py
-	/usr/bin/python3 tools/test_library.py
-endif
 	$(PYTHON) tools/adapter_contract.py
 	$(PYTHON) tools/test_permissions.py
 	$(PYTHON) tools/test_chat_controls.py
@@ -88,7 +84,6 @@ endif
 	$(PYTHON) tools/native_update.py
 	$(PYTHON) tools/test_worktrees.py
 	$(PYTHON) tools/test_library.py
-	$(PYTHON) tools/test_update.py
 	$(PYTHON) tools/braki.py
 	$(PYTHON) tools/highlight.py
 	$(PYTHON) tools/finder.py

@@ -87,9 +87,10 @@ priv fn github_file(f:std.json.Value) -> ReviewCard fails {JobError} {
     let path=provider_path(string_field(f,"filename"))
     if path.is_empty() {fail JobError {message:"Unsupported file name in PR"}}
     let parts=path.split("/")
-    let patch=string_field(f,"patch")
+    let patch=std.text.replace(string_field(f,"patch"),"\r\n","\n")
+    if !is_text(patch) {fail JobError {message:"Unsupported control characters in patch"}}
     ReviewCard {kind:"Map",key:path.clone(),title:parts[parts.len()-1].clone(),path,
-        detail:provider_label(string_field(f,"status")),patch:clean_text(patch,patch.len()*4),
+        detail:provider_label(string_field(f,"status")),patch,
         added:attr(f,"additions").as_u64() ?? 0,removed:attr(f,"deletions").as_u64() ?? 0}
 }
 
@@ -152,4 +153,11 @@ test "Review accepts GitHub only and rejects ambiguous repository paths" {
     for q in ["https://example.com/a/b/pull/2","a/..#1","a/b#1?x","a/b/c#1","--help","0","a/b#42#1"] {
         assert (try github_target(q)) is .Err {..}
     }
+}
+
+test "Review keeps tabs in the source patch for Braki and line review" {
+    let file=std.json.decode_value_bytes("{\"filename\":\"Makefile\",\"patch\":\"@@ -1 +1 @@\\n-\\tmake\\n+    make\"}",8)?
+    let item=github_file(file)?
+    assert item.patch=="@@ -1 +1 @@\n-\tmake\n+    make"
+    assert (try parse_diff("@@ -18446744073709551615 +1 @@\n-a\n+b")) is .Err {..}
 }

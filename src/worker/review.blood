@@ -43,7 +43,9 @@ priv fn review_buffer(job: Job,req: Request) needs {std.sys.Host,JobInput} fails
 priv fn hunk_start(s: str) -> u64 fails {JobError} {
     let n = s.find(",") ?? s.len()
     if n < 2 { fail JobError {message:"Invalid Git hunk"} }
-    std.num.parse_u64(s[1..n]) ?? fail JobError {message:"Invalid Git hunk"}
+    let line = std.num.parse_u64(s[1..n]) ?? fail JobError {message:"Invalid Git hunk"}
+    if line > 4294967295 { fail JobError {message:"Invalid Git line number"} }
+    line
 }
 
 pub fn parse_diff(data: str) -> Vec<DiffLine> fails {JobError} {

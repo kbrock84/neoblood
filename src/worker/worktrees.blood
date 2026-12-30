@@ -76,7 +76,7 @@ pub fn tree_git(path: str,args: Vec<str>,git: TreeGit,seconds: u64 = 4) -> str
     for arg in args { cmd.push(arg.clone()) }
     // Keep stderr separate. Any incomplete machine-readable response,
     // including an oversized one, is a failed check, never a clean tree.
-    tool(cmd,path,"",seconds,false,.Some(git.env.clone()))?
+    tool(cmd,path,"",seconds,false,.Some(git.env.clone()),true,false,33554432)?
 }
 
 priv fn tree_age(now: i64,stamp: i64) -> str {

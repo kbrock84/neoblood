@@ -15,7 +15,7 @@ def packet(op, arg="", source="one two"):
 
 
 def run(op, arg="", answer=":yes", before=None, source="one two"):
-    env = dict(os.environ, HOME=str(home), PATH=f"{tools}:/usr/bin:/bin", NEOBLOOD_PYTHON="/missing")
+    env = dict(os.environ, HOME=str(home), PATH=f"{tools}:/usr/bin:/bin")
     with subprocess.Popen([repo / "neoblood", "--adapter-job"], env=env, cwd=home,
                           stdin=-1, stdout=-1, text=True, start_new_session=True) as worker:
         worker.stdin.write(packet(op, arg, source))

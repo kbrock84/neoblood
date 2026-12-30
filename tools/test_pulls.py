@@ -80,7 +80,7 @@ def provider(root):
 
 
 def native(root, op, **query):
-    env = dict(os.environ, HOME=str(root), NEOBLOOD_PYTHON="/missing")
+    env = dict(os.environ, HOME=str(root))
     request = dict(id=1, op=":pr", arg=op, rev=0, at=0, source=json.dumps(query), path="")
     with subprocess.Popen([repo / "neoblood", "--adapter-job"], cwd=root,
                           stdin=-1, stdout=-1, env=env, text=True) as process:
@@ -132,7 +132,7 @@ def exercise(root):
     original = root / "note"
     original.write_text("unrelated local changes\n")
     tm("new-session", "-d", "-x", "116", "-y", "34",
-       f"export HOME={quote(str(root))} NEOBLOOD_PYTHON=/missing; "
+       f"export HOME={quote(str(root))}; "
        f"{quote(str(repo / 'neoblood'))} note; echo CLOSED; sleep 3")
     try:
         expect("NORMAL")

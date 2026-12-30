@@ -84,7 +84,7 @@ pub fn chat_markdown(source: str) -> Vec<ChatLine> {
                 rows.push(table_line(cells,sides,true))
                 i += 1
                 let end = i
-                while end < lines.len() && lines[end].contains("|") { end += 1 }
+                while end < lines.len() && table_body(lines[end].trim()) { end += 1 }
                 i = end-std.num.min(end-i,191u64)
                 while i < end { rows.push(table_line(cells_of(lines[i].trim()),sides,false)); i += 1 }
                 continue
@@ -112,7 +112,42 @@ pub fn chat_markdown(source: str) -> Vec<ChatLine> {
         rows.push(move row)
     }
     if rows.len() <= 192 { return rows }
+    recent_rows(rows,192)
+}
+
+priv fn table_body(s: str) -> bool {
+    if !s.contains("|") || s.starts_with(">") || s.starts_with("#") ||
+        s.starts_with("- ") || s.starts_with("+ ") || s.starts_with("* ") { return false }
+    let n = 0u64
+    while n < s.len() && s.byte(n) >= 48 && s.byte(n) <= 57 { n += 1 }
+    !(n > 0 && n+1 < s.len() && (s.byte(n) == 46 || s.byte(n) == 41) && s.byte(n+1) == 32)
+}
+
+// Keep the header with the newest rows if a table crosses the history limit.
+priv fn recent_rows(rows: Vec<ChatLine>,limit: u64) -> Vec<ChatLine> {
+    if rows.len() <= limit { return rows.clone() }
     let tail: Vec<ChatLine> = []
-    for j in rows.len()-192..rows.len() { tail.push(rows[j].clone()) }
+    let start = rows.len()-limit
+    if rows[start].block == "table" && limit > 1 {
+        let head = start
+        while head > 0 && rows[head].block == "table" { head -= 1 }
+        if rows[head].block == "table_head" {
+            tail.push(rows[head].clone())
+            start += 1
+        }
+    }
+    for j in start..rows.len() { tail.push(rows[j].clone()) }
     tail
+}
+
+// A small source can expand into thousands of styled table cells. Fit the
+// packet before escaping it as one field of the outer worker reply.
+pub fn markdown_packet(source: str) -> str {
+    let lines = chat_markdown(source)
+    let packet = std.json.encode(lines)
+    while packet.len() > 190000 && lines.len() > 2 {
+        lines = recent_rows(lines,lines.len()/2)
+        packet = std.json.encode(lines)
+    }
+    packet
 }

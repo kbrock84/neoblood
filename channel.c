@@ -21,7 +21,7 @@
 #include <termios.h>
 #include <unistd.h>
 
-// A workspace owns one optional legacy connection and isolated Blood jobs.
+// A workspace owns isolated Blood jobs.
 // Keep its cwd pinned even if the user switches trees before the next poll.
 enum { MAX_WIRES = 12 };
 struct wire { uint64_t id; pid_t pid; int fd; };
@@ -65,7 +65,7 @@ int nb_enter_tree(const unsigned char *path, size_t len, const unsigned char *ke
     return result;
 }
 
-static int sibling(char path[PATH_MAX], const char *name) {
+static int self_binary(char path[PATH_MAX]) {
 #ifdef __APPLE__
     char executable[PATH_MAX];
     uint32_t size = sizeof executable;
@@ -75,6 +75,21 @@ static int sibling(char path[PATH_MAX], const char *name) {
     if (n <= 0 || n >= PATH_MAX) return -1;
     path[n] = 0;
 #endif
+    return 0;
+}
+
+static int running_editor(char path[PATH_MAX]) {
+#ifdef __APPLE__
+    return self_binary(path);
+#else
+    // Keep using this build even if make replaces its directory entry.
+    strcpy(path,"/proc/self/exe");
+    return 0;
+#endif
+}
+
+static int sibling(char path[PATH_MAX], const char *name) {
+    if (self_binary(path)) return -1;
     char *base = strrchr(path,'/') + 1;
     if (strlen(name) >= PATH_MAX - (size_t)(base-path)) return -1;
     strcpy(base,name);
@@ -102,24 +117,24 @@ static void close_extra(void) {
 #endif
 }
 
-static const char *python_bin(void) {
-    const char *python = "/usr/bin/python3";
-#ifdef __APPLE__
-    const char *configured = getenv("NEOBLOOD_PYTHON");
-    if (configured && *configured == '/') python = configured;
-    else if (!access("/opt/homebrew/bin/python3",X_OK)) python = "/opt/homebrew/bin/python3";
-#endif
-    return python;
-}
-
-// Called only in the PTY child. Never resolve the adapter from the open repo.
-void nb_cloud(const char *action) {
+// Only called in child processes. Use the same installed binary as the editor.
+static void interactive_job(const char *kind, const char *action) {
     char path[PATH_MAX];
-    const char *python = python_bin();
-    if (!sibling(path,"adapters/cloud.py"))
-        execl(python,python,"-I","-u",path,action,(char *)NULL);
+    if (running_editor(path)) _exit(126);
+    use_tools();
+    execl(path,path,kind,action,(char *)NULL);
     _exit(126);
 }
+
+void nb_cloud(const char *action) {
+    const char *keys[] = {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
+                          "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"};
+    for (size_t i=0; i<sizeof keys/sizeof keys[0]; i++) unsetenv(keys[i]);
+    if (setenv("GIT_TERMINAL_PROMPT","0",1)) _exit(126);
+    interactive_job("--cloud-job",action);
+}
+
+void nb_flush_tty(void) { tcflush(STDIN_FILENO,TCIFLUSH); }
 
 int nb_job_ready(int timeout) {
     struct pollfd p = { .fd = 0, .events = POLLIN };
@@ -144,15 +159,7 @@ static struct wire *launch_wire(uint64_t id) {
         if (!workers[active].jobs[i].pid) { w = &workers[active].jobs[i]; break; }
     if (!w || !workers[active].root) return NULL;
     char path[PATH_MAX];
-    if (id) {
-#ifdef __APPLE__
-        uint32_t size = sizeof path;
-        char executable[PATH_MAX];
-        if (_NSGetExecutablePath(executable,&size) || !realpath(executable,path)) return NULL;
-#else
-        strcpy(path,"/proc/self/exe");
-#endif
-    } else if (sibling(path,"adapters/main.py") || access(path,R_OK)) return NULL;
+    if (!id || running_editor(path)) return NULL;
     if (socketpair(AF_UNIX,SOCK_STREAM,0,pair)) return NULL;
     if (fcntl(pair[0],F_SETFD,FD_CLOEXEC) || fcntl(pair[1],F_SETFD,FD_CLOEXEC)) {
         close(pair[0]); close(pair[1]); return NULL;
@@ -170,11 +177,7 @@ static struct wire *launch_wire(uint64_t id) {
         if (log<0 || dup2(log,2)<0) _exit(126);
         close_extra();
         use_tools();
-        if (id) execl(path,path,"--adapter-job",(char *)NULL);
-        else {
-            const char *python = python_bin();
-            execl(python,python,"-I","-u",path,(char*)NULL);
-        }
+        execl(path,path,"--adapter-job",(char *)NULL);
         _exit(127);
     }
     close(pair[1]);
@@ -207,12 +210,6 @@ void nb_finish(uint64_t id) {
     close(w->fd);
     w->pid = 0;
     // Native jobs own their process group. Stop remaining helpers before reap.
-    if (!id) {
-        for (int i=0;i<100;++i) {
-            if (waitpid(child,NULL,WNOHANG)==child) return;
-            usleep(5000);
-        }
-    }
     kill(-child,SIGKILL);
     while (waitpid(child,NULL,0)<0 && errno==EINTR) {}
 }
@@ -252,9 +249,7 @@ int nb_braki(const unsigned char *path, size_t len) {
     if (pid < 0) return -1;
     if (!pid) {
         close_extra();
-        use_tools();
-        execlp("braki","braki","run",file,"--tui","--agent","gpt",(char *)NULL);
-        _exit(errno == ENOENT ? 127 : 126);
+        interactive_job("--braki-job",file);
     }
     int status;
     while (waitpid(pid,&status,0) < 0) {

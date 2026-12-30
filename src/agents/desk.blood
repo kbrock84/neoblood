@@ -274,7 +274,7 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str,workflow: str = "") nee
         let _ = d.tasks.remove(drop) ?? return
         if d.selected > drop || d.selected >= d.tasks.len() { d.selected -= 1 }
     }
-    if op != ":compose" && op != ":builder-new" && !connect_worker(mut d) { e.note = "Missing adapters / Python 3"; return }
+    if op != ":compose" && op != ":builder-new" && !connect_worker(mut d) { e.note = "Workspace unavailable"; return }
     let id = d.next
     d.next += 1
     if e.identity == 0 { e.identity = id }
@@ -434,7 +434,7 @@ pub fn connect_worker(mut d: Desk) -> bool needs { Adapter } {
 
 pub fn begin_diff(mut d: Desk,e: Editor,split: bool) needs { Adapter } {
     d.diff = GitView {open:true,split,status:"Reading HEAD..."}
-    if !connect_worker(mut d) { d.diff.status = "Missing adapters / Python 3"; return }
+    if !connect_worker(mut d) { d.diff.status = "Workspace unavailable"; return }
     let id = d.next
     d.next += 1
     d.diff.request = id
@@ -454,7 +454,7 @@ pub fn cancel_search(mut d: Desk,id: u64) {
 pub fn request_hover(mut d: Desk,mut p: Picker,e: Editor) needs { Adapter } {
     p = Picker { mode:"HOVER",hint:"Looking up documentation..." }
     if backlog(d) > 1048576 || running(d) >= 8 { p.hint = "Task queue full"; return }
-    if !connect_worker(mut d) { p.hint = "Missing adapters / Python 3"; return }
+    if !connect_worker(mut d) { p.hint = "Workspace unavailable"; return }
     p.request = d.next
     d.next += 1
     let path = if is_demo(e) { "viewport.blood" } else { e.file.path.clone() }
@@ -462,7 +462,7 @@ pub fn request_hover(mut d: Desk,mut p: Picker,e: Editor) needs { Adapter } {
 }
 
 pub fn request_history(mut d: Desk,mut p: Picker,preview: bool) needs { Adapter } {
-    if backlog(d) > 1048576 || !connect_worker(mut d) { p.hint = "History unavailable / check Python 3"; return }
+    if backlog(d) > 1048576 || !connect_worker(mut d) { p.hint = "History unavailable / check workspace"; return }
     p.request = d.next
     d.next += 1
     p.hint = if preview { "Reading messages..." } else { "Looking for conversations..." }
@@ -491,7 +491,7 @@ pub fn refresh_search(mut d: Desk,mut p: Picker) needs { Adapter } {
     p.matches.clear()
     p.index = 0
     if p.mode == "GREP" && p.query.is_empty() { p.hint = "Type text to search the project"; return }
-    if backlog(d) > 1048576 || !connect_worker(mut d) { p.hint = "Search unavailable / check Python 3"; return }
+    if backlog(d) > 1048576 || !connect_worker(mut d) { p.hint = "Search unavailable / check workspace"; return }
     p.request = d.next
     d.next += 1
     p.hint = "Searching..."
@@ -506,7 +506,7 @@ pub fn refresh_search(mut d: Desk,mut p: Picker) needs { Adapter } {
 pub fn connect_chat(mut d: Desk) -> bool needs { Adapter } {
     if d.tasks[d.selected].reassign { d.feedback = "Confirm access / Space a w"; return false }
     if backlog(d) > 1048576 || running(d) >= 8 { d.feedback = "Task queue full"; return false }
-    if !connect_worker(mut d) { d.feedback = "Missing adapters / Python 3"; return false }
+    if !connect_worker(mut d) { d.feedback = "Workspace unavailable"; return false }
     let provider = d.tasks[d.selected].provider.clone()
     queue_message(mut d,":chat",provider)
     true
@@ -539,7 +539,7 @@ pub fn send_chat(mut d: Desk) needs { Adapter } {
     if text.len() > 65536 { d.feedback = "Message exceeds 64 KiB"; return }
     if backlog(d) > 1048576 || (state == "draft" && running(d) >= 8) { d.feedback = "Task queue full"; return }
     if state == "draft" {
-        if !connect_worker(mut d) { d.feedback = "Missing adapters / Python 3"; return }
+        if !connect_worker(mut d) { d.feedback = "Workspace unavailable"; return }
         let provider = d.tasks[i].provider.clone()
         queue_message(mut d,":chat","$provider $text",true)
     } else {

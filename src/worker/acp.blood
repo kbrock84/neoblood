@@ -282,3 +282,9 @@ priv fn designer(mut c: Acp,mut proc: std.sys.IoChild,req: Request,prompt: str)
     let _ = designer_settings(c,req.builder)?
     design_source(mut c.draft,c.id)?
 }
+
+test "Text-only sessions retain attachment labels and contents" {
+    let c = Acp {id:1,name:"test",dir:"",context:false,project:false,chat:true,auto:false}
+    let req = prompt_packet(c,"test",[.{name:"x#L1",text:"abc"}])?
+    assert req.contains("test\\n\\n@x#L1\\nabc")
+}

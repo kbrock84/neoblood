@@ -20,3 +20,14 @@ pub fn configured_tool(job: Job,name: str,defaults: Vec<str>) -> Vec<str> needs 
     }
     argv
 }
+
+// Keep fixed arguments ahead of the dynamic ones, including when a package
+// manager needs a small environment prefix for this invocation.
+pub fn tool_args(job: Job,args: Vec<str>,at: u64 = 0) -> Vec<str> needs {std.sys.Fs} fails {JobError} {
+    let spec = configured_tool(job,args[at],[args[at].clone()])?
+    let argv: Vec<str> = []
+    for i in 0..at { argv.push(args[i].clone()) }
+    for a in spec { argv.push(a.clone()) }
+    for i in at+1..args.len() { argv.push(args[i].clone()) }
+    argv
+}

@@ -37,11 +37,6 @@ if len(sys.argv) > 1:
 import extensions as editor
 from extensions import expect, send, tm, repo
 
-sys.path.insert(0, str(repo / "adapters"))
-from providers import prompt_blocks
-assert prompt_blocks("test", [dict(name="x#L1", text="abc")], False) == [
-    dict(type="text", text="test\n\n@x#L1\nabc")]
-
 with TemporaryDirectory(prefix="nb-context-") as tmp:
     editor.root = root = Path(tmp)
     cfg = root / ".config/neoblood"

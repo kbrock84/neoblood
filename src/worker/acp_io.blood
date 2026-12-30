@@ -99,8 +99,7 @@ pub fn acp_flush(mut c: Acp,final: bool) needs {std.sys.Stdio} fails {JobError} 
         let n = std.num.min(c.streaming.len(),32768u64)
         while !c.streaming.is_char_boundary(n) { n -= 1 }
         let commit = final || c.streaming.len() >= 32768
-        let lines = chat_markdown(c.streaming[0..n].clone())
-        let packet = std.json.encode(lines)
+        let packet = markdown_packet(c.streaming[0..n].clone())
         if packet.len() > 235000 { fail JobError {message:"Chat message exceeds display size"} }
         post(c.id,if commit { "markdown" } else { "preview" },"",0,packet)
         if !commit { break }

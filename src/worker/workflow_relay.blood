@@ -141,7 +141,7 @@ priv fn finish_step(mut r: Relay,id: u64,i: u64,v: std.json.Value) needs {std.sy
     let result = string_field(v,"result")
     let name = step.label.clone()
     if (r.demo || r.repair) && name == "Verify" {
-        let words = result.split(" ")
+        let words = std.text.split_whitespace(result)
         if !words.contains("passed=2") || !words.contains("failed=0") { fail JobError {message:"Expected two passing tests"} }
     }
     r.finished |= 1u64 << i
@@ -225,6 +225,13 @@ pub fn follow_workflow(job: Job,graph: str,cwd: str,allow: Vec<str>,repair: bool
     for i in 1..argv.len() { std.sys.arg(mut cmd,argv[i]) }
     for arg in allow { std.sys.arg(mut cmd,arg) }
     std.sys.in_dir(mut cmd,cwd)
+    // A session opened before make full may lack the bundled compiler on PATH.
+    let bin = "${job.root}/.blood/bin"
+    if argv[0] == "$bin/braki" && !job.path.split(":").contains(bin) {
+        let env: Vec<str> = ["PATH=$bin:${job.path}"]
+        for (key,value) in std.sys.Env.vars() { if key != "PATH" { env.push("$key=$value") } }
+        cmd.env = .Some(move env)
+    }
     let opts = std.sys.SpawnOptions {stdin:.Pipe,stdout:.Capture,stderr:.Capture,own_group:false,reset_sigpipe:true}
     let child = std.sys.spawn_io(cmd,opts) ?? fail JobError {message:"Not installed: ${argv[0]}"}
     defer {
@@ -240,7 +247,12 @@ pub fn follow_workflow(job: Job,graph: str,cwd: str,allow: Vec<str>,repair: bool
     let scanned = 0u64
     let stderr_done = false
     let retained = ""
+    // Bound inactivity before hello, between events and after stdout closes.
+    // Reset after the user answers so deliberation does not spend the budget.
+    let timeout = if repair { 120000000000u64 } else { 900000000000u64 }
+    let deadline = std.perf.now_ns()+timeout
     loop {
+        if std.perf.now_ns() >= deadline { fail JobError {message:"Braki timed out"} }
         if JobInput.ready(0) != 0 { fail JobError {message:"Cancelled"} }
         if !stderr_done { stderr_done = workflow_notes(job.id,mut child,mut notes,mut retained)? }
         let line = wire_line(mut bytes,scanned)?
@@ -268,9 +280,11 @@ pub fn follow_workflow(job: Job,graph: str,cwd: str,allow: Vec<str>,repair: bool
             relay_event(mut r,job,mut child,v)?
         }
         frame += 1
+        deadline = std.perf.now_ns()+timeout
     }
     child.close_stdin()
     let status = loop {
+        if std.perf.now_ns() >= deadline { fail JobError {message:"Braki timed out"} }
         if JobInput.ready(0) != 0 { fail JobError {message:"Cancelled"} }
         if !stderr_done { stderr_done = workflow_notes(job.id,mut child,mut notes,mut retained)? }
         let code = child.wait_within(25000000) ?? fail JobError {message:"Braki wait failed"}

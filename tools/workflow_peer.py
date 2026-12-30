@@ -87,7 +87,7 @@ def exercise(op, arg="", source="", builder=None, answer=":yes", **script):
             agents={"peer": peer + ["acp"]}, commands={"braki": peer + ["braki", "one fixed argument"]})))
         (root / "test.json").write_text(json.dumps(script))
         (root / "demo.braki").touch()
-        env = dict(os.environ, HOME=str(root), PATH="/usr/bin:/bin", NEOBLOOD_PYTHON="/missing")
+        env = dict(os.environ, HOME=str(root), PATH="/usr/bin:/bin")
         with subprocess.Popen([EDITOR, "--adapter-job"], env=env, cwd=root, text=True,
                               stdin=-1, stdout=-1, start_new_session=True) as worker:
             replies = []
