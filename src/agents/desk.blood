@@ -7,7 +7,7 @@ pub extern service Adapter {
     fn tool_profile(name: [u8]) -> i32 = "nb_tool_profile";
     fn select_worker(slot: u64) = "nb_select_worker";
     fn start() -> i32 = "nb_start";
-    fn send(id: u64,data: [u8]) -> i32 = "nb_send";
+    fn send(id: u64,data: [u8],profile: [u8]) -> i32 = "nb_send";
     fn receive(id: u64,mut data: [u8]) -> i32 = "nb_receive";
     fn finish(id: u64) = "nb_finish";
     fn stop() = "nb_stop";
@@ -101,6 +101,7 @@ pub struct Desk {
     visible: u64 = 0
     visible_ask: u64 = 0
     alive: bool = false
+    profile: str = ""
     pending: Vec<Wire> = []
     buffer: Vec<u8> = []
     scroll: u64 = 0
@@ -327,7 +328,7 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str,workflow: str = "",cont
     // Snapshot grants last one turn. Do not offer them as a chat to reopen.
     let chat = op == ":chat" && !staged
     d.tasks.push(.{id,owner:e.identity,rev:e.doc.rev(),title,path:path.clone(),provider,chat})
-    let snapshot = if op == ":extension" && context.capability.is_empty() { invocation(e) } else { context.clone() }
+    let snapshot = if op == ":extension" && context.capability.is_empty() && !context.selection { invocation(e) } else { context.clone() }
     if op == ":extension" { d.present = id; d.previous_task = previous }
     let source = if op == ":plan" || (op == ":parallel" && !arg.is_empty()) { "" } else { e.doc.to_str() }
     enqueue(mut d,.{id,op:op.clone(),arg:arg.clone(),path,source,context:snapshot,rev:e.doc.rev(),at:cursor_at(e)})

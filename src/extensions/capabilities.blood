@@ -36,7 +36,7 @@ pub fn choose_provider(mut ws: Workspace,cmd: str) -> str {
         let p = Picker {mode:"PROVIDER / $cap",hint:"Enter use in this session   :reload restore saved providers"}
         p.rows.push(.{key:"builtin",title:"Use built-in $cap",command:":provide $cap builtin"})
         for action in ws.registry.actions {
-            if action.command.starts_with(":extension ") {
+            if action.command.starts_with(":extension ") && action.command != ":extension builtin" {
                 let name = action.command[11..action.command.len()]
                 p.rows.push(.{key:name.clone(),title:action.title.clone(),command:":provide $cap $name"})
             }
@@ -78,22 +78,39 @@ priv fn buffer_info(mut editor: Editor,mut desk: Desk,active: bool) -> BufferInf
     .{id:editor.identity,title:buffer_title(editor),modified:editor.dirty,active}
 }
 
-pub fn invocation(e: Editor) -> Invocation {
+pub fn invocation(e: Editor,marks: bool = false) -> Invocation {
+    // Visual ':' saved the marks before leaving Visual mode. Use the same
+    // byte boundaries as the highlighted range in the command line.
+    if marks {
+        let text = e.doc.to_str()
+        let span = visual_bounds(e.sub.visual,row_offsets(text),text)
+        return .{path:e.file.path.clone(),selection:true,linewise:e.sub.visual.linewise,start:span.lo,end:span.hi}
+    }
     let at = cursor_at(e)
     let (start,end) = if e.modal.visual { modal_range(e,e.doc.to_str(),at) } else { (at,at) }
     Invocation {path:e.file.path.clone(),selection:e.modal.visual,linewise:e.modal.visual && e.modal.linewise,start,end}
 }
 
 pub fn dispatch_provider(mut ws: Workspace,mut e: Editor,cmd: str) -> bool needs {Adapter} {
-    if ws.registry.providers.is_empty() { return false }
+    let prefix = ":'<,'>"
+    let marks = e.sub.visual.first > 0 && cmd.starts_with(prefix)
+    if !marks && ws.registry.providers.is_empty() { return false }
     let stop = cmd.find(" ") ?? cmd.len()
-    let op = cmd[0..stop]
-    let cap = if op == ":Ex" || op == ":Explore" { "files" } else if op == ":ls" { "buffers" }
-        else { op[1..op.len()].clone() }
+    let start = if marks { prefix.len() } else { 1u64 }
+    let op = cmd[start..stop]
+    if marks && op == "extension" {
+        let arg = if stop < cmd.len() { cmd[stop+1..cmd.len()].clone() } else { "" }
+        let context = invocation(e,true)
+        launch(mut ws.desk,mut e,":extension",arg,"",context)
+        return true
+    }
+    let cap = if op == "Ex" || op == "Explore" { "files" } else if op == "ls" { "buffers" }
+        else { op.clone() }
     let name = ws.registry.providers.get(cap) ?? return false
     if name == "builtin" { return false }
+    e.modal.count = 0
     if !known_provider(ws.registry,name) { e.note = "Missing provider $name / :provide $cap builtin"; return true }
-    let context = invocation(e)
+    let context = invocation(e,marks)
     context.capability = cap.clone()
     if stop < cmd.len() { context.argument = cmd[stop+1..cmd.len()].clone() }
     if cap == "buffers" {

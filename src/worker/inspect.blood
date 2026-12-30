@@ -1,16 +1,20 @@
 namespace neoblood
 
+// Keep the full path available to the picker for filtering and scrolling.
+priv fn inspector_path(path: str) -> str { std.text.replace(clean_text(path,8192),"\n"," ") }
+
 // Resolve through the same settings and PATH as a real job. Never start a
 // program during inspection or display fixed arguments (which can be private).
-priv fn describe(job: Job,label: str,source: str,exe: str,path: str) needs {std.sys.Fs,std.sys.Stdio} {
+priv fn describe(job: Job,label: str,source: str,exe: str,path: str,script: str = "") needs {std.sys.Fs,std.sys.Stdio} {
     let resolved = find_client(path,exe)
-    let target = if exe.is_empty() { "disabled" } else if resolved.is_empty() { "missing / $exe" } else { resolved.clone() }
-    post(job.id,"tool",provider_label(label),0,source,provider_label(target))
+    let target = if exe.is_empty() { "disabled" } else if resolved.is_empty() { "missing / $exe" } else if script.is_empty() { resolved.clone() }
+        else if regular(script) { script.clone() } else { "missing / $script" }
+    post(job.id,"tool",provider_label(label),0,source,inspector_path(target))
 }
 
 pub fn inspect_tools(job: Job,path: str) needs {std.sys.Host} fails {JobError} {
     if !job.settings.problem.is_empty() { fail JobError {message:job.settings.problem.clone()} }
-    post(job.id,"tool","Workspace",0,"active",provider_label(job.settings.cwd))
+    post(job.id,"tool","Workspace",0,"active",inspector_path(job.settings.cwd))
     for name in ["finder","search","diff","braki","git","gh","cloud.codex","cloud.claude","cloud.grok","make","npm","go","gem","curl","tar"] {
         let entry = tool_setting(job.settings,"commands",name)?
         let defaults: Vec<str> = match name {
@@ -33,17 +37,23 @@ pub fn inspect_tools(job: Job,path: str) needs {std.sys.Host} fails {JobError} {
             post(job.id,"tool",provider_label("agents.$name"),0,entry.source,"unavailable")
         } else { describe(job,"agents.$name",entry.source,binary,client_path(job)) }
     }
+    let file = server_file(job.settings.cwd,path)
+    let lang = language_id(file)
     for section in ["servers","extensions"] {
         for name in tool_keys(job.settings,section,[]) {
+            if section == "servers" && name == lang { continue }
             let entry = tool_setting(job.settings,section,name)?
             let argv = setting_args(entry,"$section.$name",[])?
             describe(job,"$section.$name",entry.source,argv[0],job.path)
         }
     }
-    let lang = language_id(path)
-    let suffix = path.split(".")
+    // Resolve language and suffix together, in the same order as an LSP job.
+    let suffix = file.split(".")
     let entry = tool_setting(job.settings,"servers",lang,suffix[suffix.len()-1])?
-    if entry.source == "default" && (try server_plan(job,lang,path)) is .Ok(plan) {
-        describe(job,"servers.$lang",entry.source,if plan.executable.is_empty() { plan.args[0].clone() } else { plan.executable.clone() },job.path)
+    if entry.source != "default" {
+        let argv = setting_args(entry,"servers.$lang",[])?
+        describe(job,"servers.$lang",entry.source,argv[0],job.path)
+    } else if (try server_plan(job,lang,file)) is .Ok(plan) {
+        describe(job,"servers.$lang",entry.source,if plan.executable.is_empty() { plan.args[0].clone() } else { plan.executable.clone() },job.path,plan.script)
     }
 }

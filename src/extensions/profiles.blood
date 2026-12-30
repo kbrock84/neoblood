@@ -3,18 +3,18 @@ namespace neoblood
 pub fn switch_profile(mut ws: Workspace,home: str,name: str) -> str needs {Adapter,std.sys.Fs} {
     if name == "-" {
         let _ = Adapter.tool_profile("")
-        ws.profile.clear()
+        ws.desk.profile.clear()
         return "Profile cleared / using worktree and user settings"
     }
     if !valid_key(name) || name.len() > 64 { return "Use :profile NAME or :profile -" }
     let _ = read_settings(home,name) catch { JobError {message} => { return message } }
     if Adapter.tool_profile(name) != 0 { return "Cannot set profile" }
-    ws.profile = name.clone()
+    ws.desk.profile = name.clone()
     "Profile $name / applies to new jobs"
 }
 
 pub fn inspect_picker(mut ws: Workspace,path: str) needs {Adapter} {
-    let name = if ws.profile.is_empty() { "default" } else { ws.profile.clone() }
+    let name = if ws.desk.profile.is_empty() { "default" } else { ws.desk.profile.clone() }
     ws.picker = Picker {mode:"TOOL INSPECTOR",hint:"Profile $name  /  :profile NAME or :profile -"}
     if backlog(ws.desk) > 1048576 || !connect_worker(mut ws.desk) { ws.picker.hint = "Workspace unavailable"; return }
     ws.picker.request = ws.desk.next

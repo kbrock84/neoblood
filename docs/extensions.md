@@ -131,7 +131,8 @@ workspace directory shown in the inspector. Project files cannot supply tools.
 
 Use `:profile local` for the current workspace session. `:profile -` clears
 that selection. Switching away and back retains it until the workspace closes.
-New jobs resolve each entry in `commands`, `agents`, `servers` and `extensions`
+Each new job keeps the profile selected when it was queued. It resolves
+entries in `commands`, `agents`, `servers` and `extensions`
 from the selected profile, then the worktree, then user settings, then defaults.
 An entry replaces the whole argument list. Running jobs and connected chats
 keep their original programs. Changes on disk apply on the next job. If the
@@ -141,7 +142,9 @@ active profile is deleted, reset it with `:profile -`.
 
 Use `:capabilities` to choose an action and a registered extension. You can also
 run `:provide hover audit` and try `K`, `Space ch` or `:hover`. They use the same
-provider. Use `:provide hover builtin` to restore the native action. Session
+provider. The welcome screen's `f` uses the `files` provider. Use
+`:provide hover builtin` to restore the native action. The provider ID `builtin`
+is reserved. An extension with that name still runs via `:extension builtin`. Session
 choices follow your shortcuts across workspaces. `:reload` restores saved choices.
 
 To persist this, add `"providers": {"hover": "audit"}` alongside `extensions`
@@ -154,8 +157,10 @@ the action name without a colon and `argument` is the rest of the command,
 such as `split` for `:diff split`. `path` identifies the current buffer.
 `selection` and `linewise` describe Visual mode. `start` and `end` are the
 inclusive start and exclusive end byte offsets, both at the cursor without
-a selection. The action gets the current buffer when invoked, even for a
-replacement file picker. Register only tools you trust with this content.
+a selection. Visual commands such as `Vj:comment` and `vll:extension audit`
+pass the same selected bytes as a shortcut. Every provider receives the current
+buffer, including a replacement file picker. Register only tools you trust with
+this content.
 
 The published actions are `find`, `grep`, `files`, `buffers`, `hover`,
 `definition`, `lsp`, `symbols`, `folds`, `comment`, `trim`, `git`, `diff` and

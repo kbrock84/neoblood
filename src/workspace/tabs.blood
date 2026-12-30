@@ -3,7 +3,6 @@ namespace neoblood
 // The active editor is borrowed by the host. Park whole editors when
 // switching tabs so cursor, undo, approval revision and recovery stay together.
 pub struct Workspace {
-    profile: str = ""
     tree: Tree = Tree {}
     viewer: Viewer = Viewer {}
     desk: Desk = Desk {}
