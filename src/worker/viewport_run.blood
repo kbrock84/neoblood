@@ -1,0 +1,89 @@
+namespace neoblood
+
+// The compatibility demo grants one initial permission for only these
+// literal commands. Verify still needs an explicit decision.
+priv fn parallel_fixture(root: str) -> (str,Vec<str>) needs {std.sys.Fs} fails {JobError} {
+    let groups: Vec<Vec<str>> = [["Snapshot"],["Signature","Coverage","Underflow"],["Guard"],["Standard","Narrow","Equal","Empty"],["Verify"]]
+    let commands = [
+        "wc -l src/viewport.blood",
+        "grep -n available src/viewport.blood",
+        "grep -n assert src/viewport.blood",
+        "grep -n 'cols - gutter' src/viewport.blood",
+        "sed -i.bak 's/cols - gutter/cols - std.num.min(cols, gutter)/' src/viewport.blood",
+        "blood test -k CaseStandard","blood test -k CaseNarrow","blood test -k CaseEqual","blood test -k CaseEmpty",
+        "blood test -k terminal"
+    ]
+    let tests = """
+        namespace viewport
+        test "CaseStandard" { assert available(80,6) == 74 }
+        test "CaseNarrow" { assert available(4,6) == 0 }
+        test "CaseEqual" { assert available(6,6) == 0 }
+        test "CaseEmpty" { assert available(0,0) == 0 }
+        """
+    std.sys.write_text("$root/src/cases.blood",tests) ?? fail JobError {message:"Cannot write viewport tests"}
+    let source = "diagram[Guard viewport widths](down)\n"
+    let allow: Vec<str> = []
+    let prior: Vec<str> = []
+    let i = 0u64
+    for group in groups {
+        let next: Vec<str> = []
+        for label in group {
+            source.push("s$i = run(${json_str(label)}, ${json_str(commands[i])})\n")
+            if label != "Verify" { allow.push("--allow"); allow.push(commands[i].clone()) }
+            next.push("{s$i}")
+            i += 1
+        }
+        for a in prior { for b in next { source.push("$a > $b\n") } }
+        prior = move next
+    }
+    (source,allow)
+}
+
+pub fn viewport_workflow(job: Job,req: Request) needs {std.sys.Host,JobInput} fails {JobError} {
+    let root = private_dir(std.sys.temp_dir(),"nb-viewport")?
+    defer { std.sys.Fs.remove_tree(root) ?? () }
+    let repair = req.op == ":flow"
+    let sample = "$root/src/viewport.blood"
+    std.sys.Fs.create_dir("$root/src") ?? fail JobError {message:"Cannot stage demo"}
+    std.sys.write_text(sample,req.source) ?? fail JobError {message:"Cannot stage viewport"}
+    std.sys.write_text("$root/package.blood","Package { name: \"viewport\" }\n") ?? fail JobError {message:"Cannot stage demo package"}
+    let graph = if repair { "$root/repair.braki" } else { "$root/parallel.braki" }
+    let (source,allow) = if repair {
+        let example = std.sys.Fs.read_text("${job.root}/examples/repair.braki") ?? ""
+        if example != "$REPAIR_GRAPH\n" { fail JobError {message:"Unexpected graph / reinstall repair.braki"} }
+        let none: Vec<str> = []; (example,none)
+    } else { parallel_fixture(root)? }
+    std.sys.write_text(graph,source) ?? fail JobError {message:"Cannot stage demo graph"}
+    follow_workflow(job,graph,root,allow,repair)?
+    let indent = if repair { "    " } else { "" }
+    let before = "${indent}cols - gutter"
+    let after = "${indent}cols - std.num.min(cols, gutter)"
+    let start = req.source.find(before) ?? fail JobError {message:"Expected original viewport"}
+    let expected = "${req.source[0..start]}$after${req.source[start+before.len()..req.source.len()]}"
+    if (std.sys.Fs.read_text(sample) ?? "") != expected { fail JobError {message:"Unexpected workflow artifact"} }
+    post(job.id,"patch","/ Proposed at byte $start",start,before,after)
+}
+
+pub fn repair_command(step: u64,command: str) -> bool {
+    let expected = ["grep -n gutter src/viewport.blood","","sed -i.bak 's/cols - gutter/cols - std.num.min(cols, gutter)/' src/viewport.blood","blood test"]
+    step < expected.len && command == expected[step]
+}
+
+priv const REPAIR_GRAPH: str = """
+    // Neoblood copies this example into a disposable Blood project.
+    diagram[Repair the viewport](down)
+
+    inspect = run("Inspect", "grep -n gutter src/viewport.blood")
+    approve = ask("Try the guard?", "Update the temporary copy and run its tests.")
+    fix = run("Guard", "sed -i.bak 's/cols - gutter/cols - std.num.min(cols, gutter)/' src/viewport.blood")
+    verify = run("Verify", "blood test")
+
+    {inspect:ok} > {approve}
+    {inspect:failed} > [No match]
+    {approve:yes} > {fix}
+    {approve:no} > [Keep notes]
+    {fix:ok} > {verify}
+    {fix:failed} > [Guard failed]
+    {verify:ok} > [Ready for review]
+    {verify:failed} > [Inspect failure]
+    """

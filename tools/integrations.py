@@ -10,10 +10,6 @@ from time import monotonic, sleep
 
 repo = Path(__file__).resolve().parents[1]
 server_id = 0
-sys.path.insert(0, str(repo / "adapters"))
-from language import position
-
-assert position("x\n😀z", 6) == {"line": 1, "character": 2}
 
 
 def tm(*args):

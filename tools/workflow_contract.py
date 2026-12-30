@@ -1,80 +1,32 @@
-"""Exercise the event contract without a CLI, shell, credentials or network."""
-import asyncio
-import json
-from pathlib import Path
-import sys
+"""A patch requires complete, ordered Braki v1 decisions and passing tests."""
+from workflow_peer import exercise, HELLO, START
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "adapters"))
-from workflow import events, questions, workflow
-from unittest.mock import AsyncMock
-
-
-class Fixture:
-    def __init__(self):
-        self.proc = self
-        self.stdout = asyncio.StreamReader()
-        self.stderr = asyncio.StreamReader()
-        self.messages = []
-
-    def emit(self, line):
-        self.messages.append(line)
-
-    async def ask(self, _):
-        raise AssertionError("Unknown commands cannot reach approval")
-
-
-async def check():
-    for output, consent in [(b"", True), (b"\nStart?\n  y/n/a? ", True),
-                            (b"\nStart?\n  y/n/a? ", False)]:
-        job = Fixture()
-        job.req = {"source": ""}
-        job.start = AsyncMock()
-        job.wait = AsyncMock(return_value=0)
-        job.ask = AsyncMock(return_value=consent)
-        job.stdout.feed_eof()
-        job.stderr.feed_data(output)
-        job.stderr.feed_eof()
-        try:
-            await workflow(job)
-        except ValueError as err:
-            assert consent and "Incomplete Braki decisions" in str(err)
-        except asyncio.CancelledError:
-            assert not consent
-        else:
-            raise AssertionError("Missing decisions must not finish a workflow")
-
-    for summary, ok in (("passed=2 failed=0", True), ("passed=0 failed=0", False)):
-        job = Fixture()
-        for name in ("inspect", "approve", "fix", "verify"):
-            item = dict(event="finished", step=name, code=0, answer="ok", label=name, result=summary)
-            if name == "approve":
-                item.update(event="left", answer="yes")
-            job.stdout.feed_data(json.dumps(item).encode()+b"\n")
-        job.stdout.feed_eof()
-        try:
-            assert await events(job) and ok
-        except ValueError:
-            assert not ok
-    for event in (dict(event="failed", step="inspect"), dict(event="finished", step="verify",
-                  code=0, label="verify", answer="ok", result="passed=2 failed=0")):
-        job = Fixture()
-        job.stdout.feed_data(json.dumps(event).encode()+b"\n")
-        job.stdout.feed_eof()
-        try:
-            assert not await events(job)
-        except ValueError:
-            assert event["event"] == "failed"
-    job = Fixture()
-    job.stderr.feed_data(b"Step wants to run:\n      unknown\nCan I run this?\n  y/n/a? ")
-    job.stderr.feed_eof()
-    try:
-        await questions(job, -1)
-    except ValueError:
-        pass
+commands = ["grep -n gutter src/viewport.blood", "", "sed -i.bak 's/cols - gutter/cols - std.num.min(cols, gutter)/' src/viewport.blood", "blood test"]
+steps = [dict(step=i, label=name, edits=False, what="ask" if i == 1 else "runs a command",
+              text=commands[i] if i < 4 else "") for i, name in enumerate(
+                  ["Inspect", "Try the guard?", "Guard", "Verify", "A", "B", "C", "D", "E"])]
+plan = dict(type="plan", steps=steps, conditional=True, edges=[])
+events = [HELLO, plan, START]
+for i, command in enumerate(commands):
+    if i == 1:
+        events += [dict(type="question", kind="choice", step=1, id=3, question="Try the guard?"),
+                   dict(type="left", step=1, answer="yes")]
     else:
-        raise AssertionError("Unsupported prompt accepted")
+        events += [dict(type="question", kind="permission", step=i, id=i+2, command=command),
+                   dict(type="started", step=i),
+                   dict(type="finished", step=i, seconds=0.1, code=0, answer="ok", result="passed=2 failed=0")]
+events.append(dict(type="ended", worked=True))
 
-
-if __name__ == "__main__":
-    asyncio.run(check())
-    print("Braki failure, missing steps, zero tests and unrecognized prompts rejected.")
+rows, calls, _ = exercise(":plan", "demo.braki")
+assert rows[0]["text"] == "custom plan" and calls[0][-3:] == ["--plan", "--agent", "gpt"]
+for attempt in [events, [], [HELLO, plan, START], events[:-2] + events[-1:], events[:-1],
+                events[:3] + [dict(events[3], command="unknown")],
+                [HELLO, dict(plan, steps=[dict(steps[0],text="unknown"), *steps[1:]]), START,
+                 dict(events[3], command="unknown")],
+                events[:3] + [dict(type="failed", step=0)],
+                events[:-2] + [dict(events[-2], result="passed=0 failed=0"), events[-1]]]:
+    rows, _, _ = exercise(":flow", events=attempt, patch=True, source="    cols - gutter")
+    assert (rows[-1]["tag"] == "done") == (attempt is events), rows[-1]
+    assert any(r["tag"] == "patch" for r in rows) == (attempt is events)
+    assert all("unknown" not in r["text"] for r in rows if r["tag"] == "ask")
+print("Native Braki failures, missing decisions, zero tests and unexpected commands rejected.")

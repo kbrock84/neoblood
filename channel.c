@@ -3,6 +3,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <signal.h>
+#include <poll.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,21 +21,22 @@
 #include <termios.h>
 #include <unistd.h>
 
-// One private, nonblocking channel per open workspace. Only an explicit command
-// can start the installed adapter next to the executable.
-static pid_t child = -1;
-static int channel = -1;
-
-// Selecting a worker for polling never changes the foreground directory.
-static struct { pid_t pid; int fd; } workers[32];
+// A workspace owns isolated Blood jobs.
+// Keep its cwd pinned even if the user switches trees before the next poll.
+enum { MAX_WIRES = 12 };
+struct wire { uint64_t id; pid_t pid; int fd; };
+static struct { int root; struct wire jobs[MAX_WIRES]; } workers[32];
 static uint64_t active;
 void nb_select_worker(uint64_t slot) {
-    if (slot >= 32 || active == slot) return;
-    workers[active].pid = child;
-    workers[active].fd = channel;
-    child = workers[slot].pid;
-    channel = child > 0 ? workers[slot].fd : -1;
-    active = slot;
+    if (slot < 32) active = slot;
+}
+
+static struct wire *lookup(uint64_t id) {
+    for (int i=0; i<MAX_WIRES; i++) {
+        struct wire *w = &workers[active].jobs[i];
+        if (w->pid && w->id == id) return w;
+    }
+    return NULL;
 }
 
 int nb_working_dir(unsigned char *dst, size_t cap) {
@@ -63,7 +65,7 @@ int nb_enter_tree(const unsigned char *path, size_t len, const unsigned char *ke
     return result;
 }
 
-static int sibling(char path[PATH_MAX], const char *name) {
+static int self_binary(char path[PATH_MAX]) {
 #ifdef __APPLE__
     char executable[PATH_MAX];
     uint32_t size = sizeof executable;
@@ -73,6 +75,21 @@ static int sibling(char path[PATH_MAX], const char *name) {
     if (n <= 0 || n >= PATH_MAX) return -1;
     path[n] = 0;
 #endif
+    return 0;
+}
+
+static int running_editor(char path[PATH_MAX]) {
+#ifdef __APPLE__
+    return self_binary(path);
+#else
+    // Keep using this build even if make replaces its directory entry.
+    strcpy(path,"/proc/self/exe");
+    return 0;
+#endif
+}
+
+static int sibling(char path[PATH_MAX], const char *name) {
+    if (self_binary(path)) return -1;
     char *base = strrchr(path,'/') + 1;
     if (strlen(name) >= PATH_MAX - (size_t)(base-path)) return -1;
     strcpy(base,name);
@@ -100,38 +117,57 @@ static void close_extra(void) {
 #endif
 }
 
-static const char *python_bin(void) {
-    const char *python = "/usr/bin/python3";
-#ifdef __APPLE__
-    const char *configured = getenv("NEOBLOOD_PYTHON");
-    if (configured && *configured == '/') python = configured;
-    else if (!access("/opt/homebrew/bin/python3",X_OK)) python = "/opt/homebrew/bin/python3";
-#endif
-    return python;
-}
-
-// Called only in the PTY child. Never resolve the adapter from the open repo.
-void nb_cloud(const char *action) {
+// Only called in child processes. Use the same installed binary as the editor.
+static void interactive_job(const char *kind, const char *action) {
     char path[PATH_MAX];
-    const char *python = python_bin();
-    if (!sibling(path,"adapters/cloud.py"))
-        execl(python,python,"-I","-u",path,action,(char *)NULL);
+    if (running_editor(path)) _exit(126);
+    use_tools();
+    execl(path,path,kind,action,(char *)NULL);
     _exit(126);
 }
 
+void nb_cloud(const char *action) {
+    const char *keys[] = {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
+                          "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"};
+    for (size_t i=0; i<sizeof keys/sizeof keys[0]; i++) unsetenv(keys[i]);
+    if (setenv("GIT_TERMINAL_PROMPT","0",1)) _exit(126);
+    interactive_job("--cloud-job",action);
+}
+
+void nb_flush_tty(void) { tcflush(STDIN_FILENO,TCIFLUSH); }
+
+int nb_job_ready(int timeout) {
+    struct pollfd p = { .fd = 0, .events = POLLIN };
+    int result;
+    do result = poll(&p,1,timeout); while (result<0 && errno==EINTR);
+    return result;
+}
+
 int nb_start(void) {
+    if (!workers[active].root) {
+        int fd = open(".",O_RDONLY|O_CLOEXEC|O_DIRECTORY);
+        if (fd < 0) return -1;
+        workers[active].root = fd+1;
+    }
+    return 0;
+}
+
+static struct wire *launch_wire(uint64_t id) {
     int pair[2];
-    if (channel >= 0) return 0;
+    struct wire *w = NULL;
+    for (int i=0; i<MAX_WIRES; i++)
+        if (!workers[active].jobs[i].pid) { w = &workers[active].jobs[i]; break; }
+    if (!w || !workers[active].root) return NULL;
     char path[PATH_MAX];
-    if (sibling(path,"adapters/main.py")) return -1;
-    if (access(path,R_OK) || socketpair(AF_UNIX,SOCK_STREAM,0,pair)) return -1;
+    if (!id || running_editor(path)) return NULL;
+    if (socketpair(AF_UNIX,SOCK_STREAM,0,pair)) return NULL;
     if (fcntl(pair[0],F_SETFD,FD_CLOEXEC) || fcntl(pair[1],F_SETFD,FD_CLOEXEC)) {
-        close(pair[0]); close(pair[1]); return -1;
+        close(pair[0]); close(pair[1]); return NULL;
     }
     pid_t parent = getpid();
-    child = fork();
+    pid_t child = fork();
     if (!child) {
-        setpgid(0,0);
+        if (setpgid(0,0) || fchdir(workers[active].root-1)) _exit(125);
 #ifndef __APPLE__
         if (prctl(PR_SET_PDEATHSIG,SIGTERM)) _exit(125);
 #endif
@@ -141,40 +177,65 @@ int nb_start(void) {
         if (log<0 || dup2(log,2)<0) _exit(126);
         close_extra();
         use_tools();
-        const char *python = python_bin();
-        execl(python,python,"-I","-u",path,(char*)NULL);
+        execl(path,path,"--adapter-job",(char *)NULL);
         _exit(127);
     }
     close(pair[1]);
-    if (child < 0) { close(pair[0]); return -1; }
+    if (child < 0) { close(pair[0]); return NULL; }
     setpgid(child,child);
-    channel = pair[0];
-    return 0;
+    *w = (struct wire){ id,child,pair[0] };
+    return w;
 }
 
-int nb_send(const unsigned char *p,size_t n) {
-    ssize_t wrote = send(channel,p,n,MSG_NOSIGNAL|MSG_DONTWAIT);
+int nb_send(uint64_t id,const unsigned char *p,size_t n) {
+    struct wire *w = lookup(id);
+    if (!w && !(w=launch_wire(id))) return -1;
+    ssize_t wrote = send(w->fd,p,n,MSG_NOSIGNAL|MSG_DONTWAIT);
     if (wrote < 0 && (errno==EINTR || errno==EAGAIN)) return 0;
     return (int)wrote;
 }
 
-int nb_receive(unsigned char *p,size_t n) {
-    ssize_t got = recv(channel,p,n,MSG_DONTWAIT);
+int nb_receive(uint64_t id,unsigned char *p,size_t n) {
+    struct wire *w = lookup(id);
+    if (!w) return 0;
+    ssize_t got = recv(w->fd,p,n,MSG_DONTWAIT);
     if (got < 0 && (errno==EINTR || errno==EAGAIN)) return 0;
     return got > 0 ? (int)got : -1;
 }
 
-void nb_stop(void) {
-    if (channel < 0) return;
-    close(channel);
-    channel = -1;
-    for (int i=0;i<100;++i) {
-        if (waitpid(child,NULL,WNOHANG)==child) break;
-        usleep(5000);
-    }
+void nb_finish(uint64_t id) {
+    struct wire *w = lookup(id);
+    if (!w) return;
+    pid_t child = w->pid;
+    close(w->fd);
+    w->pid = 0;
+    // Native jobs own their process group. Stop remaining helpers before reap.
     kill(-child,SIGKILL);
     while (waitpid(child,NULL,0)<0 && errno==EINTR) {}
-    child = -1;
+}
+
+void nb_stop(void) {
+    // Give all workers EOF together. Braki uses it to cancel processes
+    // outside our group. Bound the grace period across this whole workspace.
+    struct pollfd pending[MAX_WIRES];
+    int count = 0;
+    for (int i=0; i<MAX_WIRES; i++) {
+        struct wire *w = &workers[active].jobs[i];
+        if (!w->pid) continue;
+        shutdown(w->fd,SHUT_WR);
+        pending[count++] = (struct pollfd){ .fd=w->fd };
+    }
+    for (int attempt=0; count && attempt<100; attempt++) {
+        if (poll(pending,count,5)<=0) continue;
+        for (int i=count-1; i>=0; i--)
+            if (pending[i].revents) pending[i] = pending[--count];
+    }
+    for (int i=0; i<MAX_WIRES; i++) {
+        struct wire *w = &workers[active].jobs[i];
+        if (w->pid) nb_finish(w->id);
+    }
+    if (workers[active].root) close(workers[active].root-1);
+    workers[active].root = 0;
 }
 
 // The native runner shares the raw terminal, never the editor's private IPC.
@@ -188,9 +249,7 @@ int nb_braki(const unsigned char *path, size_t len) {
     if (pid < 0) return -1;
     if (!pid) {
         close_extra();
-        use_tools();
-        execlp("braki","braki","run",file,"--tui","--agent","gpt",(char *)NULL);
-        _exit(errno == ENOENT ? 127 : 126);
+        interactive_job("--braki-job",file);
     }
     int status;
     while (waitpid(pid,&status,0) < 0) {

@@ -1,0 +1,81 @@
+namespace neoblood
+
+test "ACP reads only one frame and keeps any following control" {
+    let bytes = std.bytes.Bytes.new()
+    bytes.push_str("{\"id\":1")
+    assert wire_line(mut bytes)? == ""
+    let seen = bytes.len()
+    bytes.push_str("}\n{\"id\":2}\n")
+    assert wire_line(mut bytes,seen)? == "{\"id\":1}"
+    assert wire_line(mut bytes)? == "{\"id\":2}"
+    assert bytes.is_empty()
+}
+
+test "ACP pending tool details stay within their turn and the permission is printable" {
+    let calls: Vec<AcpCall> = []
+    let update = std.json.decode_value_bytes("{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"abc\",\"kind\":\"execute\",\"title\":\"Build\",\"rawInput\":{\"command\":\"echo 🩸\"}}",16)?
+    let before = merge_call(mut calls,update,1)
+    assert before.title == "Build"
+    let params = std.json.decode_value_bytes("{\"toolCall\":{\"toolCallId\":\"abc\",\"rawInput\":null},\"options\":[{\"kind\":\"allow_once\",\"optionId\":\"once\"},{\"kind\":\"allow_always\",\"optionId\":\"always\"}]}",16)?
+    let call = merge_call(mut calls,attr(params,"toolCall"),1)
+    let decision = permission_for(call,params,false)?
+    assert decision.once == "once" && decision.deny == ""
+    assert decision.question.contains("echo \\ud83e\\ude78") && decision.question.contains("Build")
+    let late = merge_call(mut calls,attr(params,"toolCall"),2)
+    assert late.title.is_empty() && late.input.is_null()
+    assert (try permission_for(late,params,false)) is .Err(_)
+}
+
+test "ACP never approves an ambiguous choice or a permanent rule" {
+    let call = AcpCall {title:"Read"}
+    let duplicate = std.json.decode_value_bytes("{\"toolCall\":{\"title\":\"Read\"},\"options\":[{\"kind\":\"allow_once\",\"optionId\":\"x\"},{\"kind\":\"reject_once\",\"optionId\":\"x\"}]}",16)?
+    let permanent = std.json.decode_value_bytes("{\"toolCall\":{\"title\":\"Read\"},\"options\":[{\"kind\":\"allow_always\",\"optionId\":\"yes\"}]}",16)?
+    for automatic in [false,true] {
+        assert (try permission_for(call,duplicate,automatic)) is .Err(_)
+        assert (try permission_for(call,permanent,automatic)) is .Err(_)
+    }
+}
+
+test "native Markdown preserves alignment and language labels" {
+    let lines = chat_markdown("| Left | Count |\n| :-- | --: |\n| **one** | 1 |\n```go\npackage main\n```")
+    assert lines.len() == 4
+    assert lines[0].block == "table_head" && lines[1].parts[2].tone == "cell:right"
+    assert lines[1].parts[1].text == "one" && lines[3].block == "source:go"
+}
+
+test "Empty config updates preserve legacy ACP model choices" {
+    let c = AgentSettings {legacy:std.json.decode_value_bytes("{\"currentModelId\":\"old\",\"availableModels\":[{\"modelId\":\"old\"}]}",8)?}
+    agent_options(mut c,std.json.decode_value_bytes("[]",8)?)
+    assert c.options.len() == 1 && c.options[0].value == "old" && c.options[0].active
+}
+
+test "Markdown preserves table boundaries, long replies and fenced code" {
+    let table = "| File | Count | State |\n|:---|---:|:---:|\n| a \\| b | | **OK** |"
+    let lines = chat_markdown(table)
+    assert lines.len() == 2 && lines[1].parts[1].text == "a | b"
+    assert lines[1].parts[3].tone == "cell:center" && lines[1].parts[4].text == "OK"
+    for marker in ["1. ","1) ",">","- ","## "] {
+        let packet = markdown_packet("$table\n${marker}A | B | CRITICAL")
+        assert packet.contains("CRITICAL")
+    }
+    for lang in ["blood","braki","python","js","rust"] {
+        let packet = markdown_packet("```$lang\n$table\n```")
+        assert packet.contains("source:$lang") && !packet.contains("table_head")
+    }
+    let long = "| File | Count |\n|---|---|\n"
+    for i in 0..280 { long.push("| $i | x |\n") }
+    let clipped = chat_markdown(long)
+    assert clipped.len() == 192 && clipped[0].block == "table_head"
+    assert clipped[1].parts[1].text == "89" && clipped[191].parts[1].text == "279"
+    let wide = "Title"
+    let rule = "---"
+    for _ in 0..19 { wide.push("|Next"); rule.push("|---") }
+    let body = "$wide\n$rule\n"
+    for _ in 0..170 { body.push("$wide\n") }
+    let packet = markdown_packet(body)
+    assert packet.len() <= 190000 && packet.contains("table_head") && packet.contains("Title")
+    let rich = "START "
+    for _ in 0..3900 { rich.push("`x` ") }
+    let rendered = markdown_packet("$rich\nDone.")
+    assert rendered.contains("START") && rendered.contains("Done.")
+}

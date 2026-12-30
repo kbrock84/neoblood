@@ -1,0 +1,122 @@
+namespace neoblood
+
+priv fn unused_checkout(path: str) -> bool needs {std.sys.Fs} {
+    let parent = std.path.parent(path) ?? return false
+    if (std.sys.Fs.resolve(parent) ?? "") != parent { return false }
+    if (try std.sys.Fs.lstat(path)) is .Ok(_) { return false }
+    true
+}
+
+pub fn create_checkout(job: Job,arg: str,git: TreeGit,here: str) -> bool needs {std.sys.Host,JobInput} fails {JobError} {
+    let cmd = arg.trim()
+    let split = cmd.find(" ") ?? cmd.len()
+    if split == 0 || split == cmd.len() || cmd.starts_with("-") || !is_text(cmd) || cmd.contains("\n") || cmd.contains("\t") {
+        fail JobError {message:"Use :worktree add BRANCH RELATIVE-PATH"}
+    }
+    let branch = cmd[0..split]
+    let relative = cmd[split+1..cmd.len()].trim()
+    let path = "$here/$relative"
+    if relative.is_empty() || relative.starts_with("/") || relative.split("/").contains("..") || !unused_checkout(path) {
+        fail JobError {message:"Choose an unused path with an existing parent under this workspace"}
+    }
+    let key = tree_id(here)
+    if key.is_empty() { fail JobError {message:"Switch to a Git worktree first"} }
+    if !confirm(job,"Create $branch at $relative from HEAD?")? { post(job.id,"log","No changes"); return false }
+    if !unused_checkout(path) || key != tree_id(here) { fail JobError {message:"Destination changed since approval"} }
+    let _ = tree_git(here,["worktree","add","-b",branch.clone(),"--",path.clone(),"HEAD"],git,60)?
+    post(job.id,"log","Created $relative / Space p w")
+    true
+}
+
+// Match an exact registration in the primary checkout. A suffix alone
+// can select the wrong directory when two paths share a basename.
+priv fn removal_root(target: TreeRemoval,git: TreeGit) -> str needs {std.sys.Fs,std.sys.Process,JobInput} fails {JobError} {
+    let list: Vec<str> = ["worktree","list","--porcelain","-z"]
+    let line = tree_git(target.path,list,git)?.split("\x00")[0].clone()
+    if !line.starts_with("worktree /") { fail JobError {message:"Cannot verify main checkout"} }
+    let root = line[9..line.len()].clone()
+    if (std.sys.Fs.resolve(root) ?? "") != root || root == target.path { fail JobError {message:"Only linked worktrees can be removed"} }
+    let records = tree_git(root,list,git)?.split("\x00\x00")
+    for i in 1..records.len() {
+        let fields = records[i].split("\x00")
+        if fields[0] != "worktree ${target.path}" { continue }
+        for field in fields {
+            if field.starts_with("locked") || field.starts_with("prunable") { fail JobError {message:"Locked or stale worktree / check Git"} }
+        }
+        if fields.contains("detached") && fields.len() >= 2 && fields[1].starts_with("HEAD ") && fields[1].len() >= 13 &&
+            target.branch == "@${fields[1][5..13]}" {
+            let oid = fields[1][5..fields[1].len()]
+            let refs = tree_git(root,["for-each-ref","--count=1","--contains=$oid","refs/heads","refs/remotes","refs/tags"],git)?
+            if refs.is_empty() { fail JobError {message:"Detached commit / create a branch first"} }
+        } else if !fields.contains("branch refs/heads/${target.branch}") { fail JobError {message:"Branch changed / Ctrl-R refresh"} }
+        return root
+    }
+    fail JobError {message:"Worktree changed / Ctrl-R refresh"}
+}
+
+// Compare ancestor identities as well as paths for case-insensitive volumes,
+// symlink aliases and new buffers which have no file on disk yet.
+priv fn protects_checkout(opened: str,target: TreeRemoval) -> bool needs {std.sys.Fs} {
+    let path = opened.clone()
+    while !path.is_empty() {
+        if below_tree(path,target.path) { return true }
+        if (try std.sys.Fs.resolve(path)) is .Ok(real) {
+            if below_tree(real,target.path) { return true }
+            if (try std.sys.Fs.stat(real)) is .Ok(st) && "${st.dev}:${st.inode}" == target.identity { return true }
+        }
+        let next = std.path.parent(path) ?? break
+        if path == next { break }
+        path = next
+    }
+    false
+}
+
+priv fn verify_checkout(target: TreeRemoval) needs {std.sys.Fs} fails {JobError} {
+    if target.identity.is_empty() || tree_id(target.path) != target.identity || (std.sys.Fs.resolve(target.path) ?? "") != target.path {
+        fail JobError {message:"Worktree changed / Ctrl-R refresh"}
+    }
+    if !regular("${target.path}/.git") { fail JobError {message:"Only linked worktrees can be removed"} }
+}
+
+priv fn check_for_nested(path: str) needs {std.sys.Fs,JobInput} fails {JobError} {
+    let pending: Vec<str> = [path.clone()]
+    while !pending.is_empty() {
+        if JobInput.ready(0) != 0 { fail JobError {message:"Cancelled"} }
+        let folder = pending.pop() ?? break
+        let entries = std.sys.Fs.list(folder) ?? fail JobError {message:"Cannot verify worktree / Ctrl-R refresh"}
+        for entry in entries {
+            if entry.name == ".git" && folder != path { fail JobError {message:"Contains a nested checkout / move it first"} }
+            if entry.kind == .Dir { pending.push("$folder/${entry.name}") }
+        }
+    }
+}
+
+pub fn remove_checkout(job: Job,target: TreeRemoval,git: TreeGit,here: str) needs {std.sys.Host,JobInput} fails {JobError} {
+    verify_checkout(target)?
+    let opened = target.open_paths.clone()
+    opened.push(here.clone())
+    for path in opened {
+        if protects_checkout(path,target) { fail JobError {message:"Close the workspace or its buffers first / Space po"} }
+    }
+    let sessions = "${job.data}/sessions"
+    std.sys.Fs.make_dir_all(sessions) ?? fail JobError {message:"Cannot verify open workspaces"}
+    let file = std.path.OsPath.from_str("$sessions/${target.identity}.lock")
+    let fd = std.sys.Fs.open_mode_os(file,.ReadWriteCreateNoFollow,384) ?? fail JobError {message:"Cannot verify open workspaces"}
+    defer { std.sys.Fs.close(move fd) ?? () }
+    let info = std.sys.Fs.stat_fd(fd) ?? fail JobError {message:"Cannot verify open workspaces"}
+    if info.kind != .File || info.nlink != 1 { fail JobError {message:"Cannot verify open workspaces"} }
+    std.sys.Fs.lock(fd,.ExclusiveNonBlocking) ?? fail JobError {message:"Open in another workspace / close it first"}
+    let root = removal_root(target,git)?
+    let path = target.path
+    let status = tree_git(path,["status","--porcelain","-z","--ignored=matching","--untracked-files=normal","--ignore-submodules=none"],git,12)?
+    if !status.is_empty() { fail JobError {message:"Check Git status / changes, untracked or ignored files"} }
+    let index = tree_git(path,["ls-files","-v","-z"],git,12)?
+    for row in index.split("\x00") {
+        if !row.is_empty() && !row.starts_with("H ") { fail JobError {message:"Index hides files / check Git before removal"} }
+    }
+    check_for_nested(path)?
+    verify_checkout(target)?
+    if root != removal_root(target,git)? { fail JobError {message:"Worktree changed / Ctrl-R refresh"} }
+    if JobInput.ready(0) != 0 { fail JobError {message:"Cancelled"} }
+    let _ = tree_git(root,["worktree","remove","--",path.clone()],git,60)?
+}

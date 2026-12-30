@@ -1,0 +1,161 @@
+namespace neoblood
+
+pub struct AcpCall {
+    id: str = ""
+    scope: u64 = 0
+    title: str = ""
+    kind: str = ""
+    input: std.json.Value = .Null
+    locations: std.json.Value = .Null
+}
+
+pub struct Decision {
+    question: str
+    once: str
+    deny: str
+}
+
+pub fn merge_call(mut pending: Vec<AcpCall>,data: std.json.Value,turn: u64) -> AcpCall {
+    let id = string_field(data,"toolCallId")
+    let fresh = string_field(data,"sessionUpdate") == "tool_call"
+    let call = AcpCall {id:id.clone(),scope:turn}
+    if valid_key(id) {
+        for i in 0..pending.len() {
+            if pending[i].id == id {
+                let prev = pending.remove(i) ?? break
+                if !fresh && prev.scope == turn { call = prev }
+                break
+            }
+        }
+    }
+    if !attr(data,"title").is_null() { call.title = string_field(data,"title") }
+    if !attr(data,"kind").is_null() { call.kind = string_field(data,"kind") }
+    if !attr(data,"rawInput").is_null() { call.input = attr(data,"rawInput") }
+    if !attr(data,"locations").is_null() { call.locations = attr(data,"locations") }
+    let status = string_field(data,"status")
+    if valid_key(id) && status != "completed" && status != "failed" {
+        if pending.len() >= 64 { let _ = pending.remove(0) ?? return call }
+        pending.push(call.clone())
+    }
+    call
+}
+
+pub fn tool_card(id: u64,call: AcpCall,update: std.json.Value) needs {std.sys.Stdio} {
+    if !valid_key(call.id) { return }
+    post(id,"tool","",0,std.json.encode(describe_tool(call,update)))
+}
+
+priv fn describe_tool(call: AcpCall,update: std.json.Value) -> ToolCall {
+    let detail: Vec<str> = []
+    for location in elements(attr(update,"locations")) {
+        let path = string_field(location,"path")
+        if !path.is_empty() { detail.push(clean_text(path,240)) }
+        if detail.len() >= 6 { break }
+    }
+    let content = false
+    for block in elements(attr(update,"content")) {
+        let kind = string_field(block,"type")
+        if kind == "content" {
+            let part = attr(block,"content")
+            let text = string_field(part,"text")
+            if string_field(part,"type") == "text" && !text.trim().is_empty() { detail.push(clean_text(text,2049)); content = true }
+        } else if kind == "diff" { detail.push("Diff  ${string_field(block,"path")}") }
+        else if kind == "terminal" { detail.push("Terminal  ${string_field(block,"terminalId")}") }
+        if detail.len() >= 14 { break }
+    }
+    if !content {
+        let raw = attr(update,"rawOutput")
+        if raw.is_str() { detail.push(clean_text(raw.as_str() ?? "",2049)) }
+        for key in ["stdout","stderr","output"] {
+            let text = string_field(raw,key)
+            if !text.is_empty() { detail.push(clean_text(text,2049)) }
+        }
+    }
+    let state = string_field(update,"status")
+    if state != "pending" && state != "in_progress" && state != "completed" && state != "failed" { state = "" }
+    let output = clean_text(std.text.join(detail,"\n"),2049)
+    if output.len() > 2048 { output = "${clean_text(output,2028)}\n[output truncated]" }
+    ToolCall {id:"${call.scope}:${call.id}",title:provider_label(call.title),state,detail:output}
+}
+
+priv fn escape_unit(mut out: std.bytes.Bytes,n: u32) {
+    out.push_str("\\u")
+    for shift in [12u32,8u32,4u32,0u32] {
+        out.push_byte("0123456789abcdef".byte(((n >> shift) & 15).to_u64()))
+    }
+}
+
+// Permission paging indexes bytes. Escape all non-ASCII and control characters
+// so every byte is visible and page boundaries cannot split a character.
+pub fn permission_ascii(s: str) -> str {
+    let result = std.bytes.Bytes.new()
+    for c in s.chars() {
+        if c >= 32 && c <= 126 { result.push_byte(c.to_u8()) }
+        else if c < 65536 { escape_unit(mut result,c) }
+        else {
+            escape_unit(mut result,55296+((c-65536)>>10))
+            escape_unit(mut result,56320+((c-65536)&1023))
+        }
+    }
+    result.to_str() ?? ""
+}
+
+pub fn permission_for(call: AcpCall,params: std.json.Value,auto: bool) -> Decision fails {JobError} {
+    let ids: Vec<str> = []
+    let once = ""
+    let deny = ""
+    let label = ""
+    let rejects = 0u64
+    for option in elements(attr(params,"options")) {
+        let key = string_field(option,"optionId")
+        let kind = string_field(option,"kind")
+        if key.trim().is_empty() || ids.contains(key) || (kind == "allow_once" && !once.is_empty()) {
+            fail JobError {message:"ambiguous permission options"}
+        }
+        ids.push(key.clone())
+        if kind == "allow_once" { once = key.clone(); label = string_field(option,"name") }
+        if kind == "reject_once" { deny = key.clone(); rejects += 1 }
+    }
+    if once.is_empty() { fail JobError {message:"provider offered no one-time approval"} }
+    if rejects != 1 { deny.clear() }
+    if !attr(params,"toolCall").is_object() || attr(params,"toolCall").len() == 0 { fail JobError {message:"missing tool request"} }
+    if auto { return Decision {question:"",once,deny} }
+    if call.kind == "execute" {
+        let command = call.input.clone()
+        if command.is_object() {
+            for key in ["command","cmd","argv"] {
+                if (try command.get(key)) is .Ok(value) { command = value; break }
+            }
+        }
+        if command.is_array() {
+            for item in elements(command) { if !item.is_str() { fail JobError {message:"missing command"} } }
+            command = command.at(0) ?? .Null
+        }
+        if (command.as_str() ?? "").trim().is_empty() { fail JobError {message:"missing command"} }
+    }
+    if call.input.is_null() || call.input.len() == 0 {
+        if call.kind == "delete" || call.kind == "move" || call.kind == "edit" { fail JobError {message:"missing tool input"} }
+        if call.title.trim().is_empty() { fail JobError {message:"missing tool details"} }
+    }
+    let title = if call.title.is_empty() { call.kind.clone() } else { call.title.clone() }
+    let question = "Allow once?"
+    if !label.is_empty() && label != "Allow once" { question = "$question ${json_str(label)} /" }
+    question = "$question $title"
+    if !call.kind.is_empty() && call.kind != title { question = "$question ${json_str(call.kind)}" }
+    if !call.input.is_null() { question = "$question ${std.json.encode(call.input)}" }
+    if !call.locations.is_null() { question = "$question ${std.json.encode(call.locations)}" }
+    let display = permission_ascii(question)
+    if display.len() > 240000 { fail JobError {message:"permission exceeds frame size"} }
+    Decision {question:display,once,deny}
+}
+
+test "Tool cards use raw stdout and stderr when no text was supplied" {
+    let data = std.json.decode_value_bytes("{\"content\":[{\"type\":\"terminal\",\"terminalId\":\"T5\"}],\"rawOutput\":{\"stdout\":\"one\",\"stderr\":\"two\",\"env\":\"hidden\"}}",8)?
+    let call = AcpCall {id:"output",title:"sample"}
+    let card = describe_tool(call,data)
+    assert card.detail.contains("one") && card.detail.contains("two") && !card.detail.contains("hidden")
+    let text = ""
+    for _ in 0..1000 { text.push("xxx") }
+    let packet = std.json.decode_value_bytes("{\"rawOutput\":\"$text\"}",8)?
+    assert describe_tool(call,packet).detail.contains("truncated")
+}

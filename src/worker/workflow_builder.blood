@@ -1,0 +1,143 @@
+namespace neoblood
+
+// One isolated ACP turn produces a message, a complete candidate graph, or
+// both. Only a locally verified candidate is promoted to an executable draft.
+pub struct WorkflowDraft {
+    available: Vec<Harness> = []
+    required: Vec<str> = []
+    pending: str = ""
+    size: u64 = 0
+    message: bool = false
+    ids: Vec<str> = []
+    stages: Vec<Vec<str>> = []
+    source: str = "diagram[Neoblood workflow](right dark)\n"
+}
+
+pub fn design_prompt(mut draft: WorkflowDraft,req: Request,text: str) -> str fails {JobError} {
+    let options = workflow_choices(draft.available)
+    for choice in req.builder.choices {
+        if !text.contains(choice) { continue }
+        if !options.contains(choice) { fail JobError {message:"Harness settings changed / choose :harnesses again"} }
+        draft.required.push(choice.clone())
+    }
+    let prompt = "$DESIGN_SPEC\nInstalled workflow harnesses and catalog models:\n${std.json.encode(draft.available)}"
+    if !req.builder.history.is_empty() { prompt.push("\nRecent conversation (context):\n${std.json.encode(req.builder.history)}") }
+    if !req.source.is_empty() { prompt.push("\nPrevious draft:\n${req.source}") }
+    prompt.push("\nUser request:\n$text")
+    prompt
+}
+
+priv fn builder_id(value: str) -> bool {
+    if value.is_empty() || value.len() > 31 { return false }
+    for i in 0..value.len() {
+        let c = value.byte(i)
+        if c >= 97 && c <= 122 { continue }
+        if i == 0 || (c != 95 && (c < 48 || c > 57)) { return false }
+    }
+    true
+}
+
+priv fn design_step(mut d: WorkflowDraft,id: u64,line: str) needs {std.sys.Stdio} fails {JobError} {
+    if line.is_empty() || line == "```" || line == "```json" || line == "```jsonl" { return }
+    let row = std.json.decode_value_bytes(line,16) ?? fail JobError {message:"Expected one workflow record per line / i retry"}
+    if (try row.get("message")) is .Ok(_) && row.len() == 1 {
+        let text = string_field(row,"message")
+        if d.message || !d.stages.is_empty() || text.trim().is_empty() || text.len() > 2048 || clean_text(text,2048) != text {
+            fail JobError {message:"Expected one short message before the workflow"}
+        }
+        d.message = true
+        post(id,"message",text.trim())
+        return
+    }
+    if row is .Object {keys,..} {
+        let known: Vec<str> = ["stage","id","name","tool","text","edit","model","effort"]
+        for i in 0..keys.len() { if !known.contains(keys[i]) { fail JobError {message:"Unexpected workflow fields"} } }
+    }
+    let stage = attr(row,"stage").as_u64() ?? 0
+    if stage == 0 || stage > 5 || stage < d.stages.len() || stage > d.stages.len()+1 { fail JobError {message:"Use consecutive stages 1-5"} }
+    let key = string_field(row,"id")
+    if !builder_id(key) || d.ids.contains(key) { fail JobError {message:"Use unique lowercase step IDs"} }
+    let name = string_field(row,"name")
+    let text = string_field(row,"text")
+    if name.len() > 24 || text.len() > 150 || !workflow_ascii(name) || !workflow_ascii(text) {
+        fail JobError {message:"Use short ASCII labels and prompts up to 150 characters"}
+    }
+    let agent = string_field(row,"tool")
+    let provider = if agent == "run" { "local" } else { workflow_provider(agent) }
+    let edit = (row.get("edit") ?? .Bool(false)).as_bool() ?? fail JobError {message:"Expected boolean edit scope"}
+    if provider.is_empty() || agent == "runs a command" || (edit && agent == "run") {
+        fail JobError {message:"Unsupported workflow tool or edit scope"}
+    }
+    let options = workflow_settings(d.available,agent,row)?
+    let choice = harness_choice(agent,options)
+    for i in 0..d.required.len() {
+        if d.required[i] == choice { let _ = d.required.remove(i) ?? break; break }
+    }
+    if edit { options.push("can edit") }
+    if stage > d.stages.len() { d.stages.push([]) }
+    let width = d.stages[stage-1].len()
+    if width >= 4 || (width > 0 && stage > 1 && d.stages[stage-2].len() > 1) {
+        fail JobError {message:"Use up to four branches followed by one join"}
+    }
+    d.ids.push(key.clone())
+    d.stages[stage-1].push("{$key}")
+    let suffix = if options.is_empty() { "" } else { "(${std.text.join(options,", ")})" }
+    d.source.push("$key = $agent(${json_str(name)}, ${json_str(text)})$suffix\n")
+    let detail = if edit { "$provider +edit" } else { provider.clone() }
+    for field in ["model","effort"] {
+        let value = string_field(row,field)
+        if !value.is_empty() { detail.push(" / $value") }
+    }
+    post(id,"step",name,stage-1,detail,text)
+}
+
+pub fn design_feed(mut d: WorkflowDraft,id: u64,chunk: str) needs {std.sys.Stdio} fails {JobError} {
+    d.size += chunk.len()
+    if d.size > 32768 { fail JobError {message:"Workflow reply exceeds 32 KiB"} }
+    let parts = chunk.split("\n")
+    for i in 0..parts.len() {
+        d.pending.push(parts[i])
+        if i+1 < parts.len() {
+            let line = std.mem.take(mut d.pending)
+            design_step(mut d,id,line.trim())?
+        }
+    }
+}
+
+pub fn design_source(mut d: WorkflowDraft,id: u64) -> str needs {std.sys.Stdio} fails {JobError} {
+    let line = std.mem.take(mut d.pending)
+    design_step(mut d,id,line.trim())?
+    if d.stages.is_empty() {
+        if d.message { return "" }
+        fail JobError {message:"No workflow steps / i retry"}
+    }
+    if !d.required.is_empty() { fail JobError {message:"Missing selected workflow settings / ${d.required[0]}"} }
+    if d.stages.len() == 1 && d.stages[0].len() > 1 { fail JobError {message:"A one-stage plan needs a single step"} }
+    let source = "${d.source}\n"
+    for i in 1..d.stages.len() {
+        source.push("${std.text.join(d.stages[i-1],", ")} > ${std.text.join(d.stages[i],", ")}\n")
+    }
+    source
+}
+
+priv const DESIGN_SPEC: str = """
+    Help design a Braki workflow. Reply ONLY in JSON Lines, one object per line, no Markdown.
+    Do not run tools or commands or modify files. You can ask a clarifying question, explain the existing
+    plan or discuss alternatives by returning just {"message":"your response"}. When proposing changes,
+    start with one short {"message":"what changed and why"} and send a complete replacement, for example:
+    {"stage":1,"id":"scope","name":"Scope","tool":"run","text":"git status --short"}
+    {"stage":2,"id":"diff","name":"Diff","tool":"run","text":"git diff --check"}
+    {"stage":2,"id":"test","name":"Tests","tool":"run","text":"make test"}
+    Use 1-5 consecutive stages in order. Each stage waits for ALL steps in the previous one.
+    Use 1-4 independent steps per stage. A one-stage plan must have just one step.
+    Follow each parallel stage with a single join if more steps follow.
+    Use unique lowercase identifiers, ASCII labels (1-24 chars), printable ASCII text (1-150 chars).
+    Use a literal executable and arguments for run, without pipes, redirects, chaining or shell syntax.
+    Refer to prior results in agent prompts as \x24{scope}. Only set "edit":true on agents explicitly asked to edit.
+    For agent prompts set "tool" to an installed harness's exact agent ID (gpt is Codex).
+    Verify every harness, model and effort against the local list below. Use optional "model" and
+    "effort" strings with exact IDs from that harness and model. Effort requires an explicit model.
+    Omit both for CLI defaults. Never silently substitute defaults or guess IDs if a choice is unavailable.
+    In that case explain the missing setting or tool and ask how to proceed. The ACP designer's settings
+    are separate from workflow settings. Keep the latest verified draft's settings unless asked to change them.
+    """

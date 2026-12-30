@@ -1,0 +1,290 @@
+namespace neoblood
+
+priv fn set_choice(mut c: Acp,mut proc: std.sys.IoChild,kind: str,value: str)
+    needs {std.sys.Host,JobInput} fails {JobError} {
+    let title = if kind == "model" { "Model" } else { "Effort" }
+    for row in c.settings.options {
+        if row.kind == kind && row.value == value { break }
+    } else { fail JobError {message:"$title not advertised"} }
+    let config = if kind == "model" { c.settings.model.clone() } else { c.settings.effort.clone() }
+    let sid = json_str(c.sid)
+    if config.is_empty() {
+        let _ = acp_rpc(mut c,mut proc,"session/set_model","{\"sessionId\":$sid,\"modelId\":${json_str(value)}}")?
+        for row in mut c.settings.options { if row.kind == kind { row.active = value == row.value } }
+    } else {
+        let params = "{\"sessionId\":$sid,\"configId\":${json_str(config)},\"value\":${json_str(value)}}"
+        let result = acp_rpc(mut c,mut proc,"session/set_config_option",params)?
+        agent_options(mut c.settings,attr(result,"configOptions"))
+    }
+    if c.chat { publish_choices(c.id,c.settings) }
+    post(c.id,"log","+ $title  $value")
+}
+
+priv fn handshake(mut c: Acp,mut proc: std.sys.IoChild,resume: str,model: str)
+    needs {std.sys.Host,JobInput} fails {JobError} {
+    let caps = "{\"fs\":{\"readTextFile\":${c.context},\"writeTextFile\":${c.context}},\"_meta\":{\"neoblood.dev/worktree\":${c.chat}}}"
+    let init = "{\"protocolVersion\":1,\"clientInfo\":{\"name\":\"neoblood\",\"version\":\"0.1.0\"},\"clientCapabilities\":$caps}"
+    let info = acp_rpc(mut c,mut proc,"initialize",init)?
+    if (attr(info,"protocolVersion").as_u64() ?? 0) != 1 { fail JobError {message:"Unsupported ACP version"} }
+    let agent = attr(info,"agentCapabilities")
+    c.embedded = attr(attr(agent,"promptCapabilities"),"embeddedContext").as_bool() ?? false
+    let load = c.chat && !c.context && (attr(agent,"loadSession").as_bool() ?? false)
+    post(c.id,"log","+ ${c.name}   /   ACP v1")
+    let opts = "\"cwd\":${json_str(c.dir)},\"mcpServers\":[]"
+    let session: std.json.Value = .Null
+    if !resume.is_empty() && c.chat && !c.context {
+        if !load {
+            post(c.id,"session","")
+            fail JobError {message:"Session loading unavailable / draft kept / retry for a new session"}
+        }
+        session = acp_rpc(mut c,mut proc,"session/load","{$opts,\"sessionId\":${json_str(resume)}}") catch {
+            JobError {message} => {
+                post(c.id,"session","")
+                fail JobError {message:"$message / draft kept / retry for a new session"}
+            }
+        }
+        c.sid = resume.clone()
+        post(c.id,"log","+ Session restored")
+    } else {
+        session = acp_rpc(mut c,mut proc,"session/new","{$opts}")?
+        c.sid = string_field(session,"sessionId")
+    }
+    if c.sid.is_empty() { fail JobError {message:"No session"} }
+    if c.chat && !c.context { post(c.id,"session","",0,if load && c.sid.len() <= 1024 { c.sid.clone() } else { "" }) }
+    post(c.id,"log","+ Session ready")
+    c.settings.legacy = attr(session,"models")
+    agent_options(mut c.settings,attr(session,"configOptions"))
+    if c.chat { publish_choices(c.id,c.settings) }
+    let early = std.mem.take(mut c.early)
+    for msg in early { acp_notice(mut c,msg,false)? }
+    if !model.is_empty() { set_choice(mut c,mut proc,"model",model)? }
+    else if !c.chat && !c.designing {
+        for row in c.settings.options { if row.kind == "model" { post(c.id,"log",row.value) } }
+    }
+}
+
+pub fn resource_uri(name: str,prefix: str = "neoblood://snapshot/") -> str {
+    let bytes = std.bytes.Bytes.new()
+    bytes.push_str(prefix)
+    let hex = "0123456789ABCDEF"
+    for i in 0..name.len() {
+        let b = name.byte(i)
+        if (b == 47 && prefix == "file://") || (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 46 || b == 45 || b == 95 || b == 126 {
+            bytes.push_byte(b)
+        } else {
+            bytes.push_byte(37)
+            bytes.push_byte(hex.byte(b.to_u64()/16))
+            bytes.push_byte(hex.byte(b.to_u64()%16))
+        }
+    }
+    bytes.to_str() ?? ""
+}
+
+priv fn prompt_packet(c: Acp,prompt: str,files: Vec<Attachment>) -> str fails {JobError} {
+    let text = prompt.clone()
+    let extra = ""
+    let size = 0u64
+    for file in files {
+        size += file.text.len()
+        if size > 65536 || files.len() > 8 { fail JobError {message:"Too much context"} }
+        let label = "@${file.name}"
+        if !c.embedded { text = "$text\n\n$label\n${file.text}"; continue }
+        extra = "$extra,{\"type\":\"text\",\"text\":${json_str(label)}}"
+        let resource = "{\"uri\":${json_str(resource_uri(file.name))},\"mimeType\":\"text/plain\",\"text\":${json_str(file.text)}}"
+        extra = "$extra,{\"type\":\"resource\",\"resource\":$resource}"
+    }
+    "{\"sessionId\":${json_str(c.sid)},\"prompt\":[{\"type\":\"text\",\"text\":${json_str(text)}}$extra]}"
+}
+
+priv fn snapshot_edit(c: Acp,before: str) needs {std.sys.Fs,std.sys.Stdio} fails {JobError} {
+    let after = std.text.replace(read_snapshot(c.dir)?,"\r\n","\n")
+    if before == after { return }
+    if !is_text(after) { fail JobError {message:"Unsupported text in proposal"} }
+    let start = 0u64
+    let i = 0u64
+    while i < before.len() && i < after.len() && before.byte(i) == after.byte(i) {
+        i += 1
+        if before.byte(i-1) == 10 { start = i }
+    }
+    let end = 0u64
+    let tail = 0u64
+    while start+tail < before.len() && start+tail < after.len() && before.byte(before.len()-1-tail) == after.byte(after.len()-1-tail) {
+        tail += 1
+        if before.byte(before.len()-tail) == 10 { end = tail-1 }
+    }
+    if before.len()+after.len()-2*(start+end) > 32768 { fail JobError {message:"Patch exceeds review limit"} }
+    post(c.id,"patch","/ Proposed at byte $start",start,before[start..before.len()-end],after[start..after.len()-end])
+}
+
+priv fn conversation(mut c: Acp,mut proc: std.sys.IoChild,req: Request,text: str,model: str)
+    needs {std.sys.Host,JobInput} fails {JobError} {
+    handshake(mut c,mut proc,req.resume,model)?
+    let prompt = text.clone()
+    let files = req.attachments.clone()
+    loop {
+        if !prompt.is_empty() {
+            c.received = 0
+            c.turn += 1
+            c.calls.clear()
+            let labels = ""
+            for item in files { labels = "$labels  @${item.name}" }
+            if !c.inspecting { post(c.id,"prompt","> $prompt$labels") }
+            if c.context { prompt = "$prompt\n\nSelected snapshot: ${c.dir}/buffer.txt\n${req.source}" }
+            let params = prompt_packet(c,prompt,files)?
+            let result = acp_rpc(mut c,mut proc,"session/prompt",params)?
+            acp_flush(mut c,true)?
+            if string_field(result,"stopReason") != "end_turn" { fail JobError {message:"Turn incomplete / changes discarded"} }
+            if c.context { snapshot_edit(c,req.source)? }
+            post(c.id,"log","/ end_turn")
+            prompt.clear()
+            files.clear()
+        }
+        if !c.chat || c.context { return }
+        post(c.id,"ready","")
+        let _ = acp_rpc(mut c,mut proc,"","")?
+        let follow = std.mem.take(mut c.follow) ?? fail JobError {message:"Missing follow-up"}
+        if follow.op == ":say" { prompt = follow.arg.clone(); files = follow.attachments.clone() }
+        else {
+            let kind = if follow.op == ":model" { "model" } else { "effort" }
+            set_choice(mut c,mut proc,kind,follow.arg) catch {
+                JobError {message} => {
+                    if message == "Cancelled" || message == "Peer disconnected" { fail JobError {message} }
+                    post(c.id,"control_error",message)
+                }
+            }
+        }
+    }
+}
+
+pub fn run_agent(job: Job,req: Request,input: std.bytes.Bytes) needs {std.sys.Host,JobInput} fails {JobError} {
+    let _ = agent_session(job,req,input)?
+}
+
+pub fn inspect_agent(job: Job,provider: str,prompt: str) -> str needs {std.sys.Host,JobInput} fails {JobError} {
+    let req = Request {id:job.id,op:":review",arg:"$provider $prompt",path:"",source:"",rev:0,at:0}
+    agent_session(job,req,std.bytes.Bytes.new())?
+}
+
+priv fn agent_session(job: Job,req: Request,input: std.bytes.Bytes) -> str needs {std.sys.Host,JobInput} fails {JobError} {
+    let available = clients(job)?
+    if req.op == ":providers" {
+        for client in available { post(job.id,"provider",client.name) }
+        return ""
+    }
+    let chat = req.op == ":chat"
+    let n = req.arg.find(" ") ?? req.arg.len()
+    let target = if req.op == ":opencode" || n == 0 { "opencode" } else { req.arg[0..n].clone() }
+    let text = if req.op == ":opencode" { req.arg.clone() }
+        else if n == req.arg.len() { "" } else { req.arg[n+1..req.arg.len()].clone() }
+    let at = target.find("@") ?? target.len()
+    let name = target[0..at].clone()
+    let model = if at < target.len() { target[at+1..target.len()].clone() } else { "" }
+    let scratch = private_dir(std.sys.temp_dir(),"nb-acp")?
+    defer { std.sys.Fs.remove_tree(scratch) ?? () }
+    let assigned = chat && req.project
+    let dir = std.sys.Fs.resolve(if assigned { "." } else { scratch.clone() }) ?? fail JobError {message:"Missing session directory"}
+    if assigned {
+        let info = std.sys.Fs.stat(dir) ?? fail JobError {message:"Missing workspace"}
+        if !req.origin.is_empty() {
+            if req.resume.is_empty() || req.origin != "${info.dev}:${info.inode}" { fail JobError {message:"Conversation folder changed / reopen history"} }
+        } else if !(std.sys.Fs.exists("$dir/.git") ?? false) { fail JobError {message:"Assigned worktree is no longer available"} }
+        post(job.id,"log","/ Assigned worktree / $dir")
+    }
+    let designing = req.op == ":builder" || req.op == ":builder-options"
+    let context = !designing && req.op != ":review" && text.starts_with("@buffer ")
+    if context && assigned { fail JobError {message:"Snapshot commands require an isolated session"} }
+    for client in available {
+        if client.name != name { continue }
+        let args = client.args.clone()
+        if client.probe {
+            let usage = tool([args[0].clone(),"help","acp"],dir,"",10) ?? ""
+            let ok = false
+            for line in usage.split("\n") {
+                if line == "Usage: agent acp" || line.starts_with("Usage: agent acp ") || line == "Usage: cursor-agent acp" || line.starts_with("Usage: cursor-agent acp ") { ok = true }
+            }
+            if !ok { fail JobError {message:"Cursor ACP unavailable / set agents.cursor to the legacy Cursor CLI in tools.json"} }
+            if !assigned && client.preset { args.push("--trust") }
+        }
+        if context { stage_snapshot(dir,req.source)?; text = text[8..text.len()].clone() }
+        let draft = WorkflowDraft {}
+        let design = ""
+        if req.op == ":builder" {
+            draft.available = harnesses(job)?
+            design = design_prompt(mut draft,req,text)?
+        }
+        let cmd = std.sys.command(args[0])
+        for i in 1..args.len() { std.sys.arg(mut cmd,args[i]) }
+        std.sys.in_dir(mut cmd,dir)
+        let env: Vec<str> = ["PATH=${client_path(job)}","PWD=$dir"]
+        for (key,value) in std.sys.Env.vars() {
+            if key != "PATH" && key != "PWD" { env.push("$key=$value") }
+        }
+        cmd.env = .Some(env)
+        let opts = std.sys.SpawnOptions {stdin:.Pipe,stdout:.Capture,stderr:.Null,own_group:false,reset_sigpipe:true}
+        let proc = std.sys.spawn_io(cmd,opts) ?? fail JobError {message:"Not installed: $name"}
+        let c = Acp {id:job.id,name:name.clone(),dir:dir.clone(),context,project:assigned,chat,designing,auto:req.auto_approve,controls:input.clone()}
+        c.inspecting = req.op == ":review"
+        if designing {
+            c.draft = move draft
+            let source = designer(mut c,mut proc,req,design) catch {
+                JobError {message} => { std.sys.IoChild.abort(move proc); fail JobError {message} }
+            }
+            std.sys.IoChild.abort(move proc)
+            if !source.is_empty() { verify_draft(job,source,false)? }
+        } else {
+            defer { std.sys.IoChild.abort(move proc) }
+            conversation(mut c,mut proc,req,text,model)?
+        }
+        return move c.streaming
+    }
+    if name == "cursor" { fail JobError {message:"Cursor ACP unavailable / check agents.cursor in tools.json"} }
+    fail JobError {message:"Not installed: $name / check agents in tools.json"}
+}
+
+priv fn designer_settings(c: Acp,config: BuilderConfig) -> (str,str) fails {JobError} {
+    let model = ""
+    let effort = ""
+    for item in c.settings.options {
+        if !item.active { continue }
+        if item.kind == "model" { model = item.value.clone() }
+        if item.kind == "effort" { effort = item.value.clone() }
+    }
+    if !config.model.is_empty() && config.model != model { fail JobError {message:"ACP did not confirm model / choose :model again"} }
+    if !config.effort.is_empty() && config.effort != effort { fail JobError {message:"ACP did not confirm effort / choose :effort again"} }
+    (model,effort)
+}
+
+priv fn designer(mut c: Acp,mut proc: std.sys.IoChild,req: Request,prompt: str)
+    -> str needs {std.sys.Host,JobInput} fails {JobError} {
+    handshake(mut c,mut proc,"","")?
+    for (kind,value) in [("model",req.builder.model.clone()),("effort",req.builder.effort.clone())] {
+        if value.is_empty() { continue }
+        let active = false
+        for item in c.settings.options {
+            if item.kind == kind && item.value == value { active = item.active; break }
+        } else {
+            let label = if kind == "model" { "Model" } else { "Effort" }
+            fail JobError {message:"$label unavailable / choose :$kind again"}
+        }
+        if !active { set_choice(mut c,mut proc,kind,value)? }
+    }
+    let (model,effort) = designer_settings(c,req.builder)?
+    if req.op == ":builder-options" {
+        for item in c.settings.options {
+            post(c.id,item.kind,item.title,if item.active { 1u64 } else { 0u64 },item.value)
+        }
+        return ""
+    }
+    post(c.id,"settings","",0,model,effort)
+    let params = prompt_packet(c,prompt,[])?
+    let result = acp_rpc(mut c,mut proc,"session/prompt",params)?
+    if string_field(result,"stopReason") != "end_turn" { fail JobError {message:"Turn incomplete / changes discarded"} }
+    let _ = designer_settings(c,req.builder)?
+    design_source(mut c.draft,c.id)?
+}
+
+test "Text-only sessions retain attachment labels and contents" {
+    let c = Acp {id:1,name:"test",dir:"",context:false,project:false,chat:true,auto:false}
+    let req = prompt_packet(c,"test",[.{name:"x#L1",text:"abc"}])?
+    assert req.contains("test\\n\\n@x#L1\\nabc")
+}

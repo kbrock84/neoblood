@@ -2,6 +2,7 @@ namespace neoblood
 
 // All pickers filter a stable source. Selection never executes a display label.
 pub struct Choice {
+    marked: bool = false
     key: str = ""
     path: str = ""
     title: str
@@ -143,6 +144,17 @@ pub fn picker_key(mut p: Picker,k: u32) -> bool {
         else if k == 'k' || k == 16 || k == terminal.KEY_UP { p.index -= std.num.min(p.index,1u64) }
         else if k == 'q' || k == 'K' || k == ENTER { p = Picker {} }
         return false
+    }
+    if p.mode == "LIBRARY" {
+        if k == ' ' || k == 9 {
+            if p.request == 0 && p.index < p.matches.len() {
+                let row = p.matches[p.index]
+                p.rows[row].marked = !p.rows[row].marked
+                if p.index+1 < p.matches.len() { p.index += 1 }
+            }
+            return false
+        }
+        if k == ENTER { return p.request == 0 && (p.index < p.matches.len() || !marked_packages(p).is_empty()) }
     }
     if k == 14 || k == terminal.KEY_DOWN {
         if p.index+1 < p.matches.len() { p.index += 1 }

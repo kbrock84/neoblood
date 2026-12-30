@@ -1,0 +1,104 @@
+namespace neoblood
+
+pub fn language_id(path: str) -> str {
+    let parts = path.split("/")
+    let suffix = source_language(path).lower()
+    match suffix {
+        "c"|"h" => "c"
+        "cc"|"cpp"|"cxx"|"hpp"|"hh"|"hxx" => "cpp"
+        "md"|"markdown"|"mdx" => "markdown"
+        "ts"|"mts"|"cts" => "typescript"
+        "tsx" => "typescriptreact"
+        "js"|"mjs"|"cjs" => "javascript"
+        "jsx" => "javascriptreact"
+        "py"|"pyw"|"pyi" => "python"
+        "sh"|"bash"|"zsh"|"ksh" => "shellscript"
+        "html"|"htm" => "html"
+        "yml" => "yaml"
+        "rb"|"rbw"|"rake"|"gemspec"|"ru" => "ruby"
+        "ex"|"exs" => "elixir"
+        "kt"|"kts" => "kotlin"
+        "txt" if !parts[parts.len()-1].contains(".") => "blood"
+        _ => suffix
+    }
+}
+
+pub struct ServerPlan {
+    args: Vec<str>
+    vue: str = ""
+}
+
+priv fn managed_path(job: Job,lang: str) -> str needs {std.sys.Fs} fails {JobError} {
+    let raw = std.sys.Fs.read_text("${job.root}/extensions/catalog.json") ?? return ""
+    let catalog = std.json.decode<Map<str,Pack>>(raw) ?? fail JobError {message:"Invalid extension catalog"}
+    for key in catalog.keys() {
+        let item = catalog.get(key) ?? continue
+        if !package_name(key) || !item.languages.contains(lang) { continue }
+        let folder = "${job.data}/extensions/$key"
+        let link = installed(folder)?
+        if !link.is_empty() { return "$folder/$link" }
+    }
+    ""
+}
+
+pub fn server_plan(job: Job,lang: str,path: str) -> ServerPlan needs {std.sys.Fs,std.sys.Env} fails {JobError} {
+    let config = "${job.home}/.config/neoblood/tools.json"
+    if std.sys.Fs.exists(config) ?? false {
+        let text = std.sys.Fs.read_text(config) ?? fail JobError {message:"Cannot read tools.json"}
+        let servers = attr(std.json.decode_value_bytes(text,64) ?? fail JobError {message:"Invalid tools.json"},"servers")
+        let suffix = path.split(".")
+        let command = servers.get(lang) ?? attr(servers,suffix[suffix.len()-1])
+        if !command.is_null() {
+            let args: Vec<str> = []
+            for v in elements(command) {
+                let arg = v.as_str() ?? ""
+                if arg.is_empty() || arg.contains("\x00") { fail JobError {message:"Check servers.$lang in tools.json"} }
+                args.push(arg)
+            }
+            if args.is_empty() { fail JobError {message:"Check servers.$lang in tools.json"} }
+            return .{args}
+        }
+    }
+    let base = "${job.data}/languages-v1"
+    if lang == "blood" { return .{args:["blood","lsp"]} }
+    if lang == "braki" { return .{args:[if regular("$base/bin/braki") { "$base/bin/braki" } else { "braki" },"lsp"]} }
+    if lang == "c" || lang == "cpp" { return .{args:["$base/bin/clangd","--background-index=false","--enable-config=false"]} }
+    if lang == "markdown" { return .{args:["/usr/bin/env","DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1","$base/bin/marksman","server"]} }
+    let package = managed_path(job,lang)?
+    let local = !package.is_empty()
+    let root = if local { package.clone() } else { base.clone() }
+    if lang == "go" { return .{args:[if regular("$root/gopls") { "$root/gopls" } else { "gopls" }]} }
+    if lang == "kotlin" { return .{args:[if local { "$root/kotlin-server/bin/intellij-server" } else { "kotlin-lsp" },"--stdio"]} }
+    if lang == "elixir" || lang == "heex" { return .{args:[if local { "$root/expert" } else { "expert" },"--stdio"]} }
+    if lang == "ruby" {
+        if !local { return .{args:["ruby-lsp"]} }
+        let gems = std.sys.Env.var("GEM_PATH") ?? ""
+        return .{args:["/usr/bin/env","GEM_PATH=$root:$gems","PATH=$root/bin:${job.path}","$root/bin/ruby-lsp"]}
+    }
+    let server = node_server(lang)
+    if !server.is_empty() && regular("$root/bin/node") {
+        return .{args:["$root/bin/node","$root/node_modules/.bin/$server",if lang == "shellscript" { "start" } else { "--stdio" }],
+            vue:if lang == "vue" { package.clone() } else { "" }}
+    }
+    fail JobError {message:"Configure servers.$lang in ~/.config/neoblood/tools.json"}
+}
+
+pub fn lsp_position(text: str,at: u64) -> str fails {JobError} {
+    if at > text.len() || !text.is_char_boundary(at) { fail JobError {message:"Invalid buffer position"} }
+    let line = 0u64
+    let column = 0u64
+    for c in text[0..at].chars() {
+        if c == '\n' { line += 1; column = 0 }
+        else { column += if c > 65535 { 2u64 } else { 1u64 } }
+    }
+    "{\"line\":$line,\"character\":$column}"
+}
+
+test "LSP uses the startup file types and UTF-16 protocol offsets" {
+    assert language_id("a/.zshrc") == "shellscript"
+    assert language_id("/a/.basic") == "shellscript"
+    assert language_id("/a.b/untitled") == "blood"
+    assert language_id("App.tsx") == "typescriptreact"
+    assert language_id("Gemfile") == "ruby"
+    assert lsp_position("abc\nü🩸x",10)? == "{\"line\":1,\"character\":3}"
+}
