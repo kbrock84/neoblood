@@ -87,6 +87,7 @@ smoke: build
 	$(PYTHON) tools/extensions.py
 	$(PYTHON) tools/test_profiles.py
 	$(PYTHON) tools/test_capabilities.py
+	$(PYTHON) tools/test_surfaces.py
 	$(PYTHON) tools/native_library.py
 	$(PYTHON) tools/native_lsp.py
 	$(PYTHON) tools/native_update.py

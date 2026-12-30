@@ -148,6 +148,7 @@ pub fn finder_select(mut ws: Workspace,mut e: Editor,key: u32) needs { Adapter, 
         open_tab(mut ws,mut e,path,split)
         if !ws.viewer.status.is_empty() { ws.picker.hint = ws.viewer.status.clone(); return }
         if index > 0 {
+            e.file.media.source = true
             e.modal.visual = false
             e.modal.jump = cursor_at(e)
             e.row = std.num.min(index-1,e.doc.line_count()-1)

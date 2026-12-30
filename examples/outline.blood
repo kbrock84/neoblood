@@ -1,0 +1,57 @@
+namespace outline
+
+// Bind several commands to the same executable. The editor supplies the live
+// snapshot, so this works without a language server or access to the file.
+@derive(std.Json)
+struct Snapshot { command: str, revision: u64, text: str }
+
+@derive(std.Json)
+struct Row { key: str, title: str, detail: str, line: u64 }
+
+@derive(std.Json)
+struct Outline {
+    revision: u64
+    kind: str
+    rows: Vec<Row> = []
+    title: str = "DOCUMENT OUTLINE"
+    slot: str = ""
+    text: str = ""
+}
+
+priv fn summarize(s: Snapshot) -> Outline {
+    let result = Outline {revision:s.revision,kind:match s.command {
+        "outline-pane" => "pane"
+        "outline-view" => "view"
+        "outline-status" | "outline-header" => "component"
+        _ => "picker"
+    }}
+    let n = 0u64
+    for raw in s.text.split("\n") {
+        n += 1
+        let line = raw.trim()
+        if !(line.starts_with("#") || line.starts_with("pub fn ") || line.starts_with("priv fn ") || line.starts_with("fn ")) { continue }
+        if line.len() > 160 { continue }
+        let title = line.replace("\t"," ")
+        result.rows.push(.{key:"$n",title,detail:"Go to line $n",line:n})
+        if result.rows.len() == 200 { break }
+    }
+    if result.kind == "component" {
+        result.slot = if s.command == "outline-header" { "header" } else { "status" }
+        result.text = "OUTLINE   /   ${result.rows.len()} landmarks"
+        result.rows.clear()
+    } else if result.rows.is_empty() {
+        result.kind = "message"
+        result.text = "No headings or functions in this buffer"
+    }
+    result
+}
+
+pub fn main() -> u8 needs {std.sys.Stdio} {
+    let input = std.bytes.Bytes.new()
+    while (std.sys.Stdio.read_in(mut input) ?? return 1) > 0 {
+        if input.len() > 4194304 { return 1 }
+    }
+    let s = std.json.decode<Snapshot>(input.to_str() ?? return 1) ?? return 1
+    std.sys.Stdio.write_out("${std.json.encode(summarize(s))}\n") ?? return 1
+    0
+}

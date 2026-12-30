@@ -43,6 +43,8 @@ pub struct Reply {
 }
 
 pub struct Task {
+    surface: str = ""
+    component: bool = false
     builder: Builder = Builder {}
     id: u64
     owner: u64
@@ -78,6 +80,9 @@ pub struct Task {
 }
 
 pub struct Desk {
+    present: u64 = 0
+    interrupted: bool = false
+    previous_task: u64 = 0
     pull: Pull = Pull {}
     library_changed: bool = false
     full: bool = false
@@ -173,6 +178,12 @@ priv fn event(mut d: Desk, r: Reply) {
             d.tasks[i].auto_approve = false
             d.tasks[i].done = true
             d.tasks[i].ask.clear()
+        }
+        if r.tag == "surface" && d.tasks[i].title == ":extension" {
+            d.tasks[i].surface = r.before.clone()
+            d.tasks[i].component = r.text == "component"
+            append_log(mut d.tasks[i],if d.tasks[i].component { "Buffer component" } else { "View ready / :surface" })
+            return
         }
         if r.tag == "library_changed" { d.library_changed = true; return }
         if r.tag == "session" && d.tasks[i].chat {
@@ -277,6 +288,7 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str,workflow: str = "",cont
         e.note = "Images cannot be attached as text"
         return
     }
+    let previous = if op == ":extension" && d.show && d.selected < d.tasks.len() { d.tasks[d.selected].id } else { 0u64 }
     if backlog(d) > 1048576 || running(d) >= 8 { e.note = "Task queue full"; return }
     if d.tasks.len() >= 24 {
         let drop = 0u64
@@ -320,6 +332,13 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str,workflow: str = "",cont
     let chat = op == ":chat" && !staged
     d.tasks.push(.{id,owner:e.identity,rev:e.doc.rev(),title,path:path.clone(),provider,chat})
     let snapshot = if op == ":extension" && context.capability.is_empty() && !context.selection { invocation(e) } else { context.clone() }
+    if op == ":extension" {
+        // An overlapping invocation replaces the transient task. On completion
+        // return to the dock that was visible before the first request.
+        if previous == 0 || previous != d.present { d.previous_task = previous }
+        d.present = id
+        d.interrupted = false
+    }
     let source = if op == ":plan" || (op == ":parallel" && !arg.is_empty()) { "" } else { e.doc.to_str() }
     enqueue(mut d,.{id,op:op.clone(),arg:arg.clone(),path,source,context:snapshot,rev:e.doc.rev(),at:cursor_at(e)})
 }

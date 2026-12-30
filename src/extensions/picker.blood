@@ -2,6 +2,7 @@ namespace neoblood
 
 // All pickers filter a stable source. Selection never executes a display label.
 pub struct Choice {
+    buffer: u64 = 0
     marked: bool = false
     key: str = ""
     path: str = ""
@@ -13,6 +14,8 @@ pub struct Choice {
 }
 
 pub struct Picker {
+    heading: str = ""
+    surface: str = ""
     history: Vec<HistoryEntry> = []
     scroll: u64 = 0
     mode: str = ""
@@ -49,7 +52,7 @@ pub fn filter_picker(mut p: Picker) {
     p.index = 0
     // A fuzzy hit in an absolute parent path can match every checkout.
     // Preserve stable order within exact, visible and path-only matches.
-    let rank = !p.query.is_empty() && (tree_picker(p) || p.mode == "ACP PROVIDERS" || p.mode == "HISTORY" || p.mode == "ALL CHATS")
+    let rank = !p.query.is_empty() && (tree_picker(p) || p.mode == "ACP PROVIDERS" || p.mode == "HISTORY" || p.mode == "ALL CHATS" || p.mode == "EXTENSION")
     // A provider title can be the same as another row's capability ID.
     let by_key = !p.query.is_empty() && (p.mode == "CAPABILITIES" || p.mode.starts_with("PROVIDER / "))
     let visible: Vec<u64> = []
@@ -143,6 +146,8 @@ pub fn command_picker(mut p: Picker,r: Registry,mode: str,summons: bool = false)
 // instead of leaking its last character to the document.
 pub fn picker_key(mut p: Picker,k: u32) -> bool {
     if k == ESC { p = Picker {}; return false }
+    if p.mode == "EXTENSION" && k == 22 { return p.index < p.matches.len() && !p.rows[p.matches[p.index]].path.is_empty() }
+    if p.surface == "pane" || p.surface == "view" { return surface_key(mut p,k) }
     if p.mode == "TOOL INSPECTOR" && k == ENTER { p = Picker {}; return false }
     if p.mode == "HOVER" {
         if k == 'j' || k == 14 || k == terminal.KEY_DOWN { p.index += 1 }

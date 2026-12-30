@@ -98,7 +98,7 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,layer: Pictu
     let divided = divide_windows(ws,w,h)
     if e.hunt.game.level != 0 && !ws.desk.show && !ws.split { dungeon_view(mut g,e.hunt.game,layer,display) }
     else if e.tutorial && e.hunt.game.level == 0 && !ws.desk.show { hunt_view(mut g,e,ws,layer,display) }
-    else if divided { draw_windows(mut g,ws,e) } else { paint(mut g,e,pixels) }
+    else if divided { draw_windows(mut g,ws,e) } else { paint(mut g,e,pixels,ws.picker.mode == "EXTENSION") }
     if !ws.tabs.is_empty() && (!e.tutorial || divided) { draw_tabs(mut g,ws,e,divided) }
     if is_terminal(e) { shell_bar(mut g,e) }
     if ws.picker.mode.is_empty() && layer.media.box.w > 0 && peer_preview(ws,e,w,h) {
@@ -116,7 +116,10 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,layer: Pictu
         label(mut g,1,h-1,w-2,if kind == "MARKDOWN" { "j/k scroll   ^D/^U page   g/G top/end   :preview toggle   :q quit" }
             else { "Space fp toggle   :preview   Space e files   :q quit" },SOFT,BASE)
     }
-    draw_desk(mut g,e,ws.desk,pixels)
+    // The header owns the end of the title. Task and worktree indicators
+    // are painted last so they always retain their reserved cells.
+    component_header(mut g,e,ws)
+    draw_desk(mut g,e,ws.desk,pixels,ws.picker.mode == "EXTENSION")
     if ws.tabs.is_empty() && !ws.tree.label.is_empty() && !e.tutorial && !divided && !ws.desk.show && w >= 58 {
         let size = std.num.min(34u64,w/3)
         fill(mut g,w-14-size,0,size,1,LINE)
@@ -148,6 +151,7 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,layer: Pictu
         label(mut g,1,h-1,w-2,"Ctrl-W  h j k l move  w cycle  v/s split  <> +- resize  = equal  o only  c close",ROSE,LINE)
     }
     if e.sub.confirming { confirm_bar(mut g,e); return }
+    component_status(mut g,e,ws)
     if !e.command.is_empty() { command_line(mut g,e) }
     if !ws.picker.mode.is_empty() {
         draw_picker(mut g,ws.picker)

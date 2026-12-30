@@ -1,0 +1,204 @@
+namespace neoblood
+
+@derive(std.Json)
+pub struct SurfaceRow {
+    key: str = ""
+    title: str
+    detail: str = ""
+    path: str = ""
+    line: u64 = 0
+    buffer: u64 = 0
+    extension: str = ""
+}
+
+pub struct Components {
+    revision: u64 = 0
+    header: str = ""
+    status: str = ""
+}
+
+priv fn plain(s: str,max: u64) -> bool {
+    s.len() <= max && is_text(s) && !s.contains("\n") && !s.contains("\t")
+}
+
+// Display strings are never evaluated. Only explicit selection can navigate
+// to a relative file, jump to a line, or invoke another registered extension.
+pub fn valid_surface(r: ExtensionResult) -> bool {
+    if r.kind == "component" {
+        return (r.slot == "header" || r.slot == "status") && plain(r.text,512) && r.rows.is_empty()
+    }
+    if r.kind != "pane" && r.kind != "view" && r.kind != "picker" { return false }
+    if r.title.is_empty() || !plain(r.title,96) || r.rows.len() > 512 { return false }
+    for row in r.rows {
+        if row.title.is_empty() || !plain(row.title,512) || !plain(row.key,48) || !plain(row.detail,1024) ||
+            !plain(row.path,4096) || row.path.starts_with("/") || row.path.split("/").contains("..") { return false }
+        if row.buffer > 0 && (!row.path.is_empty() || !row.extension.is_empty() || row.line != 0) { return false }
+        if !row.extension.is_empty() && (!plain(row.extension,48) || row.extension.contains(" ") ||
+            !row.path.is_empty() || row.line != 0) { return false }
+    }
+    true
+}
+
+priv fn present_result(mut picker: Picker,mut e: Editor,t: Task,interrupted: bool) -> bool {
+    if t.surface.is_empty() || t.owner != e.identity || t.rev != e.doc.rev() || t.path != e.file.path && !is_demo(e) { return false }
+    let result = std.json.decode<ExtensionResult>(t.surface) ?? return false
+    if result.revision != t.rev || !valid_surface(result) { return false }
+    if result.kind == "component" {
+        if e.components.revision != t.rev { e.components = Components {revision:t.rev} }
+        if result.slot == "header" { e.components.header = result.text.clone() }
+        else { e.components.status = result.text.clone() }
+        if !interrupted { e.note = "Extension / ${result.slot}" }
+        return true
+    }
+    let p = Picker {mode:"EXTENSION",surface:result.kind.clone(),heading:result.title.clone()}
+    for row in result.rows {
+        p.rows.push(.{key:row.key.clone(),title:row.title.clone(),detail:row.detail.clone(),path:row.path.clone(),
+            index:row.line,buffer:row.buffer,command:row.extension.clone()})
+    }
+    filter_picker(mut p)
+    picker = move p
+    true
+}
+
+// Only the foreground invocation may take focus. An intervening keystroke
+// cancels auto-presentation, leaving the result available through :surface.
+pub fn present_extension(mut ws: Workspace,mut e: Editor,manual: bool) {
+    if !manual && ws.desk.present == 0 { return }
+    let i = ws.desk.tasks.len()
+    while i > 0 {
+        i -= 1
+        if manual && ws.desk.tasks[i].component { continue }
+        if !manual && ws.desk.tasks[i].id != ws.desk.present { continue }
+        if !manual {
+            if !ws.desk.tasks[i].done { return }
+            ws.desk.present = 0
+            // Navigation cancels a focus change, not a passive status update.
+            if ws.desk.interrupted && !ws.desk.tasks[i].component { return }
+            if i != ws.desk.selected || !ws.desk.show || ws.desk.composing || ws.desk.full || ws.desk.diff.open ||
+                ws.desk.pull.open || !ws.picker.mode.is_empty() || ws.viewer.open || e.insert || !e.command.is_empty() ||
+                e.sub.confirming || e.review.detail { return }
+        }
+        if present_result(mut ws.picker,mut e,ws.desk.tasks[i],ws.desk.interrupted) {
+            if !manual {
+                ws.desk.show = false
+                for j in 0..ws.desk.tasks.len() {
+                    if ws.desk.tasks[j].id == ws.desk.previous_task {
+                        ws.desk.selected = j
+                        ws.desk.show = true
+                        break
+                    }
+                }
+                if !ws.desk.show { ws.win.dock = false }
+            }
+            return
+        }
+        if !manual { return }
+    }
+    if manual { e.note = "No extension view for this revision" }
+}
+
+pub fn surface_key(mut p: Picker,k: u32) -> bool {
+    if k == 'z' { p.surface = if p.surface == "view" { "pane" } else { "view" } }
+    else if k == 'q' { p = Picker {} }
+    else if k == 'g' { p.index = 0 }
+    else if k == 'G' && !p.matches.is_empty() { p.index = p.matches.len()-1 }
+    else if (k == 'j' || k == 14 || k == terminal.KEY_DOWN) && p.index+1 < p.matches.len() { p.index += 1 }
+    else if (k == 'k' || k == 16 || k == terminal.KEY_UP) && p.index > 0 { p.index -= 1 }
+    else if k == '/' { p.surface = "picker" }
+    else if k == ENTER { return p.index < p.matches.len() }
+    false
+}
+
+pub fn select_surface(mut ws: Workspace,mut e: Editor,k: u32) needs {Adapter,Linux,std.sys.Fs,std.os.Libc} {
+    let item = ws.picker.rows[ws.picker.matches[ws.picker.index]]
+    if item.buffer > 0 {
+        let id = item.buffer
+        if e.identity == id { ws.picker = Picker {}; return }
+        for i in 0..ws.tabs.len() {
+            if ws.tabs[i].identity == id {
+                checkpoint(mut e)
+                activate_tab(mut ws,mut e,i)
+                ws.split = false
+                ws.win = Windows {peer:ws.alt}
+                ws.picker = Picker {}
+                return
+            }
+        }
+        ws.picker.hint = "Buffer closed / refresh"
+        return
+    }
+    if !item.path.is_empty() { finder_select(mut ws,mut e,k); return }
+    if !item.command.is_empty() {
+        if item.command == "builtin" || !known_provider(ws.registry,item.command) {
+            ws.picker.hint = "Extension is not registered"
+            return
+        }
+        let name = item.command.clone()
+        ws.picker = Picker {}
+        launch(mut ws.desk,mut e,":extension",name)
+        return
+    }
+    if item.index > 0 {
+        e.modal.visual = false
+        e.modal.jump = cursor_at(e)
+        e.row = std.num.min(item.index-1,e.doc.line_count()-1)
+        e.byte = 0
+        e.file.media.source = true
+    } else { e.note = if item.detail.is_empty() { item.title.clone() } else { item.detail.clone() } }
+    ws.picker = Picker {}
+}
+
+test "extension labels and row targets must be plain and unambiguous" {
+    let view = ExtensionResult {kind:"pane",revision:1,title:"Report",rows:[SurfaceRow {title:"Line",line:1}]}
+    assert valid_surface(view)
+    view.rows[0].path = "../outside.md"
+    assert !valid_surface(view)
+    view.rows[0].path = "src/app.blood"
+    assert valid_surface(view)
+    view.rows[0].extension = "audit"
+    assert !valid_surface(view)
+    view.rows[0].extension.clear()
+    view.rows[0].title = "Title\nnew line"
+    assert !valid_surface(view)
+    view.rows[0].title = "\x1b"
+    assert !valid_surface(view)
+}
+
+test "a late extension view cannot take focus from the user's next action" {
+    let ws = Workspace {}
+    let e = file_editor(.{path:"readme.md",baseline:""})
+    e.identity = 2
+    let view = ExtensionResult {kind:"view",revision:e.doc.rev(),title:"Report"}
+    ws.desk.tasks.push(.{id:3,owner:2,rev:e.doc.rev(),title:":extension",path:"readme.md",
+        done:true,state:"done",surface:std.json.encode(view)})
+    ws.desk.present = 3
+    ws.desk.show = true
+    e.insert = true
+    present_extension(mut ws,mut e,false)
+    assert ws.picker.mode.is_empty() && e.insert
+    e.insert = false
+    present_extension(mut ws,mut e,false)
+    assert ws.picker.mode.is_empty()
+    present_extension(mut ws,mut e,true)
+    assert ws.picker.surface == "view"
+    ws.picker = Picker {}
+    e.identity = 4
+    present_extension(mut ws,mut e,true)
+    assert ws.picker.mode.is_empty()
+}
+
+test "a slow component can refresh the status without replacing a newer editor notice" {
+    let ws = Workspace {}
+    let e = file_editor(.{path:"readme.md",baseline:""})
+    e.identity = 2
+    e.note = "Write failed"
+    let status = ExtensionResult {kind:"component",slot:"status",text:"Ready",revision:e.doc.rev()}
+    ws.desk.tasks.push(.{id:3,owner:2,rev:e.doc.rev(),title:":extension",path:"readme.md",
+        done:true,state:"done",component:true,surface:std.json.encode(status)})
+    ws.desk.present = 3
+    ws.desk.show = true
+    ws.desk.interrupted = true
+    present_extension(mut ws,mut e,false)
+    assert e.components.status == "Ready" && e.note == "Write failed"
+    assert !ws.desk.show
+}

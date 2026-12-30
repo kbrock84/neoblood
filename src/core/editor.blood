@@ -13,6 +13,7 @@ pub struct Registers {
 }
 
 pub struct Editor {
+    components: Components = Components {}
     registers: Registers = Registers {}
     shell: Shell = Shell {}
     doc: ui.doc.Document

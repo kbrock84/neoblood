@@ -7,7 +7,7 @@ priv fn capabilities() -> Vec<str> {
      "comment","trim","git","diff","preview"]
 }
 
-priv fn known_provider(r: Registry,name: str) -> bool {
+pub fn known_provider(r: Registry,name: str) -> bool {
     if name == "builtin" { return true }
     for action in r.actions { if action.command == ":extension $name" { return true } }
     false

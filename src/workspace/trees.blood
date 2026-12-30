@@ -222,6 +222,7 @@ priv fn parked_buffers(mut item: Parked,cmd: str,root: str) -> bool needs { std.
 
 pub fn hub_key(mut hub: Hub,mut ws: Workspace,mut e: Editor,k: u32) -> bool
     needs { std.sys.Env, std.sys.Stdio, Adapter, Linux, std.sys.Fs, std.os.Libc } {
+    ws.desk.interrupted = true
     let returning = ws.picker.from_chat
     if history_picker(ws.picker) { history_key(mut hub,mut ws,mut e,k); return true }
     if ws.picker.mode == "AGENT WORKTREE" || ws.picker.mode == "ALL CHATS" {

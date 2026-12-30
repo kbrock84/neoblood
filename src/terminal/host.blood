@@ -101,7 +101,10 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
     let dirty = true
     loop {
         if poll_parked(mut hub,ws.tree.slot) { dirty = true }
-        if poll_desk(mut ws.desk,mut ws.picker) { dirty = true }
+        if poll_desk(mut ws.desk,mut ws.picker) {
+            present_extension(mut ws,mut e,false)
+            dirty = true
+        }
         if ws.picker.mode == "PERMISSION" && ws.picker.hint == ":install" { prepare_install(mut ws.picker,ws.desk) }
         if ws.desk.library_changed {
             ws.desk.library_changed = false

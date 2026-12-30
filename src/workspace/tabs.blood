@@ -361,8 +361,8 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
                 e.modal.count == 0 && e.modal.slot == 0 && !mapped(e,k) {
                 return window_command(mut ws,mut e,if k == 'H' { ":bp" } else { ":bn" })
             }
+            if k == 'K' && !raster(e.file.media.format) { return dispatch_provider(mut ws,mut e,":hover") || finder(mut ws,e,":hover") }
             if (previewing(e.file.media) || raster(e.file.media.format)) && media_key(mut e,k,window_page(ws,e)) { return true }
-            if k == 'K' { return dispatch_provider(mut ws,mut e,":hover") || finder(mut ws,e,":hover") }
             if k == 4 || k == 21 || k == 6 || k == 2 {
                 let page = window_page(ws,e)
                 let amount = if k == 4 || k == 21 { page/2 } else { page-1 }
@@ -400,6 +400,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             else if project_picker(ws.picker) && query != ws.picker.query { refresh_search(mut ws.desk,mut ws.picker) }
             return true
         }
+        if ws.picker.mode == "EXTENSION" { select_surface(mut ws,mut e,k); return true }
         if ws.picker.mode == "LIBRARY" { library_enter(mut ws,mut e); return true }
         if ws.picker.mode == "TOOL CALLS" { fold_tool(mut ws); return true }
         if ws.picker.mode == "ATTACH FILE" { attach_path(mut ws,e); return true }
@@ -521,6 +522,8 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
     }
     if e.command.starts_with(":") && (k == ENTER || activate) {
         let cmd = home_argument(std.mem.take(mut e.command))
+        if cmd == ":surface" { present_extension(mut ws,mut e,true); return true }
+        if cmd == ":surface clear" { ws.desk.present = 0; e.components = Components {}; e.note = "Components cleared"; return true }
         if cmd == ":capabilities" || cmd == ":provide" || cmd.starts_with(":provide ") {
             e.note = choose_provider(mut ws,cmd)
             return true

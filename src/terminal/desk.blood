@@ -55,7 +55,7 @@ pub fn feed_height(g: terminal.Grid,d: Desk,pixels: bool) -> u64 {
 
 // Keep the input cursor with the editor. Background events only update
 // their own task and an unobtrusive count when the dock is folded.
-pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
+pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool,behind_menu: bool = false) {
     let w = g.cols
     let h = g.rows
     let n = running(d)
@@ -84,7 +84,7 @@ pub fn draw_desk(mut g: terminal.Grid,e: Editor,d: Desk,pixels: bool) {
         label(mut g,1,0,w-2,hints,ROSE,BASE)
     } else {
         fill(mut g,0,1,w,h-3,BASE)
-        code(mut g,e,.{code:if wide { x } else { w },body:if wide { h-3 } else { y-1 }})
+        code(mut g,e,.{code:if wide { x } else { w },body:if wide { h-3 } else { y-1 }},behind_menu)
     }
     fill(mut g,x,y,width,bottom-y,PANEL)
     if tasks == 0 {
