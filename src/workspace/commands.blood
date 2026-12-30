@@ -29,7 +29,7 @@ pub fn execute(mut e: Editor, command: str) -> bool needs { std.sys.Fs, std.os.L
         if !disk.exists { e.note = "Disk file missing"; return true }
         forget(mut e)
         unlock(mut e)
-        e = file_editor(move disk)
+        replace_buffer(mut e,file_editor(move disk))
         reserve(mut e)
         return true
     }

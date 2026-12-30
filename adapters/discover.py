@@ -36,8 +36,9 @@ async def discover(job):
     term = job.req["arg"]
     if grep and not term:
         return
-    args = ["rg", "--no-config", "--no-require-git", "--color=never", "--null", "--glob=!.git",
-            "--glob=!node_modules", "--glob=!.blood"]
+    args = ["rg", "--no-config", "--no-require-git", "--color=never", "--null", "--hidden",
+            "--glob=!.git", "--glob=!node_modules", "--glob=!.blood", "--glob=!.cache", "--glob=!.venv",
+            "--glob=!.neoblood-recovery"]
     if workflows:
         args += ["--type-add=brakigraph:*.braki", "--type=brakigraph"]
     if grep:

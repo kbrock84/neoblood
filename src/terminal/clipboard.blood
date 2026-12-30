@@ -1,0 +1,8 @@
+namespace neoblood
+
+// OSC 52 is a request. The terminal decides whether to accept the write.
+pub fn copy_clipboard(text: str) -> str needs { std.sys.Stdio } {
+    let data = std.enc.base64_str(text,.Standard)
+    std.sys.Stdio.write_out("\x1b]52;c;$data\x07") ?? return "Yanked / clipboard unavailable"
+    "Yanked / clipboard requested"
+}

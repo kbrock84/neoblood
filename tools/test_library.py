@@ -13,6 +13,12 @@ import language
 from main import argv
 
 
+for name in [".zshrc", ".bashrc", ".basic", ".profile", ".envrc", ".env.local", "script.zsh"]:
+    assert language.language_for(Path("home") / name) == "shellscript"
+assert language.language_for(Path(".gitconfig")) != "blood"
+assert language.language_for(Path(".babelrc")) == "json"
+
+
 class Probe:
     def __init__(self, op, arg):
         self.req = dict(op=op, arg=arg)

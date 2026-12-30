@@ -13,7 +13,7 @@ priv fn partial_size(scr: terminal.Screen) -> bool {
 
 // Use one editor command path for chat and builder prompts, including parked worktrees.
 priv fn quit_from_prompt(mut hub: Hub,mut ws: Workspace,mut e: Editor) -> bool
-    needs { Adapter, Linux, std.sys.Fs, std.os.Libc } {
+    needs { std.sys.Env, std.sys.Stdio, Adapter, Linux, std.sys.Fs, std.os.Libc } {
     let i = ws.desk.selected
     // Ctrl-L can leave the file in Insert. A refused quit
     // returns focus there, where the next key is a command.

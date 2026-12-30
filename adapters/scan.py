@@ -53,7 +53,7 @@ def scan(query, suffix=""):
         stack.append((parent, current))
 
         def excluded(name):
-            if name.startswith(".") or name == "node_modules":
+            if name in {".git", "node_modules", ".blood", ".cache", ".venv", ".neoblood-recovery"}:
                 return True
             path = os.path.join(parent, name)
             return any(fnmatchcase(path[len(base)+1:] if "/" in pattern else name,

@@ -1,6 +1,15 @@
 namespace neoblood
 
+// The active editor carries the register bank. Buffer changes transfer it
+// without copying the yanked text or sharing cursor and undo state.
+pub struct Registers {
+    text: str = ""
+    named: u32 = 0
+    saved: str = ""
+}
+
 pub struct Editor {
+    registers: Registers = Registers {}
     shell: Shell = Shell {}
     doc: ui.doc.Document
     row: u64 = 0
@@ -27,6 +36,15 @@ pub struct Editor {
 pub const ENTER: u32 = 13
 pub const ESC: u32 = 27
 pub const BACKSPACE: u32 = 127
+
+pub fn swap_buffer(mut active: Editor,mut other: Editor) {
+    std.mem.swap(mut active,mut other)
+    std.mem.swap(mut active.registers,mut other.registers)
+}
+
+pub fn replace_buffer(mut active: Editor,move next: Editor) {
+    swap_buffer(mut active,mut next)
+}
 
 pub fn file_editor(move file: FileBuffer) -> Editor {
     let doc = ui.doc.Document.new(file.baseline.clone(), .{ edits: 4096, bytes: 4194304 })

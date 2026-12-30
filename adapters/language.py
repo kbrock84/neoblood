@@ -11,12 +11,33 @@ import vue
 TYPES = {
     "c": "c h", "cpp": "cc cpp cxx hpp hh hxx", "markdown": "md markdown mdx",
     "typescript": "ts mts cts", "typescriptreact": "tsx", "javascript": "js mjs cjs",
-    "javascriptreact": "jsx", "python": "py pyw pyi", "shellscript": "sh bash",
+    "javascriptreact": "jsx", "python": "py pyw pyi", "shellscript": "sh bash zsh ksh",
     "json": "json", "jsonc": "jsonc", "yaml": "yaml yml", "html": "html htm",
     "css": "css", "scss": "scss", "less": "less", "vue": "vue", "svelte": "svelte",
     "ruby": "rb rbw rake gemspec ru", "elixir": "ex exs", "heex": "heex", "kotlin": "kt kts",
 }
 LANGUAGE = {ext: lang for lang, extensions in TYPES.items() for ext in extensions.split()}
+
+
+SHELL_STARTUP = {
+    ".bashrc", ".bash_profile", ".bash_login", ".bash_logout", ".bash_aliases",
+    ".bash_completion", ".basic", "bashrc", "bash.bashrc", ".zshrc", ".zshenv",
+    ".zprofile", ".zlogin", ".zlogout", ".zsh_aliases", "zshrc", "zshenv",
+    "zprofile", "zlogin", "zlogout", ".profile", "profile", ".shrc", ".kshrc",
+    ".envrc", ".aliases", ".xinitrc", ".xsession",
+}
+
+
+def language_for(path):
+    name = path.name.lower()
+    if name in SHELL_STARTUP or name == ".env" or name.startswith(".env."):
+        return "shellscript"
+    if name in {".eslintrc", ".prettierrc", ".babelrc", ".swcrc"}:
+        return "json"
+    if path.name in ("Gemfile", "Rakefile", "Guardfile"):
+        return "ruby"
+    ext = path.suffix.lstrip(".").lower() or (name[1:] if name.startswith(".") else "blood")
+    return LANGUAGE.get(ext, ext)
 
 
 def preset(lang):
@@ -73,8 +94,7 @@ async def read_lsp(stream):
 async def check(job):
     r = job.req
     path = Path(r["path"] or "untitled.blood").resolve(strict=False)
-    ext = path.suffix.lstrip(".").lower() or "blood"
-    lang = "ruby" if path.name in ("Gemfile", "Rakefile", "Guardfile") else LANGUAGE.get(ext, ext)
+    lang = language_for(path)
     default = preset(lang)
     args = job.argv("servers", lang, default, path.suffix.lstrip("."))
     if lang == "vue" and args == default and (package := library.server(lang)):

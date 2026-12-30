@@ -107,7 +107,7 @@ priv fn swap_window(mut ws: Workspace,mut e: Editor) needs { std.sys.Fs, std.os.
         ws.win.peer_byte = byte
     } else {
         checkpoint(mut e)
-        std.mem.swap(mut e,mut ws.tabs[ws.win.peer])
+        swap_buffer(mut e,mut ws.tabs[ws.win.peer])
         ws.alt = ws.win.peer
     }
     ws.win.lower = !ws.win.lower
@@ -210,7 +210,7 @@ pub fn window_command(mut ws: Workspace,mut e: Editor,cmd: str) -> bool needs { 
         let len = ws.tabs.len()
         let i = if cmd == ":other" || cmd == ":b#" { ws.alt }
             else if cmd == ":bp" || cmd == ":bprevious" { (ws.alt+len-1)%len } else { (ws.alt+1)%len }
-        std.mem.swap(mut e,mut ws.tabs[i])
+        swap_buffer(mut e,mut ws.tabs[i])
         ws.alt = i
         if ws.split {
             if ws.win.mirror {

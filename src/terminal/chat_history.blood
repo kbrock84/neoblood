@@ -177,20 +177,15 @@ priv fn yank_history(mut d: Desk,mut file: Editor,clipboard: bool) needs { std.s
         let first = row
         while first > 0 && d.layout.reader.starts[first] > d.layout.reader.buffer.modal.anchor { first -= 1 }
         let _ = press(mut d.layout.reader.buffer,'y')
-        let selected = std.mem.take(mut d.layout.reader.buffer.modal.register)
+        let selected = std.mem.take(mut d.layout.reader.buffer.registers.text)
         text = copy_rows(d.layout.rows,first,.Some(move selected))
     } else if feed_link(d.layout,row) is .Some(link) && !link.summary {
         text = link.detail.clone()
     } else { text = copy_rows(d.layout.rows,row,.None) }
     if text.is_empty() { d.feedback = "No output to copy"; return }
-    d.tasks[t].draft.modal.register = text.clone()
-    file.modal.register = text.clone()
-    d.feedback = "Yanked / p in draft or file"
-    if clipboard {
-        let data = std.enc.base64_str(text,.Standard)
-        std.sys.Stdio.write_out("\x1b]52;c;$data\x07") ?? { d.feedback = "Yanked / clipboard unavailable"; return }
-        d.feedback = "Yanked / clipboard requested"
-    }
+    d.tasks[t].draft.registers.text = text.clone()
+    file.registers.text = text.clone()
+    d.feedback = if clipboard { copy_clipboard(text) } else { "Yanked / p in draft or file" }
 }
 
 priv fn reader_move(mut r: Reader,down: bool,count: u64) {

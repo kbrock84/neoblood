@@ -1,4 +1,4 @@
-"""Check C and Markdown colors in the editor and both kinds of preview."""
+"""Check C, Markdown and shell colors in the editor and both kinds of preview."""
 from pathlib import Path
 from shlex import quote
 from tempfile import TemporaryDirectory
@@ -29,6 +29,13 @@ def markdown():
         assert f"\x1b[38;2;{rgb}m{token}" in ansi, (token, ansi)
 
 
+def shell():
+    expect("export SHELL_THEME")
+    ansi = tm("capture-pane", "-ep")
+    assert "\x1b[38;2;255;94;105mexport" in ansi
+    assert '\x1b[38;2;255;181;117m"night"' in ansi
+
+
 def run(root):
     for path, name in [("api.h", "limit"), ("main.c", "total")]:
         (root / path).write_text(
@@ -42,6 +49,7 @@ def run(root):
         colors("total")
         send("Space", "e")
         expect("FILES", "PREVIEW")
+        send("/api.h", "Enter")
         colors("limit")
         send("Enter")
         expect("NORMAL", "api.h", absent="PREVIEW")
@@ -69,7 +77,17 @@ def run(root):
         markdown()
         send("Space", "e")
         expect("FILES", "PREVIEW")
+        send("/00-notes", "Enter")
         markdown()
+        send("q")
+        expect("NORMAL", absent="PREVIEW")
+        (root / ".zshrc").write_text('\n# startup\nexport SHELL_THEME="night"\n')
+        send("C-p", ".zshrc")
+        expect("FIND FILES", ".zshrc")
+        shell()
+        send("Enter")
+        expect("NORMAL", ".zshrc", absent="FIND FILES")
+        shell()
     finally:
         tm("kill-server")
 
@@ -78,4 +96,4 @@ if __name__ == "__main__":
     with TemporaryDirectory() as tmp:
         editor.root = Path(tmp)
         run(editor.root)
-    print("C, header and Markdown syntax in the editor, file viewer and picker passed.")
+    print("C, header, Markdown and shell syntax in the editor, file viewer and picker passed.")

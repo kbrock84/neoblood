@@ -4,6 +4,21 @@ pub fn source_language(path: str) -> str {
     let names = path.split("/")
     let file = names[names.len()-1]
     if file == "Gemfile" || file == "Rakefile" || file == "Guardfile" { return "rb" }
+    // Match startup files by basename, including ones without a suffix.
+    let name = file.lower()
+    if name == ".env" || name.starts_with(".env.") { return "sh" }
+    match name {
+        ".bashrc" | ".bash_profile" | ".bash_login" | ".bash_logout" | ".bash_aliases" |
+        ".bash_completion" | ".basic" | "bashrc" | "bash.bashrc" => return "bash",
+        ".zshrc" | ".zshenv" | ".zprofile" | ".zlogin" | ".zlogout" | ".zsh_aliases" |
+        "zshrc" | "zshenv" | "zprofile" | "zlogin" | "zlogout" => return "zsh",
+        ".profile" | "profile" | ".shrc" | ".kshrc" | ".envrc" | ".aliases" | ".xinitrc" | ".xsession" => return "sh",
+        ".editorconfig" | ".gitconfig" | ".gitmodules" | ".npmrc" | ".yarnrc" | ".inputrc" |
+        ".gitignore" | ".ignore" | ".rgignore" | ".dockerignore" | ".curlrc" | ".tmux.conf" => return "config",
+        ".eslintrc" | ".prettierrc" | ".babelrc" | ".swcrc" => return "json",
+        ".vimrc" | "vimrc" | ".gvimrc" => return "vim",
+        _ => {},
+    }
     let parts = file.split(".")
     if parts.len() < 2 { return "txt" }
     parts[parts.len()-1].clone()
@@ -66,4 +81,15 @@ test "C file previews and buffers retain multiline comments and mixed-case exten
         assert h.spans[0].tone == .Comment && h.spans[0].end == 15
         assert h.spans[2].tone == .Type
     }
+}
+
+test "startup files use shell syntax in the editor and previews" {
+    for path in ["home/.zshrc",".zshenv",".zprofile",".bashrc",".bash_profile",".profile",".basic",".envrc",".env.local"] {
+        let h = highlighter(source_language(path))
+        assert h.lexer.language == .Shell
+        highlight(mut h,"# startup")
+        assert h.spans[0].tone == .Comment
+    }
+    assert highlighter(source_language(".gitconfig")).lexer.language == .Config
+    assert source_language(".config/zsh/file.ts") == "ts"
 }

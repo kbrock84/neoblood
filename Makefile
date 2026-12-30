@@ -83,6 +83,7 @@ smoke: build
 	$(PYTHON) tools/braki.py
 	$(PYTHON) tools/highlight.py
 	$(PYTHON) tools/finder.py
+	$(PYTHON) tools/test_registers.py
 	$(PYTHON) tools/quick_runner.py
 	$(PYTHON) tools/windows.py
 	$(PYTHON) tools/test_terminal.py

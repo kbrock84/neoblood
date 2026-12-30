@@ -31,7 +31,7 @@ pub fn open_tab(mut ws: Workspace, mut e: Editor, path: str, split: bool) needs 
     }
     for i in 0..ws.tabs.len() {
         if same_file(ws.tabs[i].file.path,path) {
-            std.mem.swap(mut ws.tabs[i],mut e)
+            swap_buffer(mut e,mut ws.tabs[i])
             ws.alt = i
             ws.viewer.open = false
             ws.split = split
@@ -53,7 +53,7 @@ pub fn open_tab(mut ws: Workspace, mut e: Editor, path: str, split: bool) needs 
 pub fn park(mut ws: Workspace,mut e: Editor,move fresh: Editor,split: bool) {
     let empty = !split && ws.tabs.is_empty() && !is_terminal(e) && is_scratch(e) && !is_demo(e) && !e.tutorial &&
         e.identity == 0 && !e.dirty && e.doc.len() == 0 && e.doc.undo_len() == 0 && e.modal.redo.is_empty()
-    std.mem.swap(mut fresh,mut e)
+    swap_buffer(mut e,mut fresh)
     ws.alt = ws.tabs.len()
     if !empty { ws.tabs.push(move fresh) }
     ws.viewer.open = false
@@ -69,9 +69,10 @@ pub fn same_file(a: str,b: str) -> bool needs { std.sys.Fs } {
     x.dev == y.dev && x.inode == y.inode
 }
 
-pub fn browse(mut ws: Workspace) needs { std.sys.Fs, Linux, std.os.Libc } {
+pub fn browse(mut ws: Workspace,folder: str = "") needs { std.sys.Fs, Linux, std.os.Libc } {
     if !ws.loaded { preferences(mut ws,false); ws.loaded = true }
-    let path = ws.viewer.path.clone()
+    if !folder.is_empty() { ws.viewer.filter.clear() }
+    let path = if folder.is_empty() { ws.viewer.path.clone() } else { folder.clone() }
     load_folder(mut ws.viewer,path)
     ws.viewer.open = true
     ws.refresh = true
@@ -208,7 +209,7 @@ priv fn viewer_key(mut ws: Workspace,mut e: Editor,k: u32) needs { std.sys.Fs, L
     ws.refresh = ws.viewer.open
 }
 
-pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sys.Fs, std.os.Libc, Linux, Adapter } {
+pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.os.Libc, Linux, Adapter } {
     if e.sub.confirming { confirm_substitute(mut e,k); return true }
     if !e.tutorial || ws.viewer.open || !ws.picker.mode.is_empty() || ws.win.dock {
         return route_key(mut ws,mut e,k)
@@ -244,7 +245,7 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
         let next = k == ENTER && cleared(e.hunt)
         if k == 'R' || next {
             let level = if next { e.hunt.level % HUNTS + 1 } else { e.hunt.level }
-            e = encounter(level)
+            replace_buffer(mut e,encounter(level))
             ws.win = Windows {}
             ws.split = false
             ws.desk.show = false
@@ -257,7 +258,24 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
     keep
 }
 
-priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sys.Fs, std.os.Libc, Linux, Adapter } {
+// Expand the user's home only for file arguments. Never interpret shell
+// expressions or modify arbitrary command text, prompts or search patterns.
+priv fn home_argument(move cmd: str) -> str needs { std.sys.Env } {
+    let at = cmd.find(" ") ?? return move cmd
+    let op = cmd[0..at]
+    let arg = cmd[at+1..cmd.len()]
+    if arg != "~" && !arg.starts_with("~/") { return move cmd }
+    match op {
+        ":e" | ":edit" | ":sp" | ":split" | ":vs" | ":vsplit" | ":vsp" |
+        ":w" | ":files" | ":Ex" | ":Explore" => {},
+        _ => return move cmd,
+    }
+    let home = std.sys.Env.var("HOME") ?? return move cmd
+    if !home.starts_with("/") { return move cmd }
+    "$op $home${arg[1..arg.len()]}"
+}
+
+priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.os.Libc, Linux, Adapter } {
     if ws.desk.diff.open && ws.picker.mode.is_empty() { diff_key(mut ws,mut e,k); return true }
     if ws.viewer.open { viewer_key(mut ws,mut e,k); return true }
     if ws.win.prefix { pane_key(mut ws,mut e,k); return true }
@@ -435,7 +453,13 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
         }
     }
     if e.command.starts_with(":") && (k == ENTER || activate) {
-        let cmd = std.mem.take(mut e.command)
+        let cmd = home_argument(std.mem.take(mut e.command))
+        if cmd == ":clipboard" {
+            // Use the modal yank directly so copying never accepts a proposed edit.
+            normal(mut e,if e.modal.visual { 'y' } else { 'Y' })
+            e.note = copy_clipboard(e.registers.text)
+            return true
+        }
         if !cmd.starts_with(":wincmd ") { e.modal.count = 0 }
         if shell_command(mut ws,mut e,cmd) { return true }
         if cmd == ":bind" || cmd == ":unbind" || cmd.starts_with(":bind ") || cmd.starts_with(":unbind ") {
@@ -507,6 +531,12 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             e.command.clear()
             return true
         }
+        if cmd.starts_with(":files ") || cmd.starts_with(":Ex ") || cmd.starts_with(":Explore ") {
+            let start = (cmd.find(" ") ?? 0)+1
+            browse(mut ws,cmd[start..cmd.len()].clone())
+            e.command.clear()
+            return true
+        }
         if cmd == ":files" || cmd == ":Ex" || cmd == ":Explore" { e.command.clear(); browse(mut ws); return true }
     }
     // Apply the hidden-review guard to the effective key, including remaps.
@@ -522,23 +552,15 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
         if e.modal.prefix.is_empty() && k == 'q' { let _ = shell_command(mut ws,mut e,":q"); return true }
     }
     let discard = e.command == ":q!"
-    if dispatch(mut e,if activate { ENTER } else { k }) {
-        // Registers live in each editor. Let a yank from a read-only
-        // terminal be pasted directly into the file alongside it.
-        if is_terminal(e) && ws.split && !ws.win.mirror && ws.win.peer < ws.tabs.len() &&
-            !e.modal.register.is_empty() && !is_terminal(ws.tabs[ws.win.peer]) {
-            ws.tabs[ws.win.peer].modal.register = std.mem.take(mut e.modal.register)
-        }
-        return true
-    }
+    if dispatch(mut e,if activate { ENTER } else { k }) { return true }
     if ws.tabs.is_empty() {
         if !discard && unsent_chat(ws.desk) { e.note = unsent_note(ws.desk,":q!"); return true }
         return false
     }
     unlock(mut e)
-    if e.hunt.game.level > 0 && ws.alt < ws.tabs.len() {
-        e = ws.tabs.remove(ws.alt) ?? return false
-    } else { e = ws.tabs.pop() ?? return false }
+    let index = if e.hunt.game.level > 0 && ws.alt < ws.tabs.len() { ws.alt } else { ws.tabs.len()-1 }
+    let next = ws.tabs.remove(index) ?? return false
+    replace_buffer(mut e,move next)
     ws.split = false
     ws.alt = 0
     true
