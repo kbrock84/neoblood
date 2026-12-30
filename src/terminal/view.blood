@@ -55,12 +55,12 @@ pub fn scroll_start(s: str, cursor: u64, width: u64, method: ui.tokens.WidthMeth
     left
 }
 
-pub fn code(mut g: terminal.Grid, e: Editor, a: Layout) {
+pub fn code(mut g: terminal.Grid, e: Editor, a: Layout,behind_menu: bool = false) {
+    if !behind_menu && previewing(e.file.media) { return }
     paint_code(mut g,e,a,0,0,true,e.row)
 }
 
 pub fn paint_code(mut g: terminal.Grid,e: Editor,a: Layout,left_edge: u64,top_edge: u64,focused: bool,row: u64) {
-    if focused && previewing(e.file.media) { return }
     if e.shell.input || (!focused && e.shell.id > 0) { shell_view(mut g,e,a,left_edge,top_edge+1,focused); return }
     let x = a.rail+left_edge
     let lines = e.doc.to_str().split("\n")
@@ -220,7 +220,7 @@ pub fn editor_view(e: Editor) -> View {
     if e.focus || is_terminal(e) { .Focus } else if e.patch.is_some() { .Review } else { .Edit }
 }
 
-pub fn paint(mut g: terminal.Grid, e: Editor, pixels: bool = false) {
+pub fn paint(mut g: terminal.Grid, e: Editor, pixels: bool = false, behind_menu: bool = false) {
     let w = g.cols
     let h = g.rows
     let a = arrange(w, h, editor_view(e))
@@ -246,7 +246,7 @@ pub fn paint(mut g: terminal.Grid, e: Editor, pixels: bool = false) {
         fill(mut g, 0, 1, a.rail, h - 3, PANEL)
         label(mut g, 2, 2, a.rail - 2, "OUTLINE", ROSE, PANEL)
     }
-    code(mut g, e, a)
+    code(mut g,e,a,behind_menu)
     if a.right > 0 { activity(mut g, e, w - a.right, 1, a.right, h - 3, pixels) }
     if a.below > 0 { activity(mut g, e, 0, h - 2 - a.below, w, a.below) }
     if a.review > 0 && e.patch is .Some(p) {

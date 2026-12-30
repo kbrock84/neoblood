@@ -160,3 +160,78 @@ replacement file picker. Register only tools you trust with this content.
 The published actions are `find`, `grep`, `files`, `buffers`, `hover`,
 `definition`, `lsp`, `symbols`, `folds`, `comment`, `trim`, `git`, `diff` and
 `preview`. Saving, quitting and granting permissions remain editor operations.
+
+## Build extension UI
+
+Try the [Blood outline example](../examples/outline.blood) with a Markdown or
+Blood file. Merge the following into `~/.config/neoblood/extensions.json`.
+
+```json
+{
+  "extensions": [
+    {"name":"outline","title":"Outline","keys":""},
+    {"name":"outline-pane","title":"Outline pane","keys":""},
+    {"name":"outline-view","title":"Outline view","keys":""},
+    {"name":"outline-header","title":"Outline header","keys":""},
+    {"name":"outline-status","title":"Outline status","keys":""}
+  ],
+  "providers":{"symbols":"outline"}
+}
+```
+
+In `~/.config/neoblood/tools.json`, replace `/absolute/path` with the path
+to your checkout. Each name invokes the same program.
+
+```json
+{
+  "extensions": {
+    "outline":["blood","run","/absolute/path/examples/outline.blood"],
+    "outline-pane":["blood","run","/absolute/path/examples/outline.blood"],
+    "outline-view":["blood","run","/absolute/path/examples/outline.blood"],
+    "outline-header":["blood","run","/absolute/path/examples/outline.blood"],
+    "outline-status":["blood","run","/absolute/path/examples/outline.blood"]
+  }
+}
+```
+
+Run `:reload`. Use `Space cs` for a searchable outline or
+`:extension outline-pane` for a side pane. Press `j`/`k`, `g`/`G`,
+`z` to zoom, `/` to filter, Enter to jump, or `q` to close.
+A narrow terminal uses the full width. Run `:extension outline-status`
+to show the number of headings in place of the normal hint row.
+
+### Return a view from your own tool
+
+Echo the snapshot revision. Use a `picker` for type-to-filter results, `pane`
+for a side overlay or `view` for a full-screen list. The editor owns drawing,
+focus and keyboard handling. Results cannot execute arbitrary Ex commands.
+
+```json
+{"revision":1,"kind":"pane","title":"Changes","rows":[
+  {"key":"1","title":"Parser","detail":"Current document","line":8},
+  {"key":"2","title":"Guide","path":"docs/extensions.md","line":3},
+  {"key":"3","title":"Count headings","extension":"outline-status"}
+]}
+```
+
+A row can jump to a one-based line in this buffer, open a regular relative
+file with an optional line, switch to a `buffer` ID, or invoke a registered
+`extension`. A row with no action displays its detail. The snapshot's
+`context.workspace` identifies the active workspace. A `buffers` replacement
+receives `context.buffers` with `id`, `title`, `modified` and `active` fields.
+Use `context.path` for the buffer name. The program runs in a temporary directory.
+
+Return a `component` with `slot` set to `header` or `status` and a plain `text`
+field to fill the right side of the single-buffer header or the bottom hint row.
+The editor keeps the command prompt and native mode indicators. Components
+disappear on edit. `:surface clear` clears both slots.
+
+```json
+{"revision":1,"kind":"component","slot":"status","text":"4 headings"}
+```
+
+Use `:surface` to reopen the latest result for the current document revision.
+A late response will not replace a newer menu or interrupt typing. Views
+support up to 512 rows and a 128 KiB response. Keep each label on one line.
+
+[![Extension views and buffer components](diagrams/capabilities.braki.svg)](diagrams/capabilities.braki)

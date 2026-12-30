@@ -1,9 +1,13 @@
-diagram[Neoblood   /   Replace an action](down dark)
+diagram[Neoblood   /   Actions and extension UI](down dark)
 action = terminal[Key or command | K, Space ch or hover](round red 240x72)
 route = [Capability registry | Saved or session provider](round purple 240x72)
 native = [Built-in | Native action](round teal 210x72)
-worker = [Extension | Active tool profile](round purple 210x72)
-result = [Revision check | Message or proposed edit](round teal 240x72)
+worker = [Blood worker | Active tree and profile](round purple 240x72)
+result = [Validate result | Buffer and revision](round teal 240x72)
+panel = [Picker, pane or view | User chooses a row](round red 235x72)
+slots = [Buffer components | Header and status](round teal 215x72)
+changes = [Message or proposal | Review before applying](round purple 235x72)
 {action} > {route}
 {route} > {native}, {worker}
 {worker} > {result}
+{result} > {panel}, {slots}, {changes}

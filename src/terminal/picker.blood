@@ -1,6 +1,7 @@
 namespace neoblood
 
 pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
+    if p.surface == "pane" || p.surface == "view" { draw_surface(mut g,p); return }
     if p.mode == "PERMISSION" { draw_permission(mut g,p); return }
     if p.mode == "AGENT WORKTREE" { draw_assignment(mut g,p); return }
     if history_picker(p) { draw_history(mut g,p); return }
@@ -21,6 +22,7 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
     let marks = if mode == "LIBRARY" { marked_packages(p).len() } else { 0u64 }
     let help = if !p.literal.is_empty() && p.hint.starts_with("Enter insert") { "Enter insert    Esc keep typed text" }
         else if !p.hint.is_empty() { p.hint.clone() }
+        else if mode == "EXTENSION" { "Type to filter   Enter select   Ctrl-V split file   Esc close" }
         else if mode == "LIBRARY" {
             if w < 56 { if marks > 0 { "Space mark  Enter install $marks" } else { "Space mark  Enter manage" } }
             else if marks > 0 { "Space/Tab mark   Enter review $marks   Ctrl-U clear filter" }
@@ -45,7 +47,7 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
     fill(mut g,x,y,w,rows+5,PANEL)
     fill(mut g,x,y,w,1,LINE)
     fill(mut g,x,y,1,rows+5,CRIMSON)
-    label(mut g,x+2,y,w-11,if p.review { "REVIEW BUFFER" } else if marks > 0 { "LIBRARY / $marks marked" } else { mode },ROSE,LINE)
+    label(mut g,x+2,y,w-11,if p.review { "REVIEW BUFFER" } else if marks > 0 { "LIBRARY / $marks marked" } else if mode == "EXTENSION" { p.heading.clone() } else { mode },ROSE,LINE)
     label(mut g,x+w-9,y,9,"$total",SOFT,LINE)
     label(mut g,x+2,y+1,w-3,"> $prompt",TEXT,PANEL)
     if total == 0 && p.request == 0 && p.hint.is_empty() { label(mut g,x+2,y+3,w-3,"No matches   /   Ctrl-U clear",SOFT,PANEL) }
@@ -75,7 +77,7 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
     }
     if p.index < total {
         let item = p.rows[p.matches[p.index]]
-        let detail = if mode == "TOOL INSPECTOR" { item.detail.clone() } else if mode == "ALL CHATS" { item.path.clone() }
+        let detail = if mode == "TOOL INSPECTOR" || mode == "EXTENSION" { item.detail.clone() } else if mode == "ALL CHATS" { item.path.clone() }
             else if mode == "LIBRARY" && w <= 64 { "${item.detail} / ${item.path}" }
             else if mode == "LIBRARY" { item.path.clone() }
             else if p.after == ":pr-agent" { "Choose a reviewer / confirm before sharing" }

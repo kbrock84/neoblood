@@ -7,11 +7,14 @@ priv struct ExtensionFrame {
     revision: u64
     text: str
     cursor: u64
-    capabilities: Vec<str> = ["message","propose"]
+    capabilities: Vec<str> = ["message","propose","picker","pane","view","component"]
 }
 
 @derive(std.Json)
 pub struct ExtensionResult {
+    title: str = ""
+    slot: str = ""
+    rows: Vec<SurfaceRow> = []
     revision: u64
     kind: str
     text: str = ""
@@ -33,8 +36,10 @@ pub fn check_extension(args: Vec<str>,cwd: str,name: str,text: str,rev: u64,at: 
         }
         if result.before.len()+result.after.len() > 32768 { fail JobError {message:"Patch exceeds review limit"} }
         if !is_text(result.after) { fail JobError {message:"Unsupported text in proposal"} }
-    } else if result.kind != "message" || !is_text(result.text) || result.text.len() > 65536 {
-        fail JobError {message:"Invalid extension message"}
+    } else if result.kind == "message" {
+        if !is_text(result.text) || result.text.len() > 65536 { fail JobError {message:"Invalid extension message"} }
+    } else if response.len() > 131072 || !valid_surface(result) {
+        fail JobError {message:"Invalid extension view"}
     }
     result
 }
@@ -57,7 +62,8 @@ pub fn run_extension(job: Job,req: Request) needs {std.sys.Host,JobInput} fails 
     context.workspace = job.settings.cwd.clone()
     let result = check_extension(args,dir,name,req.source,req.rev,req.at,12,context)?
     if result.kind == "message" { post(job.id,"log",result.text) }
-    else { post(job.id,"patch","/ Proposed at byte ${result.at}",result.at,result.before,result.after) }
+    else if result.kind == "propose" { post(job.id,"patch","/ Proposed at byte ${result.at}",result.at,result.before,result.after) }
+    else { post(job.id,"surface","",0,std.json.encode(result)) }
 }
 
 pub fn package_name(name: str) -> bool {

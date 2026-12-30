@@ -298,6 +298,8 @@ Try `:install stats` and then `:extension stats` on a buffer. [Install, update a
 
 Press `Space` once to see the next keys in a menu floating over your panes. Press `Space ?` to search the key guide or `\` for commands. Type to filter, move with the arrows or Ctrl-N / Ctrl-P, then press Enter. Esc backs out. `:extensions` shows contributions and `:reload` loads your [personal keymap](docs/extensions.md). Try `vj` then `Space cc` to comment two lines. Undo the whole change with `u`.
 
+Use `:inspect-tools` to see which programs a workspace uses or `:profile NAME` to switch tools for new jobs. Open `:capabilities` to assign extensions to built-in actions. The [extension guide](docs/extensions.md#build-extension-ui) includes a runnable Blood outline with a picker, side pane, full-screen view and buffer components.
+
 ## Find and replace
 
 Select lines with `V` and `j` or `k`, then press `:`. Neoblood fills in `:'<,'>`. Type `s/old/new/g` and press Enter. Press `u` once to undo the whole change.

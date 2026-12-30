@@ -49,7 +49,7 @@ pub fn draw_windows(mut g: terminal.Grid,ws: Workspace,e: Editor) {
         paint_code(mut g,ws.tabs[ws.win.peer],peer,px,py,false,ws.tabs[ws.win.peer].row)
     }
     caption(mut g,x,y,area.code,e,true)
-    paint_code(mut g,e,area,x,y,true,e.row)
+    if ws.picker.mode == "EXTENSION" || !previewing(e.file.media) { paint_code(mut g,e,area,x,y,true,e.row) }
     let mode = if e.insert { "INSERT" } else if e.modal.visual { "VISUAL" } else { "NORMAL" }
     let note = e.note.clone()
     fill(mut g,0,h-2,w,1,LINE)
