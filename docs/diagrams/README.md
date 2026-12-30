@@ -20,6 +20,8 @@ Select a diagram to open its editable Braki source. Each full-size SVG is also a
 
 ## From a keypress to the next frame
 
+[![Project search routes the active query to bgrep or a user-selected finder.](search.braki.svg)](search.braki)
+
 Neoblood owns editing, window focus and drawing. External tools propose changes against a specific buffer revision. The [original Neovim comparison](../feasibility.md#architecture-comparison) includes deferred compatibility work.
 
 [![The terminal host routes input to the active window. Edits and accepted proposals update versioned text before the next frame.](architecture.braki.svg)](architecture.braki)
