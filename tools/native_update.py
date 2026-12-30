@@ -74,8 +74,6 @@ def check(home):
     (repo / "extensions/catalog.json").write_text(json.dumps({
         "stats": {"title": "New stats", "version": "2.0.0", "source": "blood"}}))
     (repo / "extensions/stats.blood").write_text("from new release")
-    (repo / "adapters").mkdir()
-    (repo / "adapters/main.py").touch()
     (repo / "test-bin").write_text("""#!/bin/sh
 if [ "$1" = run ]; then
     read -r frame
@@ -86,10 +84,10 @@ fi
 """)
     (repo / "test-bin").chmod(0o755)
     commit("mkdir -p tools .blood/bin; for file in tools/neoblood neoblood .blood/bin/blood "
-           ".blood/bin/braki .blood/bin/drip; do cp test-bin $$file; done")
+           ".blood/bin/braki .blood/bin/bgrep .blood/bin/drip; do cp test-bin $$file; done")
     link = home / ".local/bin/neoblood"
     assert "No changes" in run(home, approve=False)
-    assert not link.exists()
+    assert not link.exists() and not (home / ".local/share/neoblood").exists()
     link.parent.mkdir(parents=True)
     link.write_text("personal")
     run(home, "error")
@@ -99,11 +97,14 @@ fi
     run(home, "error")
     assert link.resolve() == repo / "test-bin"
     link.unlink()
+    source_launcher = EDITOR.parent / "tools/neoblood"
+    link.symlink_to(source_launcher)
     stats = home / ".local/share/neoblood/extensions/stats"
     (stats / "1.0.0-old").mkdir(parents=True)
     (stats / "1.0.0-old/main.blood").touch()
     (stats / "current").symlink_to("1.0.0-old")
     run(home, scope=" editor ")
+    assert link.resolve(strict=True) != source_launcher and source_launcher.is_file()
     assert (stats / "current").readlink() == Path("1.0.0-old")
     assert any("Installed stats 2.0.0" in s for s in run(home, scope=" all "))
     assert (stats / "current/main.blood").read_text() == "from new release"
@@ -116,13 +117,19 @@ fi
     run(home)
     working = link.resolve(strict=True)
     assert first != working
+    # The Blood search worker is part of a complete local install.
+    (working.parent.parent / ".blood/bin/bgrep").unlink()
+    run(home)
+    assert link.resolve(strict=True) != working
+    working = link.resolve()
+    assert (working.parent.parent / ".blood/bin/bgrep").is_file()
     commit("exit 2")
     run(home, "error")
     assert link.resolve() == working
     commit('touch "$(HOME)/building"; while test -f "$(HOME)/building"; do sleep 0.1; done')
     run(home, "cancelled", cancel=True)
     assert link.resolve() == working
-    assert len(list((home / ".local/share/neoblood/editors").iterdir())) == 2
+    assert len(list((home / ".local/share/neoblood/editors").iterdir())) == 3
 
 
 if __name__ == "__main__":
