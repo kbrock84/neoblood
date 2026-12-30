@@ -20,7 +20,7 @@ export function update(latest) {
     const { release } = JSON.parse(get('https://anoma.ly/release/'+name+'/cli/stable.json'))
     const next = pick(pin,[release.version])
     if (next === pin || release.rollout_percent !== 100) return line
-    const hashes = ['linux-x64-baseline','linux-x64','macos-arm64'].map(target => {
+    const hashes = ['linux-x64-baseline','linux-x64','macos-arm64','linux-arm64'].map(target => {
       const hash = release.targets[target]?.sha256
       if (!/^[0-9a-f]{64}$/.test(hash)) throw Error('Missing checksum for '+name+' '+target)
       return hash
@@ -30,7 +30,8 @@ export function update(latest) {
   const clients = read('tools/clients.lock').trim().split('\n').map(line => {
     const [name,pin] = line.split(' ')
     const versions = name.includes('PLATFORM') ?
-      npm(name.replace('PLATFORM','linux-x64')).filter(v=>npm(name.replace('PLATFORM','darwin-arm64')).includes(v)) : npm(name)
+      npm(name.replace('PLATFORM','linux-x64')).filter(v=>
+        ['linux-arm64','darwin-arm64'].every(host=>npm(name.replace('PLATFORM',host)).includes(v))) : npm(name)
     return name+' '+pick(pin,versions)
   })
   const catalog = read('extensions/catalog.json').split('\n')

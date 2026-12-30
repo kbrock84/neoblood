@@ -10,14 +10,15 @@ case "$name" in
 esac
 mkdir -p .blood/bin
 if [[ -z "$tool" ]]; then
-    read -r _ version baseline avx2 apple < <(awk -v name="$name" '$1 == name {print}' tools/binaries.lock)
-    case "$(uname -sm)" in
-        "Linux x86_64")
+    read -r _ version baseline avx2 apple arm < <(awk -v name="$name" '$1 == name {print}' tools/binaries.lock)
+    platform=$(bash tools/platform.sh)
+    case "$platform" in
+        linux-x86_64)
             platform=linux-x64-baseline
             sha=$baseline
             if grep -qw avx2 /proc/cpuinfo; then platform=linux-x64; sha=$avx2; fi ;;
-        "Darwin arm64") platform=macos-arm64; sha=$apple ;;
-        *) echo "Supply an absolute path via BGREP and BDIFF for this host" >&2; exit 1 ;;
+        linux-arm64) sha=$arm ;;
+        macos-arm64) sha=$apple ;;
     esac
     [[ $sha =~ ^[0-9a-f]{64}$ && $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
     key="$name-$version-$platform"

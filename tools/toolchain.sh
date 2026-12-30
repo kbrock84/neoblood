@@ -5,11 +5,7 @@ set -euo pipefail
 unset BLOOD_TOOLCHAIN
 root="$PWD/.blood"
 version=${1:-$(sed -n 's/^ *toolchain: "\([0-9.]*\)"$/\1/p' package.blood)}
-case "$(uname -sm)" in
-    "Linux x86_64") platform=linux-x86_64 ;;
-    "Darwin arm64") platform=macos-arm64 ;;
-    *) echo "Use Linux x86-64 or Apple Silicon macOS" >&2; exit 1 ;;
-esac
+platform=$(bash tools/platform.sh)
 sha=$(awk -v file="blood-$version-$platform.tar.gz" '$2 == file {print $1}' tools/blood.sha256)
 if [[ ! $sha =~ ^[0-9a-f]{64}$ ]]; then
     echo "Missing verified Blood release for $version on $platform" >&2

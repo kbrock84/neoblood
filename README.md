@@ -7,7 +7,7 @@ A modal terminal editor written in [Blood](https://blood-lang.org/). Browse a pr
 For a full build, install Git, curl, tar, shasum and Node.js 22.12+.
 
 - **[Apple Silicon macOS 15+](#apple-silicon-macos)** — Run `xcode-select --install` for the Xcode Command Line Tools. Use Apple's built-in Make.
-- **[Linux x86-64 or Ubuntu in WSL](#start-on-linux-or-ubuntu-in-wsl)** — Install Make, Clang 16+ and LLD. In WSL, clone under your Linux home directory.
+- **[Linux x86-64, Linux ARM64 or Ubuntu in WSL](#start-on-linux-or-ubuntu-in-wsl)** — Install Make, Clang 16+ and LLD. In WSL, clone under your Linux home directory.
 
 ```sh
 git clone https://github.com/kbrock84/neoblood.git
@@ -176,7 +176,21 @@ Run `./neoblood --demo`. Press `Space af` then `r` for a local parallel run. Use
 
 ### Start on Linux or Ubuntu in WSL
 
-Use a recent Linux distribution with procfs, such as Ubuntu 24.04, on Intel Haswell, AMD Zen or newer hardware. Follow the [install steps](#install) on the Linux filesystem, for example in `~/repos`. The first build may need GitHub access to fetch the dependencies in [package.lock](package.lock).
+Use a recent glibc distribution with procfs, such as Ubuntu 24.04, on x86-64 (Intel Haswell, AMD Zen or newer) or ARM64 with dot product instructions. Follow the [install steps](#install) on the Linux filesystem, for example in `~/repos`. The first build may need GitHub access to fetch the dependencies in [package.lock](package.lock).
+
+On **Omalauncher**, open the Arch Linux terminal. Check that `uname -sm` reports
+`Linux aarch64` or `Linux arm64`. Install the dependencies in Arch and keep the
+checkout under your Linux home directory. Run the package command as root
+or prefix it with `sudo` if needed.
+
+```sh
+pacman -S --needed base-devel git curl perl clang lld nodejs
+```
+
+Then follow the [install steps](#install). If you already cloned the repository,
+run `git pull --ff-only` and `make` there. On a memory-constrained device use
+`BLOOD_JOBS=1 make`. The ARM64 target is Linux inside Omalauncher. A native
+Android shell with Bionic needs a different toolchain.
 
 [Build targets and bundled CLI paths](#workflow-tools).
 
@@ -460,7 +474,7 @@ PNG and JPEG open read-only. Chat attachments are text-only, so the editor never
 
 ## Try the language servers
 
-On Linux x86-64 or Apple Silicon with Node.js 22+, npm, curl and unzip, run `make demo-languages` once. It installs clangd, Marksman, Pyright, TypeScript, Bash, YAML, JSON, HTML and CSS servers under `~/.local/share/neoblood/languages-v1`, then checks real symbols and diagnostics. Blood uses its own `blood lsp`. No shell edits are required. Marksman runs with .NET invariant globalization so it works on minimal WSL installations.
+On Linux x86-64, Linux ARM64 or Apple Silicon with Node.js 22+, npm, curl and unzip, run `make demo-languages` once. It installs clangd, Marksman, Pyright, TypeScript, Bash, YAML, JSON, HTML and CSS servers under `~/.local/share/neoblood/languages-v1`, then checks real symbols and diagnostics. Blood uses its own `blood lsp`. On Linux ARM64, install your distribution's `clangd` first. No shell edits are required. Marksman runs with .NET invariant globalization so it works on minimal WSL installations.
 
 Open `./neoblood examples/repair.braki`. Braki files have built-in highlighting in buffers, the file viewer and picker previews. Use `gcc` to toggle a line comment. These work offline with no Braki installation.
 
@@ -617,7 +631,7 @@ Prompts only include the text you type by default. For a single edit turn type `
 
 ![Live two-turn ACP conversation in Neoblood](docs/agent.png)
 
-On Linux x86-64 or Apple Silicon, run `make demo-clients` once with Node.js 22+ and npm, then `make demo`. This installs optional clients in `~/.local/share/neoblood/clients-v1`. It leaves shell startup files untouched. ACP checks your PATH first, then the private clients, even when you launch `./neoblood` directly.
+On Linux x86-64, Linux ARM64 or Apple Silicon, run `make demo-clients` once with Node.js 22+ and npm, then `make demo`. This installs optional clients in `~/.local/share/neoblood/clients-v1`. It leaves shell startup files untouched. ACP checks your PATH first, then the private clients, even when you launch `./neoblood` directly.
 
 Sign in through each provider CLI in the same user account. Check `codex login status` and `claude auth status`. After building Neoblood, run `python3 tools/live_acp.py codex claude` to test both connections without sending a prompt. Omit the names to include OpenCode. A connection check does not verify model access.
 

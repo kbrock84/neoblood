@@ -32,7 +32,8 @@ pub struct Provider {
 
 pub fn client_path(job: Job) -> str {
     let base = "${job.home}/.local/share/neoblood/clients-v1"
-    let platform = if std.os.target() is .MacOs { "darwin-arm64" } else { "linux-x64" }
+    let platform = if std.os.target() is .MacOs { "darwin-arm64" }
+        else if std.os.host_arch_raw() is .Some(.Aarch64) { "linux-arm64" } else { "linux-x64" }
     "${job.path}:$base/bin:$base/node_modules/@opencode/cli-$platform/bin:$base/node_modules/.bin"
 }
 
