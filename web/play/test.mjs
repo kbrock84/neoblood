@@ -6,6 +6,7 @@ const play = async steps => {
   let screen='', rev=0, leaves=0, mode=0, reports=0, dirty=false, images=0, count=0, art
   const {instance:{exports:api}}=await WebAssembly.instantiate(bin,{env:{
     nb_directory:()=>1,nb_release(){},nb_reserve:()=>-1,nb_start:()=>-1,nb_stop(){},
+    nb_pty_open:()=>-1, nb_pty_stop(){}, nb_unpin(){},
     nb_paused:()=>0,nb_now:()=>BigInt(++count)*100000000n,
     nb_next(){
       let cmd=queue.shift()
@@ -47,7 +48,7 @@ const hunter=({art:{rgb,width}})=>{
   assert(count>0)
   positions.push(sum/count)
 }
-await play([hunt,hunter,'w',hunter,0,hunter,0,0,0,0,hunter,'e',hunter,0,hunter,0,0,0,0,hunter])
+await play([hunt,' ',hunter,'w',hunter,0,hunter,0,0,0,0,hunter,'e',hunter,0,hunter,0,0,0,0,hunter])
 for(const i of [0,3]){
   const [rest,start,middle,end]=positions.slice(i,i+4)
   assert(Math.abs(start-rest)<4 && start<middle && middle<end,positions.join(','))
@@ -57,21 +58,26 @@ await play([edit,'iXX\x13',/Saved/,'YY\x1b',/XXYYnamespace/,':e!\r',/XXnamespace
 const resize=(cols,rows)=>0x200000+(rows<<8)+cols
 await play([edit,'iXX',resize(132,37),/XXnamespace/,({screen})=>assert.equal(screen.split('\n').length,38),
   'YY\x1b',resize(60,23),/XXYYnamespace/,resize(0,0),/XXYYnamespace/,'u',({screen})=>assert(!screen.includes('XXnamespace'))])
-await play([hunt,/FLOOR 1/,({images})=>assert(images>0),'m',/m close/,'mwefxxf+4jf>\r',/FLOOR 2/,'fWwewf)F(',/TURN 6/,
+await play([hunt,/FLOOR 1/,({images})=>assert(images>0),' m',/m close/,'mwefxxf+4jf>\r',/FLOOR 2/,' fWwewf)F(',/TURN 6/,
   edit,'iZZ\x1b:w\r',/Saved/,hunt,/FLOOR 2/,edit,/ZZnamespace/,':e!\r',/ZZnamespace/,
   files,/FILES/,'\x1b',find,0x110012,0x110011,'pulse',/pulse.c/,'\r',/puts/,splits,/VIEW/,commands,/EXTENSIONS/,lesson,/Hello,/]);
 await play([drill,'jlkh',/slain/,'\rwwx',/slain/,'\rAsun\x1b',/slain/,'\rddu\x12',/slain/,
   '\r/hex\rndd',/slain/,'\rgccjVjd',/slain/,'\r\x17v\x17l\x17h\x17o',/slain/,
   '\rjgccjddAsun\x1b',/ALL EIGHT SLAIN/]);
 const resume=0x110000,chat=0x11000a,transcript=0x11000b,notes=0x11000c,run=0x11000d,timeline=0x11000e
+const flow=0x11000f,guard=0x110010
 const isMode=value=>({mode})=>assert.equal(mode,value)
 const exits=value=>({leaves})=>assert.equal(leaves,value)
+await play([edit,' afbGemini\r',/BUILDER/,9,/Check the diff/,'\r',/Plan ready/,resize(156,43),'m',/Deep/,'\x0e\r',/deep/,'f',/High/,'\r','v',/Use agy/,'\x1be',/diagram\[Width guard\]/])
+await play([edit,' aG\x1b wf',/WORKFLOW/,'iCheck width\x1b\r',isMode(9),/review.braki/])
+await play([guard,/Width guard/,':accept\r',/std.num.min/])
+await play([flow,isMode(8),/WORKFLOW/,/agy/,'\r',isMode(9),/review.braki/,...Array(106).fill(0),/10\/10 done/])
 await play([review,' fb',/BUFFERS/,'\x1b',0x120003,105,65,66,/namespace/,
   'i',0x120004,67,97,102,233,/Caf.namespace/])
 await play([edit,'iXX\x1b:q\r',exits(1),resume,isMode(0),/XXnamespace/,({dirty})=>assert(dirty),
   ':q!\r',exits(2),resume,/XXnamespace/,':wq\r',exits(3),resume,({dirty})=>assert(!dirty),
   ':e!\r',/XXnamespace/,splits,':qa\r',exits(4),resume,/XXnamespace/])
-await play([hunt,'q',exits(0),/namespace/,hunt,':q\r',exits(1)])
+await play([hunt,' q',exits(0),/namespace/,hunt,':q\r',exits(1)])
 await play([edit,'\x0c',/ACP PROVIDERS/,'\r',isMode(8),0x120003,88,89,90,/XYZ/,
   '\x1b\r',/Sample reply/,'\x08',isMode(0),' aj',/OPEN CHATS/])
 await play([edit,'\x0ccursor',/Cursor Agent/,'\r',isMode(8),/ACP cursor/])
@@ -93,7 +99,7 @@ await play([edit,resize(63,26),':vsplit\r',/VIEW/,':only\r:split\r',resize(126,3
 await play([edit,' xg','iTEST\x1b:accept\r',/Stale \/ wrong buffer/,/TESTnamespace/])
 await play([edit,'\x0c\r/',/SKILLS/,'\r@',/ATTACH FILE/,'\rokay\x1b\r',/Sample reply/,
   ' am',/MODELS/,'\x0e\r',/Deep/, ' ao',/TOOL CALLS/,'\r',/Bound gutter/,
-  '\x08 af',isMode(9),/review.braki/,':q\r',exits(1),resume,isMode(0)])
+  '\x08 af',isMode(9),'r',/review.braki/,':q\r',exits(1),resume,isMode(0)])
 // The first stage has no incoming edges. Once the run fans out, the
 // native graph should animate between events with no input or state change.
 let initial

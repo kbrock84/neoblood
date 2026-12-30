@@ -53,7 +53,7 @@
 <section class="inside" id="agents" aria-labelledby="agents-title">
   <div class="eyebrow">02 <em></em> Braki workflows</div>
   <h2 id="agents-title">Orchestrate your agents<span>.</span></h2>
-  <p class="lede">Define a workflow in a .braki file. Run agents and local commands in parallel, pass results between models and approve each step from Neoblood.</p>
+  <p class="lede">Start with a prompt or a .braki file. Watch a plan take shape, give each step its own model and run independent branches in parallel. Follow the results back to the code.</p>
 
   <div class="workflow">
     <div class="flow-head">
@@ -135,24 +135,43 @@
     </div>
   </div>
 
+  <div class="flow-keys">
+    <div><b><kbd>Space wf</kbd> Plan from chat</b>Turn on workflow mode in a conversation. Send a task to build and run its graph. Keep the same chat for follow-ups.</div>
+    <div><b><kbd>Space af</kbd> Shape the graph</b>Open the agent workspace. Press <kbd>b</kbd> to design a workflow, <kbd>m</kbd> to choose the designer and <kbd>v</kbd> to set models for individual steps.</div>
+    <div><b><kbd>Space aj</kbd> Switch chats</b>Return to a conversation or start another. Review tool calls, inspect patches and keep separate sessions for each worktree.</div>
+  </div>
   <div class="try-flow">
     <a class="try-agent" href="#checks">Try parallel checks <b>↗</b></a>
-    <p>Open the workflow runner in the editor. Follow a simulated run through the graph and timeline without a provider account.</p>
+    <p>Try the graph and timeline in the browser. The editor runs in Blood WebAssembly with in-memory files and simulated agents.</p>
   </div>
 </section>
 <section id="next" aria-label="Browser editor">
   <div id="playground" hidden>
     <div class="playbar">
       <span id="status" aria-live="polite">Loading Blood WASM…</span>
+      <small id="simulated" hidden>Simulated locally</small>
       <button id="hunt-motion" hidden>Play motion</button>
-      <span id="shortcuts" hidden><kbd>Space</kbd> commands &nbsp; <kbd>Space t</kbd> Hunt &nbsp; <kbd>Space af</kbd> agents</span>
+      <div id="shortcuts" hidden>
+        <button data-go="project">Files <kbd>Space e</kbd></button>
+        <button data-go="parallel">Run checks <kbd>↗</kbd></button>
+        <button data-go="hunt">Blood Hunt <kbd>Space t</kbd></button>
+      </div>
       <button id="keys" aria-controls="guide" aria-expanded="false">Keys</button>
       <button id="expand">Full screen</button>
       <button id="reset">Reset</button>
       <button id="capture"><kbd>:q</kbd> Back to site</button>
     </div>
     <div class="stage">
-      <canvas id="terminal" tabindex="0" role="application" aria-label="Neoblood terminal. Click or focus to play. Tab leaves the terminal." aria-describedby="hint"></canvas>
+      <canvas id="terminal" tabindex="0" role="application" aria-label="Neoblood terminal. Click or focus to play. Shift-Tab leaves the terminal." aria-describedby="hint"></canvas>
+      <aside id="first-cut" hidden aria-label="Try the editor">
+        <div class="cut-label">FIRST CUT <svg aria-hidden="true" viewBox="0 0 160 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M0 12h43l5-3 6 3h7l5 6 6-16 6 20 5-10h8l5-3 6 3h58"/></svg><button id="dismiss" aria-label="Dismiss quick start">×</button></div>
+        <h3>Catch the underflow<span>.</span></h3>
+        <p>A four-column pane has a six-column gutter. Can you make the last test pass?</p>
+        <button data-go="guard">Preview a fix <kbd>Space xg</kbd></button>
+        <button data-go="flow">Plan it in chat <kbd>Gemini ↗</kbd></button>
+        <button data-go="parallel">Watch checks run <kbd>Braki ↗</kbd></button>
+        <small>Sample agents · Files stay in this tab</small>
+      </aside>
       <pre id="accessible" class="sr-only" aria-live="polite"></pre>
     </div>
     <div id="guide" hidden>
@@ -160,7 +179,10 @@
       <p id="hint"></p>
       <p class="privacy">Blood WASM · Files live in this tab until reset or reload. Agent replies and runs are simulated. No accounts, uploads or live providers. <a href="/notices.txt">Licenses</a></p>
     </div>
-    <input id="touch" aria-label="Type terminal keys" placeholder="Type terminal keys…" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div id="touchbar">
+      <input id="touch" aria-label="Type terminal keys" placeholder="Type keys…" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button>Esc</button><button>Space</button><button>Enter</button>
+    </div>
   </div>
 </section>
 <section class="inside" id="inside" aria-labelledby="gallery-title">
@@ -191,11 +213,11 @@
   <div class="eyebrow">04 <em></em> The stack</div>
   <h2>What runs Neoblood<span>.</span></h2>
   <div class="layers">
-    <a href="https://github.com/kbrock84/neoblood"><b>Neoblood</b><small>Editor</small><p>Keep your hands on the keyboard. Jump between code blocks, split a view and inspect an agent&#8217;s patch before accepting it.</p></a>
+    <a href="https://github.com/kbrock84/neoblood"><b>Neoblood</b><small>Editor</small><p>Switch buffers with Shift-H and Shift-L. Edit columns with Ctrl-V, browse worktrees and install language tools from the extension library.</p></a>
     <a href="https://blood-lang.org/"><b>Blood</b><small>Language</small><p>The editor and its native extensions share a language. Blood also powers Braki&#8217;s browser compiler and terminal interface.</p></a>
     <a href="https://github.com/kbrock84/render.blood"><b>render.blood</b><small>Graphics</small><p>Draw the splash, workflow artwork and pixel dungeons. The editor keeps text and the caret in terminal cells.</p></a>
-    <a href="https://braki.dev/"><b>Braki</b><small>Workflows</small><p>Draw a workflow in the browser, then run it locally. Follow parallel checks and decide which steps may proceed.</p></a>
-    <a href="https://agentclientprotocol.com/"><b>ACP</b><small>Agent protocol</small><p>Connect OpenCode, Codex, Claude Code or Cursor Agent. Each client advertises its own models, commands and controls.</p></a>
+    <a href="https://braki.dev/"><b>Braki</b><small>Workflows</small><p>Build a graph with an agent or write it by hand. Braki checks the plan and runs the steps locally. Review the results in Neoblood.</p></a>
+    <a href="https://agentclientprotocol.com/"><b>ACP</b><small>Agent protocol</small><p>Connect Codex, Claude Code, OpenCode, Cursor Agent, Grok or Gemini via Antigravity (agy). Pick from the models and controls each client offers.</p></a>
     <a href="https://github.com/kbrock84/neoblood/blob/main/docs/durable-worker.md"><b>Drip.blood</b><small>Worker prototype</small><p>Test how a local worker recovers after interruption. Connecting that durable execution path to Braki is planned.</p></a>
   </div>
   <a class="source" href="https://braki.dev/#example=neoblood" target="_blank" rel="noopener">Open the architecture diagram in Braki ↗</a>
@@ -209,7 +231,7 @@
 cd neoblood
 make
 ./neoblood</code></pre><button hidden id="copy">Copy</button></div>
-  <p>Press <kbd>t</kbd> for Blood Hunt or <kbd>d</kbd> for the demo. Try the latest <a href="#tutor">Blood Hunt</a> in the browser. Press <kbd>Space</kbd> for shortcuts and <kbd>Esc</kbd> to close the menu. Type <kbd>:q</kbd> then Enter to quit. Use <kbd>:q!</kbd> to discard edits to the lesson.</p>
+  <p>On the welcome screen, press <kbd>a</kbd> for agents, <kbd>n</kbd> for a scratch buffer or <kbd>t</kbd> for <a href="#tutor">Blood Hunt</a>. Each floor starts with a new lesson. Press <kbd>Space</kbd> when you are ready to fight. For the local demo, run <code>./neoblood --demo</code>.</p>
   <p><code>make</code> builds Neoblood, Braki and Drip. The two CLIs live in <code>.blood/bin</code>. Use <code>make build</code> for just the editor. For language servers and ACP clients, see the <a href="https://github.com/kbrock84/neoblood/tree/main#readme">setup guide ↗</a></p>
 </section>
 </main>

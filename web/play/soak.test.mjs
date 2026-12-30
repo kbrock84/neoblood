@@ -23,9 +23,10 @@ try {
   await page.goto(url.href)
   const floor=async n=>page.waitForFunction(n=>document.querySelector('#accessible').textContent.includes('FLOOR '+n),n)
   await floor(1)
-  await page.keyboard.type('wefxxf+4jf>')
+  await page.keyboard.type(' wefxxf+4jf>')
   await page.keyboard.press('Enter')
   await floor(2)
+  await page.keyboard.press('Space')
   const start=await resident()
   let peak=start
   for(let i=0;i<20;i++){

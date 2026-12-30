@@ -265,3 +265,9 @@ kbd{font:inherit;color:var(--paper);white-space:nowrap}
   .intro p{line-height:1.7}
   .intro p a{margin-right:.2em}
 }
+
+.flow-keys{display:grid;grid-template-columns:repeat(3,1fr);gap:4vw;margin:32px 0;color:#c2b2b5;font-size:14px}
+.flow-keys b{display:block;margin-bottom:10px;color:var(--paper);font-size:15px}
+.flow-keys kbd{font:inherit;color:#ff657a}
+.flow-keys b kbd{margin-right:.35em}
+@media(max-width:900px){.flow-keys{grid-template-columns:1fr;gap:18px}.flow-keys b{margin-bottom:4px}}
