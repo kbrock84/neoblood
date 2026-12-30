@@ -30,6 +30,18 @@ pub fn enqueue(mut d: Desk,req: Request) {
     d.pending[i].outgoing.push_byte(10)
 }
 
+// A failed shared connection must leave in-flight native jobs alone.
+priv fn shared_closed(mut d: Desk,mut picker: Picker) {
+    let ids: Vec<u64> = [d.pull.request,d.diff.request,picker.request]
+    for t in d.tasks { if !t.done && t.state != "draft" { ids.push(t.id) } }
+    for id in ids {
+        if id == 0 { continue }
+        let native = false
+        for w in d.pending { if w.id == id { native = true; break } }
+        if !native { deliver_reply(mut d,mut picker,.{id,tag:"error",at:0,before:"",after:"",text:"! Adapter disconnected"}) }
+    }
+}
+
 pub fn poll_desk(mut d: Desk,mut picker: Picker) -> bool needs { Adapter } {
     if !d.alive { return false }
     let dirty = false
@@ -63,11 +75,11 @@ pub fn poll_desk(mut d: Desk,mut picker: Picker) -> bool needs { Adapter } {
             d.pending[i].incoming.push_bytes(d.buffer.view_of()[start..n.to_u64()])
             if d.pending[i].incoming.len() > 524288 { failed = true }
         } else { failed = true }
-        if failed && id == 0 { disconnect(mut d); return true }
+        if failed && id == 0 { shared_closed(mut d,mut picker) }
         if failed || done {
             Adapter.finish(id)
             let _ = d.pending.remove(i) ?? return true
-            if failed { deliver_reply(mut d,mut picker,.{id,tag:"error",at:0,before:"",after:"",text:"! Worker disconnected"}) }
+            if failed && id != 0 { deliver_reply(mut d,mut picker,.{id,tag:"error",at:0,before:"",after:"",text:"! Worker disconnected"}) }
         } else { i += 1 }
     }
     dirty

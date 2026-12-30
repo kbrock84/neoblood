@@ -229,7 +229,7 @@ make build           # editor only
 [Build diagram](docs/diagrams/build.braki.svg) · [Pinned sources and compilers](tools/build-tool.sh)
 
 The workflow targets fetch exact Git commits and reuse matching binaries in `.blood/bin`.
-Braki shares the editor compiler. Drip uses a separate cached version. Both use the same [verified toolchain setup](tools/toolchain.sh).
+Neoblood, Braki and Drip each use the Blood version pinned for their source. The [toolchain setup](tools/toolchain.sh) verifies downloads and caches each compiler separately.
 Node generates Braki's embedded assets during the build. The bundled Braki
 recognizes `opencode()` steps. Running them requires a separate OpenCode v2 installation.
 

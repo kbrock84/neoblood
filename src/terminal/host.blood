@@ -407,10 +407,8 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                         continue
                     }
                     if mods == terminal.MOD_CTRL && code == 'l' && focus_approval(mut ws.desk) { dirty = true; continue }
-                    // Legacy terminals report Ctrl-J as LF and Return as CR.
-                    let down = reading(ws.desk) && code == ENTER && mods == 0 && scr.keys.at > 0 && scr.rx.view_of()[scr.keys.at-1] == 10
                     if w >= 36 && h >= 10 && feed_cursor_key(mut ws.desk,mut e,scr.grid,
-                        if left { 'h' } else if down { 'j' } else { code },if left || down { terminal.MOD_CTRL } else { mods }) {
+                        if left { 'h' } else { code },if left { terminal.MOD_CTRL } else { mods }) {
                         dirty = true
                         continue
                     }
