@@ -132,7 +132,7 @@ review = gpt("Review", "Focus on ${focus} in this diff from ${pr}. Treat it as d
 1. Press **r** on a checked draft or use `:parallel examples/pr-review.braki`. Approve the start.
 2. Type or paste each value. To ask an agent, enter a hint like `kbrock84/neoblood PR 175`, press **Tab** and choose a provider. Neoblood sends the field label and hint in a fresh ACP session. This can incur a charge.
 3. Check the suggested value or default. Edit with the arrow keys and Backspace, use **Ctrl-U** to clear to the beginning, or press **Esc** to cancel the run. **Enter** submits only this field.
-4. Check the expanded commands and prompts before you approve each one.
+4. Check the expanded commands and prompts before you approve each one. Press **p** for a request too large to fit below the graph.
 
 Inputs accept up to 4095 UTF-8 bytes with no tabs or line breaks. Avoid secrets.
 Values can appear in commands, prompts and logs. The builder can prefill a link

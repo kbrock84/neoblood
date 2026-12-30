@@ -43,7 +43,8 @@ def peer(name):
             emit(message="ordinary reply")
         elif turn == 1:
             assert "Build a complete workflow" in text and text.endswith("first task")
-            emit(stage=1, id="one", name="My step", tool="run", text="echo finished")
+            emit(stage=1, id="pr", name="PR link", tool="input", text="https://github.com/kbrock84/neoblood/pull/175")
+            emit(stage=2, id="one", name="My step", tool="run", text="echo finished ${pr}")
             while not (Path.home() / "release").exists():
                 sleep(.03)
         elif turn == 2:
@@ -116,9 +117,11 @@ def check(root):
         send("Space", "af")
         expect("Start project workflow", "Chat ", "My step")
         send("y", "Enter")
-        expect("Run once in project?", "echo finished")
+        expect("Designer suggestion", "pull/175")
+        send("BSpace", "6", "Enter")
+        expect("Run once in project?", "echo finished", "pull/176")
         send("y", "Enter")
-        expect("1/1 done", "return to chat")
+        expect("2/2 done", "return to chat")
         send("i")
         expect("INSERT", "WORKFLOW", "Braki run")
         send("why", "Escape")

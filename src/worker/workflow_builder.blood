@@ -122,6 +122,8 @@ priv fn design_step(mut d: WorkflowDraft,id: u64,line: str) needs {std.sys.Stdio
     if !workflow_label(name) {
         fail JobError {message:"Step $key needs a single-line label of 1-256 bytes (got ${name.len()})"}
     }
+    // Match the label Braki will ask for even if the designer doubled a space.
+    if input { name = std.text.join(std.text.split_whitespace(name)," ") }
     if !input && !workflow_line(text) { fail JobError {message:"Step $key needs a nonempty, single-line prompt or command"} }
     d.repair_at.clear()
     let provider = if agent == "run" { "local" } else { workflow_provider(agent) }

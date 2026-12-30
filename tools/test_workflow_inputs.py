@@ -20,6 +20,8 @@ def peer():
     def reply(r, **data):
         print(json.dumps(dict(jsonrpc="2.0", id=r["id"], result=data)), flush=True)
     reply(json.loads(input()), protocolVersion=1, agentCapabilities={})
+    if sys.argv[1] == "offline":
+        return
     reply(json.loads(input()), sessionId="demo")
     request = json.loads(input())
     assert request["method"] == "session/prompt"
@@ -30,7 +32,7 @@ def peer():
         result = URL + "175"
     else:
         assert '"tool":"input"' in text and "build a reusable review" in text
-        records = [dict(stage=1, id="pr", name="PR link", tool="input", text=URL+"175"),
+        records = [dict(stage=1, id="pr", name="PR  link", tool="input", text=URL+"175"),
                    dict(stage=2, id="check", name="Preview", tool="run", text="echo ${pr}")]
         result = "\n".join(map(json.dumps, records))
     update = dict(sessionUpdate="agent_message_chunk", content=dict(type="text", text=result))
@@ -51,9 +53,14 @@ def saved():
     expect("INPUT", "PR link", "Required", "Tab ask agent")
 
 
-def focus(url):
+def focus(url, offline=False):
     send("Enter")
     expect("Focus", "Default", ">UX")
+    if offline:
+        send("Tab")
+        expect("ACP PROVIDERS", "offline")
+        send("offline", "Enter")
+        expect("Agent unavailable", ">UX")
     send("Enter")
     expect("Allow once", url + " UX")
     approve()
@@ -65,11 +72,13 @@ def focus(url):
 def test(root):
     cfg = root / ".config/neoblood"
     cfg.mkdir(parents=True)
+    cmd = [sys.executable, str(Path(__file__).resolve())]
     (cfg / "tools.json").write_text(json.dumps({"agents": {
-        "fixture": [sys.executable, str(Path(__file__).resolve()), "peer"]}}))
+        "fixture": cmd + ["peer"], "offline": cmd + ["offline"]}}))
     file = root / "review.braki"
     file.write_text(GRAPH)
     (root / "pr.braki").write_text((repo / "examples/pr-review.braki").read_text())
+    (root / "unused.braki").write_text('x = input("Unused")\ncheck = gpt("Check", "Inspect the project")\n')
     for name, script in {
         "gh": """[ "$1" = --version ] && exit 0
 [ "$*" = 'pr diff -- https://github.com/kbrock84/neoblood/pull/175' ] || exit 2
@@ -84,8 +93,17 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"Review com
         tool.chmod(0o755)
     (root / "note.txt").write_text("unrelated editor text")
     tm("new-session", "-d", "-x", "142", "-y", "36",
-       'PATH="$PWD:$PATH" HOME="$PWD" ' f"{quote(str(repo / 'neoblood'))} note.txt")
+       'PATH="$PWD:$PATH" HOME="$PWD" '
+       f"{quote(str(repo / 'neoblood'))} note.txt")
     try:
+        expect("NORMAL")
+        send(":parallel unused.braki", "Enter")
+        expect("Start project workflow")
+        approve()
+        expect("Send once?", "Inspect the project")
+        approve()
+        expect("1/1 done", "Review complete", "skipped")
+        send("e")
         expect("NORMAL")
         send(":parallel pr.braki", "Enter")
         expect("Start project workflow")
@@ -115,7 +133,7 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"Review com
         send("fixture", "Enter")
         expect("Suggested by fixture", ">"+URL+"175")
         send("BSpace", "3")
-        focus(URL+"173")
+        focus(URL+"173", offline=True)
         saved()
         send("Escape")
         expect("cancelled")

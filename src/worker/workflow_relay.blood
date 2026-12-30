@@ -76,6 +76,7 @@ struct Relay {
     origin: u64 = 0
     approved: u64 = 0
     awaiting_value: Option<u64> = .None
+    optional_inputs: u64 = 0
     started: u64 = 0
     finished: u64 = 0
     worked: bool = false
@@ -95,6 +96,13 @@ priv fn receive_plan(mut r: Relay,id: u64,line: str) needs {std.sys.Stdio} fails
         post(id,"log","Only the temporary viewport project is changed.")
     } else {
         let view = workflow_board(plan)?
+        // Braki v1 lists even unused inputs. Commands receive every field,
+        // but agent-only plans can omit unconnected, unreferenced ones.
+        for step in r.steps {
+            if step.what == "runs a command" { r.optional_inputs = 0; break }
+            if step.what == "input" { r.optional_inputs |= 1u64 << step.step }
+        }
+        for edge in plan.edges { r.optional_inputs &= ~(1u64 << edge[0]) }
         post(id,"graph",std.json.encode(view))
     }
 }
@@ -195,10 +203,19 @@ priv fn relay_event(mut r: Relay,job: Job,mut child: std.sys.IoChild,v: std.json
         }
         if r.awaiting_value.is_some() { fail JobError {message:"Missing Braki input receipt"} }
         let prompt = workflow_question(r,v,i)?
+        if r.question > 1 && r.approved == 0 {
+            for step in r.steps {
+                let bit = 1u64 << step.step
+                if step.what != "input" || r.finished & bit != 0 { continue }
+                if r.optional_inputs & bit == 0 { fail JobError {message:"Missing workflow input / ${step.label}"} }
+                r.finished |= bit
+                post(job.id,"skipped","Unused input / ${step.label}",step.step)
+            }
+        }
         // Agent prompts can include a multiline result (e.g. a PR diff).
         // The byte-indexed pager receives escaped text, never raw controls.
-        let agent = i < r.steps.len() && r.steps[i].what != "runs a command" && !r.repair
-        if !workflow_line(prompt) && !(agent && is_text(prompt)) { fail JobError {message:"Approval has empty text or control characters"} }
+        let expanded = i < r.steps.len() && r.steps[i].what != "runs a command" && r.steps[i].text.contains("\x24{")
+        if !workflow_line(prompt) && !(expanded && is_text(prompt)) { fail JobError {message:"Approval has empty text or control characters"} }
         let shown = permission_ascii(prompt)
         if shown.len() > 240000 { fail JobError {message:"Approval exceeds review capacity"} }
         if !r.repair && r.question > 1 { post(job.id,"waiting","waiting",i) }

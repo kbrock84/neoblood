@@ -19,7 +19,8 @@ pub fn workflow_value(job: Job,index: u64,label: str,preset: str) -> str needs {
         let prompt = "Suggest a single workflow input value. Return just the value on one line, without quotes or Markdown. Do not use tools. If uncertain, return an empty response.\nField: ${json_str(label)}\nUser hint: ${json_str(req.source)}"
         let value = inspect_agent(job,req.arg,prompt) catch {
             JobError {message} => {
-                if message == "Cancelled" || message == "Peer disconnected" { fail JobError {message} }
+                // Losing the optional provider still leaves the user and Braki connected.
+                if message == "Cancelled" { fail JobError {message} }
                 post(job.id,"suggestion","",index,"Agent unavailable / edit the value or retry")
                 continue
             }

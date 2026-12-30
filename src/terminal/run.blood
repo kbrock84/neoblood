@@ -172,6 +172,7 @@ pub fn draw_run(mut g: terminal.Grid,d: Desk,e: Editor,art: bool = false) {
     let done = 0u64
     let live = 0u64
     for b in t.branches {
+        if b.state == "skipped" { total -= 1 }
         if b.state == "done" { done += 1 }
         if b.state == "running" { live += 1 }
     }

@@ -27,9 +27,12 @@ pub fn run_event(mut t: Task,r: Reply) {
     }
     for i in 0..t.branches.len() {
         if r.tag == "error" || r.tag == "cancelled" {
-            if t.branches[i].state != "done" { t.branches[i].state = "stopped" }
+            if t.branches[i].state != "done" && t.branches[i].state != "skipped" { t.branches[i].state = "stopped" }
         } else if t.branches[i].index == r.at {
-            if r.tag == "waiting" {
+            if r.tag == "skipped" {
+                t.branches[i].state = "skipped"
+                t.branches[i].output = r.text.clone()
+            } else if r.tag == "waiting" {
                 t.cursor = i
                 t.branches[i].state = "waiting"
             } else if r.tag == "started" {
