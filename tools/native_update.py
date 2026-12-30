@@ -14,7 +14,7 @@ def run(home, expected="done", approve=True, cancel=False, scope="all"):
     def frame(op):
         return json.dumps(dict(id=1, op=op, arg=scope, rev=0, at=0, path="", source="")) + "\n"
 
-    env = dict(os.environ, HOME=str(home), BLOOD="must-not-leak")
+    env = dict(os.environ, HOME=str(home), BLOOD="must-not-leak", BGREP="/example/search", BDIFF="/example/diff")
     proc = subprocess.Popen([EDITOR, "--adapter-job"], cwd=home, env=env, stdin=subprocess.PIPE,
                             stdout=subprocess.PIPE, text=True, start_new_session=True)
     messages = []
@@ -65,7 +65,7 @@ def check(home):
                               cwd=repo, env=dict(os.environ, HOME=str(home)))
 
     def commit(recipe):
-        (repo / "Makefile").write_text('full:\n\ttest -z "$$BLOOD"\n\t' + recipe + "\n")
+        (repo / "Makefile").write_text('full:\n\ttest -z "$$BLOOD" && test "$$BGREP" = /example/search && test "$$BDIFF" = /example/diff\n\t' + recipe + "\n")
         git("add", ".")
         git("commit", "-qm", "fixture")
 
@@ -84,7 +84,7 @@ fi
 """)
     (repo / "test-bin").chmod(0o755)
     commit("mkdir -p tools .blood/bin; for file in tools/neoblood neoblood .blood/bin/blood "
-           ".blood/bin/braki .blood/bin/bgrep .blood/bin/drip; do cp test-bin $$file; done")
+           ".blood/bin/braki .blood/bin/bgrep .blood/bin/bdiff .blood/bin/drip; do cp test-bin $$file; done")
     link = home / ".local/bin/neoblood"
     assert "No changes" in run(home, approve=False)
     assert not link.exists() and not (home / ".local/share/neoblood").exists()

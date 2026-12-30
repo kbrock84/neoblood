@@ -38,7 +38,7 @@ priv fn build_env(job: Job) -> Vec<str> needs {std.sys.Env,std.sys.Fs} {
         if p.starts_with("/") && (std.sys.Fs.resolve(p) ?? p.clone()) != local { paths.push(p.clone()) }
     }
     let result: Vec<str> = ["GIT_TERMINAL_PROMPT=0","PATH=${std.text.join(paths,":")}"]
-    let keep: Vec<str> = ["HOME","USER","LOGNAME","TMPDIR","LANG","LC_ALL","XDG_CACHE_HOME",
+    let keep: Vec<str> = ["BGREP","BDIFF","HOME","USER","LOGNAME","TMPDIR","LANG","LC_ALL","XDG_CACHE_HOME",
         "HTTPS_PROXY","HTTP_PROXY","NO_PROXY","SSL_CERT_FILE","SSH_AUTH_SOCK","DEVELOPER_DIR","SDKROOT"]
     for key in keep {
         if std.sys.Env.var(key) is .Some(value) { result.push("$key=$value") }
@@ -47,7 +47,7 @@ priv fn build_env(job: Job) -> Vec<str> needs {std.sys.Env,std.sys.Fs} {
 }
 
 priv fn verify_editor(dir: str,env: Vec<str>) needs {std.sys.Process,std.sys.Fs,JobInput} fails {JobError} {
-    for file in ["tools/neoblood","neoblood",".blood/bin/blood",".blood/bin/braki",".blood/bin/drip",".blood/bin/bgrep"] {
+    for file in ["tools/neoblood","neoblood",".blood/bin/blood",".blood/bin/braki",".blood/bin/drip",".blood/bin/bgrep",".blood/bin/bdiff"] {
         if !regular("$dir/$file",true) { fail JobError {message:"Incomplete build / $file missing"} }
     }
     let catalog = std.sys.Fs.read_text("$dir/extensions/catalog.json") ?? fail JobError {message:"Missing extension catalog"}

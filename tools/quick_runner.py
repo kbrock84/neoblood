@@ -38,7 +38,8 @@ else:
         cli.chmod(0o755)
         config = root / ".config/neoblood"
         config.mkdir(parents=True)
-        (config / "tools.json").write_text(json.dumps({"commands":{"braki":[str(cli), "fixed arg"]}}))
+        (config / "tools.json").write_text(json.dumps({"commands": {
+            "braki": [str(cli), "fixed arg"], "search": [str(repo / ".blood/bin/bgrep")]}}))
         env += f" NEOBLOOD_SYSTEM_TOOLS=1 PATH={quote(str(root))}"
     tm("new-session", "-d", "-x", "116", "-y", "26",
        f"{env} {quote(str(repo / 'neoblood'))} home.txt; echo CLOSED; sleep 3")

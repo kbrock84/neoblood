@@ -320,6 +320,7 @@ Add a `commands` object to `~/.config/neoblood/tools.json`. Each command is an e
 {
   "commands": {
     "search": ["rg"],
+    "diff": ["diff"],
     "git": ["git"],
     "braki": ["/opt/tools/braki"],
     "cloud.codex": ["codex"]
@@ -332,6 +333,7 @@ Use `search` for a ripgrep-compatible executable. For a different search engine 
 | Setting inside `commands` | Used for |
 | --- | --- |
 | `braki` | Planning, builder verification, attached runs, foreground review and PR maps |
+| `diff` | Compare HEAD with an unsaved buffer. [bdiff](https://github.com/anomalyco/blood/tree/v0.0.27/apps/bdiff) is bundled by default. Replacements receive `-u old new` in a temporary directory and emit unified patches. Use `make BDIFF=/absolute/path/to/diff` to override the download. |
 | `git`, `gh` | Git operations, GitHub review and Git in the editor updater |
 | `cloud.codex`, `cloud.claude`, `cloud.grok` | Provider CLI sign-in and cloud handoffs |
 | `go`, `npm`, `gem`, `curl`, `tar`, `make` | Extension setup or editor builds |

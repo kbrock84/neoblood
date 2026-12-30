@@ -95,11 +95,11 @@ pub fn parse_diff(data: str) -> Vec<DiffLine> fails {JobError} {
     rows
 }
 
-priv fn git_review(job: Job,cwd: str,args: Vec<str>,diff: bool = false) -> str needs {std.sys.Host,JobInput} fails {JobError} {
+priv fn git_review(job: Job,cwd: str,args: Vec<str>) -> str needs {std.sys.Host,JobInput} fails {JobError} {
     let argv = configured_tool(job,"git",["git"])?
     for flag in ["--no-pager","--no-optional-locks","--literal-pathspecs","-c","core.fsmonitor=false"] { argv.push(flag.clone()) }
     for a in args { argv.push(a.clone()) }
-    tool(argv,cwd,"",30,false,.None,false,diff,2097152)?
+    tool(argv,cwd,"",30,false,.None,false,false,2097152)?
 }
 
 pub fn review_job(job: Job,req: Request) needs {std.sys.Host,JobInput} fails {JobError} {
@@ -135,8 +135,12 @@ pub fn review_job(job: Job,req: Request) needs {std.sys.Host,JobInput} fails {Jo
     defer { std.sys.Fs.remove_tree(tmp) ?? () }
     std.sys.Fs.write("$tmp/old",std.bytes.of_str(base)) ?? fail JobError {message:"Cannot stage HEAD"}
     std.sys.Fs.write("$tmp/new",std.bytes.of_str(req.source)) ?? fail JobError {message:"Cannot stage buffer"}
-    let data = git_review(job,tmp,["diff","--no-index","--no-textconv","--no-ext-diff","--no-color","--unified=3","--","old","new"],true)?
-    let payload = std.json.encode(parse_diff(data)?)
+    let args = bundled_tool(job,"diff","bdiff","diff")?
+    for arg in ["-u","old","new"] { args.push(arg.clone()) }
+    let data = tool(args,tmp,"",30,false,.None,false,true,2097152)?
+    let rows = parse_diff(data)?
+    if rows.is_empty() && base != req.source { fail JobError {message:"Expected a unified patch / check commands.diff"} }
+    let payload = std.json.encode(rows)
     if payload.len() > 360000 || json_str(payload).len() > 520000 { fail JobError {message:"Git review too large / narrow the change"} }
     post(job.id,"diff","",0,payload)
 }

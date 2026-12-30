@@ -6,9 +6,7 @@ pub fn workflow_op(op: str) -> bool {
 }
 
 pub fn workflow_tool(job: Job,args: Vec<str>) -> Vec<str> needs {std.sys.Fs,std.sys.Env} fails {JobError} {
-    let local = "${job.root}/.blood/bin/braki"
-    let bundled = (std.sys.Env.var("NEOBLOOD_SYSTEM_TOOLS") ?? "") != "1" && regular(local,true)
-    let argv = configured_tool(job,"braki",[if bundled { local.clone() } else { "braki" }])?
+    let argv = bundled_tool(job,"braki","braki","braki")?
     for arg in args { argv.push(arg.clone()) }
     argv
 }

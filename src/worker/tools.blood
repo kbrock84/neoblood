@@ -31,3 +31,12 @@ pub fn tool_args(job: Job,args: Vec<str>,at: u64 = 0) -> Vec<str> needs {std.sys
     for i in at+1..args.len() { argv.push(args[i].clone()) }
     argv
 }
+
+// Resolve a bundled command when a job starts. This also covers an editor
+// launched before its tools finished installing or an explicit system PATH.
+pub fn bundled_tool(job: Job,key: str,name: str,fallback: str) -> Vec<str> needs {std.sys.Fs,std.sys.Env} fails {JobError} {
+    let local = "${job.root}/.blood/bin/$name"
+    let bundled = (std.sys.Env.var("NEOBLOOD_SYSTEM_TOOLS") ?? "") != "1" && regular(local,true)
+    let binary = if bundled { local.clone() } else if !find_client(job.path,name).is_empty() { name.clone() } else { fallback.clone() }
+    configured_tool(job,key,[binary])?
+}

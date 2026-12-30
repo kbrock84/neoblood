@@ -92,8 +92,16 @@ with TemporaryDirectory(prefix="nb-review-") as temp:
         tm("resize-window", "-x", "116", "-y", "26")
         send("Space", "g", "d")
         expect("AGENT NOTE", absent="GIT DIFF")
+        # Change the comparison command without restarting the editor.
+        wrapper = root / "my diff"
+        wrapper.write_text('#!/bin/sh\n[ "$1" = "fixed arg" ] || exit 2\nshift\ntouch "$HOME/compared"\nexec diff "$@"\n')
+        wrapper.chmod(0o755)
+        settings = json.loads((config / "tools.json").read_text())
+        settings["commands"] = {"diff": [str(wrapper), "fixed arg"]}
+        (config / "tools.json").write_text(json.dumps(settings))
         send("Space", "g", "v")
         expect("SIDE BY SIDE", "cols - 2;")
+        assert (root / "compared").exists()
         send("jj", "Enter")
         expect("NORMAL", "AGENT NOTE", absent="GIT DIFF")
         assert path.read_text() == disk
