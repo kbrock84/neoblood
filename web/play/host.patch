@@ -1,14 +1,10 @@
 --- a/package.blood
 +++ b/package.blood
-@@ -1,7 +1,6 @@
- Package {
-     name: "neoblood"
+@@ -4 +3,0 @@
 -    entry: "neoblood.main"
-     toolchain: "0.0.22"
--    ffi: .Some { value: Ffi { symbols: ["nb_*"], linux: Link { c_sources: ["linux.c", "channel.c"] } } }
+@@ -6 +5 @@
+-    ffi: .Some { value: Ffi { symbols: ["nb_*"], common: Link { c_sources: ["linux.c", "channel.c", "pty.c"] } } }
 +    ffi: .Some { value: Ffi { symbols: ["nb_*"], common: Link { ld_flags: ["--allow-undefined"] } } }
-     deps: [
-         Dep { name: "terminal", source: .Blood, caps: [.Env], allow_ffi: true }
 --- a/src/workspace/file.blood
 +++ b/src/workspace/file.blood
 @@ -47,12 +47,9 @@

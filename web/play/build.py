@@ -8,7 +8,7 @@ import tempfile
 here = Path(__file__).resolve().parent
 root = here.parents[1]
 public = here.parent / 'public'
-# Pin the native editor, game and render.blood workflow graph together.
+# Pin the source matched by host.patch and share native dependency pins.
 source = 'c7d2919fa9b2760eb502b80ac0a0d8c2fc82b3e2'
 
 
@@ -16,21 +16,21 @@ def build(work):
     def run(*args, **kwargs):
         subprocess.run(args, cwd=work, check=True, **kwargs)
 
-    archive = subprocess.check_output(['git', 'archive', source, 'src', 'package.blood',
-                                       'package.lock'], cwd=root)
+    archive = subprocess.check_output(['git', 'archive', source, 'src'], cwd=root)
+    for name in ('package.blood', 'package.lock'):
+        shutil.copyfile(root / name, work / name)
     run('tar', '-xf', '-', input=archive)
     # Patch only the staged tree. A changed host interface must fail the build.
     run('patch', '-p1', '--batch', '--fuzz=0', '-i', here / 'host.patch')
     # Native Blood scans the whole repository. Only materialize these modules here.
     for file in here.glob('*.blood.in'):
         shutil.copy(file, work / 'src' / file.stem)
-    # The archived browser host has its own package pin.
-    compiler = subprocess.check_output(
-        ['bash', 'tools/toolchain.sh', '0.0.22'], cwd=root, text=True).strip()
+    subprocess.run(['bash', 'tools/toolchain.sh'], cwd=root, check=True)
+    compiler = root / '.blood' / 'bin' / 'blood'
     env = os.environ.copy()
     env.pop('BLOOD_TOOLCHAIN', None)
-    run(compiler, 'pkg', 'fetch', env=env)
-    run(compiler, 'build', 'neoblood', '--target', 'wasm32-unknown-unknown',
+    run(compiler, '--frozen', 'pkg', 'fetch', env=env)
+    run(compiler, '--frozen', 'build', 'neoblood', '--target', 'wasm32-unknown-unknown',
         '--emit', 'cdylib', '-o', 'neoblood.wasm', env=env)
     run('node', here / 'test.mjs', work / 'neoblood.wasm')
     shutil.copyfile(work / 'neoblood.wasm', public / 'neoblood.wasm')

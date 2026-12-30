@@ -17,7 +17,7 @@
     "linux_arm64":"275753f169c46c596d09caae44858077b625a57e164ddea5273441b7fd783353"
   }},
   "vue": {"title":"Vue.js · Vue Language Tools", "version":"3.4.5", "source":"@vue/language-server", "extra":["typescript@5.9.3", "@vue/typescript-plugin@3.4.5"], "languages":["vue"]},
-  "svelte": {"title":"Svelte", "version":"0.19.3", "source":"svelte-language-server", "extra":["typescript@5.9.3", "svelte@5.63.0"], "languages":["svelte"]},
+  "svelte": {"title":"Svelte", "version":"0.19.3", "source":"svelte-language-server", "extra":["typescript@5.9.3", "svelte@5.63.1"], "languages":["svelte"]},
   "python": {"title":"Python", "version":"1.1.414", "source":"pyright", "languages":["python"]},
   "bash": {"title":"Bash", "version":"5.8.1", "source":"bash-language-server", "languages":["shellscript"]},
   "stats": {"title":"Buffer stats", "version":"1.0.0", "source":"blood"},

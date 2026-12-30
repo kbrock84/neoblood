@@ -155,6 +155,9 @@ chmod +x bin/ruby-lsp
         file = modules / extra
         file.parent.mkdir(parents=True)
         file.touch()
+    for spec in catalog["vue"]["extra"]:
+        package, version = spec.rsplit("@", 1)
+        (modules / package / "package.json").write_text(json.dumps({"version":version}))
     worker(":install", "vue")
 
     command = [sys.executable, str(Path(__file__).resolve()), "--lsp"]

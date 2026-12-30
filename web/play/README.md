@@ -2,7 +2,7 @@
 
 [![Browser host and native editor boundaries](session.braki.svg)](session.braki)
 
-The build selects the archived editor's verified Blood compiler automatically to produce the WASM library. From the repository root on Ubuntu or WSL, install Node 22+, Git, patch, tar, Clang and LLD. Run the following commands.
+The WASM build uses the native editor's compiler, renderer and frozen package lock. The archived source supplies the editor code matched by `host.patch`. From the repository root on Ubuntu or WSL, install Node 22+, Git, patch, tar, Clang and LLD. Run the following commands.
 
 ```sh
 git fetch origin c7d2919fa9b2760eb502b80ac0a0d8c2fc82b3e2

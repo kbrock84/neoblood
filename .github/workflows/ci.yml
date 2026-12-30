@@ -1,47 +1,93 @@
 name: Linux
 
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 8 * * *'
 
 permissions:
   contents: read
 
 jobs:
-  test:
+  pins:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 8
+    outputs:
+      patch: ${{ steps.resolve.outputs.patch }}
+      refresh: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         with:
           persist-credentials: false
+      - id: resolve
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        uses: kbrock84/braki/tools/patches@007bd3f9e62da8a77bb8022edc540bbfc86c3ae9
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  test:
+    needs: pins
+    if: needs.pins.outputs.refresh != 'true' || needs.pins.outputs.patch != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
 
       - name: Test SemVer and atomic updates against a local remote
         run: bash tools/test-dev-release.sh
       - name: Prepare development version
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+        env:
+          DEPENDENCY_PATCH: ${{ needs.pins.outputs.patch }}
         run: bash tools/dev-release.sh prepare
 
       - name: Install terminal test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang make neovim tmux
+          sudo apt-get install -y clang lld make neovim tmux
 
       - name: Test, check, lint, build and exercise the terminal
         run: |
           make ci
+          make full-test
+          node --test tools/test-pins.mjs
+          python3 web/play/build.py
+          (cd experiments/worker && ../../.blood/bin/blood --frozen pkg fetch &&
+            ../../.blood/bin/blood --frozen check &&
+            ../../.blood/bin/blood --frozen build --release -o .blood/worker && python3 verify.py)
+          git diff --exit-code -- experiments/worker/package.blood experiments/worker/package.lock
           .blood/bin/blood --version
           git diff --exit-code -- package.blood package.lock
           test "$(./neoblood --version)" = "neoblood $(bash tools/dev-release.sh current)"
 
+  mac-patches:
+    needs: pins
+    if: needs.pins.outputs.patch != ''
+    uses: ./.github/workflows/macos.yml
+    with:
+      patch: ${{ needs.pins.outputs.patch }}
+
   dev-release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.deleted
-    needs: test
+    needs: [pins, test, mac-patches]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && needs.pins.result == 'success' &&
+      needs.test.result == 'success' && ((github.event_name == 'push' && !github.event.deleted) ||
+      (needs.pins.outputs.patch != '' && needs.mac-patches.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Commit and tag the tested development version
+        env:
+          DEPENDENCY_PATCH: ${{ needs.pins.outputs.patch }}
         run: bash tools/dev-release.sh publish

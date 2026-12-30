@@ -3,18 +3,12 @@
 set -euo pipefail
 tool=$1
 case "$tool" in
-    braki)
-        repo=braki
-        rev=c42a1eb61e2af77dbc4abbdaae39d895f0603180
-        version=0.0.25
-        ;;
-    drip)
-        repo=drip.blood
-        rev=82c44dbaa696c531302b1a6b93a7592472e0cfbf
-        version=0.0.23
-        ;;
+    braki) repo=braki ;;
+    drip) repo=drip.blood ;;
     *) echo "Expected braki or drip" >&2; exit 2 ;;
 esac
+read -r _ tag rev version < <(awk -v repo="$repo" '$1 == repo {print}' tools/bundled.lock)
+[[ $rev =~ ^[0-9a-f]{40}$ && $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
 
 case "$(uname -sm)" in
     "Linux x86_64") platform=linux-x86_64 ;;
@@ -33,7 +27,7 @@ if [[ $tool == braki ]] && ! command -v "${NODE:-node}" >/dev/null; then
     echo "Braki needs Node.js 22.12+ on PATH or NODE=/path/to/node. Use make build for the editor alone." >&2
     exit 1
 fi
-echo "Building $repo at $rev with Blood $version"
+echo "Building $repo $tag at $rev with Blood $version"
 unset BLOOD_TOOLCHAIN
 compiler=$(bash tools/toolchain.sh "$version")
 stage=$(mktemp -d "$root/build-$tool.XXXXXXXX")
