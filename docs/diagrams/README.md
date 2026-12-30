@@ -4,7 +4,7 @@ Select a diagram to open its editable Braki source. Each full-size SVG is also a
 
 ## Build options
 
-[![The basic build produces the editor. The two optional targets add Braki and Drip.](build.braki.svg)](build.braki)
+[![The default build includes the editor, Braki and Drip on Linux x86-64, Linux ARM64 and Apple Silicon.](build.braki.svg)](build.braki)
 
 [Full-size SVG](build.braki.svg)
 

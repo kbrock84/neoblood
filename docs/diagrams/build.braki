@@ -1,8 +1,8 @@
-diagram[Neoblood   /   Linux x86-64 and Apple Silicon](down dark)
+diagram[Neoblood   /   Linux x86-64, Linux ARM64 and Apple Silicon](down dark)
 
 editor = group[make build   /   editor only](row gap 54 red) {
   source = [Editor compiler | Reuse or verify download](round red 234x74)
-  app = terminal[./neoblood | Blood workers and bgrep](round red 234x74)
+  app = terminal[./neoblood | Blood workers, bgrep and bdiff](round red 234x74)
   {source} > {app}
 }
 workflows = group[make with-braki   /   adds](row gap 54 purple) {

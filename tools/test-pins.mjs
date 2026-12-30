@@ -16,9 +16,16 @@ test('every build has one verified archive per host', () => {
     return name
   })
   for (const version of new Set([native,...tools.map(tool => tool[3])])) {
-    for (const host of ['linux-x86_64','macos-arm64']) {
+    for (const host of ['linux-x86_64','linux-arm64','macos-arm64']) {
       assert.equal(names.filter(name => name === 'blood-'+version+'-'+host+'.tar.gz').length,1)
     }
+  }
+})
+
+test('editor tools pin the baseline, AVX2, Apple Silicon and Linux ARM64 archives', () => {
+  for (const [name, version, ...hashes] of rows('tools/binaries.lock')) {
+    assert.equal(hashes.length, 4, name+' '+version)
+    for (const hash of hashes) assert.match(hash, /^[a-f0-9]{64}$/)
   }
 })
 

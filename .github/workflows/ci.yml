@@ -66,6 +66,37 @@ jobs:
           git diff --exit-code -- package.blood package.lock
           test "$(./neoblood --version)" = "neoblood $(bash tools/dev-release.sh current)"
 
+  linux-arm64:
+    needs: pins
+    if: >-
+      needs.pins.outputs.patch != '' ||
+      (github.event_name == 'push' && !github.event.deleted) ||
+      github.event.pull_request.head.repo.full_name != github.repository && github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Prepare the same dependency update as x86-64
+        if: needs.pins.outputs.patch != ''
+        env:
+          DEPENDENCY_PATCH: ${{ needs.pins.outputs.patch }}
+        run: bash tools/dev-release.sh prepare
+      - name: Build and exercise the native ARM64 programs
+        run: |
+          test "$(bash tools/platform.sh)" = linux-arm64
+          sudo apt-get update
+          sudo apt-get install -y clang lld make tmux
+          make
+          ./neoblood --measure
+          .blood/bin/bgrep --version
+          .blood/bin/bdiff --version
+          node --test tools/test-pins.mjs
+          python3 tools/test_bundled.py
+          git diff --exit-code -- package.blood package.lock
+
   mac-patches:
     needs: pins
     if: needs.pins.outputs.patch != ''
@@ -74,10 +105,10 @@ jobs:
       patch: ${{ needs.pins.outputs.patch }}
 
   dev-release:
-    needs: [pins, test, mac-patches]
+    needs: [pins, test, linux-arm64, mac-patches]
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' && needs.pins.result == 'success' &&
-      needs.test.result == 'success' && ((github.event_name == 'push' && !github.event.deleted) ||
+      needs.test.result == 'success' && needs.linux-arm64.result == 'success' && ((github.event_name == 'push' && !github.event.deleted) ||
       (needs.pins.outputs.patch != '' && needs.mac-patches.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5

@@ -10,11 +10,7 @@ esac
 read -r _ tag rev version < <(awk -v repo="$repo" '$1 == repo {print}' tools/bundled.lock)
 [[ $rev =~ ^[0-9a-f]{40}$ && $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
 
-case "$(uname -sm)" in
-    "Linux x86_64") platform=linux-x86_64 ;;
-    "Darwin arm64") platform=macos-arm64 ;;
-    *) echo "Use Linux x86-64 or Apple Silicon macOS" >&2; exit 1 ;;
-esac
+platform=$(bash tools/platform.sh)
 root="$PWD/.blood"
 key="$tool-$rev-$version-$platform"
 mkdir -p "$root/bin"
