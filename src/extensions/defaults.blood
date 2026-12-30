@@ -41,6 +41,7 @@ pub fn defaults() -> Registry {
     register(mut r,"Review","aa","OpenCode chat",":chat opencode")
     register(mut r,"Review","al","Claude Code chat",":chat claude")
     register(mut r,"Review","ac","Codex chat",":chat codex")
+    register(mut r,"Review","aG","Gemini chat (agy)",":chat agy")
     register(mut r,"Review","au","Cursor Agent chat",":chat cursor")
     register(mut r,"Review","af","Full agent workspace",":agents")
     register(mut r,"Chat","as","Attach selection or line",":attach")

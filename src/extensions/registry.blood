@@ -79,9 +79,11 @@ priv fn customize(mut r: Registry, data: str) -> bool {
     }
     let group_bound = false
     let preview_bound = false
+    let agy_bound = false
     for n in 0..settings.bindings.len() {
         let item = settings.bindings[n]
         if item.command == ":toolgroup" { group_bound = true }
+        if item.command == ":chat agy" { agy_bound = true }
         if item.command == ":preview" { preview_bound = true }
         for prior in 0..n {
             if settings.bindings[prior].command == item.command { return false }
@@ -101,6 +103,7 @@ priv fn customize(mut r: Registry, data: str) -> bool {
     r.custom_keys = !settings.bindings.is_empty()
     // Never let a new default disable an existing user keymap.
     if !group_bound { yield_binding(mut r,":toolgroup","av") }
+    if !agy_bound { yield_binding(mut r,":chat agy","aG") }
     if !preview_bound { yield_binding(mut r,":preview","fp") }
     validate(r)
 }
@@ -175,6 +178,16 @@ test "default commands are unique, reachable and customizable" {
     assert validate(r)
     assert customize(mut r,"{\"bindings\":[{\"command\":\":files\",\"keys\":\"u\"}],\"extensions\":[{\"name\":\"notes\",\"keys\":\"xn\",\"title\":\"Open notes\"}]}")
     assert !customize(mut r,"{\"bindings\":[{\"command\":\":files\",\"keys\":\"x\"}],\"extensions\":[]}")
+}
+
+test "Gemini respects existing chat and user keys" {
+    let r = defaults()
+    assert customize(mut r,"{\"extensions\":[{\"name\":\"gem\",\"keys\":\"aG\",\"title\":\"Gem\"}]}")
+    for a in r.actions {
+        if a.command == ":chat agy" { assert a.keys.is_empty() }
+        if a.command == ":allchats" { assert a.keys == "ag" }
+        if a.command == ":extension gem" { assert a.keys == "aG" }
+    }
 }
 
 test "the new tool group shortcut yields to earlier user extensions" {

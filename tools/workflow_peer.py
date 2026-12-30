@@ -21,7 +21,7 @@ def braki(script):
     argv = sys.argv[3:]
     with (Path.home() / "invocations").open("a") as log:
         print(json.dumps(argv), file=log)
-    if argv in (["harnesses", "--json"], ["harnesses", "--sync-codex", "--json"]):
+    if argv in (["harnesses", "--json"], ["harnesses", "--sync-codex", "--json"], ["harnesses", "--sync-agy", "--json"]):
         send({"harnesses": script["harnesses"]})
     elif "--plan" in argv:
         if script.get("reject"):

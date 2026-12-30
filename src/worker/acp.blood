@@ -233,6 +233,7 @@ priv fn agent_session(job: Job,req: Request,input: std.bytes.Bytes) -> str needs
         }
         return move c.streaming
     }
+    if name == "agy" { fail JobError {message:"Gemini ACP unavailable / install agy or check agents.agy in tools.json"} }
     if name == "cursor" { fail JobError {message:"Cursor ACP unavailable / check agents.cursor in tools.json"} }
     fail JobError {message:"Not installed: $name / check agents in tools.json"}
 }

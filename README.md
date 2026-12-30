@@ -127,6 +127,7 @@ If the designer produces an invalid step or graph, Neoblood shows the error in c
 | Space aj, Space am, Space ae | In Normal mode, change the next designer, model or effort |
 | `:designer`, `:model`, `:effort`, `:harnesses` | Open settings from the prompt in Normal mode |
 | `m`, `f`, `v` | From graph review, choose the designer model, designer effort or a workflow agent setting |
+| Ctrl-G in `v` | Refresh Antigravity models and efforts with `agy models` |
 | Ctrl-R in `v` | Refresh GPT models and efforts from the installed Codex CLI |
 | Enter / Ctrl-A in `v` | Insert a requirement for one step / every step using that provider |
 | `c` / PgUp, PgDn | Toggle the conversation from review / scroll it |
@@ -513,6 +514,7 @@ Press the keys in sequence from normal mode. Each shortcut opens a separate conv
 | OpenCode | `Space a a` | `:chat opencode` | `:opencode` |
 | Codex | `Space a c` | `:chat codex` | `:acp codex` |
 | Claude Code | `Space a l` (lowercase L) | `:chat claude` | `:acp claude` |
+| [Gemini via agy](#gemini-via-agy) | `Space a G` (uppercase G) | `:chat agy` | `:acp agy` |
 | [Cursor Agent](#cursor-agent) | `Space a u` | `:chat cursor` | `:acp cursor` |
 
 Press **`Ctrl+L`** to focus the visible chat. The cursor lands on a pending tool request or, if none is waiting, in your draft. `Shift+L` keeps the Vim motion to the bottom of the window. If there is no selected conversation or live chat, choose an ACP provider. Type to filter, use the arrow keys or `Ctrl+N` / `Ctrl+P` to move and press `Enter` to start a draft. The provider starts when you send.
@@ -623,6 +625,14 @@ To connect an existing ChatGPT subscription with OpenCode v2 in WSL, run `openco
 - Neoblood records each decision in chat. Each request gets its own decision, manually or via `AUTO ON`. Interactive turns and approvals have no countdown. Use `:cancel` to stop a turn and disconnect.
 - A completed turn can offer a change to the staged file. Review it with `:tasks`, then `:accept` or `:reject`. The provider cannot commit edits through this interface. The original document must still match and the entire diff must fit.
 - Start another task to work concurrently, switch with `:next`, or `:cancel`. Run the command again for a fresh connection. These commands end after one turn.
+
+### Gemini via agy
+
+Install [Antigravity CLI](https://antigravity.google/docs/ide/extensions/acp/) and run `agy login` in the same environment as Neoblood. In WSL, use the Linux CLI. Check `agy acp --help`, then run `:acp agy` in Neoblood. If the binary is outside PATH, set `agents.agy` to `["/absolute/path/to/agy", "acp"]` in `~/.config/neoblood/tools.json`.
+
+Start a draft with `Space a G` or `:chat agy`. After connecting, use `Space a m` to choose a Gemini model and `Space a e` to set its reasoning effort. The options come from the current session. Antigravity can default to another model family. Choose a Gemini model explicitly when it matters. Lowercase `Space a g` still lists chats across workspaces.
+
+For workflow steps, see [Gemini in the builder](docs/builder.md#gemini-in-the-builder).
 
 ### Cursor Agent
 
