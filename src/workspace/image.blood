@@ -42,6 +42,7 @@ pub fn image_preview(data: [u8],format: str,mut c: render.blood.Canvas) -> bool 
         let (w,h) = image_fit(size.width,size.height,c)
         let frame = svg.render(data,w,h) ?? return false
         composite(image.Image {w:w.to_u32(),h:h.to_u32(),pixels:move frame.pixels},mut c)
+        if doc.contains("<text") { svg_labels(data,w,h,mut c) }
         return true
     }
     let caps = image.Caps { max_pixels:24000000 }
