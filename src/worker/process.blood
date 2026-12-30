@@ -2,13 +2,14 @@ namespace neoblood
 
 // Each job owns a process group. Drain tools while sending a large snapshot,
 // enforcing the same deadline for a blocked write and a slow reply.
-pub fn tool(args: Vec<str>,cwd: str,input: str = "",seconds: u64 = 900,merge: bool = true) -> str
+pub fn tool(args: Vec<str>,cwd: str,input: str = "",seconds: u64 = 900,merge: bool = true,env: Option<Vec<str>> = .None) -> str
     needs {std.sys.Process,JobInput} fails {JobError} {
     if args.is_empty() || args[0].is_empty() { fail JobError {message:"Missing tool"} }
     let name = args[0]
     let cmd = std.sys.command(name)
     for i in 1..args.len() { std.sys.arg(mut cmd,args[i]) }
     std.sys.in_dir(mut cmd,cwd)
+    cmd.env = env.clone()
     let opts = std.sys.SpawnOptions {stdin:.Pipe,stdout:.Capture,stderr:if merge { .MergeStdout } else { .Null },own_group:false,reset_sigpipe:true}
     let child = std.sys.spawn_io(cmd,opts) ?? fail JobError {message:"Not installed: $name"}
     let limit = std.perf.now_ns()+seconds*1000000000

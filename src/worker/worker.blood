@@ -69,5 +69,6 @@ priv fn run_job(job: Job,req: Request,input: std.bytes.Bytes) needs { std.sys.Ho
     if !input.is_empty() { fail JobError {message:"Cancelled"} }
     if lsp_operation(req.op) { run_lsp(job,req)?; return }
     if req.op == ":extension" { run_extension(job,req)?; return }
+    if req.op == ":update" && (req.arg == "editor" || req.arg == "all") { update_editor(job,req)?; return }
     run_library(job,req)?
 }

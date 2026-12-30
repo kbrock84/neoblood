@@ -85,7 +85,17 @@ priv fn install_all(job: Job,plan: Vec<Install>) needs {std.sys.Host,std.tasks.T
     if plan.len() > 1 { post(job.id,"log",summary) }
 }
 
-pub fn run_library(job: Job,req: Request) needs {std.sys.Host,std.tasks.Tasks,JobInput} fails {JobError} {
+pub fn update_lock(job: Job) -> std.os.Fd from {} needs {std.sys.Fs} fails {JobError} {
+    std.sys.Fs.make_dir_all(job.data) ?? fail JobError {message:"Cannot create updates folder"}
+    let lock = std.sys.Fs.open("${job.data}/updates.lock",.ReadWriteCreateNoFollow) ?? fail JobError {message:"Cannot open updates.lock"}
+    std.sys.Fs.lock(lock,.ExclusiveNonBlocking) ?? {
+        std.sys.Fs.close(move lock) ?? ()
+        fail JobError {message:"Another installation is running"}
+    }
+    move lock
+}
+
+pub fn run_library(job: Job,req: Request,with_editor: bool = false) needs {std.sys.Host,std.tasks.Tasks,JobInput} fails {JobError} {
     let file = "${job.root}/extensions/catalog.json"
     let raw = std.sys.Fs.read_text(file) ?? fail JobError {message:"Cannot read extension catalog"}
     let catalog = std.json.decode<Map<str,Pack>>(raw) ?? fail JobError {message:"Invalid extension catalog"}
@@ -132,11 +142,11 @@ pub fn run_library(job: Job,req: Request) needs {std.sys.Host,std.tasks.Tasks,Jo
         if all { post(job.id,"log","Managed extensions up to date") }
         return
     }
+    // :update all already holds the update lock and approved the full scope.
+    if all && with_editor { install_all(job,plan)?; return }
     if !confirm(job,"${std.text.join(lines," | ")}?")? { post(job.id,"log","No changes"); return }
-    std.sys.Fs.make_dir_all(job.data) ?? fail JobError {message:"Cannot create extensions folder"}
-    let lock = std.sys.Fs.open("${job.data}/updates.lock",.ReadWriteCreateNoFollow) ?? fail JobError {message:"Cannot open updates.lock"}
+    let lock = update_lock(job)?
     defer { std.sys.Fs.close(move lock) ?? () }
-    std.sys.Fs.lock(lock,.ExclusiveNonBlocking) ?? fail JobError {message:"Another installation is running"}
     for item in plan {
         if installed(item.dir)? != item.old { fail JobError {message:"Installation changed / reopen :library"} }
     }

@@ -16,7 +16,7 @@ pub fn backlog(d: Desk) -> u64 {
 priv fn native_op(req: Request) -> bool {
     lsp_operation(req.op) || req.op == ":providers" || req.op == ":chat" || req.op == ":opencode" || req.op == ":acp" ||
         req.op == ":library" || req.op == ":install" || req.op == ":uninstall" ||
-        (req.op == ":update" && req.arg != "editor" && req.arg != "all") || req.op == ":extension"
+        req.op == ":update" || req.op == ":extension"
 }
 
 pub fn enqueue(mut d: Desk,req: Request) {

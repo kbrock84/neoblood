@@ -84,6 +84,7 @@ endif
 	$(PYTHON) tools/extensions.py
 	$(PYTHON) tools/native_library.py
 	$(PYTHON) tools/native_lsp.py
+	$(PYTHON) tools/native_update.py
 	$(PYTHON) tools/test_worktrees.py
 	$(PYTHON) tools/test_library.py
 	$(PYTHON) tools/test_update.py
