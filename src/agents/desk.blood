@@ -151,6 +151,7 @@ pub fn disconnect(mut d: Desk) needs { Adapter } {
             }
             restore_prompt(mut d.tasks[i])
             finish_feed(mut d.tasks[i].feed)
+            end_builder_turn(mut d.tasks[i],"disconnected","! Designer disconnected")
             d.tasks[i].state = "disconnected"
             d.tasks[i].auto_approve = false
             d.tasks[i].ask.clear()
@@ -162,7 +163,7 @@ pub fn disconnect(mut d: Desk) needs { Adapter } {
 priv fn event(mut d: Desk, r: Reply) {
     for i in 0..d.tasks.len() {
         if d.tasks[i].id != r.id || d.tasks[i].done { continue }
-        if d.tasks[i].title == ":builder" && (r.tag == "step" || r.tag == "draft" || r.tag == "message" || r.tag == "settings") {
+        if d.tasks[i].title == ":builder" && (r.tag == "step" || r.tag == "discard" || r.tag == "repair" || r.tag == "draft" || r.tag == "message" || r.tag == "settings") {
             build_event(mut d.tasks[i],r)
             return
         }
@@ -172,7 +173,7 @@ priv fn event(mut d: Desk, r: Reply) {
         }
         if r.tag == "done" || r.tag == "error" || r.tag == "cancelled" {
             restore_prompt(mut d.tasks[i])
-            if r.tag == "done" { restore_builder_choices(mut d.tasks[i]) }
+            end_builder_turn(mut d.tasks[i],r.tag,r.text)
             finish_feed(mut d.tasks[i].feed)
             d.tasks[i].state = r.tag.clone()
             d.tasks[i].auto_approve = false

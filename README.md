@@ -114,18 +114,23 @@ Press **Space wb** or type `:builder`. From the full agent workspace (`Space af`
 
 > Check the diff, run tests and a Codex review in parallel, then summarize.
 
-The composer stays below the graph. Press **i** to type a follow-up while steps arrive. Enter during generation keeps your message for you to send when ready. Press **Ctrl-G** to expand the conversation or return to the graph.
+The workflow is on the left and the designer chat is on the right. Press **Ctrl-H** for the graph, **Ctrl-L** for chat or **Ctrl-G** to zoom the conversation. Below 106 columns the graph stacks above the input. You can write a follow-up while steps arrive. Enter during generation keeps your message for you to send when ready.
+
+If the designer produces an invalid step or graph, Neoblood shows the error in chat and can ask the same designer for one correction. This extra turn can be billable. A rejected preview disappears. Press **Ctrl-H** then **p** to reopen the previous checked plan.
 
 | Key | In the [workflow builder](docs/diagrams/builder.braki.svg) |
 | --- | --- |
 | Enter / Ctrl-O | Send the prompt / insert a new line in Insert mode |
 | Esc / Ctrl-H | Switch to Vim Normal mode / focus graph review |
-| `:model`, `:effort`, `:harnesses` | Open settings from the prompt in Normal mode |
+| Up / `i` | Read chat history from the first input line / resume typing |
+| `/` / `@` | Insert an advertised skill / a file path without its contents |
+| Space aj, Space am, Space ae | In Normal mode, change the next designer, model or effort |
+| `:designer`, `:model`, `:effort`, `:harnesses` | Open settings from the prompt in Normal mode |
 | `m`, `f`, `v` | From graph review, choose the designer model, designer effort or a workflow agent setting |
 | Ctrl-R in `v` | Refresh GPT models and efforts from the installed Codex CLI |
 | Enter / Ctrl-A in `v` | Insert a requirement for one step / every step using that provider |
 | `c` / PgUp, PgDn | Toggle the conversation from review / scroll it |
-| `h j k l` | Inspect stages, commands, agent prompts, model settings and edit access |
+| `h j k l` / Enter | Move through the graph / read the full checked step, model settings and prompt |
 | `i` / `p` | Reply or retry / revisit the previous checked plan |
 | `r` / `x` | Request a run of this checked draft / cancel generation or an attached run |
 | `e` / `w` | Open an unsaved copy / run the saved workflow open in the editor |

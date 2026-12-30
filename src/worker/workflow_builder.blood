@@ -1,12 +1,14 @@
 namespace neoblood
 
-// One isolated ACP turn produces a message, a complete candidate graph, or
-// both. Only a locally verified candidate is promoted to an executable draft.
+// An isolated ACP session may correct one invalid candidate. Only a locally
+// verified replacement is promoted to an executable draft.
 pub struct WorkflowDraft {
     available: Vec<Harness> = []
     required: Vec<str> = []
     every: Vec<str> = []
     pending: str = ""
+    error: str = ""
+    repair_at: str = ""
     size: u64 = 0
     message: bool = false
     ids: Vec<str> = []
@@ -54,6 +56,9 @@ priv fn builder_id(value: str) -> bool {
 
 priv fn design_step(mut d: WorkflowDraft,id: u64,line: str) needs {std.sys.Stdio} fails {JobError} {
     if line.is_empty() || line == "```" || line == "```json" || line == "```jsonl" { return }
+    // Only errors in the shape or content of a record are repairable.
+    let record = d.ids.len() + (if d.message { 2u64 } else { 1u64 })
+    d.repair_at = "record $record"
     let row = std.json.decode_value_bytes(line,16) ?? fail JobError {message:"Expected one workflow record per line / i retry"}
     if (try row.get("message")) is .Ok(_) && row.len() == 1 {
         let text = string_field(row,"message")
@@ -61,6 +66,7 @@ priv fn design_step(mut d: WorkflowDraft,id: u64,line: str) needs {std.sys.Stdio
             fail JobError {message:"Expected one short message before the workflow"}
         }
         d.message = true
+        d.repair_at.clear()
         post(id,"message",text.trim())
         return
     }
@@ -74,9 +80,11 @@ priv fn design_step(mut d: WorkflowDraft,id: u64,line: str) needs {std.sys.Stdio
     if !builder_id(key) || d.ids.contains(key) { fail JobError {message:"Use unique lowercase step IDs"} }
     let name = string_field(row,"name")
     let text = string_field(row,"text")
-    if name.len() > 24 || text.len() > 150 || !workflow_ascii(name) || !workflow_ascii(text) {
-        fail JobError {message:"Use short ASCII labels and prompts up to 150 characters"}
+    if !workflow_label(name) {
+        fail JobError {message:"Step $key needs a single-line label of 1-256 bytes (got ${name.len()})"}
     }
+    if !workflow_line(text) { fail JobError {message:"Step $key needs a nonempty, single-line prompt or command"} }
+    d.repair_at.clear()
     let agent = string_field(row,"tool")
     let provider = if agent == "run" { "local" } else { workflow_provider(agent) }
     let edit = (row.get("edit") ?? .Bool(false)).as_bool() ?? fail JobError {message:"Expected boolean edit scope"}
@@ -97,6 +105,7 @@ priv fn design_step(mut d: WorkflowDraft,id: u64,line: str) needs {std.sys.Stdio
     if stage > d.stages.len() { d.stages.push([]) }
     let width = d.stages[stage-1].len()
     if width >= 4 || (width > 0 && stage > 1 && d.stages[stage-2].len() > 1) {
+        d.repair_at = "stage $stage"
         fail JobError {message:"Use up to four branches followed by one join"}
     }
     d.ids.push(key.clone())
@@ -124,7 +133,8 @@ pub fn design_feed(mut d: WorkflowDraft,id: u64,chunk: str) needs {std.sys.Stdio
     }
 }
 
-pub fn design_source(mut d: WorkflowDraft,id: u64) -> str needs {std.sys.Stdio} fails {JobError} {
+priv fn design_source(mut d: WorkflowDraft,id: u64) -> str needs {std.sys.Stdio} fails {JobError} {
+    if !d.error.is_empty() { fail JobError {message:d.error.clone()} }
     let line = std.mem.take(mut d.pending)
     design_step(mut d,id,line.trim())?
     if d.stages.is_empty() {
@@ -132,12 +142,40 @@ pub fn design_source(mut d: WorkflowDraft,id: u64) -> str needs {std.sys.Stdio} 
         fail JobError {message:"No workflow steps / i retry"}
     }
     if !d.required.is_empty() { fail JobError {message:"Missing selected workflow settings / ${d.required[0]}"} }
-    if d.stages.len() == 1 && d.stages[0].len() > 1 { fail JobError {message:"A one-stage plan needs a single step"} }
+    if d.stages.len() == 1 && d.stages[0].len() > 1 {
+        d.repair_at = "stage 1"
+        fail JobError {message:"A one-stage plan needs a single step"}
+    }
     let source = "${d.source}\n"
     for i in 1..d.stages.len() {
         source.push("${std.text.join(d.stages[i-1],", ")} > ${std.text.join(d.stages[i],", ")}\n")
     }
     source
+}
+
+pub fn validate_design(mut d: WorkflowDraft,job: Job) needs {std.sys.Host,JobInput} fails {JobError} {
+    let source = design_source(mut d,job.id)?
+    if source.is_empty() { return }
+    verify_draft(job,source,false) catch {
+        JobError {message} => {
+            if !message.starts_with("Braki / ") { fail JobError {message} }
+            let parts = message.split(" failed / braki: ")
+            let detail = if parts.len() == 2 { parts[1].clone() } else { message["Braki / ".len()..message.len()].clone() }
+            if !design_syntax(detail) { fail JobError {message} }
+            d.repair_at = "Braki plan"
+            fail JobError {message:"Braki / $detail"}
+        }
+    }
+}
+
+// Only Braki's known plan syntax diagnostics can go back to the designer.
+// Never send tool output, paths, catalog failures or installation details.
+priv fn design_syntax(detail: str) -> bool {
+    (detail.starts_with("'") && detail.ends_with("' needs a shell, and commands don't run in one")) ||
+        (detail.starts_with("this uses \x24{") && detail.ends_with("}, which never runs before it")) ||
+        detail == "this command has a quote that is never closed" || detail == "unfinished result reference" ||
+        detail == "a reference cannot cross a quote boundary" || detail == "this has no command to run" ||
+        detail == "a step can't choose which program runs"
 }
 
 priv const DESIGN_SPEC: str = """
@@ -151,7 +189,8 @@ priv const DESIGN_SPEC: str = """
     Use 1-5 consecutive stages in order. Each stage waits for ALL steps in the previous one.
     Use 1-4 independent steps per stage. A one-stage plan must have just one step.
     Follow each parallel stage with a single join if more steps follow.
-    Use unique lowercase identifiers, ASCII labels (1-24 chars), printable ASCII text (1-150 chars).
+    Use unique lowercase identifiers and short labels (maximum 256 UTF-8 bytes).
+    Use a single line of text per field. Write complete agent instructions. Keep the whole reply within 32 KiB.
     Use a literal executable and arguments for run, without pipes, redirects, chaining or shell syntax.
     Refer to prior results in agent prompts as \x24{scope}. Only set "edit":true on agents explicitly asked to edit.
     For agent prompts set "tool" to an installed harness's exact agent ID (gpt is Codex).

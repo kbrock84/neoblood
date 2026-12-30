@@ -265,8 +265,10 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
         let beat = page == .Edit && layer.motion == .Animate && w >= 40 && h >= 12 &&
             !ws.desk.pull.open && !ws.desk.full && !ws.viewer.open && !e.review.detail && ws.picker.mode.is_empty() && !ws.desk.diff.open &&
             heartbeat(mut ws.desk,now)
-        let track = page == .Edit && ws.desk.show && !ws.desk.full && !ws.desk.tasks.is_empty() &&
-            ws.desk.tasks[ws.desk.selected].chat && !approving(ws.desk) && !ws.viewer.open && !ws.desk.diff.open &&
+        let builder_chat = ws.desk.full && builder_selected(ws.desk) && (builder_split(ws.desk,w.to_u64()) ||
+            ws.desk.tasks[ws.desk.selected].builder.conversation || ws.desk.tasks[ws.desk.selected].branches.is_empty())
+        let track = page == .Edit && (builder_chat || (ws.desk.show && !ws.desk.full && !ws.desk.tasks.is_empty() &&
+            ws.desk.tasks[ws.desk.selected].chat)) && !approving(ws.desk) && !ws.viewer.open && !ws.desk.diff.open &&
             !ws.desk.pull.open && !e.review.detail && !live_shell(ws,e) && ws.picker.mode.is_empty() && w >= 36 && h >= 10
         if track != mouse {
             std.sys.Stdio.write_out(if track { "\x1b[?1006h\x1b[?1000h" } else { "\x1b[?1000l\x1b[?1006l" })?
@@ -404,6 +406,8 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                     (code == BACKSPACE && mods == 0 && scr.keys.at > 0 && scr.rx.view_of()[scr.keys.at-1] == 8)
                 if ws.desk.full && ws.picker.mode.is_empty() {
                     if (!builder_focused(ws.desk) || code == ENTER) && kind == terminal.KEY_REPEAT && code != 'h' && code != 'j' && code != 'k' && code != 'l' { continue }
+                    if builder_focused(ws.desk) && !left && w >= 36 && h >= 10 &&
+                        feed_cursor_key(mut ws.desk,mut e,scr.grid,code,mods) { dirty = true; continue }
                     if code == ENTER && mods == 0 && w >= 36 && h >= 10 && builder_focused(ws.desk) &&
                         quits_all(ws.desk.tasks[ws.desk.selected].draft.command) {
                         if !quit_from_prompt(mut hub,mut ws,mut e) { return }
@@ -411,7 +415,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                         continue
                     }
                     if builder_selected(ws.desk) && left { workspace_run_key(mut ws,mut e,8) }
-                    else if mods == terminal.MOD_CTRL && builder_selected(ws.desk) && (code == 'g' || code == 'o') {
+                    else if mods == terminal.MOD_CTRL && builder_selected(ws.desk) && (code == 'g' || code == 'o' || code == 'l' || code == 'r') {
                         workspace_run_key(mut ws,mut e,code-'a'+1)
                     } else if mods == terminal.MOD_CTRL && code == 'c' { workspace_run_key(mut ws,mut e,ESC) }
                     else if mods & (terminal.MOD_CTRL | terminal.MOD_ALT | terminal.MOD_SUPER) == 0 &&

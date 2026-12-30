@@ -2,11 +2,21 @@
 
 [Back to Neoblood](../README.md#build-a-workflow-with-an-agent) · [Builder diagram](diagrams/builder.braki.svg) · [Diagram source](diagrams/builder.braki)
 
-Use **Ctrl-H** to leave the prompt and **i** to return. In Normal mode, `:q` protects unsent text and `:q!` discards the current prompt. The editor's `:qa` and `:wqa` also work here. Both keep unsent drafts open. From the editor, use **Space af** to reopen the workspace, **n** to cycle to the draft and **i** to resume.
+Use **Ctrl-H** to focus the graph and **Ctrl-L** or **i** to return to chat. Press **Ctrl-G** to zoom chat. On the first input line, press **Up** to read the transcript. Move and copy with Vim keys, then press **i** to resume your draft. In Normal mode, `:q` protects unsent text and `:q!` discards the current prompt. The editor's `:qa` and `:wqa` also work here. Both keep unsent drafts open. From the editor, use **Space af** to reopen the workspace, **n** to cycle to the draft and **i** to resume.
+
+The right pane uses the chat history, Markdown and input controls. In Insert mode, type `/` at a word boundary to pick an advertised skill or `@` to insert a file path. Esc keeps the literal text. The designer receives the text of the prompt. Selecting a path does not attach the file or give the designer access to the workspace.
+
+## Correcting a draft
+
+Neoblood shows live steps while the designer writes them. If it detects a malformed record, an invalid stage or a recognized Braki syntax error, it removes the rejected preview. It sends the location and reason back to the same ACP session for one complete replacement. This request can be billable. You can keep typing while it works. The correction must pass the same checks, including explicit model and effort requirements. It never starts a workflow.
+
+Cancellations, unavailable tools or models, connection failures and unknown diagnostics do not trigger another request. If a correction fails, the chat keeps the diagnostic. Press **i** to revise your request or **Ctrl-H** then **p** to reopen the previous checked plan. Failed answers do not replace the conversation used to build the next prompt.
 
 ## Designer and workflow models
 
-The **designer** is the ACP process you choose after **Space wb**. Its job is to answer questions and propose workflows. Configure ACP commands in `~/.config/neoblood/tools.json` under `agents`. With the prompt in Normal mode, use `:model` or `:effort`. The picker opens a private ACP session to read the advertised values without sending a prompt. Selecting a model clears the effort. Ask for effort again to see the new model’s choices. Select **Provider default** to clear a selection.
+The **designer** is the ACP process you choose after **Space wb**. Its job is to answer questions and propose workflows. Configure ACP commands in `~/.config/neoblood/tools.json` under `agents`. In Normal mode, use **Space aj** or `:designer` to switch providers. Your next send shares the request, up to eight successful exchanges and the last checked plan with that provider. Start a separate workflow with **Ctrl-H** then **b** for a fresh conversation.
+
+Use **Space am** or `:model` and **Space ae** or `:effort` to configure the next turn. Changing providers clears these choices. The picker opens a private ACP session to read the advertised values without sending a prompt. Selecting a model clears the effort. Ask for effort again to see the new model’s choices. Select **Provider default** to clear a selection.
 
 The header shows the current turn’s reported settings. The composer shows the requested settings for the next send. Each send reconnects, checks support and applies the exact model before the effort. If either choice disappears or ACP rejects it, Neoblood stops before sending the message. A provider that advertises no controls can still use its own defaults.
 
@@ -73,6 +83,6 @@ For a proposed workflow, return a brief message followed by the **complete** rep
 
 - Look up each tool, model and effort in the supplied installed list. Preserve requested settings. Ask before substituting a different tool, default, model or effort.
 - Use consecutive stages 1–5, with 1–4 independent steps in each. Each stage waits for the entire previous stage. Use a single join immediately after a fork if steps follow.
-- Use unique IDs matching `[a-z][a-z0-9_]{0,30}`, printable ASCII names up to 24 characters and printable ASCII commands or prompts up to 150 characters. Keep the whole response within 32 KiB.
+- Use unique IDs matching `[a-z][a-z0-9_]{0,30}`, single-line names up to 256 UTF-8 bytes and nonempty single-line commands or prompts. Unicode is supported. Omit tabs and control characters. Keep the whole response within 32 KiB.
 - Use a literal executable and arguments for `run`. Avoid shell syntax, pipelines and redirects. Refer to earlier results as `${check}` in agent prompts. Set `"edit":true` only for explicitly requested agent edits.
 - A streamed preview cannot start a run. Braki verifies a complete plan without executing it. The editor checks the exact source again when the user requests a run and requires separate one-time consent for the run and every step.

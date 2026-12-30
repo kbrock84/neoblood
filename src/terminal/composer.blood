@@ -5,6 +5,7 @@ pub fn chat_zoomed(d: Desk) -> bool {
 }
 
 pub fn chat_width(d: Desk,w: u64) -> u64 {
+    if d.full && builder_selected(d) { return if builder_split(d,w) { builder_pane(w) } else { w } }
     if chat_zoomed(d) || w < 94 { w } else { std.num.min(66u64,w/2) }
 }
 
@@ -31,9 +32,9 @@ pub fn prepare_draft(mut d: Desk,g: terminal.Grid) {
     let i = d.selected
     let draft = d.tasks[i].draft
     let building = d.full && builder_selected(d)
-    let width = if building { g.cols } else { chat_width(d,g.cols) }
+    let width = chat_width(d,g.cols)
     let room = g.rows-chat_origin(d,g.cols,g.rows)
-    let limit = if building { builder_rows(g.rows) } else { std.num.max(1u64,std.num.min(room-5,room*2/5)) }
+    let limit = if building && width == g.cols { builder_rows(g.rows) } else { std.num.max(1u64,std.num.min(room-5,room*2/5)) }
     let count = draft.doc.line_count()
     let digits = "$count"
     let view = DraftLayout {gutter:std.num.max(2u64,digits.len())}

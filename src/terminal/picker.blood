@@ -34,6 +34,8 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
         }
         else if p.after == ":builder" { "Enter choose builder   Esc back" }
         else if p.review { "Enter sends buffer / Esc cancel" }
+        else if p.after == ":designer" { "Enter change next designer   Esc cancel" }
+        else if p.after == ":builder-file" { "Enter insert path only   Esc keep text" }
         else if mode == "ACP PROVIDERS" && is_control(p.after) { "Enter connect for choices   Esc close" }
         else if mode == "ACP PROVIDERS" { if w < 54 { "Enter chat   Esc close" } else { "Type to filter   Up/Down move   Enter chat   Esc close" } }
         else if mode == "ATTACH FILE" { "Enter attach snapshot    Esc keep typed text" }
@@ -84,6 +86,7 @@ pub fn draw_picker(mut g: terminal.Grid,p: Picker) {
             else if p.after == ":pr-agent" { "Choose a reviewer / confirm before sharing" }
             else if p.after == ":pr-chat" { "Local draft with the selected change" }
             else if p.after == ":history" { "New draft / transcript attached locally" }
+            else if p.after == ":designer" { "Next send shares the conversation and last plan" }
             else if p.after == ":builder" { "Build a Braki workflow" }
             else if p.review { "Share buffer for line notes" } else if mode == "ACP PROVIDERS" && is_control(p.after) { "Connect to read options / no prompt" }
             else if mode == "ACP PROVIDERS" { "Draft only / connect on send" }

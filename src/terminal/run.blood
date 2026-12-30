@@ -8,9 +8,9 @@ pub fn branch_ink(b: Branch) -> u32 {
     SOFT
 }
 
-pub fn run_graph(mut g: terminal.Grid,t: Task,bottom: u64) {
+pub fn run_graph(mut g: terminal.Grid,t: Task,bottom: u64,w: u64) {
     let stages = t.branches[t.branches.len()-1].stage+1
-    let stride = (g.cols-2)/stages
+    let stride = (w-2)/stages
     let width = std.num.min(stride-6,26u64)
     let offset = (stride-width)/2+1
     let mid = 5+(bottom-5)/2
@@ -179,7 +179,7 @@ pub fn draw_run(mut g: terminal.Grid,d: Desk,e: Editor,art: bool = false) {
     let bottom = if h >= 18 { h-7 } else { h-5 }
     if total > 0 {
         if !d.chart && w >= 108 && h >= 28 {
-            if !art { run_graph(mut g,t,bottom) }
+            if !art { run_graph(mut g,t,bottom,w) }
         }
         else { run_chart(mut g,t,bottom) }
     } else {

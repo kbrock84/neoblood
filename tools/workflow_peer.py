@@ -26,6 +26,8 @@ def braki(script):
     elif "--plan" in argv:
         if script.get("reject"):
             sys.exit("braki: Unsupported option")
+        if "git status | wc" in Path(argv[1]).read_text():
+            sys.exit("braki: '|' needs a shell, and commands don't run in one")
         print("custom plan")
     else:
         assert argv[0] == "run" and argv[2] == "--stdio"
@@ -57,15 +59,26 @@ def acp(script):
         # Deliberately ignore the chosen model.
         reply(req, configOptions=opts)
         return
-    assert req["method"] == "session/prompt"
-    (Path.home() / "prompt").write_text(req["params"]["prompt"][0]["text"])
-    chunk("foreign\n", sid="elsewhere")
-    send(dict(jsonrpc="2.0", method="session/request_permission", id=77, params=dict(sessionId="local")))
-    assert json.loads(input())["result"]["outcome"]["outcome"] == "cancelled"
-    text = script["reply"]
-    for i in range(0, len(text), 7):
-        chunk(text[i:i+7])
-    reply(req, stopReason="end_turn")
+    for turn in ("reply", "repair"):
+        if turn not in script:
+            break
+        if turn == "repair":
+            req = json.loads(input())
+        assert req["method"] == "session/prompt" and req["params"]["sessionId"] == "local"
+        assert len(req["params"]["prompt"]) == 1 and req["params"]["prompt"][0]["type"] == "text"
+        with (Path.home() / "prompt").open("a") as log:
+            log.write(("\n" if turn == "repair" else "") + req["params"]["prompt"][0]["text"])
+        chunk("foreign\n", sid="elsewhere")
+        text = script[turn]
+        for i in range(0, len(text), 7):
+            chunk(text[i:i+7])
+        # Even after an invalid record the client must drain the turn and deny tools.
+        send(dict(jsonrpc="2.0", method="session/request_permission", id=77, params=dict(sessionId="local")))
+        assert json.loads(input())["result"]["outcome"]["outcome"] == "cancelled"
+        if script.get("auth_error"):
+            send(dict(jsonrpc="2.0", id=req["id"], error=dict(code=-32000, message="authenticate")))
+            return
+        reply(req, stopReason=script.get("stop", "end_turn"))
 
 
 if __name__ == "__main__":
