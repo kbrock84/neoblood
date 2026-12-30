@@ -89,7 +89,7 @@ priv fn reverse_call(mut c: Acp,mut proc: std.sys.IoChild,msg: std.json.Value,pr
     } else if valid && c.context && path == "${c.dir}/buffer.txt" && method == "fs/read_text_file" {
         let text = read_snapshot(c.dir)?
         acp_write(mut proc,"\"id\":$id,\"result\":{\"content\":${json_str(text)}}")?
-    } else if valid && c.chat && method == "_neoblood/worktree" {
+    } else if valid && c.chat && !c.designing && method == "_neoblood/worktree" {
         let accepted = known_worktree(path)
         if accepted { post(c.id,"tree_request","Worktree request / $path / Space a w",0,path) }
         acp_write(mut proc,"\"id\":$id,\"result\":{\"requested\":$accepted}")?

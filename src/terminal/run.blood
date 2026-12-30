@@ -152,7 +152,7 @@ pub fn draw_run(mut g: terminal.Grid,d: Desk,e: Editor,art: bool = false) {
     let t = d.tasks[d.selected]
     if t.done && t.title == ":parallel" && t.builder.previous > 0 {
         fill(mut g,0,h-1,w,1,PANEL)
-        label(mut g,1,h-1,w-2,"i refine draft   b build   Esc editor   n next   t time   hjkl select",SOFT,PANEL)
+        label(mut g,1,h-1,w-2,if t.graph.starts_with("Chat ") { "i return to chat   b build   Esc editor   n next   t time   hjkl select" } else { "i refine draft   b build   Esc editor   n next   t time   hjkl select" },SOFT,PANEL)
     }
     let total = t.branches.len()
     let done = 0u64

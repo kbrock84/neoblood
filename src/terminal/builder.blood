@@ -69,7 +69,10 @@ priv fn builder_board(mut g: terminal.Grid,t: Task,w: u64,bottom: u64,end: u64,a
         } else if t.builder.previous != 0 { "p   Open the previous checked plan" }
         else if t.state == "new" { "Tab   Insert an example" } else { "No verified graph for this turn" }
         label(mut g,2,4,w-4,hint,TEXT,PANEL)
-        if end >= 10 {
+        if end >= 10 && t.chat {
+            label(mut g,2,6,w-4,"The verified plan will open in the runner.",SOFT,PANEL)
+            label(mut g,2,7,w-4,"Review each request there.",SOFT,PANEL)
+        } else if end >= 10 {
             label(mut g,2,6,w-4,"m   Designer model    f   Effort",SOFT,PANEL)
             label(mut g,2,7,w-4,"v   Workflow step models",SOFT,PANEL)
             label(mut g,2,8,w-4,"Ctrl-L   Chat    Ctrl-H   Graph",SOFT,PANEL)
@@ -104,14 +107,15 @@ pub fn draw_builder(mut g: terminal.Grid,d: Desk,e: Editor,art: bool) {
     } else if new { "New workflow" } else if !failed { "Agent reply" }
         else if t.state == "error" { "Draft rejected" } else { t.state.clone() }
     label(mut g,14,0,w-14,"BRAKI  /  BUILDER",TEXT,LINE)
-    if w >= 82 { label(mut g,w-50,0,50,"m Designer  f Effort  v Step models  b New  n Next",SOFT,LINE) }
+    if t.chat && w >= 82 { label(mut g,w-50,0,50,"Workflow first   /   c conversation   Esc chat",SOFT,LINE) }
+    else if w >= 82 { label(mut g,w-50,0,50,"m Designer  f Effort  v Step models  b New  n Next",SOFT,LINE) }
     let next = designer_provider(t)
     let switching = next != t.provider
     let actual = if t.builder.active.is_empty() { "" } else { "  /  ${t.builder.active}" }
     let board = if split { x } else { w }
     label(mut g,2,1,board-4,"$state  /  ${t.provider}$actual",if ready { MINT } else { ROSE },PANEL)
     let previous = if t.builder.previous > 0 { "    p Previous plan #${t.builder.previous}" } else { "" }
-    let status = if new { "Private ACP session   /   No buffer attached" }
+    let status = if t.chat { "Chat #${t.id}   /   Braki verifies before approval" } else if new { "Private ACP session   /   No buffer attached" }
         else { "Turn ${t.builder.turn}   /   Draft #${t.id}$previous" }
     if switching { label(mut g,2,2,board-4,"Next send to $next   /   $status",GOLD,PANEL) }
     else { label(mut g,2,2,board-4,status,SOFT,PANEL) }
@@ -130,7 +134,11 @@ pub fn draw_builder(mut g: terminal.Grid,d: Desk,e: Editor,art: bool) {
             fill(mut g,x,4,w-x,builder_feed_height(g,d),PANEL)
         }
         if !t.done && w >= 55 { draw_beat(mut g,d,w-10,if split { 1 } else { 2 }) }
-        if top > 3 { label(mut g,x+1,3,w-x-2,"Next   $model  /  effort $effort",SOFT,BASE) }
+        if top > 3 {
+            let settings = if t.chat { "" } else { "Next   $model  /  effort $effort" }
+            if t.chat { for opt in t.controls { if opt.active { settings.push("${opt.title}  ") } } }
+            label(mut g,x+1,3,w-x-2,settings,SOFT,BASE)
+        }
         if new && top > 6 {
             label(mut g,x+1,5,w-x-2,"Ask a question or describe a plan.",TEXT,PANEL)
             label(mut g,x+1,6,w-x-2,"Tab example   Esc then Space for settings",SOFT,PANEL)
@@ -145,9 +153,9 @@ pub fn draw_builder(mut g: terminal.Grid,d: Desk,e: Editor,art: bool) {
         else if !t.done && !t.builder.rejected.is_empty() { t.builder.rejected.clone() }
         else if !t.done && !t.builder.repair.is_empty() { "Sent validation feedback to the designer   /   correction 1 of 1" }
         else if !t.log.is_empty() { t.log[t.log.len()-1].clone() }
-        else { "Checking harnesses and ACP settings" }
+        else if t.chat { "Streaming a plan   /   No steps executed" } else { "Checking harnesses and ACP settings" }
     label(mut g,1,bar,w-2,message,if ready && e.note.is_empty() { MINT } else { GOLD },LINE)
-    let keys = if builder_focused(d) {
+    let keys = if t.chat { "hjkl inspect   c conversation   x cancel   i chat   Space af from chat to reopen" } else if builder_focused(d) {
         if !t.draft.command.is_empty() { t.draft.command.clone() }
         else if t.draft.insert { "Enter send   Ctrl-O newline   Esc normal   Up history   Ctrl-G zoom   Ctrl-H graph" }
         else { "Enter send   i edit   k history   Space settings   Ctrl-H graph" }

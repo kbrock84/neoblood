@@ -434,7 +434,11 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             else { builder_options(mut ws,action) }
             return true
         }
-        if choice.command == ":chatzoom" || choice.command == ":autoapprove" {
+        if choice.command == ":agents" {
+            ws.picker = Picker {}
+            return task_command(mut ws.desk,mut e,":agents")
+        }
+        if choice.command == ":workflow" || choice.command == ":chatzoom" || choice.command == ":autoapprove" {
             let action = choice.command.clone()
             ws.picker = Picker {}
             if !chat_control(mut ws.desk,action,returning) { e.note = "Select an agent chat first" }

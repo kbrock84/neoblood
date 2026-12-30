@@ -116,11 +116,13 @@ priv fn snapshot_edit(c: Acp,before: str) needs {std.sys.Fs,std.sys.Stdio} fails
     post(c.id,"patch","/ Proposed at byte $start",start,before[start..before.len()-end],after[start..after.len()-end])
 }
 
-priv fn conversation(mut c: Acp,mut proc: std.sys.IoChild,req: Request,text: str,model: str)
+priv fn conversation(mut c: Acp,mut proc: std.sys.IoChild,job: Job,req: Request,text: str,model: str)
     needs {std.sys.Host,JobInput} fails {JobError} {
     handshake(mut c,mut proc,req.resume,model)?
     let prompt = text.clone()
     let files = req.attachments.clone()
+    let mode = req.workflow.clone()
+    let planned = false
     loop {
         if !prompt.is_empty() {
             c.received = 0
@@ -129,12 +131,29 @@ priv fn conversation(mut c: Acp,mut proc: std.sys.IoChild,req: Request,text: str
             let labels = ""
             for item in files { labels = "$labels  @${item.name}" }
             if !c.inspecting { post(c.id,"prompt","> $prompt$labels") }
-            if c.context { prompt = "$prompt\n\nSelected snapshot: ${c.dir}/buffer.txt\n${req.source}" }
-            let params = prompt_packet(c,prompt,files)?
-            let result = acp_rpc(mut c,mut proc,"session/prompt",params)?
-            acp_flush(mut c,true)?
-            if string_field(result,"stopReason") != "end_turn" { fail JobError {message:"Turn incomplete / changes discarded"} }
-            if c.context { snapshot_edit(c,req.source)? }
+            if c.chat && !c.context && !mode.is_empty() {
+                c.designing = true
+                chat_plan(mut c,mut proc,job,mode,prompt,files) catch {
+                    JobError {message} => {
+                        if message == "Cancelled" || message == "Peer disconnected" { fail JobError {message} }
+                        post(c.id,"discard",message)
+                    }
+                }
+                c.designing = false
+                c.draft = WorkflowDraft {}
+                planned = true
+            } else {
+                if planned {
+                    prompt = "Workflow mode is off. Answer normally, without workflow JSON Lines.\n\n$prompt"
+                    planned = false
+                }
+                if c.context { prompt = "$prompt\n\nSelected snapshot: ${c.dir}/buffer.txt\n${req.source}" }
+                let params = prompt_packet(c,prompt,files)?
+                let result = acp_rpc(mut c,mut proc,"session/prompt",params)?
+                acp_flush(mut c,true)?
+                if string_field(result,"stopReason") != "end_turn" { fail JobError {message:"Turn incomplete / changes discarded"} }
+                if c.context { snapshot_edit(c,req.source)? }
+            }
             post(c.id,"log","/ end_turn")
             prompt.clear()
             files.clear()
@@ -143,7 +162,13 @@ priv fn conversation(mut c: Acp,mut proc: std.sys.IoChild,req: Request,text: str
         post(c.id,"ready","")
         let _ = acp_rpc(mut c,mut proc,"","")?
         let follow = std.mem.take(mut c.follow) ?? fail JobError {message:"Missing follow-up"}
-        if follow.op == ":say" { prompt = follow.arg.clone(); files = follow.attachments.clone() }
+        if follow.op == ":say" {
+            prompt = follow.arg.clone()
+            files = follow.attachments.clone()
+            mode = follow.workflow.clone()
+            // A delegated designer may have consumed a toggle during its turn.
+            c.auto = follow.auto_approve
+        }
         else {
             let kind = if follow.op == ":model" { "model" } else { "effort" }
             set_choice(mut c,mut proc,kind,follow.arg) catch {
@@ -229,7 +254,7 @@ priv fn agent_session(job: Job,req: Request,input: std.bytes.Bytes) -> str needs
             c.draft = move draft
             designer(mut c,mut proc,job,req,design)?
         } else {
-            conversation(mut c,mut proc,req,text,model)?
+            conversation(mut c,mut proc,job,req,text,model)?
         }
         return move c.streaming
     }
@@ -275,8 +300,13 @@ priv fn designer(mut c: Acp,mut proc: std.sys.IoChild,job: Job,req: Request,prom
         return
     }
     post(c.id,"settings","",0,model,effort)
+    design_exchange(mut c,mut proc,job,req.builder,prompt,[])?
+}
+
+pub fn design_exchange(mut c: Acp,mut proc: std.sys.IoChild,job: Job,config: BuilderConfig,prompt: str,files: Vec<Attachment>)
+    needs {std.sys.Host,JobInput} fails {JobError} {
     let required = c.draft.required.clone()
-    designer_turn(mut c,mut proc,req.builder,prompt)?
+    designer_turn(mut c,mut proc,config,prompt,files)?
     validate_design(mut c.draft,job) catch {
         JobError {message} => {
             if c.draft.repair_at.is_empty() { fail JobError {message} }
@@ -285,8 +315,8 @@ priv fn designer(mut c: Acp,mut proc: std.sys.IoChild,job: Job,req: Request,prom
             correction.push("Correct your last draft for the same request. Return the complete replacement as JSON Lines, ")
             correction.push("keeping the requested tools, models, effort and edit scopes. Do not use tools or run commands.")
             post(c.id,"repair",message,0,c.draft.repair_at)
-            c.draft = WorkflowDraft {available:std.mem.take(mut c.draft.available),every:std.mem.take(mut c.draft.every),required:move required}
-            designer_turn(mut c,mut proc,req.builder,correction) catch {
+            c.draft = WorkflowDraft {delegates:std.mem.take(mut c.draft.delegates),available:std.mem.take(mut c.draft.available),every:std.mem.take(mut c.draft.every),required:move required}
+            designer_turn(mut c,mut proc,config,correction,[]) catch {
                 JobError {message:second} => {
                     if second == "Peer disconnected" || second == "session/prompt failed / RPC -32601" { fail JobError {message} }
                     fail JobError {message:second}
@@ -297,9 +327,9 @@ priv fn designer(mut c: Acp,mut proc: std.sys.IoChild,job: Job,req: Request,prom
     }
 }
 
-priv fn designer_turn(mut c: Acp,mut proc: std.sys.IoChild,config: BuilderConfig,prompt: str)
+priv fn designer_turn(mut c: Acp,mut proc: std.sys.IoChild,config: BuilderConfig,prompt: str,files: Vec<Attachment>)
     needs {std.sys.Host,JobInput} fails {JobError} {
-    let params = prompt_packet(c,prompt,[])?
+    let params = prompt_packet(c,prompt,files)?
     let result = acp_rpc(mut c,mut proc,"session/prompt",params)?
     if string_field(result,"stopReason") != "end_turn" { fail JobError {message:"Turn incomplete / changes discarded"} }
     let _ = designer_settings(c,config)?

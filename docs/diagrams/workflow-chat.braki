@@ -1,0 +1,25 @@
+diagram[Neoblood   /   Workflow-first chat](down dark)
+chat = terminal[Space wf  /  ACP chat | Keep the current session and model](round red 302x74)
+plan = [First task  /  Plan | Follow-ups can choose to plan again](round purple 308x74)
+reply = [Direct reply | Answer or ask a question](round teal 236x74)
+brief = [Review a delegation | Provider and exact brief](round red 252x74)
+child = [Fresh ACP designer | One handoff, no chat history](round purple 266x74)
+graph = monitor[Braki builder | Stream steps into a candidate graph](round teal 302x74)
+check = terminal[Validate locally | Check graph, tools, models and effort](round purple 308x74)
+fix = [Correct once | Return draft diagnostics](round red 238x74)
+run = terminal[Active worktree  /  Runner | Recheck and request approval](round teal 302x74)
+results = [Back to chat  /  i | Keep output local, report run status](round red 302x74)
+grid(gap 60x46) {
+  ., {chat}, .
+  {reply}, {plan}, {brief}
+  ., {graph}, {child}
+  {fix}, {check}, .
+  ., {run}, .
+  ., {results}, .
+}
+{chat} > {plan}
+{plan} > {reply}
+{plan} > {brief} > {child} > {graph}
+{plan} > {graph} > {check}
+{check} > {fix} > {graph}
+{check} > {run} > {results}

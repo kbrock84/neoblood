@@ -56,6 +56,7 @@ pub fn reopen_chat(mut d: Desk) {
     if d.tasks.is_empty() { return }
     let i = d.selected
     if !d.tasks[i].done || !d.tasks[i].chat { return }
+    reset_plan(mut d.tasks[i])
     d.tasks[i].id = d.next
     d.next += 1
     d.tasks[i].done = false
@@ -169,9 +170,10 @@ pub fn chat_list(mut p: Picker,d: Desk,from_chat: bool) {
         if !t.chat { continue }
         let mark = if i == d.selected { "*" } else { " " }
         let draft = if has_draft(t) { "  +draft" } else { "" }
+        let flow = if t.flow.enabled { "  WORKFLOW" } else { "" }
         let approval = if t.auto_approve { "  AUTO" } else { "" }
         let state = if t.done { "${t.state} / reopen" } else { t.state.clone() }
-        p.rows.push(.{key:"$mark #${t.id}",title:t.provider.clone(),detail:"$state$approval$draft",index:t.id})
+        p.rows.push(.{key:"$mark #${t.id}",title:t.provider.clone(),detail:"$state$flow$approval$draft",index:t.id})
     }
     filter_picker(mut p)
     if p.matches.len() > 1 { p.index = 1 }
@@ -209,7 +211,7 @@ pub fn chat_leader(mut ws: Workspace) -> bool {
     for a in ws.registry.actions {
         if (a.command == ":cloud" || a.command == ":history" || a.command == ":chats" || a.command == ":agentmove" || a.command == ":allchats" ||
             a.command == ":worktrees global" || a.command == ":treeback" || a.command == ":worktrees" || a.command == ":workspaces" || is_control(a.command) || a.command == ":attachments" || a.command == ":tools" || a.command == ":toolgroup" || a.command == ":permission" ||
-            a.command == ":chatzoom" || a.command == ":autoapprove") && !a.keys.is_empty() {
+            a.command == ":workflow" || a.command == ":agents" || a.command == ":chatzoom" || a.command == ":autoapprove") && !a.keys.is_empty() {
             ws.picker.rows.push(.{key:a.keys.clone(),title:a.title.clone(),command:a.command.clone()})
         }
     }

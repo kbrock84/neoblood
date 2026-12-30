@@ -61,6 +61,7 @@ demo-languages: build
 agent-test: build
 	$(PYTHON) tools/test_parallel.py
 	$(PYTHON) tools/test_builder.py
+	$(PYTHON) tools/test_chat_workflow.py
 
 workflow-test: build
 	PATH="$$PWD/.blood/bin:$$PATH" $(PYTHON) tools/test_workflow.py
