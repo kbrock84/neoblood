@@ -503,7 +503,7 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                             else if mods == terminal.MOD_CTRL && code == 'n' { 14u32 }
                             else if mods == terminal.MOD_CTRL && code == 'p' { 16u32 }
                             else if mods == terminal.MOD_CTRL && code == 'r' && ws.picker.mode == "FIND FILES" { 18u32 }
-                            else if mods == terminal.MOD_CTRL && ws.picker.mode == "WORKFLOW HARNESSES" && (code == 'r' || code == 'g' || code == 'a') { code-'a'+1 }
+                            else if mods == terminal.MOD_CTRL && ws.picker.mode == "WORKFLOW HARNESSES" && (code == 'r' || code == 'g' || code == 'x' || code == 'a') { code-'a'+1 }
                             else if mods == terminal.MOD_CTRL && code == 'o' && ws.picker.mode == "BRAKI" { 15u32 }
                             else if mods == terminal.MOD_CTRL && code == 'u' { 21u32 }
                             else if mods == terminal.MOD_CTRL && code == 'v' { 22u32 }

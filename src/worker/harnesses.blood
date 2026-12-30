@@ -5,7 +5,7 @@ pub struct HarnessModel { id: str, efforts: Vec<str> }
 @derive(std.Json)
 pub struct Harness { agent: str, installed: bool, models: Vec<HarnessModel> }
 @derive(std.Json)
-pub struct HarnessList { harnesses: Vec<Harness>, codexOverride: bool = false, agyOverride: bool = false }
+pub struct HarnessList { harnesses: Vec<Harness>, codexOverride: bool = false, agyOverride: bool = false, grokOverride: bool = false }
 
 priv fn catalog_token(value: str,model: bool) -> bool {
     if value.is_empty() { return false }
@@ -17,9 +17,30 @@ priv fn catalog_token(value: str,model: bool) -> bool {
     true
 }
 
+pub fn needs_grok_models(list: HarnessList) -> bool {
+    if list.grokOverride { return false }
+    for h in list.harnesses {
+        if h.agent == "grok" { return h.models.is_empty() }
+    }
+    false
+}
+
+// On first use, discover the installed Grok CLI's model IDs. Explicit
+// refreshes report errors, automatic discovery preserves other harnesses.
 pub fn harnesses(job: Job,sync: str = "") -> HarnessList needs {std.sys.Host,JobInput} fails {JobError} {
+    let list = read_harnesses(job,sync)?
+    if !sync.is_empty() || !needs_grok_models(list) { return list }
+    read_harnesses(job,"sync-grok") catch {
+        JobError {message} => {
+            if message == "Cancelled" { fail JobError {message} }
+            list
+        }
+    }
+}
+
+priv fn read_harnesses(job: Job,sync: str) -> HarnessList needs {std.sys.Host,JobInput} fails {JobError} {
     let args: Vec<str> = ["harnesses"]
-    if sync == "sync-codex" || sync == "sync-agy" { args.push("--$sync") }
+    if sync == "sync-codex" || sync == "sync-agy" || sync == "sync-grok" { args.push("--$sync") }
     args.push("--json")
     let argv = workflow_tool(job,args)?
     let raw = tool(argv,".","",30) catch {
@@ -48,7 +69,8 @@ pub fn harnesses(job: Job,sync: str = "") -> HarnessList needs {std.sys.Host,Job
         }
         available.push(h.clone())
     }
-    HarnessList {harnesses:move available,codexOverride:list.codexOverride,agyOverride:list.agyOverride}
+    list.harnesses = move available
+    list
 }
 
 pub fn harness_choice(agent: str,options: Vec<str>) -> str {

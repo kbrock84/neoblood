@@ -22,7 +22,11 @@ def braki(script):
     with (Path.home() / "invocations").open("a") as log:
         print(json.dumps(argv), file=log)
     if argv in (["harnesses", "--json"], ["harnesses", "--sync-codex", "--json"], ["harnesses", "--sync-agy", "--json"]):
-        send({"harnesses": script["harnesses"]})
+        send({"harnesses": script["harnesses"], "grokOverride": script.get("manual_grok", False)})
+    elif argv == ["harnesses", "--sync-grok", "--json"]:
+        if "synced" not in script:
+            sys.exit("braki: Cannot read Cursor Unified models")
+        send({"harnesses": script["synced"]})
     elif "--plan" in argv:
         if script.get("reject"):
             sys.exit("braki: Unsupported option")

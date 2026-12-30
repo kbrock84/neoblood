@@ -41,6 +41,15 @@ pub fn design_prompt(mut draft: WorkflowDraft,req: Request,text: str) -> str fai
         if !draft.required.contains(rule) { draft.required.push(rule.clone()) }
     }
     let prompt = "$DESIGN_SPEC\nInstalled workflow harnesses and catalog models:\n${std.json.encode(draft.available)}"
+    for h in draft.available {
+        if h.agent != "grok" { continue }
+        prompt.push("\nCursor Unified (Grok Build) uses the installed grok harness. For Cursor or Grok routing, keep tool=grok on every requested step, including joins, even for Gemini, GPT or Claude models.")
+        if h.models.is_empty() {
+            prompt.push(" No Grok model IDs are listed. For a specific model ask the user to check :harnesses grok and any models.json override.")
+        } else {
+            prompt.push(" Match names and version numbers in any order within this catalog. Use the exact listed ID for each step and ask if ambiguous.")
+        }
+    }
     if !req.builder.history.is_empty() { prompt.push("\nRecent conversation (context):\n${std.json.encode(req.builder.history)}") }
     if !req.source.is_empty() { prompt.push("\nPrevious draft:\n${req.source}") }
     prompt.push("\nUser request:\n$text")

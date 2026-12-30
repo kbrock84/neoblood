@@ -316,6 +316,16 @@ def dialogue(root):
         send(":harnesses", "Enter")
         expect("WORKFLOW HARNESSES", "test/model, effort high", absent="gpt-6-luna")
         tm("resize-window", "-x", "80", "-y", "32")
+        send("cursor")
+        expect("> cursor", "Use grok (model gpt-6.3-astra)", "^X Grok/Cursor")
+        send("C-u", "neon", "C-x")
+        expect("> neon", "Use grok (model gemini-4-neon)", "^X Grok/Cursor")
+        send("Escape")
+        expect("NORMAL", "changed files", absent="WORKFLOW HARNESSES")
+        send(":harnesses cursor", "Enter")
+        send("grok-4.7")
+        expect("> grok-4.7", "Use grok (model grok-4.7)", "^X Grok/Cursor")
+        send("C-u")
         send("gemini-demo", "C-g")
         expect("> gemini-demo", "gemini-demo, effort low", "^G agy")
         send("C-u", "gpt-6-luna", "C-r")
@@ -538,6 +548,10 @@ with TemporaryDirectory(prefix="nb-builder-ui-") as tmp:
         tool = root / name
         tool.write_text(f"""#!/bin/sh
 if [ "$1" = --version ]; then echo '{name} v2.6.7'; exit 0; fi
+if [ "{name}" = grok ] && [ "$1" = models ]; then
+    printf 'Available models:\\n  * grok-4.7 (default)\\n  - gpt-6.3-astra\\n  - gemini-4-neon\\n'
+    exit 0
+fi
 if [ "{name}" = agy ] && [ "$1" = models ]; then
     printf 'gemini-demo-low\\tGemini Demo (Low)\\n'
     exit 0

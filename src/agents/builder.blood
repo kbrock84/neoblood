@@ -245,7 +245,7 @@ priv fn builder_input(mut ws: Workspace,mut e: Editor,k: u32) needs { Adapter, s
                 ws.desk.tasks[i].builder.focused = false
             }
         } else if cmd == ":chatzoom" { ws.desk.tasks[i].builder.conversation = !ws.desk.tasks[i].builder.conversation }
-        else if cmd == ":model" || cmd == ":effort" || cmd == ":harnesses" || cmd == ":harnesses sync" || cmd == ":harnesses agy" || cmd == ":skills" || cmd == ":designer" {
+        else if cmd == ":model" || cmd == ":effort" || cmd == ":harnesses" || !harness_sync(cmd).is_empty() || cmd == ":skills" || cmd == ":designer" {
             builder_options(mut ws,cmd)
         } else { e.note = "Use :designer, :model, :effort, :skills, :harnesses or :q" }
         return
