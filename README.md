@@ -122,6 +122,8 @@ The composer stays below the graph. Press **i** to type a follow-up while steps 
 | Esc / Ctrl-H | Switch to Vim Normal mode / focus graph review |
 | `:model`, `:effort`, `:harnesses` | Open settings from the prompt in Normal mode |
 | `m`, `f`, `v` | From graph review, choose the designer model, designer effort or a workflow agent setting |
+| Ctrl-R in `v` | Refresh GPT models and efforts from the installed Codex CLI |
+| Enter / Ctrl-A in `v` | Insert a requirement for one step / every step using that provider |
 | `c` / PgUp, PgDn | Toggle the conversation from review / scroll it |
 | `h j k l` | Inspect stages, commands, agent prompts, model settings and edit access |
 | `i` / `p` | Reply or retry / revisit the previous checked plan |

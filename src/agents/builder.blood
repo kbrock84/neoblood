@@ -190,7 +190,7 @@ priv fn builder_input(mut ws: Workspace,mut e: Editor,k: u32) needs { Adapter, s
                 }
                 ws.desk.tasks[i].builder.focused = false
             }
-        } else if cmd == ":model" || cmd == ":effort" || cmd == ":harnesses" {
+        } else if cmd == ":model" || cmd == ":effort" || cmd == ":harnesses" || cmd == ":harnesses sync" {
             builder_options(mut ws,cmd)
         } else { e.note = "Use :model, :effort, :harnesses or :q in this prompt" }
         return

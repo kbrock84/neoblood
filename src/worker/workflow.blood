@@ -17,7 +17,7 @@ pub fn run_workflow(job: Job,req: Request) needs {std.sys.Host,JobInput} fails {
         return
     }
     if req.op == ":builder-harnesses" {
-        for item in workflow_choices(harnesses(job)?) { post(job.id,"harness",item) }
+        for item in workflow_choices(harnesses(job,req.arg == "sync-codex")?) { post(job.id,"harness",item) }
         return
     }
     if req.op == ":run-draft" { verify_draft(job,req.source,true)?; return }

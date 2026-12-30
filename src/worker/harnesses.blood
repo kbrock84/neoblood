@@ -17,11 +17,14 @@ priv fn catalog_token(value: str,model: bool) -> bool {
     true
 }
 
-pub fn harnesses(job: Job) -> Vec<Harness> needs {std.sys.Host,JobInput} fails {JobError} {
-    let argv = workflow_tool(job,["harnesses","--json"])?
+pub fn harnesses(job: Job,sync_codex: bool = false) -> Vec<Harness> needs {std.sys.Host,JobInput} fails {JobError} {
+    let argv = workflow_tool(job,if sync_codex { ["harnesses","--sync-codex","--json"] } else { ["harnesses","--json"] })?
     let raw = tool(argv,".","",30) catch {
         JobError {message} => {
             if message == "Cancelled" { fail JobError {message} }
+            if message.contains("can't read harnesses") || message.contains("Unsupported option") {
+                fail JobError {message:"Update Braki with make in the Neoblood checkout or check commands.braki"}
+            }
             fail JobError {message:"Check braki harnesses --json / $message"}
         }
     }
@@ -48,6 +51,14 @@ pub fn harnesses(job: Job) -> Vec<Harness> needs {std.sys.Host,JobInput} fails {
 pub fn harness_choice(agent: str,options: Vec<str>) -> str {
     let setting = if options.is_empty() { "CLI defaults" } else { std.text.join(options,", ") }
     "Use $agent ($setting)."
+}
+
+// Only construct these sentences from catalog entries. The same text is
+// rechecked against the current catalog before a designer receives the turn.
+pub fn every_step(choice: str) -> str {
+    let parts = choice.split(" ")
+    if parts.len() < 3 || !choice.ends_with(".") { return "" }
+    "${choice[0..choice.len()-1]} for every ${parts[1]} step."
 }
 
 pub fn workflow_choices(available: Vec<Harness>) -> Vec<str> {

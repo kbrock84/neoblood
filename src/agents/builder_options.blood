@@ -13,9 +13,10 @@ pub fn builder_options(mut ws: Workspace,cmd: str) needs { Adapter } {
     let id = ws.desk.next
     ws.desk.next += 1
     ws.picker.request = id
-    if cmd == ":harnesses" {
-        ws.picker.hint = "Checking installed tools and local catalog"
-        enqueue(mut ws.desk,.{id,op:":builder-harnesses",arg:"",path:"",source:"",rev:0,at:0})
+    if ws.picker.mode == "WORKFLOW HARNESSES" {
+        let sync = cmd == ":harnesses sync"
+        ws.picker.hint = if sync { "Refreshing models from Codex" } else { "Checking installed tools and local catalog" }
+        enqueue(mut ws.desk,.{id,op:":builder-harnesses",arg:if sync { "sync-codex" } else { "" },path:"",source:"",rev:0,at:0})
         return
     }
     let provider = ws.desk.tasks[i].provider.clone()
@@ -38,7 +39,7 @@ pub fn builder_choices(mut p: Picker,r: Reply) {
         if r.tag == "done" {
             p.request = 0
             p.hint = if p.rows.is_empty() { "No agent CLIs on PATH / use local commands" }
-                else { "Enter adds a requirement to your message   Esc cancel" }
+                else { "Enter one step   ^A every matching step   ^R sync Codex" }
             filter_picker(mut p)
         }
         return
@@ -57,11 +58,12 @@ pub fn builder_choices(mut p: Picker,r: Reply) {
     }
 }
 
-pub fn select_builder_option(mut ws: Workspace) {
+pub fn select_builder_option(mut ws: Workspace,all: bool = false) {
     if ws.picker.request != 0 { return }
     let i = ws.desk.selected
     let value = ws.picker.rows[ws.picker.matches[ws.picker.index]].path.clone()
     if ws.picker.mode == "WORKFLOW HARNESSES" {
+        if all { value = every_step(value) }
         if !ws.desk.tasks[i].draft.insert { let _ = press(mut ws.desk.tasks[i].draft,'A') }
         let gap = if ws.desk.tasks[i].draft.doc.len() > 0 { " " } else { "" }
         insert_text(mut ws.desk.tasks[i].draft,"$gap$value ")
