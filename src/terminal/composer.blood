@@ -81,6 +81,18 @@ pub fn draw_draft(mut g: terminal.Grid,v: DraftLayout,x: u64,y: u64,width: u64) 
     }
 }
 
+// Both the side pane and builder extend the same input surface.
+pub fn draw_chat_input(mut g: terminal.Grid,d: Desk,x: u64,top: u64,focused: bool,badge: str,status: str,tone: u32) {
+    let width = g.cols-x
+    let draft = d.tasks[d.selected].draft
+    fill(mut g,x,top,width,g.rows-2-top,BASE)
+    fill(mut g,x,top,width,1,LINE)
+    label(mut g,x,top,9,badge,BASE,tone)
+    label(mut g,x+10,top,width-11,status,TEXT,LINE)
+    if d.draft_layout.rows.is_empty() { paint_code(mut g,draft,.{code:width,body:g.rows-top-3},x,top,focused,draft.row) }
+    else { draw_draft(mut g,d.draft_layout,x,top+1,width) }
+}
+
 pub fn draw_composer(mut g: terminal.Grid,d: Desk,branch: str) {
     if approving(d) { return }
     let browse = reading(d)
@@ -95,18 +107,12 @@ pub fn draw_composer(mut g: terminal.Grid,d: Desk,branch: str) {
     let top = chat_top(g,d)
     let mode = if draft.insert { "INSERT" } else if draft.modal.visual { "VISUAL" } else { "NORMAL" }
     let tone = if draft.insert { CRIMSON } else if draft.modal.visual { GOLD } else { MINT }
-    fill(mut g,x,top,width,h-2-top,BASE)
-    fill(mut g,x,top,width,1,LINE)
-    if task.auto_approve { label(mut g,x,top,9," AUTO ON ",BASE,GOLD) }
-    else { label(mut g,x,top,9,"  CHAT   ",BASE,tone) }
     let status = if task.flow.enabled { "WORKFLOW  /  ${task.provider}  /  ${task.state}" }
         else { "${task.title}  /  ${task.state}" }
     if task.project { status.push("  / WORKTREE") }
     if !branch.is_empty() { status.push("  / $branch") }
     for opt in task.controls { if opt.active { status.push("   ${opt.title}") } }
-    label(mut g,x+10,top,width-11,status,TEXT,LINE)
-    if d.draft_layout.rows.is_empty() { paint_code(mut g,draft,.{code:width,body:h-top-3},x,top,true,draft.row) }
-    else { draw_draft(mut g,d.draft_layout,x,top+1,width) }
+    draw_chat_input(mut g,d,x,top,true,if task.auto_approve { " AUTO ON " } else { "  CHAT   " },status,if task.auto_approve { GOLD } else { tone })
     if browse {
         draw_reader(mut g,d)
         terminal.set_cursor(mut g,cx,cy,true)

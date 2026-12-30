@@ -7,14 +7,21 @@
 +    ffi: .Some { value: Ffi { symbols: ["nb_*"], common: Link { ld_flags: ["--allow-undefined"] } } }
 --- a/src/agents/builder.blood
 +++ b/src/agents/builder.blood
-@@ -114,5 +114,5 @@
+@@ -127,5 +127,5 @@
          if !t.graph.is_empty() {
              let steps = if t.branches.len() == 1 { "1 step" } else { "${t.branches.len()} steps" }
 -            feed_log(mut t.feed,"+ Plan checked / $steps")
 +            feed_log(mut t.feed,"+ Sample plan / $steps")
          }
          return
-@@ -301,5 +301,5 @@
+@@ -282,5 +282,5 @@
+             ws.desk.full = false
+             ws.desk.feedback.clear()
+-            save_history(mut ws)
++            // Browser conversations only exist in memory.
+             e.note = if ws.desk.feedback.is_empty() { "Removed workflow builder chat" }
+                 else { "Removed from memory only / ${ws.desk.feedback}" }
+@@ -344,5 +344,5 @@
 
  priv fn workflow_exists(path: str) -> bool needs { std.sys.Fs } {
 -    let _ = std.sys.Fs.lstat(path) ?? return false
@@ -162,10 +169,10 @@
 +++ b/src/terminal/builder.blood
 @@ -116,5 +116,5 @@
      label(mut g,2,1,board-4,"$state  /  ${t.provider}$actual",if ready { MINT } else { ROSE },PANEL)
-     let previous = if t.builder.previous > 0 { "    p Previous plan #${t.builder.previous}" } else { "" }
+     let previous = if t.builder.viewing != 0 { "   p older   P newer" } else if !t.builder.past.is_empty() { "   p Previous plan" } else { "" }
 -    let status = if t.chat { "Chat #${t.id}   /   Braki verifies before approval" } else if new { "Private ACP session   /   No buffer attached" }
 +    let status = if t.chat { "Chat #${t.id}   /   Braki verifies before approval" } else if new { "Simulated provider   /   Sample plan only" }
-         else { "Turn ${t.builder.turn}   /   Draft #${t.id}$previous" }
+         else { "Chat #${chat_id(t)} / Turn ${t.builder.turn} / Draft #${plan_id(t)}$previous" }
      if switching { label(mut g,2,2,board-4,"Next send to $next   /   $status",GOLD,PANEL) }
 @@ -148,5 +148,5 @@
      if reading(d) { draw_reader(mut g,d); return }

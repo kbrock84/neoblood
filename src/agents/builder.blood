@@ -13,14 +13,27 @@ pub struct BuilderConfig {
     choices: Vec<str> = []
 }
 
+// A conversation owns the transcript and composer once. Checked revisions
+// retain only graph data, never another copy of the conversation.
+pub struct BuilderPlan {
+    id: u64
+    graph: str
+    branches: Vec<Branch>
+    cursor: u64
+}
+
 pub struct Builder {
+    session: u64 = 0
+    subject: str = ""
+    past: Vec<BuilderPlan> = []
+    future: Vec<BuilderPlan> = []
+    viewing: u64 = 0
     config: BuilderConfig = BuilderConfig {}
     active: str = ""
     next_provider: str = ""
     repair: str = ""
     rejected: str = ""
     message: str = ""
-    previous: u64 = 0
     turn: u64 = 1
     focused: bool = true
     conversation: bool = false
@@ -51,7 +64,7 @@ pub fn begin_builder(mut d: Desk,mut e: Editor,provider: str) needs { Adapter } 
 }
 
 pub fn builder_selected(d: Desk) -> bool {
-    d.selected < d.tasks.len() && (d.tasks[d.selected].title == ":builder" || d.tasks[d.selected].flow.planning)
+    d.selected < d.tasks.len() && (builder_chat(d.tasks[d.selected]) || d.tasks[d.selected].flow.planning)
 }
 
 pub fn builder_focused(d: Desk) -> bool {
@@ -119,13 +132,13 @@ pub fn end_builder_turn(mut t: Task,state: str,detail: str) {
     }
     clear_candidate(mut t)
     if t.builder.rejected != detail { feed_log(mut t.feed,"! $detail") }
-    if t.builder.previous != 0 { feed_log(mut t.feed,"Previous plan #${t.builder.previous} kept / Ctrl-H then p") }
+    if !t.builder.past.is_empty() { feed_log(mut t.feed,"Previous plan kept / Ctrl-H then p") }
     // Never replace a follow-up the user already started writing.
     if t.builder.focused && t.draft.doc.len() == 0 && t.draft.insert { insert_text(mut t.draft,t.goal) }
 }
 
 pub fn built(t: Task) -> bool {
-    t.title == ":builder" && t.done && t.state == "done" && !t.graph.is_empty()
+    builder_chat(t) && t.done && (t.state == "done" || t.builder.viewing != 0) && !t.graph.is_empty()
 }
 
 pub fn builder_answer(t: Task) -> str {
@@ -156,7 +169,7 @@ pub fn restore_builder_choices(mut t: Task) {
     if at != 0 { t.draft.row = row; t.draft.byte = byte }
 }
 
-priv fn builder_context(t: Task,advance: bool) -> BuilderConfig {
+pub fn builder_context(t: Task,advance: bool) -> BuilderConfig {
     let current = t.builder.config
     let result = BuilderConfig {model:current.model.clone(),effort:current.effort.clone()}
     let text = t.draft.doc.to_str()
@@ -173,8 +186,50 @@ priv fn builder_context(t: Task,advance: bool) -> BuilderConfig {
     result
 }
 
-// A submitted revision gets its own task. The earlier draft remains selectable
-// even if the new request is cancelled, rejected or asks a question.
+pub fn plan_id(t: Task) -> u64 {
+    if t.builder.viewing != 0 { t.builder.viewing } else { t.id }
+}
+
+priv fn take_plan(mut t: Task) -> BuilderPlan {
+    BuilderPlan {id:plan_id(t),graph:std.mem.take(mut t.graph),
+        branches:std.mem.take(mut t.branches),cursor:t.cursor}
+}
+
+// A failed turn or clarification can be revisited with P. It must never
+// become runnable merely because the user inspected an older graph.
+pub fn browse_plan(mut t: Task,older: bool) -> bool {
+    if !t.done { return false }
+    let plan = if older { t.builder.past.pop() ?? return false }
+        else { t.builder.future.pop() ?? return false }
+    let here = take_plan(mut t)
+    if older { t.builder.future.push(move here) } else { t.builder.past.push(move here) }
+    t.builder.viewing = if plan.id == t.id { 0u64 } else { plan.id }
+    t.cursor = plan.cursor
+    t.graph = std.mem.take(mut plan.graph)
+    t.branches = std.mem.take(mut plan.branches)
+    true
+}
+
+priv fn advance_builder(mut t: Task,id: u64) {
+    // Revise the displayed plan, but always carry the latest conversation.
+    if built(t) { t.prior = t.graph.clone() }
+    while !t.builder.future.is_empty() { if !browse_plan(mut t,false) { return } }
+    t.builder.config = builder_context(t,true)
+    if built(t) {
+        let snapshot = take_plan(mut t)
+        while t.builder.past.len() >= 8 { let _ = t.builder.past.remove(0) ?? break }
+        t.builder.past.push(move snapshot)
+    }
+    clear_candidate(mut t)
+    t.log.clear()
+    t.builder.rejected.clear()
+    t.builder.repair.clear()
+    t.builder.active.clear()
+    t.builder.turn += 1
+    // Only the request ID rotates. Late replies cannot reach this turn.
+    t.id = id
+}
+
 priv fn submit_builder(mut d: Desk,mut e: Editor) needs { Adapter } {
     let i = d.selected
     if !d.tasks[i].done { e.note = "Still building / message kept / Enter to send when ready"; return }
@@ -185,41 +240,26 @@ priv fn submit_builder(mut d: Desk,mut e: Editor) needs { Adapter } {
     if !connect_worker(mut d) { e.note = "Workspace unavailable"; return }
     let provider = designer_provider(d.tasks[i])
     if d.tasks[i].state == "new" {
-        d.tasks[i].provider = provider.clone()
-        d.tasks[i].builder.next_provider.clear()
+        let first = text.split("\n")[0]
+        let end = ui.doc.boundary(first,std.num.min(128u64,first.len()),.Before)
+        d.tasks[i].builder.subject = first[0..end].clone().replace("\t"," ")
     } else {
-        // Keep the visible transcript (including failures) separate from
-        // the successful exchanges sent to the next private session.
-        let transcript = d.tasks[i].feed.clone()
-        let config = builder_context(d.tasks[i],true)
-        let prior = if built(d.tasks[i]) { d.tasks[i].graph.clone() } else { d.tasks[i].prior.clone() }
-        let previous = if built(d.tasks[i]) { d.tasks[i].id } else { d.tasks[i].builder.previous }
-        let owner = d.tasks[i].id
-        let turn = d.tasks[i].builder.turn+1
-        let next = d.next
-        launch(mut d,mut e,":builder-new",provider)
-        if d.next == next { return }
-        for task in mut d.tasks {
-            if task.id == owner { task.draft = chat_draft(); task.builder.focused = false }
-        }
-        d.tasks[d.selected].feed = move transcript
-        d.tasks[d.selected].builder.config = move config
-        d.tasks[d.selected].builder.previous = previous
-        d.tasks[d.selected].builder.turn = turn
-        d.tasks[d.selected].prior = move prior
+        advance_builder(mut d.tasks[i],d.next)
+        d.next += 1
     }
-    let j = d.selected
-    let id = d.tasks[j].id
-    let builder = builder_context(d.tasks[j],false)
+    d.tasks[i].provider = provider.clone()
+    d.tasks[i].builder.next_provider.clear()
+    let id = d.tasks[i].id
+    let builder = builder_context(d.tasks[i],false)
     d.scroll = 0
     d.feedback.clear()
-    builder_exchange(mut d.tasks[j].feed,text,"")
-    let source = d.tasks[j].prior.clone()
-    d.tasks[j].state = "running"
-    d.tasks[j].done = false
-    d.tasks[j].goal = text.clone()
-    d.tasks[j].builder.focused = false
-    d.tasks[j].draft = chat_draft()
+    builder_exchange(mut d.tasks[i].feed,text,"")
+    let source = d.tasks[i].prior.clone()
+    d.tasks[i].state = "running"
+    d.tasks[i].done = false
+    d.tasks[i].goal = text.clone()
+    d.tasks[i].builder.focused = false
+    d.tasks[i].draft = chat_draft()
     enqueue(mut d,.{id,op:":builder",arg:"$provider $text",path:"",source,rev:0,at:0,builder})
 }
 
@@ -227,8 +267,25 @@ priv fn builder_input(mut ws: Workspace,mut e: Editor,k: u32) needs { Adapter, s
     let i = ws.desk.selected
     // Consume a complete Ex command so its Enter cannot accidentally send.
     if !ws.desk.tasks[i].draft.command.is_empty() {
-        if k != ENTER { let _ = dispatch(mut ws.desk.tasks[i].draft,k); return }
+        if k != ENTER || !ws.desk.tasks[i].draft.command.starts_with(":") {
+            chat_key(mut ws.desk,k,0)
+            return
+        }
         let cmd = std.mem.take(mut ws.desk.tasks[i].draft.command)
+        if substitute(mut ws.desk.tasks[i].draft,cmd) { e.note = ws.desk.tasks[i].draft.note.clone(); return }
+        if cmd == ":delete-chat" || cmd == ":delete-chat!" {
+            if !ws.desk.tasks[i].done { e.note = "Wait for this turn or cancel it first"; return }
+            if cmd == ":delete-chat" { e.note = ":delete-chat! removes this builder, draft and local history"; return }
+            let _ = ws.desk.tasks.remove(i) ?? return
+            ws.desk.selected = i-std.num.min(i,1u64)
+            ws.desk.show = false
+            ws.desk.full = false
+            ws.desk.feedback.clear()
+            save_history(mut ws)
+            e.note = if ws.desk.feedback.is_empty() { "Removed workflow builder chat" }
+                else { "Removed from memory only / ${ws.desk.feedback}" }
+            return
+        }
         if cmd == ":q" || cmd == ":q!" {
             if cmd == ":q" && has_draft(ws.desk.tasks[i]) {
                 e.note = "Unsent builder prompt / :q! discard"
@@ -244,6 +301,8 @@ priv fn builder_input(mut ws: Workspace,mut e: Editor,k: u32) needs { Adapter, s
                 }
                 ws.desk.tasks[i].builder.focused = false
             }
+        } else if cmd == ":chats" || cmd.starts_with(":chats ") {
+            chat_list(mut ws.picker,ws.desk,false,cmd)
         } else if cmd == ":chatzoom" { ws.desk.tasks[i].builder.conversation = !ws.desk.tasks[i].builder.conversation }
         else if cmd == ":model" || cmd == ":effort" || cmd == ":harnesses" || !harness_sync(cmd).is_empty() || cmd == ":skills" || cmd == ":designer" {
             builder_options(mut ws,cmd)
@@ -252,19 +311,7 @@ priv fn builder_input(mut ws: Workspace,mut e: Editor,k: u32) needs { Adapter, s
     }
     let draft = ws.desk.tasks[i].draft
     let normal = !draft.insert && !draft.modal.visual && draft.modal.prefix.is_empty() && draft.modal.count == 0
-    if k == ' ' && normal {
-        ws.picker = Picker {mode:"SPACE",after:":builder-actions"}
-        for a in ws.registry.actions {
-            if a.keys.is_empty() { continue }
-            if a.command == ":chats" {
-                ws.picker.rows.push(.{key:a.keys.clone(),title:"Change designer for next turn",command:":designer"})
-            } else if a.command == ":model" || a.command == ":effort" || a.command == ":chatzoom" || a.command == ":skills" {
-                ws.picker.rows.push(.{key:a.keys.clone(),title:a.title.clone(),command:a.command.clone()})
-            }
-        }
-        filter_picker(mut ws.picker)
-        return
-    }
+    if k == ' ' && normal { let _ = chat_leader(mut ws); return }
     if k == ESC && normal {
         ws.desk.tasks[i].builder.conversation = false
         ws.desk.tasks[i].builder.focused = false
@@ -288,15 +335,11 @@ priv fn builder_input(mut ws: Workspace,mut e: Editor,k: u32) needs { Adapter, s
         insert_text(mut ws.desk.tasks[i].draft,builder_example(revise))
         return
     }
-    if k == ENTER {
-        if normal || draft.insert { submit_builder(mut ws.desk,mut e) }
-        else { let _ = press(mut ws.desk.tasks[i].draft,ESC) }
-        return
-    }
-    let key = if k == terminal.KEY_LEFT { 'h' } else if k == terminal.KEY_RIGHT { 'l' }
-        else if k == terminal.KEY_UP { 'k' } else if k == terminal.KEY_DOWN { 'j' } else { k }
-    if key != k && draft.insert { return }
-    let _ = dispatch(mut ws.desk.tasks[i].draft,key)
+    if k == ENTER && normal { submit_builder(mut ws.desk,mut e); return }
+    // The designer only adds workflow actions. Editing, navigation and
+    // multiline input use the same Vim composer as ordinary ACP chats.
+    if k == 18 { chat_key(mut ws.desk,'r',terminal.MOD_CTRL) }
+    else { chat_key(mut ws.desk,k,0) }
 }
 
 priv fn workflow_exists(path: str) -> bool needs { std.sys.Fs } {
@@ -307,7 +350,7 @@ priv fn workflow_exists(path: str) -> bool needs { std.sys.Fs } {
 // Open a normal unsaved file. Publishing goes through the usual :w checks.
 priv fn edit_workflow(mut ws: Workspace,mut e: Editor) needs { Linux, std.sys.Fs, std.os.Libc } {
     if ws.tabs.len() >= 24 { e.note = "Close a buffer first"; return }
-    let id = ws.desk.tasks[ws.desk.selected].id
+    let id = plan_id(ws.desk.tasks[ws.desk.selected])
     let source = ws.desk.tasks[ws.desk.selected].graph.clone()
     let path = "workflow-$id.braki"
     let i = 1u64
@@ -381,16 +424,15 @@ pub fn workspace_run_key(mut ws: Workspace,mut e: Editor,k: u32) needs { Adapter
             }
             return
         }
+        if k == ' ' { let _ = chat_leader(mut ws); return }
         if k == 'm' || k == 'f' || k == 'v' {
             builder_options(mut ws,if k == 'm' { ":model" } else if k == 'f' { ":effort" } else { ":harnesses" })
             return
         }
-        if k == 'p' {
-            let previous = ws.desk.tasks[i].builder.previous
-            for j in 0..ws.desk.tasks.len() {
-                if ws.desk.tasks[j].id == previous { ws.desk.selected = j; return }
+        if k == 'p' || k == 'P' {
+            if !browse_plan(mut ws.desk.tasks[i],k == 'p') {
+                e.note = if !ws.desk.tasks[i].done { "Wait for this turn to finish" } else { "No more plans in this chat" }
             }
-            e.note = "No earlier plan in workspace"
             return
         }
         if k == 't' || k == 'g' { return }
@@ -405,8 +447,8 @@ pub fn workspace_run_key(mut ws: Workspace,mut e: Editor,k: u32) needs { Adapter
         if k == 'r' {
             if !built(ws.desk.tasks[i]) { return }
             let source = ws.desk.tasks[i].graph.clone()
-            let id = ws.desk.tasks[i].id
-            let name = "Draft $id"
+            let parent = chat_id(ws.desk.tasks[i])
+            let name = "Draft ${plan_id(ws.desk.tasks[i])}"
             for t in ws.desk.tasks {
                 if !t.done && t.title == ":parallel" && t.graph == name { e.note = "Draft already running"; return }
             }
@@ -415,14 +457,14 @@ pub fn workspace_run_key(mut ws: Workspace,mut e: Editor,k: u32) needs { Adapter
             ws.desk.visible_ask = 0
             let next = ws.desk.next
             launch(mut ws.desk,mut e,":run-draft",name,source)
-            if ws.desk.next != next { ws.desk.tasks[ws.desk.selected].builder.previous = id }
+            if ws.desk.next != next { ws.desk.tasks[ws.desk.selected].parent_chat = parent }
             return
         }
     }
     if k == 'i' && i < ws.desk.tasks.len() && ws.desk.tasks[i].title == ":parallel" &&
-        ws.desk.tasks[i].done && ws.desk.tasks[i].builder.previous != 0 {
+        ws.desk.tasks[i].done && ws.desk.tasks[i].parent_chat != 0 {
         for j in 0..ws.desk.tasks.len() {
-            if ws.desk.tasks[j].id == ws.desk.tasks[i].builder.previous {
+            if chat_id(ws.desk.tasks[j]) == ws.desk.tasks[i].parent_chat {
                 ws.desk.selected = j
                 if ws.desk.tasks[j].chat {
                     ws.desk.full = false
@@ -501,4 +543,26 @@ test "designer settings and eight successful exchanges survive a failed revision
     let retained = builder_context(t,true)
     assert retained.history[7].assistant == "reply 9"
     assert retained.model == "model-id" && retained.effort == "high"
+}
+
+test "builder turns rotate worker IDs but keep one chat and bounded plan history" {
+    let d = Desk {}
+    d.tasks.push(.{id:1,owner:1,rev:0,title:":builder",path:"",done:true,state:"done",provider:"peer",builder:.{session:1}})
+    for id in 2..35u64 {
+        d.tasks[0].graph = "plan $id"
+        advance_builder(mut d.tasks[0],id)
+        assert d.tasks[0].id == id && chat_id(d.tasks[0]) == 1
+        assert d.tasks[0].builder.past.len() <= 8
+    }
+    d.tasks[0].done = false
+    event(mut d,.{id:33,tag:"done",text:"late",at:0,before:"",after:""})
+    assert !d.tasks[0].done && !browse_plan(mut d.tasks[0],true)
+    event(mut d,.{id:34,tag:"error",text:"failed",at:0,before:"",after:""})
+    assert !built(d.tasks[0])
+    assert browse_plan(mut d.tasks[0],true) && built(d.tasks[0])
+    assert d.tasks[0].graph == "plan 34"
+    assert browse_plan(mut d.tasks[0],false) && !built(d.tasks[0])
+    let p = Picker {}
+    chat_list(mut p,d,false,":chats builder")
+    assert p.matches.len() == 1 && p.rows[p.matches[0]].index == 1
 }

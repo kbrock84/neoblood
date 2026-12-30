@@ -74,7 +74,7 @@ pub fn advance_chat_plan(mut d: Desk,mut e: Editor) -> bool needs {Adapter} {
         d.composing = true
         return true
     }
-    d.tasks[d.selected].builder.previous = parent
+    d.tasks[d.selected].parent_chat = parent
     for t in mut d.tasks {
         if t.id != parent { continue }
         clear_candidate(mut t)

@@ -19,7 +19,17 @@ pub fn history_picker(p: Picker) -> bool {
 pub fn list_history(mut ws: Workspace,here: bool,back: bool) needs { Adapter } {
     cancel_search(mut ws.desk,ws.picker.request)
     ws.picker = Picker {mode:"HISTORY",from_chat:back,after:if here { "here" } else { "all" }}
-    request_history(mut ws.desk,mut ws.picker,false)
+    // Local builder conversations already own their transcripts. Use the
+    // same stable chat ID as the session picker, never a provider resume ID.
+    for t in ws.desk.tasks {
+        if !builder_chat(t) { continue }
+        let title = chat_title(t)
+        ws.picker.rows.push(.{key:"Builder",title:title.clone(),path:ws.tree.path.clone(),index:chat_id(t)})
+        ws.picker.history.push(.{source:"Builder",provider:t.provider.clone(),title,folder:ws.tree.path.clone(),
+            date:"",session:"",identity:"",assigned:false})
+    }
+    filter_picker(mut ws.picker)
+    request_history(mut ws.desk,mut ws.picker,false,ws.tree.history)
 }
 
 pub fn history_reply(mut p: Picker,r: Reply) {
@@ -99,10 +109,12 @@ pub fn history_key(mut hub: Hub,mut ws: Workspace,mut e: Editor,k: u32)
         } else if k == 7 || k == 18 {
             let here = ws.picker.after == "here"
             list_history(mut ws,if k == 7 { !here } else { here },back)
-        } else if ws.picker.request == 0 || ws.picker.rows.is_empty() {
-            if picker_key(mut ws.picker,k) && ws.picker.request == 0 {
-                request_history(mut ws.desk,mut ws.picker,true)
-            }
+        } else if picker_key(mut ws.picker,k) {
+            let local = ws.picker.rows[ws.picker.matches[ws.picker.index]].index
+            if local != 0 {
+                cancel_search(mut ws.desk,ws.picker.request)
+                switch_chat(mut ws,local)
+            } else if ws.picker.request == 0 { request_history(mut ws.desk,mut ws.picker,true) }
         }
         return
     }

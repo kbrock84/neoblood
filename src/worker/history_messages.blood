@@ -166,7 +166,13 @@ pub fn describe_chats(loc: ChatLocation,file: ChatFile,titles: Map<str,str>) -> 
             let chat = saved.chats[i]
             let text = ChatText {}
             feed_messages(mut text,chat.feed)
-            out.push(.{folder:saved.path.clone(),title:if text.title.is_empty() {chat.provider.clone()} else {text.title.clone()},
+            let title = if text.title.is_empty() {chat.provider.clone()} else {text.title.clone()}
+            let builder = false
+            if chat.builder is .Some(b) {
+                builder = true
+                title = "Workflow builder / ${chat.provider} / ${b.subject}"
+            }
+            out.push(.{folder:saved.path.clone(),title,builder,
                 provider:chat.provider.clone(),session:chat.resume.clone(),assigned:chat.project,key:"$i"})
         }
         return out

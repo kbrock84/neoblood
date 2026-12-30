@@ -16,7 +16,15 @@ In any ACP chat, press **Esc** then **Space wf**. The composer shows **WORKFLOW*
 
 ## Standalone builder
 
-Use **Ctrl-H** to focus the graph and **Ctrl-L** or **i** to return to chat. Press **Ctrl-G** to zoom chat. On the first input line, press **Up** to read the transcript. Move and copy with Vim keys, then press **i** to resume your draft. In Normal mode, `:q` protects unsent text and `:q!` discards the current prompt. The editor's `:qa` and `:wqa` also work here. Both keep unsent drafts open. From the editor, use **Space af** to reopen the workspace, **n** to cycle to the draft and **i** to resume.
+**Space wb** starts a builder chat. Write a multiline request in Insert mode. Press **Esc** then **Enter** to send. The editor keeps your conversation, draft and graph together as you switch.
+
+- **Space aj** opens the same chat picker from the editor, the graph or either chat pane in Normal mode. Type `builder`, the designer name or words from the first prompt. You can also use `:chats builder`.
+- **Space ag** searches chats in open workspaces. **Space ah** finds saved builders alongside provider history. Open a local builder directly, or preview a transcript from another workspace. Opening a builder sends nothing.
+- To free a workspace slot, open a finished builder and use `:delete-chat!` in its chat in Normal mode. This removes that builder, its unsent text and local history. Saved `.braki` files stay on disk.
+- On the graph, **n** cycles workspace entries. **p** and **P** step backward and forward through up to eight earlier checked plans in this conversation. A follow-up revises the displayed plan. Your transcript stays in order.
+- With workspace history enabled, the editor saves the transcript, recent successful exchanges and checked source as local context. After restarting, ask the designer to rebuild the plan before running it. Save a runnable file with **e** then `:w`. Unsent input stays in memory.
+
+Use **Ctrl-H** to focus the graph and **Ctrl-L** or **i** to return to chat. Press **Ctrl-G** to zoom chat. On the first input line, press **Up** to read the transcript. Move and copy with Vim keys, then press **i** to resume your draft. In Normal mode, `:q` protects unsent text and `:q!` discards the current prompt. The editor's `:qa` and `:wqa` also work here. Both keep unsent drafts open. From the editor, use **Ctrl-L** to return to the selected builder.
 
 The right pane uses the chat history, Markdown and input controls. In Insert mode, type `/` at a word boundary to pick an advertised skill or `@` to insert a file path. Esc keeps the literal text. The designer receives the text of the prompt. Selecting a path does not attach the file or give the designer access to the workspace.
 
@@ -28,7 +36,7 @@ Cancellations, unavailable tools or models, connection failures and unknown diag
 
 ## Designer and workflow models
 
-The **designer** is the ACP process you choose after **Space wb**. Its job is to answer questions and propose workflows. Configure ACP commands in `~/.config/neoblood/tools.json` under `agents`. In Normal mode, use **Space aj** or `:designer` to switch providers. Your next send shares the request, up to eight successful exchanges and the last checked plan with that provider. Start a separate workflow with **Ctrl-H** then **b** for a fresh conversation.
+The **designer** is the ACP process you choose after **Space wb**. Its job is to answer questions and propose workflows. Configure ACP commands in `~/.config/neoblood/tools.json` under `agents`. In Normal mode, use `:designer` to change the provider within this conversation. Your next send shares the request, up to eight successful exchanges and the last checked plan with that provider. Start a separate workflow with **Ctrl-H** then **b** for a fresh conversation.
 
 Use **Space am** or `:model` and **Space ae** or `:effort` to configure the next turn. Changing providers clears these choices. The picker opens a private ACP session to read the advertised values without sending a prompt. Selecting a model clears the effort. Ask for effort again to see the new model’s choices. Select **Provider default** to clear a selection.
 

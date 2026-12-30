@@ -1,13 +1,14 @@
 diagram[Neoblood   /   Workflow builder](down dark)
-chat = terminal[Builder chat  /  Space wb | Ask or refine a plan](round red 254x74)
+chat = terminal[Workflow builder  /  Space wb | One chat across turns](round red 270x74)
 designer = [Designer  /  m and f | Check ACP model and effort](round purple 264x74)
 tools = [Step models  /  v | ^X Grok/Cursor, ^G agy, ^R Codex](round purple 330x74)
+chats = [Chat picker  /  Space aj | Search by type or first prompt](round teal 264x74)
 turn = [Private ACP turn | Recent dialogue and last good draft](round purple 300x74)
 reply = [Question or explanation | i reply with the last plan](round teal 254x74)
 preview = monitor[Graph left  /  Chat right | Ctrl-H graph, Ctrl-L reply](round teal 260x74)
 plan = terminal[Braki plan and verify | Check scope, CLIs and settings](round purple 272x74)
 correct = [Correct once | Send draft errors to the designer](round red 286x74)
-recover = [Failed or cancelled | p last checked plan, i retry](round red 260x74)
+recover = [Failed or cancelled | p older, P newer, i retry](round red 260x74)
 review = [Checked draft  /  i revise | Inspect steps and model IDs](round red 264x74)
 edit = file[Edit a copy  /  e | Save with :w](round teal 232x74)
 run = terminal[Request a run  /  r | Verify again, then ask permission](round teal 290x74)
@@ -15,7 +16,7 @@ approve = [Review each step | Allow once or decline](round red 238x74)
 refine = [Back to chat  /  i | Refine the original draft](round teal 238x74)
 grid(gap 48x52) {
   {designer}, {chat}, {tools}
-  ., {turn}, .
+  {chats}, {turn}, .
   {reply}, {preview}, {correct}
   {recover}, {plan}, .
   ., {review}, {edit}
@@ -24,6 +25,7 @@ grid(gap 48x52) {
 }
 {designer} > {chat}
 {tools} > {chat}
+{chats} > {chat}
 {chat} > {turn}
 {turn} > {reply}
 {turn} > {preview}

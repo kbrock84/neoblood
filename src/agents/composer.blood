@@ -18,16 +18,31 @@ pub fn unsent_note(d: Desk,force: str) -> str {
     for i in 0..d.tasks.len() {
         if d.tasks[i].title == ":builder" && has_draft(d.tasks[i]) {
             if d.full && d.selected == i { return "Unsent builder prompt / $force discard" }
-            return "Unsent builder prompt / Space af, n select, i resume"
+            return "Unsent builder prompt / Space aj, filter builder / Space af workspace"
         }
     }
     "Unsent chat / Ctrl-L resume or $force discard"
 }
 
+pub fn builder_chat(t: Task) -> bool { t.title == ":builder" }
+
+pub fn is_chat_session(t: Task) -> bool { t.chat || builder_chat(t) }
+
+pub fn chat_id(t: Task) -> u64 {
+    if builder_chat(t) && t.builder.session != 0 { t.builder.session } else { t.id }
+}
+
+pub fn chat_title(t: Task) -> str {
+    if !builder_chat(t) { return t.provider.clone() }
+    let subject = t.builder.subject
+    let title = "Workflow builder / ${designer_provider(t)}"
+    if subject.is_empty() { title } else { "$title / $subject" }
+}
+
 // A conversation outlives its ACP process. Keep the visible chat selected,
 // even if another provider still has a live connection.
 pub fn focus_chat(mut d: Desk,mut p: Picker,review: bool = false) needs { Adapter } {
-    if !d.tasks.is_empty() && d.tasks[d.selected].chat {
+    if !d.tasks.is_empty() && is_chat_session(d.tasks[d.selected]) {
         enter_chat(mut d,review)
         return
     }
@@ -73,6 +88,14 @@ pub fn reopen_chat(mut d: Desk) {
 }
 
 priv fn enter_chat(mut d: Desk,review: bool = false) {
+    if builder_chat(d.tasks[d.selected]) {
+        open_flow_board(mut d)
+        let i = d.selected
+        d.tasks[i].builder.focused = true
+        if !d.tasks[i].draft.insert { let _ = press(mut d.tasks[i].draft,'a') }
+        return
+    }
+    d.full = false
     reopen_chat(mut d)
     d.show = true
     d.composing = true
@@ -162,21 +185,22 @@ pub fn chat_key(mut d: Desk,code: u32,mods: u8) needs { Adapter, std.sys.Fs, std
 }
 
 // Use stable task IDs. A session can finish while its row is highlighted.
-pub fn chat_list(mut p: Picker,d: Desk,from_chat: bool) {
+pub fn chat_list(mut p: Picker,d: Desk,from_chat: bool,cmd: str = "") {
     p = Picker { mode:"OPEN CHATS",from_chat }
     p.rows.push(.{key:"+",title:"New chat",detail:"Choose provider"})
     for i in 0..d.tasks.len() {
         let t = d.tasks[i]
-        if !t.chat { continue }
+        if !is_chat_session(t) { continue }
         let mark = if i == d.selected { "*" } else { " " }
         let draft = if has_draft(t) { "  +draft" } else { "" }
         let flow = if t.flow.enabled { "  WORKFLOW" } else { "" }
         let approval = if t.auto_approve { "  AUTO" } else { "" }
-        let state = if t.done { "${t.state} / reopen" } else { t.state.clone() }
-        p.rows.push(.{key:"$mark #${t.id}",title:t.provider.clone(),detail:"$state$flow$approval$draft",index:t.id})
+        let state = if builder_chat(t) { "Turn ${t.builder.turn} / ${t.state}" } else if t.done { "${t.state} / reopen" } else { t.state.clone() }
+        p.rows.push(.{key:"$mark #${chat_id(t)}",title:chat_title(t),detail:"$state$flow$approval$draft",index:chat_id(t)})
     }
+    if cmd.starts_with(":chats ") { p.query = cmd[7..cmd.len()].trim().clone() }
     filter_picker(mut p)
-    if p.matches.len() > 1 { p.index = 1 }
+    if p.query.is_empty() && p.matches.len() > 1 { p.index = 1 }
 }
 
 pub fn switch_chat(mut ws: Workspace,id: u64) needs { Adapter } {
@@ -188,9 +212,12 @@ pub fn switch_chat(mut ws: Workspace,id: u64) needs { Adapter } {
     }
     for i in 0..ws.desk.tasks.len() {
         let t = ws.desk.tasks[i]
-        if t.id == id && t.chat {
+        if chat_id(t) == id && is_chat_session(t) {
             ws.desk.selected = i
+            ws.desk.layout.reader = Reader {}
             ws.desk.scroll = 0
+            ws.desk.feedback.clear()
+            ws.desk.armed = 0
             ws.win.dock = false
             ws.picker = Picker {}
             enter_chat(mut ws.desk,true)
@@ -206,12 +233,21 @@ pub fn switch_chat(mut ws: Workspace,id: u64) needs { Adapter } {
 // forwarding an incomplete leader sequence to the underlying file.
 pub fn chat_leader(mut ws: Workspace) -> bool {
     let draft = ws.desk.tasks[ws.desk.selected].draft
-    if draft.insert || draft.modal.visual || !draft.command.is_empty() || !draft.modal.prefix.is_empty() { return false }
-    ws.picker = Picker {mode:"SPACE",from_chat:true}
+    let builder = ws.desk.full && builder_selected(ws.desk)
+    if (!builder || builder_focused(ws.desk)) &&
+        (draft.insert || draft.modal.visual || !draft.command.is_empty() || !draft.modal.prefix.is_empty()) { return false }
+    ws.picker = Picker {mode:"SPACE",from_chat:!builder}
+    if builder { ws.picker.after = ":builder-actions" }
     for a in ws.registry.actions {
-        if (a.command == ":cloud" || a.command == ":history" || a.command == ":chats" || a.command == ":agentmove" || a.command == ":allchats" ||
-            a.command == ":worktrees global" || a.command == ":treeback" || a.command == ":worktrees" || a.command == ":workspaces" || is_control(a.command) || a.command == ":attachments" || a.command == ":tools" || a.command == ":toolgroup" || a.command == ":permission" ||
-            a.command == ":workflow" || a.command == ":agents" || a.command == ":chatzoom" || a.command == ":autoapprove") && !a.keys.is_empty() {
+        if a.keys.is_empty() { continue }
+        let shared = a.command == ":chats" || a.command == ":allchats" || a.command == ":history" ||
+            a.command == ":builder" || a.command == ":chatzoom" || a.command == ":model" ||
+            a.command == ":effort" || a.command == ":skills"
+        if shared || (!builder && (a.command == ":cloud" || a.command == ":agentmove" ||
+            a.command == ":worktrees global" || a.command == ":treeback" || a.command == ":worktrees" ||
+            a.command == ":workspaces" || is_control(a.command) || a.command == ":attachments" ||
+            a.command == ":tools" || a.command == ":toolgroup" || a.command == ":permission" ||
+            a.command == ":workflow" || a.command == ":agents" || a.command == ":autoapprove")) {
             ws.picker.rows.push(.{key:a.keys.clone(),title:a.title.clone(),command:a.command.clone()})
         }
     }

@@ -2,8 +2,18 @@ namespace neoblood
 
 // Persist only local conversation content. Never replay queued sends, pending
 // permissions, file attachments, edits or project access after a restart.
+// Builder archives carry design context, never a runnable or approved plan.
+@derive(std.Json)
+struct SavedBuilder {
+    subject: str
+    turn: u64
+    history: Vec<Exchange>
+    source: str
+}
+
 @derive(std.Json)
 struct Conversation {
+    builder: Option<SavedBuilder> = .None
     provider: str
     feed: Feed
     resume: str
@@ -32,6 +42,13 @@ pub fn open_history(mut ws: Workspace,folder: str) needs { Adapter, std.sys.Fs }
     let saved = std.json.decode<Archive>(data.to_str() ?? return) ?? return
     if saved.path != ws.tree.path || saved.chats.len() > 24 { return }
     for item in saved.chats {
+        if item.builder is .Some(b) {
+            if b.history.len() > 8 || b.subject.len() > 128 || !is_text(b.subject) ||
+                b.subject.contains("\n") || b.source.len() > 32768 || !is_text(b.source) { return }
+            for turn in b.history {
+                if turn.user.len() > 4096 || turn.assistant.len() > 2048 || !is_text(turn.user) || !is_text(turn.assistant) { return }
+            }
+        }
         if item.provider.is_empty() || !is_text(item.provider) || item.provider.contains(" ") { return }
     }
     ws.tree.history = path
@@ -40,6 +57,11 @@ pub fn open_history(mut ws: Workspace,folder: str) needs { Adapter, std.sys.Fs }
         let name = item.provider.clone()
         let t = Task {id:ws.desk.next,owner:0,rev:0,path:"",title:"ACP $name",provider:name,
             chat:true,state:"draft",resume:item.resume.clone(),reassign:item.project}
+        if item.builder is .Some(b) {
+            t = Task {id:ws.desk.next,owner:0,rev:0,path:"",title:":builder",provider:item.provider.clone(),
+                done:true,state:"saved",prior:b.source.clone(),builder:.{session:ws.desk.next,subject:b.subject.clone(),
+                    turn:b.turn,config:.{history:b.history.clone()}}}
+        }
         std.mem.swap(mut t.feed,mut item.feed)
         finish_feed(mut t.feed)
         ws.desk.tasks.push(move t)
@@ -54,9 +76,16 @@ pub fn save_history(mut ws: Workspace) needs { std.sys.Fs, std.os.Libc } {
     let indices: Vec<u64> = []
     for i in 0..ws.desk.tasks.len() {
         let t = ws.desk.tasks[i]
-        if !t.chat || t.state == "cancelled" || t.feed.lines.is_empty() && t.resume.is_empty() { continue }
+        if !is_chat_session(t) || (t.chat && t.state == "cancelled") || t.feed.lines.is_empty() && t.resume.is_empty() { continue }
         if ws.desk.selected == i { saved.selected = saved.chats.len() }
-        saved.chats.push(.{provider:t.provider.clone(),feed:Feed {},resume:t.resume.clone(),project:t.project || t.reassign})
+        if builder_chat(t) {
+            let context = builder_context(t,true)
+            let source = if built(t) { t.graph.clone() } else { t.prior.clone() }
+            saved.chats.push(.{provider:t.provider.clone(),feed:Feed {},resume:"",project:false,
+                builder:.Some(.{subject:t.builder.subject.clone(),turn:t.builder.turn,history:std.mem.take(mut context.history),source})})
+        } else {
+            saved.chats.push(.{provider:t.provider.clone(),feed:Feed {},resume:t.resume.clone(),project:t.project || t.reassign})
+        }
         indices.push(i)
     }
     if saved.chats.is_empty() { let _ = std.sys.Fs.lstat(ws.tree.history) ?? return }

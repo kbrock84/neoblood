@@ -68,7 +68,7 @@ const resume=0x110000,chat=0x11000a,transcript=0x11000b,notes=0x11000c,run=0x110
 const flow=0x11000f,guard=0x110010
 const isMode=value=>({mode})=>assert.equal(mode,value)
 const exits=value=>({leaves})=>assert.equal(leaves,value)
-await play([edit,' afbGemini\r',/BUILDER/,9,/Check the diff/,'\r',/Plan ready/,resize(156,43),'m',/Deep/,'\x0e\r',/deep/,'f',/High/,'\r','v',/Use agy/,'\x1be',/diagram\[Width guard\]/])
+await play([edit,' afbGemini\r',/BUILDER/,9,/Check the diff/,'\x1b\r',/Plan ready/,resize(156,43),'m',/Deep/,'\x0e\r',/deep/,'f',/High/,'\r','v',/Use agy/,'\x1be',/diagram\[Width guard\]/])
 await play([edit,' aG\x1b wf',/WORKFLOW/,'iCheck width\x1b\r',isMode(9),/review.braki/])
 await play([guard,/Width guard/,':accept\r',/std.num.min/])
 await play([flow,isMode(8),/WORKFLOW/,/agy/,'\r',isMode(9),/review.braki/,...Array(106).fill(0),/10\/10 done/])
