@@ -40,12 +40,15 @@ def run(home, expected="done", approve=True, cancel=False, scope="all"):
         assert messages, "The updater stopped without a reply"
         assert reply["tag"] == expected, messages
     finally:
-        # Reap the leader after stopping any fixture subprocesses from make.
+        # A cancelled make can leave its recipe alive. Release the fixture
+        # directly without signalling a finished process group on macOS.
+        (home / "building").unlink(missing_ok=True)
         try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        status = proc.wait(timeout=3)
+            status = proc.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+            raise
     assert status == (0 if expected == "done" else 1), messages
     return messages
 
@@ -116,7 +119,7 @@ fi
     commit("exit 2")
     run(home, "error")
     assert link.resolve() == working
-    commit("touch $(HOME)/building && sleep 40")
+    commit('touch "$(HOME)/building"; while test -f "$(HOME)/building"; do sleep 0.1; done')
     run(home, "cancelled", cancel=True)
     assert link.resolve() == working
     assert len(list((home / ".local/share/neoblood/editors").iterdir())) == 2
