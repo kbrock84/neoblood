@@ -97,11 +97,3 @@ with TemporaryDirectory(prefix="nb-options-") as tmp:
     finally:
         tm("kill-server")
 print("Session choices, changing effort and updated slash commands passed.")
-
-sys.path.insert(0, str(repo / "adapters"))
-from controls import Controls
-from unittest.mock import Mock
-choices = Controls(Mock(req={"op": ":chat"}))
-choices.configure([], {"availableModels": [{"modelId": "old"}], "currentModelId": "old"})
-choices.update(dict(sessionUpdate="config_option_update", configOptions=[]))
-assert choices.selects["model"][1] == "old"

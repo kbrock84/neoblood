@@ -1,0 +1,109 @@
+namespace neoblood
+
+// Only open existing databases read-only. Cursor stores JSON as either
+// TEXT or BLOB. Fetch one value at a time, never the whole message table.
+priv fn cursor_item(mut db: bsqlite.Database,key: str,workspace: bool = false) -> std.json.Value needs {std.sys.Fs} {
+    let sql = if workspace { "SELECT value FROM ItemTable WHERE key=? AND length(value) BETWEEN 1 AND 8388608 LIMIT 1" }
+        else { "SELECT value FROM cursorDiskKV WHERE key=? AND length(value) BETWEEN 1 AND 8388608 LIMIT 1" }
+    let args: Vec<bsqlite.OwnedVal> = [bsqlite.OwnedVal.text(key)]
+    let rows = db.query_params(sql,args.view_of()) ?? return .Null
+    let value = rows.cell(0,0) ?? return .Null
+    if value.as_blob() is .Some(bytes) { return std.json.decode_value_bytes(bytes,64) ?? .Null }
+    std.json.decode_value_bytes(value.as_str() ?? return .Null,64) ?? .Null
+}
+
+priv fn cursor_folder(uri: str) -> str {
+    let start = if uri.starts_with("file://") { 7u64 } else if uri.starts_with("vscode-remote://") { 16u64 } else { return "" }
+    let host_path = uri[start..uri.len()].clone()
+    let slash = host_path.find("/") ?? return ""
+    let path = host_path[slash..host_path.len()].clone().split("?")[0].split("#")[0].clone()
+    let decoded = ""
+    std.enc.push_percent_decode(mut decoded,path) ?? return ""
+    if decoded.len() >= 3 && decoded.byte(2) == ':' { return decoded[1..decoded.len()].clone() }
+    decoded
+}
+
+priv fn cursor_time(item: std.json.Value,name: str) -> i64 {
+    let ms = attr(item,name).as_u64() ?? 0
+    if ms > 9223372036854 { return 0 }
+    ms.to_i64()*1000000
+}
+
+priv fn desktop_folders(root: str) -> Map<str,SavedChat> needs {std.sys.Fs,JobInput} fails {JobError} {
+    let index = Map.new<str,SavedChat>()
+    let path = "$root/workspaceStorage"
+    let dirs = std.sys.Fs.list(path) ?? return index
+    for dir in dirs {
+        if JobInput.ready(0) != 0 { fail JobError {message:"Cancelled"} }
+        if dir.kind != .Dir { continue }
+        let base = "$path/${dir.name}"
+        let folder = std.json.decode_value_bytes(chat_data("$base/workspace.json",65536),64) ?? continue
+        let decoded = cursor_folder(string_field(folder,"folder"))
+        let st = std.sys.Fs.lstat("$base/state.vscdb") ?? continue
+        if decoded.is_empty() || st.kind != .File { continue }
+        let db = bsqlite.Database.open("$base/state.vscdb") ?? continue
+        let item = cursor_item(mut db,"composer.composerData",true)
+        bsqlite.Database.close(move db)
+        for entry in elements(attr(item,"allComposers")) {
+            let id = string_field(entry,"composerId")
+            if id.is_empty() { continue }
+            index.insert(id,SavedChat {folder:decoded.clone(),title:string_field(entry,"name"),stamp:cursor_time(entry,"lastUpdatedAt")})
+        }
+    }
+    index
+}
+
+pub fn cursor_listing(root: str,path: str) -> Vec<SavedChat> needs {std.sys.Fs,JobInput} fails {JobError} {
+    let index = desktop_folders(root)?
+    let db = bsqlite.Database.open(path) ?? return []
+    defer { bsqlite.Database.close(move db) }
+    let sql = "SELECT key FROM cursorDiskKV WHERE key >= 'composerData:' AND key < 'composerData;' ORDER BY rowid DESC LIMIT 512"
+    let keys = db.query(sql) ?? return []
+    let out: Vec<SavedChat> = []
+    for i in 0..keys.len() {
+        if JobInput.ready(0) != 0 { fail JobError {message:"Cancelled"} }
+        let key = (keys.cell(i,0) ?? continue).as_str() ?? continue
+        if !key.starts_with("composerData:") || !valid_key(key) { continue }
+        let item = cursor_item(mut db,key)
+        if attr(item,"fullConversationHeadersOnly").len() == 0 && attr(item,"conversation").len() == 0 &&
+            attr(item,"conversationMap").len() == 0 { continue }
+        let hit = index.get(key[13..key.len()].clone()) ?? SavedChat {}
+        hit.key = key.clone()
+        let name = string_field(item,"name")
+        if !name.is_empty() { hit.title = name.clone() }
+        if hit.title.is_empty() { hit.title = "Cursor chat" }
+        let stamp = cursor_time(item,"lastUpdatedAt")
+        if stamp != 0 { hit.stamp = stamp }
+        if hit.stamp == 0 { hit.stamp = cursor_time(item,"createdAt") }
+        out.push(move hit)
+    }
+    out
+}
+
+pub fn cursor_excerpt(mut text: ChatText,file: ChatFile) needs {std.sys.Fs,JobInput} fails {JobError} {
+    let key = file.ticket.key
+    if !key.starts_with("composerData:") || !valid_key(key) { fail JobError {message:"Invalid Cursor conversation"} }
+    let db = bsqlite.Database.open(file.path) ?? fail JobError {message:"Cannot open Cursor database"}
+    defer { bsqlite.Database.close(move db) }
+    let item = cursor_item(mut db,key)
+    let map = attr(item,"conversationMap")
+    let messages = elements(attr(item,"fullConversationHeadersOnly"))
+    if messages.is_empty() { messages = elements(attr(item,"conversation")) }
+    if messages.is_empty() && map is .Object {keys,..} {
+        for i in 0..keys.len() { messages.push(attr(map,keys[i])) }
+    }
+    let start = if messages.len() > 512 { messages.len()-512 } else { 0u64 }
+    if start > 0 { text.omitted = true }
+    for i in start..messages.len() {
+        if JobInput.ready(0) != 0 { fail JobError {message:"Cancelled"} }
+        let header = messages[i]
+        let bubble = string_field(header,"bubbleId")
+        let record = map.get(bubble) ?? header.clone()
+        if !bubble.is_empty() && string_field(record,"text").is_empty() {
+            record = cursor_item(mut db,"bubbleId:${key[13..key.len()]}:$bubble")
+        }
+        let kind = attr(record,"type").as_u64() ?? (attr(header,"type").as_u64() ?? 0)
+        let role = if kind == 1 { "User" } else if kind == 2 { "Assistant" } else { "" }
+        chat_message(mut text,role,string_field(record,"text"))
+    }
+}

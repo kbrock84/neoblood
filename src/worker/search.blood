@@ -66,16 +66,14 @@ priv fn collect_search_hit(mut r: Results,req: Request,q: str,hit: SearchHit) ne
     if r.files.len() >= 512 { best_files(mut r) }
 }
 
-priv fn search_command(job: Job,req: Request) -> (Vec<str>,bool) needs {std.sys.Fs} fails {JobError} {
+priv fn search_command(job: Job,req: Request) -> (Vec<str>,bool) needs {std.sys.Fs,std.sys.Env} fails {JobError} {
     let custom = configured_tool(job,"finder",[])?
     if !custom.is_empty() {
         custom.push(req.op.clone())
         custom.push(req.arg.clone())
         return (move custom,true)
     }
-    let local = "${job.root}/.blood/bin/bgrep"
-    let default_tool = if regular(local,true) { local.clone() } else if !find_client(job.path,"bgrep").is_empty() { "bgrep" } else { "rg" }
-    let args = configured_tool(job,"search",[default_tool])?
+    let args = bundled_tool(job,"search","bgrep","rg")?
     for flag in ["--no-config","--no-require-git","--color=never","--null","--hidden","--glob=!.git",
         "--glob=!node_modules","--glob=!.blood","--glob=!.cache","--glob=!.venv","--glob=!.neoblood-recovery"] { args.push(flag.clone()) }
     if req.op == ":braki" {

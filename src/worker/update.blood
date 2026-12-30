@@ -38,7 +38,7 @@ priv fn build_env(job: Job) -> Vec<str> needs {std.sys.Env,std.sys.Fs} {
         if p.starts_with("/") && (std.sys.Fs.resolve(p) ?? p.clone()) != local { paths.push(p.clone()) }
     }
     let result: Vec<str> = ["GIT_TERMINAL_PROMPT=0","PATH=${std.text.join(paths,":")}"]
-    let keep: Vec<str> = ["HOME","USER","LOGNAME","TMPDIR","LANG","LC_ALL","XDG_CACHE_HOME",
+    let keep: Vec<str> = ["BGREP","BDIFF","HOME","USER","LOGNAME","TMPDIR","LANG","LC_ALL","XDG_CACHE_HOME",
         "HTTPS_PROXY","HTTP_PROXY","NO_PROXY","SSL_CERT_FILE","SSH_AUTH_SOCK","DEVELOPER_DIR","SDKROOT"]
     for key in keep {
         if std.sys.Env.var(key) is .Some(value) { result.push("$key=$value") }
@@ -47,10 +47,9 @@ priv fn build_env(job: Job) -> Vec<str> needs {std.sys.Env,std.sys.Fs} {
 }
 
 priv fn verify_editor(dir: str,env: Vec<str>) needs {std.sys.Process,std.sys.Fs,JobInput} fails {JobError} {
-    for file in ["tools/neoblood","neoblood",".blood/bin/blood",".blood/bin/braki",".blood/bin/drip"] {
+    for file in ["tools/neoblood","neoblood",".blood/bin/blood",".blood/bin/braki",".blood/bin/drip",".blood/bin/bgrep",".blood/bin/bdiff"] {
         if !regular("$dir/$file",true) { fail JobError {message:"Incomplete build / $file missing"} }
     }
-    if !regular("$dir/adapters/main.py") { fail JobError {message:"Missing editor adapters"} }
     let catalog = std.sys.Fs.read_text("$dir/extensions/catalog.json") ?? fail JobError {message:"Missing extension catalog"}
     let _ = std.json.decode<Map<str,Pack>>(catalog) ?? fail JobError {message:"Invalid extension catalog"}
     for bin in [".blood/bin/blood",".blood/bin/braki","tools/neoblood"] {
@@ -83,7 +82,7 @@ priv fn build_editor(job: Job,old: str) -> str needs {std.sys.Host,JobInput} fai
     std.sys.Fs.make_dir_all(directory) ?? fail JobError {message:"Cannot create editors folder"}
     let base = std.sys.Fs.resolve(directory) ?? fail JobError {message:"Cannot resolve editors folder"}
     post(job.id,"log","Checking main")
-    let ref = tool(["git","ls-remote","--exit-code",remote.clone(),"refs/heads/main"],base,"",90,true,.Some(env.clone()))?
+    let ref = tool(tool_args(job,["git","ls-remote","--exit-code",remote.clone(),"refs/heads/main"])?,base,"",90,true,.Some(env.clone()))?
     let rev = ref.split("\t")[0].clone()
     if rev.len() != 40 { fail JobError {message:"Could not identify main"} }
     for c in rev.chars() {
@@ -106,12 +105,12 @@ priv fn build_editor(job: Job,old: str) -> str needs {std.sys.Host,JobInput} fai
     let active = false
     defer { if !active { std.sys.Fs.remove_tree(dir) ?? () } }
     post(job.id,"log","Downloading Neoblood $short")
-    let _ = tool(["git","clone","--quiet","--depth=1","--single-branch","--branch","main","--no-tags",remote,dir.clone()],base,"",900,true,.Some(env.clone()))?
-    if tool(["git","rev-parse","HEAD"],dir,"",30,true,.Some(env.clone()))? != rev {
+    let _ = tool(tool_args(job,["git","clone","--quiet","--depth=1","--single-branch","--branch","main","--no-tags",remote,dir.clone()])?,base,"",900,true,.Some(env.clone()))?
+    if tool(tool_args(job,["git","rev-parse","HEAD"])?,dir,"",30,true,.Some(env.clone()))? != rev {
         fail JobError {message:"Upstream changed / retry :update"}
     }
     post(job.id,"log","Building Neoblood, Braki and Drip")
-    let _ = tool(["make","full"],dir,"",900,true,.Some(env.clone()))?
+    let _ = tool(tool_args(job,["make","full"])?,dir,"",900,true,.Some(env.clone()))?
     post(job.id,"log","Checking the new launcher and tools")
     verify_editor(dir,env)?
     switch_editor(job,old,dir)?

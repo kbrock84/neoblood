@@ -12,6 +12,12 @@ Select a diagram to open its editable Braki source. Each full-size SVG is also a
 
 [![Choose and activate editor and extension updates.](updates.braki.svg)](updates.braki)
 
+## Native workers
+
+[![Blood workers resolve user tools and return typed events to the editor.](workers.braki.svg)](workers.braki)
+
+[Full-size SVG](workers.braki.svg)
+
 ## From a keypress to the next frame
 
 [![Project search routes the active query to bgrep or a user-selected finder.](search.braki.svg)](search.braki)

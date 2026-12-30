@@ -2,12 +2,15 @@ namespace neoblood
 
 pub struct Acp {
     id: u64
+    inspecting: bool = false
     name: str
     chat: bool
     dir: str
     context: bool
     project: bool
     auto: bool
+    designing: bool = false
+    draft: WorkflowDraft = WorkflowDraft {}
     sid: str = ""
     seq: u64 = 0
     turn: u64 = 0
@@ -89,15 +92,14 @@ pub fn next_message(mut c: Acp,mut proc: std.sys.IoChild) -> std.json.Value fail
 }
 
 pub fn acp_flush(mut c: Acp,final: bool) needs {std.sys.Stdio} fails {JobError} {
-    if c.streaming.is_empty() { return }
+    if c.inspecting || c.streaming.is_empty() { return }
     let now = std.perf.now_ns()
     if !final && now-c.last < 160000000 && c.streaming.len() < 32768 { return }
     while !c.streaming.is_empty() {
         let n = std.num.min(c.streaming.len(),32768u64)
         while !c.streaming.is_char_boundary(n) { n -= 1 }
         let commit = final || c.streaming.len() >= 32768
-        let lines = chat_markdown(c.streaming[0..n].clone())
-        let packet = std.json.encode(lines)
+        let packet = markdown_packet(c.streaming[0..n].clone())
         if packet.len() > 235000 { fail JobError {message:"Chat message exceeds display size"} }
         post(c.id,if commit { "markdown" } else { "preview" },"",0,packet)
         if !commit { break }
@@ -110,7 +112,7 @@ pub fn answer_tool(mut c: Acp,mut proc: std.sys.IoChild,id: str,p: std.json.Valu
     needs {std.sys.Clock,std.sys.Stdio,JobInput} fails {JobError} {
     let prefix = "\"id\":$id,\"result\":{\"outcome\":"
     let cancelled = "$prefix{\"outcome\":\"cancelled\"}}"
-    if !prompting {
+    if !prompting || c.inspecting {
         acp_write(mut proc,cancelled)?
         post(c.id,"log","! Denied / no interactive turn")
         return

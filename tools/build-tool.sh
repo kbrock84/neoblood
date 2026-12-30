@@ -59,9 +59,9 @@ cmp "$stage/locked" package.lock
 cmp "$stage/locked" package.lock
 # A failed update must leave the previous executable usable.
 ln -s "../$key" "$stage/link"
-python3 - "$stage/$tool" "$root/$key" "$stage/link" "$root/bin/$tool" <<'PYTHON'
-import os, sys
-_, binary, target, link, launcher = sys.argv
-os.replace(binary, target)
-os.replace(link, launcher)
-PYTHON
+# Both renames stay within .blood. Never move into a directory target.
+for target in "$root/$key" "$root/bin/$tool"; do
+    [[ ! -d "$target" ]] || { echo "Unexpected directory $target" >&2; exit 1; }
+done
+mv -f "$stage/$tool" "$root/$key"
+mv -f "$stage/link" "$root/bin/$tool"

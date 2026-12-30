@@ -1,0 +1,128 @@
+namespace neoblood
+
+priv struct CloudTarget { origin: str = "", branch: str = "", sha: str = "" }
+
+priv fn cloud_line(prompt: str) -> str needs {std.sys.Stdio} fails {JobError} {
+    std.sys.Stdio.write_out(prompt) ?? fail JobError {message:"Terminal unavailable"}
+    let bytes = std.bytes.Bytes.new()
+    while bytes.len() < 4096 {
+        if (std.sys.Stdio.read_in(mut bytes) ?? 0) == 0 { break }
+        let raw = bytes.view_of()
+        if raw[raw.len-1] == 10 {
+            let value = bytes.to_str() ?? break
+            return value.trim().clone()
+        }
+    }
+    fail JobError {message:"Interrupted. Check the provider before retrying."}
+}
+
+priv fn cloud_name(value: str) -> bool {
+    if value.is_empty() || value == "." || value == ".." { return false }
+    for c in value.chars() {
+        if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-' || c == '.') { return false }
+    }
+    true
+}
+
+priv fn cloud_origin(value: str) -> bool {
+    for prefix in ["https://github.com/","git@github.com:","ssh://git@github.com/"] {
+        if !value.starts_with(prefix) { continue }
+        let parts = value[prefix.len()..value.len()].clone().split("/")
+        return parts.len() == 2 && cloud_name(parts[0]) && cloud_name(parts[1])
+    }
+    false
+}
+
+priv fn cloud_git(job: Job,dir: str,args: Vec<str>) -> str needs {std.sys.Host,JobInput} fails {JobError} {
+    let git = configured_tool(job,"git",["git"])?
+    git[0] = find_client(job.path,git[0])
+    for a in args { git.push(a.clone()) }
+    let value = tool(git,dir,"",120,false,.None,true,false,1048576,true) ?? fail JobError {message:"Check your GitHub origin, branch and Git access. No task sent."}
+    value
+}
+
+priv fn cloud_target(job: Job,dir: str) -> CloudTarget needs {std.sys.Host,JobInput} fails {JobError} {
+    let origin = cloud_git(job,dir,["remote","get-url","origin"])?
+    if !cloud_origin(origin) { fail JobError {message:"Use a github.com origin without embedded credentials."} }
+    let branch = cloud_git(job,dir,["branch","--show-current"])?
+    if branch.is_empty() || branch.starts_with("-") || !is_text(branch) || branch.contains("\n") || branch.contains("\t") {
+        fail JobError {message:"Use a named branch."}
+    }
+    let sha = cloud_git(job,dir,["rev-parse","--verify","HEAD"])?
+    let valid = sha.len() == 40 || sha.len() == 64
+    for c in sha.chars() { if !(c >= 'a' && c <= 'f' || c >= '0' && c <= '9') { valid = false } }
+    if !valid { fail JobError {message:"Cannot identify the current revision."} }
+    CloudTarget {origin,branch,sha}
+}
+
+priv fn cloud_checkout(job: Job,cwd: str,approved: CloudTarget,temp: str) -> str needs {std.sys.Host,JobInput} fails {JobError} {
+    let current = cloud_target(job,cwd)?
+    if current.origin != approved.origin || current.branch != approved.branch || current.sha != approved.sha {
+        fail JobError {message:"Workspace changed. Review again."}
+    }
+    let dir = "$temp/repo"
+    std.sys.Stdio.eprintln("Checking the pushed branch...")
+    let _ = cloud_git(job,temp,["clone","--depth=1","--no-tags","--single-branch","--branch",approved.branch.clone(),"--",approved.origin.clone(),dir.clone()])?
+    let sha = cloud_git(job,dir,["rev-parse","HEAD"])?
+    let branch = cloud_git(job,dir,["branch","--show-current"])?
+    if sha != approved.sha || branch != approved.branch { fail JobError {message:"Remote revision differs. Sync your branch and try again."} }
+    dir
+}
+
+pub fn cloud_handoff(job: Job,action: str,cwd: str,temp: str) -> u8 needs {std.sys.Host,JobInput} fails {JobError} {
+    let name = action.split(" ")[0]
+    let label = if name == "codex" { "Codex Cloud" } else if name == "claude" { "Claude Code" } else if name == "grok" { "Grok Build" }
+        else { fail JobError {message:"Unknown cloud provider"} }
+    let client = configured_tool(job,"cloud.$name",[name.clone()])?
+    client[0] = find_client(job.path,client[0])
+    if client[0].is_empty() { fail JobError {message:"Install $name on PATH, then run :cloud"} }
+    std.sys.Stdio.eprintln("\x1b[1;31mNEOBLOOD  /  $label\x1b[0m")
+    if action == "$name login" {
+        let login: Vec<str> = if name == "claude" { ["auth","login"] } else { ["login"] }
+        return terminal_tool(job,client,login,temp)?
+    }
+    let probe = client.clone()
+    if name == "codex" { probe.push("exec") }
+    if name == "grok" { probe.push("cloud") }
+    probe.push("--help")
+    let usage = (tool(probe,temp,"",15,false,.None,true,false,1048576,true) ?? "").replace("\n"," ").replace("\t"," ").split(" ")
+    let flags: Vec<str> = if name == "codex" { ["--cloud","--env","--skip-git-repo-check"] } else if name == "grok" { ["send","list"] } else { ["--cloud"] }
+    for flag in flags { if !usage.contains(flag) { fail JobError {message:"Update $name for cloud support."} } }
+    if action == "grok list" { return terminal_tool(job,client,["cloud","list","--format","text"],temp)? }
+    if action != name { fail JobError {message:"Unknown cloud action"} }
+    let target = CloudTarget {}
+    let env = ""
+    if name == "codex" {
+        env = cloud_line("Published Codex environment ID > ")?
+        if !cloud_name(env) || env.len() > 160 || env.starts_with("-") || env.starts_with(".") { fail JobError {message:"Choose a published environment on Codex Cloud."} }
+        std.sys.Stdio.eprintln("Environment  $env  /  uses its configured repositories")
+    } else {
+        target = cloud_target(job,cwd)?
+        std.sys.Stdio.eprintln("Origin  ${target.origin}\nBranch  ${target.branch}\nHEAD    ${target.sha}\nFresh GitHub clone. Local edits stay here.")
+    }
+    let prompt = cloud_line("Task > ")?
+    if prompt.is_empty() || prompt.starts_with("-") || !is_text(prompt) || prompt.contains("\n") || prompt.contains("\t") || prompt.len() > 3000 {
+        fail JobError {message:"Enter one short task without leading flags or control characters."}
+    }
+    if name == "claude" {
+        for prefix in ["cse_","session_","https://claude.ai/code/","http://claude.ai/code/","claude.ai/code/"] {
+            if prompt.starts_with(prefix) { fail JobError {message:"Describe a new task instead of a session ID or URL."} }
+        }
+    }
+    std.sys.Stdio.eprintln("\x1b[1m$label\x1b[0m  /  $prompt\nUses the CLI account. May cost money, edit code, push a branch or open a PR.")
+    if name == "claude" { std.sys.Stdio.eprintln("Claude may upload the fresh clone.") }
+    if name == "grok" { std.sys.Stdio.eprintln("Grok may push a temporary branch to origin.") }
+    std.sys.Stdio.eprintln("Closing this terminal may leave the cloud job running.")
+    JobInput.flush_tty()
+    let raw = std.sys.Random.bytes(2) ?? fail JobError {message:"Cannot confirm task"}
+    let code = 1000+(raw[0].to_u64()*256+raw[1].to_u64())%9000
+    if cloud_line("Type $code to send or Enter to cancel > ")? != "$code" {
+        std.sys.Stdio.eprintln("Cancelled. No task sent.")
+        return 0
+    }
+    let dir = if name == "codex" { temp.clone() } else { cloud_checkout(job,cwd,target,temp)? }
+    std.sys.Stdio.eprintln("Handing off to the provider. Check there before retrying.")
+    if name == "codex" { return terminal_tool(job,client,["exec","--cloud","--env",env,"--skip-git-repo-check","-"],dir,prompt)? }
+    if name == "claude" { return terminal_tool(job,client,["--cloud",prompt],dir)? }
+    terminal_tool(job,client,["cloud","send","-m",prompt],dir)?
+}

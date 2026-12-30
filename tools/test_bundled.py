@@ -4,33 +4,30 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 from tempfile import TemporaryDirectory
 from time import sleep
 
-from unittest.mock import AsyncMock, Mock, patch
-
 from test_languages import test as symbols
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "adapters"))
-from main import Job
-from parallel import parallel
 
 
-async def demo_without_path():
-    # Match a worker started before the bundle existed. Stop at the first
-    # approval so the test cannot authorize any commands.
-    job = Job(dict(arg="", source=""), None)
-    job.emit = Mock()
-    job.ask = AsyncMock(return_value=False)
-    with patch.dict(os.environ, PATH=os.defpath, NEOBLOOD_SYSTEM_TOOLS="0"):
-        try:
-            await asyncio.wait_for(parallel(job), 10)
-        except ValueError as exc:
-            assert str(exc) == "Declined", exc
-        else:
-            raise AssertionError("Expected the demo to stop on rejection")
-    job.ask.assert_awaited_once()
-    assert any(call.args[1:2] == ("graph",) for call in job.emit.call_args_list)
+def demo_without_path():
+    # Launch the same binary as the editor, with no injected bin on PATH.
+    req = dict(id=1, op=":parallel", path="", arg="", source="", rev=1, at=0)
+    env = dict(os.environ, PATH=os.defpath, NEOBLOOD_SYSTEM_TOOLS="0")
+    with subprocess.Popen([tools.parents[1] / "neoblood", "--adapter-job"], env=env,
+                          stdin=-1, stdout=-1, text=True) as worker:
+        def send(op):
+            print(json.dumps(dict(req, op=op)), file=worker.stdin, flush=True)
+        send(":parallel")
+        replies = []
+        for line in worker.stdout:
+            reply = json.loads(line)
+            replies.append(reply)
+            if reply["tag"] == "ask":
+                send(":no")
+        assert worker.wait(timeout=5) == 1
+        assert [r["tag"] for r in replies if r["tag"] in ("graph", "ask")] == ["graph", "ask"], replies
+        assert "Declined" in replies[-1]["text"], replies
 
 
 def drip(*args):
@@ -42,7 +39,7 @@ def drip(*args):
 
 
 def exercise():
-    asyncio.run(demo_without_path())
+    demo_without_path()
     assert asyncio.run(symbols("braki", "diagram[Test](down)\npulse = [Pulse]\n{pulse} > [Test]\n"))
     drip("init")
     server = subprocess.Popen(["drip", "serve"])

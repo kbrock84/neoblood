@@ -42,6 +42,10 @@ pub fn merge_call(mut pending: Vec<AcpCall>,data: std.json.Value,turn: u64) -> A
 
 pub fn tool_card(id: u64,call: AcpCall,update: std.json.Value) needs {std.sys.Stdio} {
     if !valid_key(call.id) { return }
+    post(id,"tool","",0,std.json.encode(describe_tool(call,update)))
+}
+
+priv fn describe_tool(call: AcpCall,update: std.json.Value) -> ToolCall {
     let detail: Vec<str> = []
     for location in elements(attr(update,"locations")) {
         let path = string_field(location,"path")
@@ -71,8 +75,7 @@ pub fn tool_card(id: u64,call: AcpCall,update: std.json.Value) needs {std.sys.St
     if state != "pending" && state != "in_progress" && state != "completed" && state != "failed" { state = "" }
     let output = clean_text(std.text.join(detail,"\n"),2049)
     if output.len() > 2048 { output = "${clean_text(output,2028)}\n[output truncated]" }
-    let card = ToolCall {id:"${call.scope}:${call.id}",title:provider_label(call.title),state,detail:output}
-    post(id,"tool","",0,std.json.encode(card))
+    ToolCall {id:"${call.scope}:${call.id}",title:provider_label(call.title),state,detail:output}
 }
 
 priv fn escape_unit(mut out: std.bytes.Bytes,n: u32) {
@@ -144,4 +147,15 @@ pub fn permission_for(call: AcpCall,params: std.json.Value,auto: bool) -> Decisi
     let display = permission_ascii(question)
     if display.len() > 240000 { fail JobError {message:"permission exceeds frame size"} }
     Decision {question:display,once,deny}
+}
+
+test "Tool cards use raw stdout and stderr when no text was supplied" {
+    let data = std.json.decode_value_bytes("{\"content\":[{\"type\":\"terminal\",\"terminalId\":\"T5\"}],\"rawOutput\":{\"stdout\":\"one\",\"stderr\":\"two\",\"env\":\"hidden\"}}",8)?
+    let call = AcpCall {id:"output",title:"sample"}
+    let card = describe_tool(call,data)
+    assert card.detail.contains("one") && card.detail.contains("two") && !card.detail.contains("hidden")
+    let text = ""
+    for _ in 0..1000 { text.push("xxx") }
+    let packet = std.json.decode_value_bytes("{\"rawOutput\":\"$text\"}",8)?
+    assert describe_tool(call,packet).detail.contains("truncated")
 }

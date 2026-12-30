@@ -1,0 +1,91 @@
+namespace neoblood
+
+@derive(std.Json)
+pub struct HarnessModel { id: str, efforts: Vec<str> }
+@derive(std.Json)
+pub struct Harness { agent: str, installed: bool, models: Vec<HarnessModel> }
+@derive(std.Json)
+struct HarnessList { harnesses: Vec<Harness> }
+
+priv fn catalog_token(value: str,model: bool) -> bool {
+    if value.is_empty() { return false }
+    for i in 0..value.len() {
+        let c = value.byte(i)
+        if (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) { continue }
+        if i == 0 || !(c == 95 || c == 45 || (model && (c == 46 || c == 64 || c == 47))) { return false }
+    }
+    true
+}
+
+pub fn harnesses(job: Job) -> Vec<Harness> needs {std.sys.Host,JobInput} fails {JobError} {
+    let argv = workflow_tool(job,["harnesses","--json"])?
+    let raw = tool(argv,".","",30) catch {
+        JobError {message} => {
+            if message == "Cancelled" { fail JobError {message} }
+            fail JobError {message:"Check braki harnesses --json / $message"}
+        }
+    }
+    let error = "Invalid braki harnesses --json / update Braki and check models.json"
+    let list = std.json.decode<HarnessList>(raw) ?? fail JobError {message:error.clone()}
+    let seen: Vec<str> = []
+    let available: Vec<Harness> = []
+    if list.harnesses.is_empty() { fail JobError {message:error.clone()} }
+    for h in list.harnesses {
+        if seen.contains(h.agent) { fail JobError {message:error.clone()} }
+        seen.push(h.agent.clone())
+        if !h.installed || workflow_provider(h.agent).is_empty() || h.agent == "runs a command" { continue }
+        for entry in h.models {
+            if !catalog_token(entry.id,true) { fail JobError {message:error.clone()} }
+            for effort in entry.efforts {
+                if !catalog_token(effort,false) { fail JobError {message:error.clone()} }
+            }
+        }
+        available.push(h.clone())
+    }
+    available
+}
+
+pub fn harness_choice(agent: str,options: Vec<str>) -> str {
+    let setting = if options.is_empty() { "CLI defaults" } else { std.text.join(options,", ") }
+    "Use $agent ($setting)."
+}
+
+pub fn workflow_choices(available: Vec<Harness>) -> Vec<str> {
+    let result: Vec<str> = []
+    for h in available {
+        result.push(harness_choice(h.agent,[]))
+        for model in h.models {
+            result.push(harness_choice(h.agent,["model ${model.id}"]))
+            for effort in model.efforts {
+                result.push(harness_choice(h.agent,["model ${model.id}","effort $effort"]))
+            }
+        }
+    }
+    result
+}
+
+pub fn workflow_settings(available: Vec<Harness>,agent: str,row: std.json.Value) -> Vec<str> fails {JobError} {
+    let configured = (try row.get("model")) is .Ok(_) || (try row.get("effort")) is .Ok(_)
+    if agent == "run" {
+        if configured { fail JobError {message:"Local commands have no model or effort"} }
+        return []
+    }
+    for h in available {
+        if h.agent != agent { continue }
+        if !configured { return [] }
+        let id = string_field(row,"model")
+        for model in h.models {
+            if model.id != id { continue }
+            if agent == "opencode" && (!id.contains("/") || id.ends_with("/")) { fail JobError {message:"Use provider/model for OpenCode"} }
+            let settings: Vec<str> = ["model $id"]
+            if (try row.get("effort")) is .Ok(_) {
+                let effort = string_field(row,"effort")
+                if !model.efforts.contains(effort) { fail JobError {message:"Unsupported effort for $agent model $id / check models.json"} }
+                settings.push("effort $effort")
+            }
+            return settings
+        }
+        fail JobError {message:"Choose a catalog model for $agent / check models.json"}
+    }
+    fail JobError {message:"${workflow_provider(agent)} missing / check braki harnesses --json"}
+}

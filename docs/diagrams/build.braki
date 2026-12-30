@@ -2,7 +2,7 @@ diagram[Neoblood   /   Linux x86-64 and Apple Silicon](down dark)
 
 editor = group[make build   /   editor only](row gap 54 red) {
   source = [Blood 0.0.27 | Reuse or verify download](round red 234x74)
-  app = terminal[./neoblood | Native editor and file host](round red 234x74)
+  app = terminal[./neoblood | Blood workers and bgrep](round red 234x74)
   {source} > {app}
 }
 workflows = group[make with-braki   /   adds](row gap 54 purple) {

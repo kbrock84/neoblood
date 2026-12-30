@@ -1,0 +1,50 @@
+namespace neoblood
+
+// Cloud and the quick runner inherit a terminal. They never speak editor IPC.
+pub fn interactive_job(kind: str,action: str) -> u8 needs {std.sys.Host,JobInput} {
+    launch_interactive(kind,action) catch {
+        JobError {message} => { std.sys.Stdio.eprintln(clean_text(message,512)); return 1 }
+    }
+}
+
+priv fn launch_interactive(kind: str,action: str) -> u8 needs {std.sys.Host,JobInput} fails {JobError} {
+    let job = current_job(1)?
+    let cwd = std.sys.Fs.resolve(".") ?? fail JobError {message:"Missing workspace"}
+    if kind == "--braki-job" {
+        let argv = workflow_tool(job,[])?
+        if find_client(job.path,argv[0]).is_empty() { return 127 }
+        return terminal_tool(job,argv,["run",action.clone(),"--tui","--agent","gpt"],cwd)?
+    }
+    let temp = private_dir(std.sys.temp_dir(),"nb-cloud")?
+    defer { std.sys.Fs.remove_tree(temp) ?? () }
+    cloud_handoff(job,action,cwd,temp)?
+}
+
+pub fn terminal_tool(job: Job,argv: Vec<str>,args: Vec<str>,dir: str,input: str = "") -> u8 needs {std.sys.Host} fails {JobError} {
+    let exe = find_client(job.path,argv[0])
+    if exe.is_empty() { return 127 }
+    let cmd = std.sys.command(exe)
+    for i in 1..argv.len() { std.sys.arg(mut cmd,argv[i]) }
+    for a in args { std.sys.arg(mut cmd,a) }
+    std.sys.in_dir(mut cmd,dir)
+    let paths: Vec<str> = []
+    for p in job.path.split(":") { if p.starts_with("/") { paths.push(p.clone()) } }
+    let env: Vec<str> = ["PATH=${std.text.join(paths,":")}","PWD=$dir"]
+    for (key,value) in std.sys.Env.vars() {
+        if key != "PATH" && key != "PWD" { env.push("$key=$value") }
+    }
+    cmd.env = .Some(move env)
+    let opts = std.sys.SpawnOptions {stdin:if input.is_empty() { .Inherit } else { .Pipe },stdout:.Inherit,stderr:.Inherit,own_group:false,reset_sigpipe:true}
+    let child = std.sys.spawn_io(cmd,opts) ?? fail JobError {message:"Cannot start $exe"}
+    if !input.is_empty() {
+        // Only the bounded, single-line Codex prompt uses the pipe.
+        if (child.write_some(input) ?? 0) != input.len() {
+            std.sys.IoChild.abort(move child)
+            fail JobError {message:"Task input failed. Check the provider before retrying."}
+        }
+        child.close_stdin()
+    }
+    let out = std.sys.IoChild.close(move child) ?? fail JobError {message:"Tool wait failed"}
+    if out.status is .Code {code} { return code }
+    1
+}

@@ -42,3 +42,40 @@ test "native Markdown preserves alignment and language labels" {
     assert lines[0].block == "table_head" && lines[1].parts[2].tone == "cell:right"
     assert lines[1].parts[1].text == "one" && lines[3].block == "source:go"
 }
+
+test "Empty config updates preserve legacy ACP model choices" {
+    let c = AgentSettings {legacy:std.json.decode_value_bytes("{\"currentModelId\":\"old\",\"availableModels\":[{\"modelId\":\"old\"}]}",8)?}
+    agent_options(mut c,std.json.decode_value_bytes("[]",8)?)
+    assert c.options.len() == 1 && c.options[0].value == "old" && c.options[0].active
+}
+
+test "Markdown preserves table boundaries, long replies and fenced code" {
+    let table = "| File | Count | State |\n|:---|---:|:---:|\n| a \\| b | | **OK** |"
+    let lines = chat_markdown(table)
+    assert lines.len() == 2 && lines[1].parts[1].text == "a | b"
+    assert lines[1].parts[3].tone == "cell:center" && lines[1].parts[4].text == "OK"
+    for marker in ["1. ","1) ",">","- ","## "] {
+        let packet = markdown_packet("$table\n${marker}A | B | CRITICAL")
+        assert packet.contains("CRITICAL")
+    }
+    for lang in ["blood","braki","python","js","rust"] {
+        let packet = markdown_packet("```$lang\n$table\n```")
+        assert packet.contains("source:$lang") && !packet.contains("table_head")
+    }
+    let long = "| File | Count |\n|---|---|\n"
+    for i in 0..280 { long.push("| $i | x |\n") }
+    let clipped = chat_markdown(long)
+    assert clipped.len() == 192 && clipped[0].block == "table_head"
+    assert clipped[1].parts[1].text == "89" && clipped[191].parts[1].text == "279"
+    let wide = "Title"
+    let rule = "---"
+    for _ in 0..19 { wide.push("|Next"); rule.push("|---") }
+    let body = "$wide\n$rule\n"
+    for _ in 0..170 { body.push("$wide\n") }
+    let packet = markdown_packet(body)
+    assert packet.len() <= 190000 && packet.contains("table_head") && packet.contains("Title")
+    let rich = "START "
+    for _ in 0..3900 { rich.push("`x` ") }
+    let rendered = markdown_packet("$rich\nDone.")
+    assert rendered.contains("START") && rendered.contains("Done.")
+}

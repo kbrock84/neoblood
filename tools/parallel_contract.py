@@ -1,71 +1,50 @@
-"""Offline checks for structured Braki events. No executables required."""
-import asyncio
+"""Check Braki event handling over real pipes with a custom argv command."""
 import json
-import sys
-from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "adapters"))
-from parallel import board, relay
+from workflow_peer import exercise, HELLO, START
 
 
-def contract():
-    steps = [dict(step=i, label=f"Test {i}", what="runs a command", edits=False) for i in range(4)]
-    plan = dict(steps=steps, edges=[[0, 1], [0, 2], [1, 3], [2, 3]], conditional=False)
-    assert [r["stage"] for r in board(plan)] == [0, 1, 1, 2]
-    for change in [dict(conditional=True), dict(edges=[[0, 1], [1, 0]]),
-                   dict(edges=[[0, 1], [0, 2], [1, 3]]), dict(steps=[dict(steps[0], edits=True)]),
-                   dict(steps=[dict(steps[0], label="bad\nlabel")])]:
-        try:
-            board(plan | change)
-        except ValueError:
-            continue
-        raise AssertionError(change)
+def run(plan, *events):
+    replies, calls, _ = exercise(":parallel", "demo.braki", events=[HELLO, plan, *events])
+    assert len(calls) == 1 and calls[0][-1] == "--stdio"
+    return replies
 
 
-async def exchange(provider, model, edits=False):
-    plan = dict(type="plan", steps=[dict(step=0, label="Review", what=provider, edits=edits)],
-                edges=[], conditional=False)
-    if provider == "opencode":
-        assert board(plan)[0]["tool"] == "OpenCode"
-    start = dict(type="question", kind="permission", id=1, step=None)
-    ask = dict(type="question", kind="permission", id=2, step=0, agent=provider,
-               prompt="Review the code " + "x" * 300 + " END", edits=edits, model=model)
-    if model:
-        ask["effort"] = "high"
-    run = dict(type="started", step=0)
-    done = dict(type="finished", step=0, seconds=0.1, result="x" * 9000, code=None)
-    end = dict(type="ended", worked=True)
-    good = [start, ask, run, done, end]
-    for events in [good, [start, run], [start, ask, run, end], [start, ask, run, done],
-                   [start, dict(ask, id=1)], [start, dict(ask, edits=not edits)], [start, dict(ask, agent="other")],
-                   [start, dict(ask, prompt="bad\ntext")],
-                   [start, ask, run, run], [start, ask, run, dict(done, code=1), end]]:
-        stdout = asyncio.StreamReader()
-        for item in [dict(type="hello", version=1), plan, *events]:
-            stdout.feed_data(json.dumps(item).encode() + b"\n")
-        stdout.feed_eof()
-        proc = SimpleNamespace(stdout=stdout, stdin=Mock(drain=AsyncMock()), wait=AsyncMock(return_value=0))
-        job = SimpleNamespace(emit=Mock(), ask=AsyncMock(return_value=True))
-        try:
-            await relay(job, proc, False)
-        except ValueError:
-            assert events is not good
-        else:
-            assert events is good
-            assert job.ask.await_count == 2
-            assert f"Review / {provider}@{model or 'default'}" in job.ask.call_args.args[0]
-            assert (" / effort high / " in job.ask.call_args.args[0]) == bool(model)
-            assert job.ask.call_args.args[0].endswith(ask["prompt"])
-            assert ("Git worktree" in job.ask.call_args_list[0].args[0]) == edits
-            assert ("can edit the Git worktree" if edits else "read only") in job.ask.call_args.args[0]
-            assert "more in :log" in job.emit.call_args_list[3].args[0]
-            assert "Braki run notes" in job.emit.call_args.args[0]
+steps = [dict(step=i, label=f"Test {i}", what="runs a command", edits=False) for i in range(4)]
+board = dict(type="plan", steps=steps, edges=[[0, 1], [0, 2], [1, 3], [2, 3]], conditional=False)
+assert [r["stage"] for r in json.loads(run(board)[0]["text"])] == [0, 1, 1, 2]
+for change in [dict(conditional=True), dict(edges=[[0, 1], [1, 0]]),
+               dict(edges=[[0, 1], [0, 2], [1, 3]]), dict(steps=[dict(steps[0], edits=True)], edges=[]),
+               dict(steps=[dict(steps[0], label="bad\nlabel")], edges=[]),
+               dict(steps=[steps[0], steps[0]], edges=[])]:
+    assert run(board | change, START)[0]["tag"] == "error", change
 
-
-contract()
-for provider in ("gpt", "claude", "grok", "opencode"):
+for agent in ("gpt", "claude", "grok", "opencode"):
     for edits in (False, True):
-        asyncio.run(exchange(provider, "localdev/tiny" if provider == "opencode" else "", edits))
-print("Parallel plan, scope, approval, duplicate and missing event checks passed")
+        model = "localdev/tiny" if agent == "opencode" else ""
+        plan = dict(type="plan", steps=[dict(step=0, label="Review", what=agent, edits=edits)],
+                    edges=[], conditional=False)
+        ask = dict(type="question", kind="permission", id=2, step=0, agent=agent,
+                   prompt="Review " + "x" * 300 + " END", edits=edits, model=model)
+        if model:
+            ask["effort"] = "high"
+        begin = dict(type="started", step=0)
+        done = dict(type="finished", step=0, seconds=0.1, result="x" * 9000, code=None)
+        end = dict(type="ended", worked=True)
+        rows = run(plan, START, ask, begin, done, end)
+        assert rows[-1]["tag"] == "done", rows[-1]
+        if agent == "opencode":
+            assert json.loads(rows[0]["text"])[0]["tool"] == "OpenCode"
+        start, prompt = [row["text"] for row in rows if row["tag"] == "ask"]
+        assert f"Review / {agent}@" + (model or "default") in prompt
+        assert (" / effort high / " in prompt) == bool(model)
+        assert prompt.endswith(ask["prompt"]) and ("Git worktree" in start) == edits
+        assert ("can edit the Git worktree" if edits else "read only") in prompt
+        assert any("more in :log" in r["text"] for r in rows)
+        assert "Braki run notes" in rows[-2]["text"]
+        for invalid in [[begin], [ask, begin, end], [ask, begin, done], [dict(ask, id=1)],
+                        [dict(ask, edits=not edits)], [dict(ask, agent="other")],
+                        [dict(ask, prompt="bad\ntext")], [ask, begin, begin],
+                        [ask, begin, dict(done, code=1), end]]:
+            assert run(plan, START, *invalid)[-1]["tag"] == "error", invalid
+
+print("Native Braki plan, scope, approval, duplicate and missing event checks passed")

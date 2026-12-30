@@ -1,0 +1,227 @@
+namespace neoblood
+
+pub fn history_operation(op: str) -> bool { op == ":history" || op == ":transcript" }
+
+// The picker crosses a process boundary. Keep only a provider-relative
+// reference, rechecking the provider's layout and file identity on preview.
+@derive(std.Json)
+pub struct HistoryRef {
+    location: u64
+    relative: str
+    version: str
+    key: str = ""
+}
+
+pub struct ChatLocation {
+    source: str
+    root: str
+    layout: Vec<str>
+    windows: bool = false
+    desktop: bool = false
+}
+
+pub struct ChatFile {
+    path: str
+    stamp: i64
+    ticket: HistoryRef
+}
+
+pub struct SavedChat {
+    folder: str = ""
+    title: str = ""
+    provider: str = ""
+    session: str = ""
+    assigned: bool = true
+    key: str = ""
+    stamp: i64 = 0
+}
+
+priv struct ChatHit {
+    stamp: i64
+    ticket: HistoryRef
+    entry: HistoryEntry
+    selected: bool = false
+}
+
+priv fn config_dir(env: str,base: str,windows: bool) -> str needs {std.sys.Env} {
+    let value = std.sys.Env.var(env) ?? ""
+    if !windows && !value.is_empty() { value.clone() } else { base.clone() }
+}
+
+priv fn add_locations(mut list: Vec<ChatLocation>,base: str,windows: bool) needs {std.sys.Env} {
+    let claude = config_dir("CLAUDE_CONFIG_DIR","$base/.claude",windows)
+    let grok = config_dir("GROK_HOME","$base/.grok",windows)
+    let codex = config_dir("CODEX_HOME","$base/.codex",windows)
+    let projects = "$base/.cursor/projects"
+    list.push(.{source:"Claude Code",root:"$claude/projects",layout:["*","*.jsonl"],windows})
+    list.push(.{source:"Grok Build",root:"$grok/sessions",layout:["*","*","updates.jsonl"],windows})
+    list.push(.{source:"Codex",root:"$codex/sessions",layout:["*","*","*","rollout-*.jsonl"],windows})
+    list.push(.{source:"Cursor",root:projects.clone(),layout:["*","agent-transcripts","*","*.jsonl"],windows})
+    for ext in ["*.jsonl","*.txt"] {
+        list.push(.{source:"Cursor",root:projects.clone(),layout:["*","agent-transcripts",ext.clone()],windows})
+    }
+    let user = if windows { "AppData/Roaming" } else if std.os.target() is .MacOs { "Library/Application Support" } else { ".config" }
+    list.push(.{source:"Cursor",root:"$base/$user/Cursor/User",layout:["globalStorage","state.vscdb"],windows,desktop:true})
+    if !windows {
+        for ext in ["*.txt","*.md"] { list.push(.{source:"Export",root:"$base/.local/share/neoblood/imports",layout:[ext.clone()]}) }
+        list.push(.{source:"Neoblood",root:"$base/.local/share/neoblood/sessions",layout:["*.json"]})
+    }
+}
+
+pub fn chat_version(info: std.sys.Stat) -> str {
+    "${info.dev}:${info.inode}:${info.modified.ns}:${info.len}"
+}
+
+priv fn safe_label(s: str) -> bool { is_text(s) && !s.contains("\n") && !s.contains("\t") }
+
+priv fn matches_part(part: str,pattern: str) -> bool {
+    if part == "." || part == ".." || part.is_empty() || !safe_label(part) { return false }
+    let star = pattern.find("*") ?? return part == pattern
+    part.starts_with(pattern[0..star]) && part.ends_with(pattern[star+1..pattern.len()])
+}
+
+priv fn selected_file(loc: ChatLocation,ticket: HistoryRef) -> Option<ChatFile> needs {std.sys.Fs} {
+    let parts = ticket.relative.split("/")
+    if parts.len() != loc.layout.len() { return .None }
+    let path = loc.root.clone()
+    for i in 0..parts.len() {
+        if !matches_part(parts[i],loc.layout[i]) { return .None }
+        path.push("/"); path.push(parts[i])
+        let info = std.sys.Fs.lstat(path) ?? return .None
+        if i+1 < parts.len() {
+            if info.kind != .Dir { return .None }
+        } else if info.kind != .File || ticket.version != chat_version(info) { return .None }
+    }
+    .Some(ChatFile {path,stamp:0,ticket:ticket.clone()})
+}
+
+priv fn latest_files(mut files: Vec<ChatFile>,loc: ChatLocation,index: u64,root: str,level: u64)
+    needs {std.sys.Fs,JobInput} fails {JobError} {
+    if JobInput.ready(0) != 0 { fail JobError {message:"Cancelled"} }
+    let entries = std.sys.Fs.list(root) ?? return
+    for entry in entries {
+        if !matches_part(entry.name,loc.layout[level]) { continue }
+        let path = "$root/${entry.name}"
+        if level+1 < loc.layout.len() {
+            if entry.kind == .Dir { latest_files(mut files,loc,index,path,level+1)? }
+        } else if entry.kind == .File {
+            let info = std.sys.Fs.lstat(path) ?? continue
+            if info.kind != .File { continue }
+            let ticket = HistoryRef {location:index,relative:path[loc.root.len()+1..path.len()].clone(),version:chat_version(info)}
+            files.push(.{path,stamp:info.modified.ns,ticket})
+        }
+    }
+}
+
+// Read a bounded header for discovery, or the newest window for a selected
+// transcript. Never wait for a pipe, follow a final symlink or read devices.
+pub fn chat_data(path: str,max: u64,tail: bool = false,expected: str = "") -> str needs {std.sys.Fs} {
+    let fd = std.sys.Fs.open(path,.ReadNonBlockNoFollow) ?? return ""
+    defer { std.sys.Fs.close(move fd) ?? () }
+    let st = std.sys.Fs.stat_fd(fd) ?? return ""
+    if st.kind != .File || (!expected.is_empty() && chat_version(st) != expected) { return "" }
+    let n = std.num.min(st.len,max)
+    let bytes = std.sys.Fs.read_exact_at(fd,if tail {st.len-n} else {0u64},n) ?? return ""
+    let data = bytes.view_of()
+    let start = 0u64
+    let end = n
+    if n != st.len {
+        if tail {
+            while start < n && start < 3 && (data[start]&192) == 128 { start += 1 }
+        } else {
+            for i in 0..3 {
+                if (try std.text.from_utf8_slice(data[0..end])) is .Ok(text) { return text }
+                if end == 0 { break }
+                end -= 1
+            }
+        }
+    }
+    std.text.from_utf8_slice(data[start..end]) ?? ""
+}
+
+priv fn remember(mut hits: Vec<ChatHit>,loc: ChatLocation,file: ChatFile,item: SavedChat,here: str,available: Vec<str>)
+    needs {std.sys.Fs} {
+    let folder = item.folder.clone()
+    if folder.len() > 4096 || !safe_label(folder) { return }
+    if loc.windows && folder.len() >= 3 && folder.byte(1) == ':' && (folder.byte(2) == '/' || folder.byte(2) == '\\') {
+        let letter = folder.byte(0)
+        if (letter >= 'a' && letter <= 'z') || (letter >= 'A' && letter <= 'Z') {
+            let drive = std.text.from_scalar((letter | 32).to_u32())
+            let tail = std.text.replace(folder[2..folder.len()].clone(),"\\","/")
+            folder = "/mnt/$drive$tail"
+        }
+    }
+    if !here.is_empty() && folder != here { return }
+    let provider = if valid_key(item.provider) && item.provider.len() <= 96 { item.provider.clone() } else { "" }
+    let identity = ""
+    if !loc.windows && available.contains(provider) && !item.session.is_empty() && item.session.len() <= 1024 &&
+        safe_label(item.session) && folder.starts_with("/") && (std.sys.Fs.resolve(folder) ?? "") == folder &&
+        (try std.sys.Fs.lstat(folder)) is .Ok(info) && info.kind == .Dir {
+        identity = "${info.dev}:${info.inode}"
+        if loc.source == "Neoblood" && file.ticket.relative != "$identity.json" { identity.clear() }
+    }
+    let short = clean_text(item.title,140)
+    let title = std.text.join(std.text.split_whitespace(short)," ")
+    if title.is_empty() { title = "${loc.source} conversation" }
+    let entry = HistoryEntry {source:loc.source.clone(),provider,title,folder,date:"",assigned:item.assigned,
+        session:if identity.is_empty() { "" } else { item.session.clone() },identity}
+    let ticket = file.ticket.clone()
+    ticket.key = item.key.clone()
+    hits.push(.{stamp:if item.stamp != 0 {item.stamp} else {file.stamp},ticket,entry})
+}
+
+priv fn discover_chats(job: Job,locations: Vec<ChatLocation>,here: str) needs {std.sys.Host,JobInput} fails {JobError} {
+    let available: Vec<str> = []
+    for client in clients(job)? { available.push(client.name.clone()) }
+    let hits: Vec<ChatHit> = []
+    for i in 0..locations.len() {
+        let loc = locations[i]
+        let files: Vec<ChatFile> = []
+        latest_files(mut files,loc,i,loc.root,0)?
+        files.sort_by(|a,b| { if a.stamp > b.stamp { .Less } else if a.stamp < b.stamp { .Greater } else { std.text.cmp(a.path,b.path) } })
+        if files.len() > 256 { files.truncate(256) }
+        let titles = if loc.source == "Codex" { codex_titles(loc.root) } else { Map.new<str,str>() }
+        for file in files {
+            if JobInput.ready(0) != 0 { fail JobError {message:"Cancelled"} }
+            let items = if loc.desktop { cursor_listing(loc.root,file.path)? } else { describe_chats(loc,file,titles) }
+            for item in items { remember(mut hits,loc,file,item,here,available) }
+        }
+    }
+    hits.sort_by(|a,b| { if a.stamp > b.stamp { .Less } else if a.stamp < b.stamp { .Greater } else { .Equal } })
+    // Keep up to 48 per provider before filling the remaining slots by age.
+    let counts = Map.new<str,u64>()
+    let left = 512u64
+    for i in 0..hits.len() {
+        let key = hits[i].entry.source.clone()
+        let n = counts.get(key) ?? 0
+        if n < 48 { hits[i].selected = true; counts.insert(key,n+1); left -= 1 }
+    }
+    for hit in hits {
+        if !hit.selected {
+            if left == 0 { continue }
+            left -= 1
+        }
+        let entry = hit.entry.clone()
+        if (try std.time.local(std.time.Timestamp {ns:hit.stamp})) is .Ok(dt) { entry.date = std.time.format_date(dt.date) }
+        post(job.id,"history",std.json.encode(hit.ticket),0,std.json.encode(entry))
+    }
+}
+
+pub fn run_history(job: Job,req: Request) needs {std.sys.Host,JobInput} fails {JobError} {
+    if (std.sys.Env.var("NEOBLOOD_HISTORY") ?? "") == "0" { fail JobError {message:"History disabled / NEOBLOOD_HISTORY=0"} }
+    let locations: Vec<ChatLocation> = []
+    add_locations(mut locations,job.home,false)
+    let win = std.sys.Env.var("NEOBLOOD_WINDOWS_HOME") ?? ""
+    if win.starts_with("/") && win != job.home { add_locations(mut locations,win,true) }
+    if req.op == ":transcript" {
+        let ticket = std.json.decode<HistoryRef>(req.arg) ?? fail JobError {message:"Refresh conversation history"}
+        if ticket.location >= locations.len() { fail JobError {message:"Refresh conversation history"} }
+        let loc = locations[ticket.location]
+        let file = selected_file(loc,ticket) ?? fail JobError {message:"Unreadable or changed conversation / refresh history"}
+        let text = chat_excerpt(loc,file)?
+        post(job.id,"transcript","",0,text)
+        return
+    }
+    let here = if req.arg == "here" { std.sys.Fs.resolve(".") ?? fail JobError {message:"Missing workspace"} } else { "" }
+    discover_chats(job,locations,here)?
+}
