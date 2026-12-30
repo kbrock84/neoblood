@@ -1,0 +1,93 @@
+namespace neoblood
+
+priv const GOPLS_MODULE: str = "golang.org/x/tools/gopls"
+
+// Resolve the nested Go module itself. Offer a different version only when
+// the configured source is missing the pinned module.
+pub fn resolve_go(job: Job,item: Install) -> str needs {std.sys.Fs,std.sys.Process,std.sys.Stdio,JobInput} fails {JobError} {
+    let pin = item.release
+    let dir = item.dir
+    post(job.id,"log","Resolving gopls v$pin")
+    let _ = tool(tool_args(job,["/usr/bin/env","GOWORK=off","go","mod","download","$GOPLS_MODULE@v$pin"],2)?,dir) catch {
+        JobError {message} => {
+            if message.contains("checksum") || message.contains("verifying") ||
+                !(message.contains("404 Not Found") || message.contains("410 Gone") || message.contains("unknown revision") ||
+                message.contains("no such file or directory") || message.contains("not found:")) { fail JobError {message} }
+            let tag = tool(tool_args(job,["/usr/bin/env","GOWORK=off","go","list","-m","-f","{{.Version}}","$GOPLS_MODULE@latest"],2)?,dir)?
+            if !tag.starts_with("v") || !release_number(tag[1..tag.len()]) || tag == "v$pin" {
+                fail JobError {message:"gopls v$pin unavailable / check go env GOPROXY"}
+            }
+            let alt = tag[1..tag.len()].clone()
+            if !item.old.is_empty() && !newer_release(alt,item.old.split("-")[0]) {
+                if regular("$dir/${item.old}/gopls",true) { post(job.id,"log","Keeping current gopls"); return "" }
+                if alt != item.old.split("-")[0] { fail JobError {message:"No compatible gopls available"} }
+            }
+            if !confirm(job,"gopls v$pin unavailable. Install $tag from your Go source instead?")? { return "" }
+            let _ = tool(tool_args(job,["/usr/bin/env","GOWORK=off","go","mod","download","$GOPLS_MODULE@$tag"],2)?,dir)?
+            return alt
+        }
+    }
+    pin.clone()
+}
+
+priv fn standalone_pack(job: Job,dir: str,item: Install) needs {std.sys.Fs,std.sys.Process,JobInput} fails {JobError} {
+    let mac = std.os.target() is .MacOs
+    let system = if mac { "darwin" } else { "linux" }
+    let machine = tool(["uname","-m"],dir)?
+    let arch = match machine { "arm64"|"aarch64" => "arm64", "x86_64"|"amd64" => "amd64", _ => "" }
+    let key = "${system}_$arch"
+    let hash = item.pack.sha256.get(key) ?? fail JobError {message:"Unsupported language server platform"}
+    let release = item.release
+    let expert = item.pack.source == "expert"
+    let suffix = if arch == "arm64" { "-aarch64" } else { "" }
+    let ext = if mac { "sit" } else { "tar.gz" }
+    let url = if expert { "https://github.com/expert-lsp/expert/releases/download/v$release/expert_$key" }
+        else { "https://download.jetbrains.com/language-server/kotlin-server/$release/kotlin-server-$release$suffix.$ext" }
+    let _ = tool(tool_args(job,["curl","-q","--fail","--silent","--show-error","--location","--retry","2","--proto","=https","--output","download",url])?,dir)?
+    let digest = tool(["shasum","-a","256","download"],dir)?
+    if digest.split(" ")[0] != hash { fail JobError {message:"Language server checksum mismatch / previous installation kept"} }
+    if expert {
+        let _ = tool(["chmod","755","download"],dir)?
+        std.sys.Fs.rename("$dir/download","$dir/expert") ?? fail JobError {message:"Cannot activate Expert"}
+    } else {
+        let _ = if mac { tool(["/usr/bin/ditto","-x","-k","download","."],dir)? }
+            else { tool(tool_args(job,["tar","-xzf","download"])?,dir)? }
+        std.sys.Fs.remove("$dir/download") ?? fail JobError {message:"Cannot clean download"}
+        std.sys.Fs.rename("$dir/kotlin-server-$release","$dir/kotlin-server") ?? fail JobError {message:"Missing Kotlin server"}
+    }
+}
+
+pub fn stage_pack(job: Job,item: Install,dir: str) needs {std.sys.Process,std.sys.Fs,JobInput} fails {JobError} {
+    let release = item.release
+    let source = item.pack.source
+    let name = item.name
+    if source == "blood" {
+        let file = "$dir/main.blood"
+        let _ = std.sys.Fs.copy_file("${job.root}/extensions/$name.blood",file) ?? fail JobError {message:"Cannot stage $name"}
+        let _ = check_extension(["${job.root}/.blood/bin/blood","run",file],dir,name,"",1,0,90)?
+    } else if source == "gopls" {
+        let _ = tool(tool_args(job,["/usr/bin/env","GOWORK=off","GOBIN=$dir","go","install","$GOPLS_MODULE@v$release"],3)?,dir)?
+        let version = tool(["$dir/gopls","version"],dir)?
+        if version.split("\n")[0] != "$GOPLS_MODULE v$release" { fail JobError {message:"Unexpected gopls version / previous installation kept"} }
+    } else if source == "expert" || source == "kotlin-lsp" {
+        standalone_pack(job,dir,item)?
+    } else if source == "ruby-lsp" {
+        let _ = tool(tool_args(job,["gem","install","ruby-lsp","--version",release.clone(),"--no-document","--install-dir",dir.clone(),"--bindir","$dir/bin"])?,dir)?
+    } else {
+        let node = ""
+        for path in job.path.split(":") {
+            if path.starts_with("/") && regular("$path/node",true) { node = "$path/node"; break }
+        }
+        if node.is_empty() { fail JobError {message:"Install Node.js 22+ and npm first"} }
+        let version = tool([node.clone(),"--version"],dir)?
+        if !version.starts_with("v") || (std.num.parse_u64(version[1..version.len()].clone().split(".")[0]) ?? 0) < 22 {
+            fail JobError {message:"Install Node.js 22+ and npm first"}
+        }
+        let args: Vec<str> = ["npm","install","--prefix",dir.clone(),"--ignore-scripts","--no-audit","--no-fund","--save-exact","$source@$release"]
+        for extra in item.pack.extra { args.push(extra.clone()) }
+        let _ = tool(tool_args(job,args)?,dir)?
+        std.sys.Fs.create_dir_mode("$dir/bin",448) ?? fail JobError {message:"Cannot create bin directory"}
+        std.sys.Fs.symlink(std.sys.Fs.resolve(node) ?? node.clone(),"$dir/bin/node") ?? fail JobError {message:"Cannot link node"}
+    }
+    if !usable_pack(dir,item.pack) { fail JobError {message:"Incomplete installation of $name"} }
+}

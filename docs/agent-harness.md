@@ -22,12 +22,12 @@ The first runnable slice uses a fake provider. The first cloud experiment uses a
 
 | Component | Current behavior | Planned responsibility |
 | --- | --- | --- |
-| Neoblood | [ACP sessions](../adapters/providers.py), [task state](../src/agents/desk.blood), revision-checked proposals | Explain scope, collect decisions, render events and own local edit transactions. Keep normal editing offline. |
+| Neoblood | [ACP sessions](../src/worker/acp.blood), [task state](../src/agents/desk.blood), revision-checked proposals | Explain scope, collect decisions, render events and own local edit transactions. Keep normal editing offline. |
 | Braki | [Delivery graph](../workflows/deliver.braki), local CLI agents, worktrees, joins and budgets | Be the only workflow scheduler. Resolve each step to one executor, persist its identity and enforce workflow policy. |
 | Provider adapter | Provider-specific CLI calls in [Braki's Blood runner](https://github.com/kbrock84/braki/blob/1e734a5d85a26e66a769085e662796e0058a6987/blood/cli/agent.blood) | Translate one step to the provider API or process. Normalize receipts, events, controls, usage and results. |
 | Execution environment | Local checkout or temporary directory | Choose a local workspace, a provider-managed environment, or a user-operated worker in an isolated checkout. Keep model choice independent of execution location. |
 
-Keep [#25's foreground quick runner](https://github.com/kbrock84/neoblood/pull/25) as a fallback. Its TUI approval covers the whole run. The [offline repair demo](../adapters/workflow.py) recognizes a fixed prompt sequence. Background jobs need structured messages. Never generalize that parser to arbitrary workflows or open the foreground runner for a job already submitted in the background.
+Keep [#25's foreground quick runner](https://github.com/kbrock84/neoblood/pull/25) as a fallback. Its TUI approval covers the whole run. The [offline repair demo](../src/worker/viewport_run.blood) recognizes a fixed prompt sequence. Background jobs need structured messages. Never generalize that parser to arbitrary workflows or open the foreground runner for a job already submitted in the background.
 
 Direct chat stays on [ACP](https://agentclientprotocol.com/protocol/v1/overview), with [OpenCode](https://opencode.ai/docs/cli/acp/) first-class. To promote a conversation to work, preview a task brief and explicitly selected context. Create a new Braki run only after consent. An ACP executor for a workflow uses its own session and credentials, separate from the editor conversation.
 

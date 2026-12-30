@@ -17,7 +17,12 @@ PYTHON ?= python3
 deps:
 	$(BLOOD) pkg fetch
 
-build: deps
+.PHONY: editor-tools
+editor-tools:
+	bash tools/blood-bin.sh bgrep
+	bash tools/blood-bin.sh bdiff
+
+build: deps editor-tools
 	$(BLOOD) build --release -o neoblood
 
 with-braki: build
@@ -33,7 +38,7 @@ full-test: full workflow-test agent-test
 	$(PYTHON) tools/quick_runner.py --live
 	$(PYTHON) tools/test_bundled.py
 
-dev: deps
+dev: deps editor-tools
 	$(BLOOD) build --dev -o neoblood
 
 demo: full
@@ -41,13 +46,15 @@ demo: full
 
 install-user: build
 	mkdir -p "$(HOME)/.local/bin"
-	@test "$$(readlink "$(HOME)/.local/bin/neoblood")" = "$(CURDIR)/tools/neoblood" || \
-		$(PYTHON) -c 'import os,sys; os.symlink(*sys.argv[1:])' "$(CURDIR)/tools/neoblood" "$(HOME)/.local/bin/neoblood"
+	@link="$(HOME)/.local/bin/neoblood"; target="$(CURDIR)/tools/neoblood"; \
+	if test "$$(readlink "$$link")" != "$$target"; then \
+		test ! -e "$$link" && test ! -L "$$link" && ln -s "$$target" "$$link"; \
+	fi
 
 demo-clients:
 	bash tools/demo.sh install
 
-demo-languages:
+demo-languages: build
 	bash tools/languages.sh
 	$(PYTHON) tools/test_languages.py
 
@@ -69,22 +76,20 @@ check: test
 	$(BLOOD) lint
 
 smoke: build
-ifeq ($(shell uname -s),Darwin)
-	# Exercise the worker fallback even when the build uses Homebrew Python.
-	/usr/bin/python3 tools/adapter_contract.py
-	/usr/bin/python3 tools/test_library.py
-endif
 	$(PYTHON) tools/adapter_contract.py
 	$(PYTHON) tools/test_permissions.py
 	$(PYTHON) tools/test_chat_controls.py
 	$(PYTHON) tools/builder_contract.py
 	$(PYTHON) tools/files.py
 	$(PYTHON) tools/workspace.py
+	$(PYTHON) tools/test_media.py
 	$(PYTHON) tools/hunt.py
 	$(PYTHON) tools/extensions.py
+	$(PYTHON) tools/native_library.py
+	$(PYTHON) tools/native_lsp.py
+	$(PYTHON) tools/native_update.py
 	$(PYTHON) tools/test_worktrees.py
 	$(PYTHON) tools/test_library.py
-	$(PYTHON) tools/test_update.py
 	$(PYTHON) tools/braki.py
 	$(PYTHON) tools/highlight.py
 	$(PYTHON) tools/finder.py

@@ -1,0 +1,163 @@
+namespace neoblood
+
+// Read GitHub through an argv-only provider. An explicit host and GET are
+// intentional: local dismissals, drafts and tours never touch the remote.
+priv fn github(job:Job,args:Vec<str>) -> std.json.Value needs {std.sys.Host,JobInput} fails {JobError} {
+    let argv=configured_tool(job,"gh",["gh"])?
+    for word in args {argv.push(word.clone())}
+    let env:Vec<str> = ["GH_HOST=github.com","GH_PROMPT_DISABLED=1","GH_PAGER=cat"]
+    for (name,value) in std.sys.Env.vars() {
+        if name!="GH_HOST" && name!="GH_PROMPT_DISABLED" && name!="GH_PAGER" {env.push("$name=$value")}
+    }
+    let raw=tool(argv,".","",90,false,.Some(env),true,false,33554432) catch {
+        JobError {message} => {
+            if message=="Cancelled" || message.starts_with("Not installed") {fail JobError {message}}
+            fail JobError {message:"GitHub read failed / check PR, repository and gh auth status"}
+        }
+    }
+    std.json.decode_value_bytes(raw,64) ?? fail JobError {message:"Invalid GitHub reply"}
+}
+
+priv fn pages(job:Job,path:str) -> Vec<std.json.Value> needs {std.sys.Host,JobInput} fails {JobError} {
+    let result=github(job,["api","--method","GET","--paginate","--slurp","$path?per_page=100"])?
+    if !result.is_array() {fail JobError {message:"Missing GitHub pages"}}
+    let out:Vec<std.json.Value> = []
+    for page in elements(result) {
+        if !page.is_array() {fail JobError {message:"Invalid GitHub page"}}
+        for row in elements(page) {out.push(row.clone())}
+    }
+    out
+}
+
+priv fn valid_repo(repo:str) -> bool {
+    let names=repo.split("/")
+    if names.len()!=2 || names[0].is_empty() || names[0].starts_with(".") || names[1].is_empty() || names[1]=="." || names[1]==".." {return false}
+    for c in repo.chars() {
+        if !((c>='0' && c<='9') || (c>='a' && c<='z') || (c>='A' && c<='Z') || c=='-' || c=='_' || c=='.' || c=='/') {return false}
+    }
+    true
+}
+
+priv fn github_target(query:str) -> (str,str) fails {JobError} {
+    if query=="list" {return ("","")}
+    let syntax="Use :pr NUMBER, OWNER/REPO#NUMBER or a GitHub PR URL"
+    let text=query.clone()
+    if text.starts_with("https://github.com/") {text=text[19..text.len()].clone()}
+    if text.ends_with("/") {text=text[0..text.len()-1].clone()}
+    let parts=std.text.replace(text,"/pull/","#").split("#")
+    if parts.len()>2 {fail JobError {message:syntax}}
+    let repo=if parts.len()==2 {parts[0].clone()} else {""}
+    let number=parts[parts.len()-1]
+    if number.is_empty() || number.len()>12 || number.starts_with("0") || (!repo.is_empty() && !valid_repo(repo)) {fail JobError {message:syntax}}
+    for c in number.chars() {if c<'0' || c>'9' {fail JobError {message:syntax}}}
+    (repo.lower(),number.clone())
+}
+
+priv fn author(row:std.json.Value) -> str {
+    let name=string_field(attr(row,"user"),"login")
+    if name.is_empty() {"deleted user"} else {provider_label(name)}
+}
+
+priv fn github_comment(row:std.json.Value,kind:str) -> ReviewCard fails {JobError} {
+    let id=attr(row,"id").as_u64() ?? fail JobError {message:"Missing GitHub comment ID"}
+    let label=if kind=="review" {string_field(row,"state").lower()} else {kind.clone()}
+    if (attr(row,"in_reply_to_id").as_u64() ?? 0)>0 {label="reply"}
+    let side=if string_field(row,"side")=="LEFT" {"LEFT"} else {"RIGHT"}
+    let line=attr(row,"line").as_u64() ?? 0
+    let outdated=kind=="inline" && line==0 && string_field(row,"subject_type")!="file"
+    let previous=if outdated {string_field(row,"diff_hunk")} else {""}
+    if previous.len()>16000 {
+        let i=previous.len()-16000
+        while i<previous.len() && (previous.byte(i)&192)==128 {i+=1}
+        previous=previous[i..previous.len()].clone()
+    }
+    let when=string_field(row,"submitted_at")
+    if when.is_empty() {when=string_field(row,"created_at")}
+    let c=ReviewCard {kind:"Inbox",key:"$kind-$id",title:"@${author(row)}  /  $label",
+        path:provider_path(string_field(row,"path")),side,line:if line>0 {line} else {attr(row,"original_line").as_u64() ?? 0},
+        detail:when.clone(),outdated,body:string_field(row,"body")}
+    c.key=note_fingerprint(c,when,previous)
+    if !previous.is_empty() {c.body.push("\n\nOriginal hunk\n$previous")}
+    c.body=clean_text(c.body,c.body.len()*4)
+    c.title=provider_label(c.title)
+    c
+}
+
+priv fn github_file(f:std.json.Value) -> ReviewCard fails {JobError} {
+    let path=provider_path(string_field(f,"filename"))
+    if path.is_empty() {fail JobError {message:"Unsupported file name in PR"}}
+    let parts=path.split("/")
+    let patch=std.text.replace(string_field(f,"patch"),"\r\n","\n")
+    if !is_text(patch) {fail JobError {message:"Unsupported control characters in patch"}}
+    ReviewCard {kind:"Map",key:path.clone(),title:parts[parts.len()-1].clone(),path,
+        detail:provider_label(string_field(f,"status")),patch,
+        added:attr(f,"additions").as_u64() ?? 0,removed:attr(f,"deletions").as_u64() ?? 0}
+}
+
+pub fn github_load(job:Job,query:str) -> ReviewSet needs {std.sys.Host,JobInput} fails {JobError} {
+    let (repo,number)=github_target(query)?
+    if repo.is_empty() {
+        repo=string_field(github(job,["repo","view","--json","nameWithOwner"])?,"nameWithOwner")
+        if !valid_repo(repo) {fail JobError {message:"Invalid repository name"}}
+        repo=repo.lower()
+    }
+    let out=ReviewSet {title:repo.clone(),ref:"list",status:"GitHub"}
+    if number.is_empty() {
+        for row in pages(job,"repos/$repo/pulls")? {
+            let n=attr(row,"number").as_u64() ?? fail JobError {message:"Missing PR number"}
+            let body=string_field(row,"body")
+            out.cards.push(.{kind:"Open",key:"$repo#$n",title:provider_label(string_field(row,"title")),
+                detail:"#$n   @${author(row)}",body:if body.is_empty() {"No description"} else {clean_text(body,body.len()*4)}})
+        }
+        return out
+    }
+    let path="repos/$repo/pulls/$number"
+    let start=github(job,["api",path.clone()])?
+    out.title=provider_label(string_field(start,"title"))
+    out.ref="$repo#$number"
+    out.head=string_field(attr(start,"head"),"sha")
+    let files:Vec<ReviewCard> = []
+    for f in pages(job,"$path/files")? {files.push(github_file(f)?)}
+    if files.len()!=(attr(start,"changed_files").as_u64() ?? 3001) || files.len()>3000 {
+        fail JobError {message:"Incomplete file list / GitHub serves at most 3000 files"}
+    }
+    let comments:Vec<ReviewCard> = []
+    for kind in ["discussion","review","inline"] {
+        let endpoint=if kind=="discussion" {"repos/$repo/issues/$number/comments"} else if kind=="review" {"$path/reviews"} else {"$path/comments"}
+        for row in pages(job,endpoint)? {
+            if kind=="review" && string_field(row,"body").is_empty() && string_field(row,"state")=="COMMENTED" {continue}
+            comments.push(github_comment(row,kind)?)
+        }
+    }
+    let finish=github(job,["api",path.clone()])?
+    for side in ["head","base"] {
+        let sha=string_field(attr(start,side),"sha")
+        if sha.is_empty() || sha!=string_field(attr(finish,side),"sha") {fail JobError {message:"PR changed while reading / refresh"}}
+    }
+    comments.sort_by(|a,b| std.text.cmp(a.detail,b.detail))
+    let drafts=pull_notes(job,out.ref,out.head,mut comments)?
+    out.status=change_map(job,mut files,mut out.cards)?
+    for c in mut comments {
+        c.detail=clean_text(c.detail,10)
+        out.cards.push(c.clone())
+    }
+    for d in drafts {out.cards.push(d.clone())}
+    out
+}
+
+test "Review accepts GitHub only and rejects ambiguous repository paths" {
+    for q in ["https://github.com/A/B/pull/42/","a/b#42"] {
+        let (repo,n)=github_target(q) ?? {assert false;return}
+        assert repo=="a/b" && n=="42"
+    }
+    for q in ["https://example.com/a/b/pull/2","a/..#1","a/b#1?x","a/b/c#1","--help","0","a/b#42#1"] {
+        assert (try github_target(q)) is .Err {..}
+    }
+}
+
+test "Review keeps tabs in the source patch for Braki and line review" {
+    let file=std.json.decode_value_bytes("{\"filename\":\"Makefile\",\"patch\":\"@@ -1 +1 @@\\n-\\tmake\\n+    make\"}",8)?
+    let item=github_file(file)?
+    assert item.patch=="@@ -1 +1 @@\n-\tmake\n+    make"
+    assert (try parse_diff("@@ -18446744073709551615 +1 @@\n-a\n+b")) is .Err {..}
+}

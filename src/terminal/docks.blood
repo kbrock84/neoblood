@@ -3,7 +3,7 @@ namespace neoblood
 priv fn draw_files(mut g: terminal.Grid,v: Viewer) {
     let w = g.cols
     let h = g.rows
-    let left = if w < 76 || v.layout == 2 { w } else if v.layout == 1 { w/2 } else { std.num.min(w/3,46u64) }
+    let left = file_divider(v,w)
     fill(mut g,0,0,w,h,BASE)
     fill(mut g,0,0,left,h-2,PANEL)
     let n = v.matches.len()
@@ -25,7 +25,11 @@ priv fn draw_files(mut g: terminal.Grid,v: Viewer) {
     }
     if left < w {
         fill(mut g,left,0,w-left,1,LINE)
-        label(mut g,left+2,0,w-left-3,"PREVIEW   /   ${v.info}",SOFT,LINE)
+        let mode = if previewing(v.media) { "PREVIEW  /  P source" }
+            else if !v.media.format.is_empty() { "SOURCE  /  P preview" } else { "PREVIEW" }
+        label(mut g,left+2,0,w-left-3,"$mode   /   ${v.info}",SOFT,LINE)
+    }
+    if left < w && !previewing(v.media) {
         preview_source(mut g,selected(v),v.preview,v.skip,slots,0,left+7,2,w-left-8)
         for j in 0..slots {
             if j+v.skip >= v.preview.len() { break }
@@ -83,6 +87,7 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,layer: Pictu
     if ws.viewer.open {
         terminal.hide_cursor(mut g)
         draw_files(mut g,ws.viewer)
+        paint_media(mut g,layer,ws.viewer.media,display)
         return
     }
     if chat_zoomed(ws.desk) {
@@ -96,6 +101,21 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,layer: Pictu
     else if divided { draw_windows(mut g,ws,e) } else { paint(mut g,e,pixels) }
     if !ws.tabs.is_empty() && (!e.tutorial || divided) { draw_tabs(mut g,ws,e,divided) }
     if is_terminal(e) { shell_bar(mut g,e) }
+    if ws.picker.mode.is_empty() && layer.media.box.w > 0 && peer_preview(ws,e,w,h) {
+        paint_media(mut g,layer,ws.tabs[ws.win.peer].file.media,display)
+    } else if ws.picker.mode.is_empty() && layer.media.box.w > 0 {
+        terminal.hide_cursor(mut g)
+        paint_media(mut g,layer,e.file.media,display)
+        let kind = if e.file.media.format == "md" { "MARKDOWN" } else { "IMAGE" }
+        fill(mut g,0,h-2,w,1,LINE)
+        label(mut g,0,h-2,12,"  $kind  ",BASE,ROSE)
+        let right = if raster(e.file.media.format) { "Enter  hex   /   read only" } else { "Enter  source   i  edit" }
+        let note = if e.note.is_empty() || e.note == "Ready" || e.note == "Source" { "" } else { "   /   ${e.note}" }
+        label(mut g,14,h-2,w-14,"$right$note",TEXT,LINE)
+        fill(mut g,0,h-1,w,1,BASE)
+        label(mut g,1,h-1,w-2,if kind == "MARKDOWN" { "j/k scroll   ^D/^U page   g/G top/end   :preview toggle   :q quit" }
+            else { "Space fp toggle   :preview   Space e files   :q quit" },SOFT,BASE)
+    }
     draw_desk(mut g,e,ws.desk,pixels)
     if ws.tabs.is_empty() && !ws.tree.label.is_empty() && !e.tutorial && !divided && !ws.desk.show && w >= 58 {
         let size = std.num.min(34u64,w/3)
@@ -129,5 +149,8 @@ pub fn workspace_paint(mut g: terminal.Grid,e: Editor,ws: Workspace,layer: Pictu
     }
     if e.sub.confirming { confirm_bar(mut g,e); return }
     if !e.command.is_empty() { command_line(mut g,e) }
-    if !ws.picker.mode.is_empty() { draw_picker(mut g,ws.picker) }
+    if !ws.picker.mode.is_empty() {
+        draw_picker(mut g,ws.picker)
+        paint_media(mut g,layer,ws.picker.media,display)
+    }
 }

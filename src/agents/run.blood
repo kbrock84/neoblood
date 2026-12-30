@@ -1,7 +1,7 @@
 namespace neoblood
 
 @derive(std.Json)
-struct RunNode { index: u64, stage: u64, name: str, tool: str = "local" }
+pub struct RunNode { index: u64, stage: u64, name: str, tool: str = "local" }
 
 pub struct Branch {
     index: u64

@@ -1,14 +1,14 @@
 diagram[Neoblood   /   Who owns a run?](down dark)
 
-chat = group[ACP    /    in review](column gap 40 red) {
+chat = group[ACP    /    direct chat](column gap 40 red) {
   pane = [Chat dock | Prompt and permission](round red 224x72)
-  acp = [ACP client | Local provider process](round red 224x72)
+  acp = [Blood ACP client | Local provider process](round red 224x72)
   answer = [Session | Direct conversation](round red 224x72)
   {pane} <> {acp} <> {answer}
 }
-run = group[Braki    /    in review](column gap 40 purple) {
+run = group[Braki    /    attached](column gap 40 purple) {
   desk = [Workflow workspace | Timeline and decisions](round purple 224x72)
-  relay = [Attached relay | Braki over standard I/O](round purple 224x72)
+  relay = [Blood relay | Braki over standard I/O](round purple 224x72)
   cancel = [Disconnect | Cancel attached work](round purple 224x72)
   {desk} <> {relay} > {cancel}
 }

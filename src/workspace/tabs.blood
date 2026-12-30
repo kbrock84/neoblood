@@ -224,7 +224,11 @@ priv fn viewer_key(mut ws: Workspace,mut e: Editor,k: u32) needs { std.sys.Fs, L
     } else if k == ESC || k == 'q' {
         ws.viewer.open = false
         ws.viewer.filter.clear()
+    } else if k == 'P' && !ws.viewer.media.format.is_empty() {
+        ws.viewer.media.source = !ws.viewer.media.source
+        return
     } else if k == 'J' || k == 'K' {
+        if previewing(ws.viewer.media) { let _ = scroll_media(mut ws.viewer.media,k,ws.rows); return }
         if k == 'J' && ws.viewer.skip+1 < ws.viewer.preview.len() { ws.viewer.skip += 1 }
         if k == 'K' && ws.viewer.skip > 0 { ws.viewer.skip -= 1 }
         return
@@ -260,9 +264,10 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
         // A hidden game cannot consume turns. Preserve real window controls
         // while a dock or split covers the board, including compact screens.
         let paused = ws.desk.show || ws.split
+        let leader = k == ' ' && (paused || !e.hunt.game.briefing)
         let idle = e.hunt.game.prefix.is_empty() && e.hunt.game.aim == 0 && !e.hunt.game.help && !e.hunt.game.atlas
         if !e.command.is_empty() || ws.win.prefix || (paused && k == 23) ||
-            ((idle || paused) && (k == ':' || k == ' ' || k == 16 || k == 'q')) {
+            ((idle || paused) && (k == ':' || leader || k == 16 || k == 'q')) {
             e.hunt.game.deadline = 0
             reset_aim(mut e.hunt.game)
             e.hunt.game.help = false
@@ -276,7 +281,7 @@ pub fn workspace_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std
         if paused { return true }
         let t = e.hunt.game.state.time
         play(mut e.hunt.game,k)
-        if t != e.hunt.game.state.time { e.hunt.game.started = std.perf.now_ns() }
+        if t != e.hunt.game.state.time && !e.hunt.game.briefing { e.hunt.game.started = std.perf.now_ns() }
         return true
     }
     if !e.insert && e.command.is_empty() && !ws.win.prefix && e.modal.prefix.is_empty() {
@@ -354,6 +359,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
                 e.modal.count == 0 && e.modal.slot == 0 && !mapped(e,k) {
                 return window_command(mut ws,mut e,if k == 'H' { ":bp" } else { ":bn" })
             }
+            if (previewing(e.file.media) || raster(e.file.media.format)) && media_key(mut e,k,window_page(ws,e)) { return true }
             if k == 'K' { return finder(mut ws,e,":hover") }
             if k == 4 || k == 21 || k == 6 || k == 2 {
                 let page = window_page(ws,e)
@@ -365,6 +371,10 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
     }
     let activate = !ws.picker.mode.is_empty()
     if activate {
+        if k == 18 && ws.picker.mode == "FIND FILES" && !ws.picker.media.format.is_empty() {
+            ws.picker.media.source = !ws.picker.media.source
+            return true
+        }
         let returning = ws.picker.from_chat
         let last = ws.picker.request
         let query = ws.picker.query.clone()
@@ -379,7 +389,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             else if project_picker(ws.picker) && query != ws.picker.query { refresh_search(mut ws.desk,mut ws.picker) }
             return true
         }
-        if ws.picker.mode == "LIBRARY" { library_actions(mut ws.picker); return true }
+        if ws.picker.mode == "LIBRARY" { library_enter(mut ws,mut e); return true }
         if ws.picker.mode == "TOOL CALLS" { fold_tool(mut ws); return true }
         if ws.picker.mode == "ATTACH FILE" { attach_path(mut ws,e); return true }
         if ws.picker.mode == "ATTACHMENTS" {
@@ -500,6 +510,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
     }
     if e.command.starts_with(":") && (k == ENTER || activate) {
         let cmd = home_argument(std.mem.take(mut e.command))
+        if cmd == ":preview" { toggle_preview(mut e); return true }
         if cmd == ":clipboard" {
             // Use the modal yank directly so copying never accepts a proposed edit.
             normal(mut e,if e.modal.visual { 'y' } else { 'Y' })

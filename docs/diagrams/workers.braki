@@ -1,0 +1,12 @@
+diagram[Neoblood   /   Native Blood workers](down dark)
+
+editor = terminal[Editor | Buffers, focus and approvals](round red 265x76)
+job = [Blood worker | One job in the active tree](round purple 265x76)
+prefs = file[User tools.json | Read at job start](round purple 226x76)
+files = [Find and grep | bgrep or custom finder](round teal 218x76)
+agents = [Agents and LSP | ACP, cloud and servers](round teal 218x76)
+runs = [Workflow and review | Braki, Git, gh and bdiff](round teal 218x76)
+local = [Local data | History and worktrees](round teal 218x76)
+{editor} <> {job}
+{prefs} > {job}
+{job} > {files}, {agents}, {runs}, {local}

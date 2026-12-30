@@ -1,0 +1,135 @@
+namespace neoblood
+
+pub fn lsp_operation(op: str) -> bool {
+    op == ":lsp" || op == ":hover" || op == ":definition" || op == ":symbols" || op == ":folds"
+}
+
+priv fn enabled(v: std.json.Value) -> bool {
+    !v.is_null() && (v.as_bool() ?? true)
+}
+
+priv fn list_of(v: std.json.Value) -> Vec<std.json.Value> {
+    if v.is_array() { return elements(v) }
+    [v.clone()]
+}
+
+priv fn show_result(id: u64,method: str,result: std.json.Value) needs {std.sys.Stdio} {
+    let items = list_of(result)
+    for i in 0..std.num.min(items.len(),64u64) {
+        let item = items[i]
+        if method == "hover" {
+            let parts: Vec<str> = []
+            for part in list_of(attr(item,"contents")) {
+                parts.push(part.as_str() ?? string_field(part,"value"))
+            }
+            let text = std.text.join(parts,"\n").trim()
+            post(id,"hover",if text.is_empty() { "No documentation here" } else { text.clone() })
+        } else if item.is_null() { post(id,"log","No result") }
+        else if attr(item,"startLine").as_u64() is .Some(start) {
+            let end = attr(item,"endLine").as_u64() ?? start
+            post(id,"log","L${start+1} .. ${end+1}")
+        } else {
+            let loc = item.get("location") ?? item.clone()
+            let span = loc.get("range") ?? attr(loc,"targetRange")
+            let line = attr(attr(span,"start"),"line").as_u64() ?? continue
+            let name = attr(item,"name").as_str() ?? attr(loc,"uri").as_str() ?? string_field(loc,"targetUri")
+            post(id,"log","L${line+1}   $name")
+        }
+    }
+}
+
+priv fn lsp_snapshot(mut s: LanguageSession,mut proc: std.sys.IoChild,mut ts: Option<std.sys.IoChild>,req: Request,root: str)
+    needs {std.sys.Host,JobInput} fails {JobError} {
+    let config = if s.lang == "shellscript" { "false" } else { "true" }
+    let workspace = "{\"configuration\":$config,\"workspaceFolders\":true,\"diagnostics\":{}}"
+    let document = "{\"diagnostic\":{},\"publishDiagnostics\":{},\"hover\":{},\"definition\":{},\"documentSymbol\":{},\"foldingRange\":{}}"
+    let client = "{\"general\":{\"positionEncodings\":[\"utf-16\"]},\"workspace\":$workspace,\"textDocument\":$document}"
+    let init = "{\"processId\":null,\"rootUri\":$root,\"workspaceFolders\":${s.folders},\"capabilities\":$client}"
+    send_lsp(mut proc,"\"id\":1,\"method\":\"initialize\",\"params\":$init")?
+    let hello = lsp_response(mut s,mut proc,mut ts,1) catch {
+        JobError {message} => {
+            if s.lang == "braki" && message == "Peer disconnected" { fail JobError {message:"Check that your Braki build supports 'braki lsp'"} }
+            fail JobError {message}
+        }
+    }
+    let caps = attr(hello,"capabilities")
+    if (attr(caps,"positionEncoding").as_str() ?? "utf-16") != "utf-16" { fail JobError {message:"Server did not negotiate UTF-16"} }
+    post(s.id,"log","+ ${s.lang}   /   UTF-16   /   rev ${req.rev}")
+    send_lsp(mut proc,"\"method\":\"initialized\",\"params\":{}")?
+    let uri = json_str(s.uri)
+    let open = "{\"uri\":$uri,\"version\":1,\"languageId\":${json_str(s.lang)},\"text\":${json_str(req.source)}}"
+    send_lsp(mut proc,"\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":$open}")?
+    if s.check && !enabled(attr(caps,"diagnosticProvider")) {
+        s.until = std.perf.now_ns()+5000000000
+        let _ = lsp_response(mut s,mut proc,mut ts,0) catch {
+            JobError {message} => {
+                if message != "Timed out" { fail JobError {message} }
+                post(s.id,"log","No diagnostic publication within 5s")
+                return
+            }
+        }
+        return
+    }
+    let name = match req.op {
+        ":lsp" => "diagnostic"
+        ":hover" => "hover"
+        ":definition" => "definition"
+        ":symbols" => "documentSymbol"
+        _ => "foldingRange"
+    }
+    if !enabled(attr(caps,"${name}Provider")) { fail JobError {message:"$name unsupported by this server"} }
+    let pos = if name == "hover" || name == "definition" { ",\"position\":${lsp_position(req.source,req.at)?}" } else { "" }
+    send_lsp(mut proc,"\"id\":2,\"method\":\"textDocument/$name\",\"params\":{\"textDocument\":{\"uri\":$uri}$pos}")?
+    let result = lsp_response(mut s,mut proc,mut ts,2)?
+    if s.check { diagnostics(s.id,attr(result,"items"),true) }
+    else { show_result(s.id,name,result) }
+}
+
+priv fn stop_server(mut s: LanguageSession,mut proc: std.sys.IoChild,mut ts: Option<std.sys.IoChild>)
+    needs {std.sys.Host,JobInput} fails {JobError} {
+    s.until = std.perf.now_ns()+2000000000
+    send_lsp(mut proc,"\"id\":3,\"method\":\"shutdown\",\"params\":null")?
+    let _ = lsp_response(mut s,mut proc,mut ts,3)?
+    send_lsp(mut proc,"\"method\":\"exit\",\"params\":null")?
+    proc.close_stdin()
+    let now = std.perf.now_ns()
+    if now >= s.until || (proc.wait_within(s.until-now) ?? .None).is_none() { fail JobError {message:"Timed out"} }
+}
+
+pub fn run_lsp(job: Job,req: Request) needs {std.sys.Host,JobInput} fails {JobError} {
+    let cwd = std.sys.Fs.resolve(".") ?? fail JobError {message:"Missing workspace directory"}
+    let file = if req.path.is_empty() { "untitled.blood" } else { req.path.clone() }
+    let full = if file.starts_with("/") { file.clone() } else { "$cwd/$file" }
+    let path = std.sys.Fs.resolve(full) ?? std.path.normalize(full)
+    let lang = language_id(path)
+    let plan = server_plan(job,lang,path)?
+    let root = if cwd == "/" || path.starts_with("$cwd/") { cwd.clone() } else { std.path.parent(path) ?? cwd.clone() }
+    let parts = root.split("/")
+    let uri = json_str(resource_uri(root,"file://"))
+    let folders = "[{\"uri\":$uri,\"name\":${json_str(parts[parts.len()-1])}}]"
+    let s = LanguageSession {id:job.id,lang:lang.clone(),uri:resource_uri(path,"file://"),folders,check:req.op == ":lsp",until:std.perf.now_ns()+120000000000}
+    // Older Braki builds treat "lsp" as an input file and write lsp.svg.
+    let isolate = lang == "braki" && plan.args.len() == 2 && plan.args[1] == "lsp"
+    let dir = if isolate { private_dir(std.sys.temp_dir(),"nb-braki")? } else { cwd.clone() }
+    defer { if isolate { std.sys.Fs.remove_tree(dir) ?? () } }
+    if isolate && plan.args[0].contains("/") && !plan.args[0].starts_with("/") { plan.args[0] = "$cwd/${plan.args[0]}" }
+    let ts: Option<std.sys.IoChild> = if plan.vue.is_empty() { .None } else {
+        let args: Vec<str> = [plan.args[0].clone(),"${plan.vue}/node_modules/typescript/lib/tsserver.js","--disableAutomaticTypingAcquisition",
+            "--globalPlugins","@vue/typescript-plugin","--pluginProbeLocations",plan.vue.clone()]
+        .Some(spawn_server(args,cwd)?)
+    }
+    defer { if move ts is .Some(child) { std.sys.IoChild.abort(move child) } }
+    if !plan.vue.is_empty() {
+        let _ = ts_command(mut s,mut ts,"configure","{\"extraFileExtensions\":[{\"extension\":\".vue\",\"isMixedContent\":true,\"scriptKind\":7}]}")?
+        let _ = ts_command(mut s,mut ts,"open","{\"file\":${json_str(path)},\"fileContent\":${json_str(req.source)},\"scriptKindName\":\"Deferred\"}")?
+    }
+    let proc = spawn_server(plan.args,dir)?
+    defer { std.sys.IoChild.abort(move proc) }
+    lsp_snapshot(mut s,mut proc,mut ts,req,uri)?
+    stop_server(mut s,mut proc,mut ts) catch {
+        JobError {message} => {
+            if message == "Cancelled" { fail JobError {message} }
+            post(job.id,"log","Language server ended without a clean shutdown")
+        }
+    }
+}

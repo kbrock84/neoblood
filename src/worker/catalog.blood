@@ -1,0 +1,119 @@
+namespace neoblood
+
+@derive(std.Json)
+pub struct Pack {
+    title: str
+    version: str
+    source: str
+    aliases: Vec<str> = []
+    extra: Vec<str> = []
+    languages: Vec<str> = []
+    sha256: Map<str,str> = Map.new<str,str>()
+}
+
+pub struct Install {
+    name: str
+    pack: Pack
+    dir: str
+    old: str
+    release: str
+    action: str
+}
+
+pub fn release_number(s: str) -> bool {
+    let parts = s.split(".")
+    if parts.len() != 3 { return false }
+    for part in parts {
+        if part.is_empty() || part.len() > 9 { return false }
+        for c in part.chars() { if c < '0' || c > '9' { return false } }
+    }
+    true
+}
+
+pub fn newer_release(a: str,b: str) -> bool {
+    let left = a.split(".")
+    let right = b.split(".")
+    for i in 0..3 {
+        let x = std.num.parse_u64(left[i]) ?? 0
+        let y = std.num.parse_u64(right[i]) ?? 0
+        if x != y { return x > y }
+    }
+    false
+}
+
+pub fn installed(dir: str) -> str needs {std.sys.Fs} fails {JobError} {
+    let path = "$dir/current"
+    let _ = std.sys.Fs.lstat(path) ?? return ""
+    let target = std.sys.Fs.read_link(path) ?? fail JobError {message:"Unexpected installation link"}
+    let parts = target.split("-")
+    if parts.len() != 2 || !release_number(parts[0]) || parts[1].is_empty() {
+        fail JobError {message:"Unexpected installation link"}
+    }
+    for c in parts[1].chars() {
+        if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_') { fail JobError {message:"Unexpected installation link"} }
+    }
+    let info = std.sys.Fs.lstat("$dir/$target") ?? return target
+    if info.kind == .Symlink { fail JobError {message:"Unexpected package directory"} }
+    target
+}
+
+pub fn regular(path: str,executable: bool = false) -> bool needs {std.sys.Fs} {
+    let info = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path)) ?? return false
+    info.kind == .File && (!executable || info.mode & 73 != 0)
+}
+
+pub fn node_server(lang: str) -> str {
+    match lang {
+        "typescript"|"typescriptreact"|"javascript"|"javascriptreact" => "typescript-language-server"
+        "python" => "pyright-langserver"
+        "shellscript" => "bash-language-server"
+        "css"|"less"|"scss" => "vscode-css-language-server"
+        "json"|"jsonc" => "vscode-json-language-server"
+        "html" => "vscode-html-language-server"
+        "yaml" => "yaml-language-server"
+        "vue" => "vue-language-server"
+        "svelte" => "svelteserver"
+        _ => ""
+    }
+}
+
+pub fn usable_pack(path: str,item: Pack) -> bool needs {std.sys.Fs} {
+    if item.source == "blood" { return regular("$path/main.blood") }
+    if item.source == "gopls" || item.source == "expert" { return regular("$path/${item.source}",true) }
+    if item.source == "ruby-lsp" { return regular("$path/bin/ruby-lsp",true) }
+    if item.source == "kotlin-lsp" {
+        let root = "$path/kotlin-server"
+        return regular("$root/bin/intellij-server",true) && (regular("$root/jbr/bin/java",true) || regular("$root/jbr/Contents/Home/bin/java",true))
+    }
+    let modules = "$path/node_modules"
+    if item.source == "@vue/language-server" && (!regular("$modules/typescript/lib/tsserver.js") ||
+        !regular("$modules/@vue/typescript-plugin/package.json")) { return false }
+    for lang in item.languages {
+        if !regular("$modules/.bin/${node_server(lang)}") { return false }
+    }
+    !item.languages.is_empty() && regular("$path/bin/node",true)
+}
+
+pub fn plan_pack(job: Job,name: str,item: Pack) -> Install needs {std.sys.Fs} fails {JobError} {
+    if !package_name(name) || !release_number(item.version) { fail JobError {message:"Invalid catalog entry"} }
+    let dir = "${job.data}/extensions/$name"
+    let old = installed(dir)?
+    let release = item.version.clone()
+    let action = "Install"
+    if !old.is_empty() {
+        let version = old.split("-")[0].clone()
+        if item.source == "gopls" && newer_release(version,release) { release = version.clone() }
+        action = if newer_release(release,version) { "Update" }
+            else if !usable_pack("$dir/$old",item) { "Repair" } else { "Installed" }
+    }
+    Install {name:name.clone(),pack:item.clone(),dir,old,release,action}
+}
+
+pub fn show_pack(job: Job,i: Install) needs {std.sys.Stdio} {
+    let old = i.old.split("-")[0].clone()
+    let blood = i.pack.source == "blood"
+    let bits = (if old.is_empty() { 0u64 } else { 1u64 }) + (if blood { 2u64 } else { 0u64 })
+    let kind = if blood { "Blood command" } else { "Language server" }
+    let version = if old.is_empty() { i.release.clone() } else if i.action == "Update" { "$old > ${i.release}" } else { old }
+    post(job.id,"package",i.pack.title,bits,i.name,"${i.action} $version\n${i.name}  /  $kind  /  ${i.pack.source}")
+}

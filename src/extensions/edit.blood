@@ -39,6 +39,10 @@ priv fn toggle_comment(s: str, token: str, remove: bool) -> str {
 
 // A command produces one revision-checked replacement and one undo group.
 pub fn edit_extension(mut e: Editor,cmd: str) -> bool {
+    if raster(e.file.media.format) && (cmd == ":trim" || cmd == ":comment" || cmd.contains("surround")) {
+        e.note = "Read-only image"
+        return true
+    }
     if cmd == ":surround" || cmd == ":change-surround" || cmd == ":delete-surround" {
         let seq = if cmd == ":surround" { if e.modal.visual { "S" } else { "ysiw" } }
             else if cmd == ":change-surround" { "cs" } else { "ds" }

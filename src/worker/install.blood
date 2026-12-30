@@ -1,0 +1,158 @@
+namespace neoblood
+
+priv fn describe_pack(item: Install) -> str {
+    let origin = match item.pack.source {
+        "blood" => "bundled Blood"
+        "gopls" => "Go modules"
+        "ruby-lsp" => "RubyGems"
+        "expert" => "Expert on GitHub"
+        "kotlin-lsp" => "JetBrains"
+        _ => "npm"
+    }
+    if !item.pack.aliases.is_empty() { origin = "$origin / ${std.text.join(item.pack.title.split(" · "),", ")}" }
+    "${item.action} ${item.name} ${item.release} ($origin)"
+}
+
+priv fn activate_pack(job: Job,item: Install) needs {std.sys.Fs,std.sys.Process,JobInput} fails {JobError} {
+    let dir = item.dir
+    let stage = private_dir(dir,item.release)?
+    let active = false
+    defer { if !active { std.sys.Fs.remove_tree(stage) ?? () } }
+    stage_pack(job,item,stage)?
+    if JobInput.ready(0) != 0 { fail JobError {message:"Cancelled"} }
+    let target = stage[dir.len()+1..stage.len()].clone()
+    let tmp = private_dir(dir,"link")?
+    defer { std.sys.Fs.remove_tree(tmp) ?? () }
+    std.sys.Fs.symlink(target,"$tmp/new") ?? fail JobError {message:"Cannot stage package link"}
+    if installed(dir)? != item.old { fail JobError {message:"Installation changed / reopen :library"} }
+    std.sys.Fs.rename("$tmp/new","$dir/current") ?? fail JobError {message:"Cannot activate package"}
+    active = true
+}
+
+priv fn install_one(job: Job,item: Install) -> str needs {std.sys.Process,std.sys.Fs,std.sys.Stdio,JobInput} {
+    let name = item.name
+    let release = item.release
+    post(job.id,"log","Installing $name $release")
+    activate_pack(job,item) catch {
+        JobError {message} => {
+            post(job.id,"log","! $name / $message")
+            return message
+        }
+    }
+    post(job.id,"library_changed","")
+    let hint = if item.pack.source == "blood" { ":extension $name" } else { ":symbols or :lsp" }
+    post(job.id,"log","Installed $name $release / $hint")
+    ""
+}
+
+priv fn install_all(job: Job,plan: Vec<Install>) needs {std.sys.Host,std.tasks.Tasks,JobInput} fails {JobError} {
+    let failed: Vec<str> = []
+    let queue: Vec<Install> = []
+    // Resolve the only possible follow-up prompt before launching other tools.
+    for item in plan {
+        let pack = item.clone()
+        std.sys.Fs.make_dir_all(item.dir) ?? fail JobError {message:"Cannot create ${item.dir}"}
+        if item.pack.source == "gopls" {
+            pack.release = resolve_go(job,item) catch {
+                JobError {message} => {
+                    if message == "Cancelled" || plan.len() == 1 { fail JobError {message} }
+                    post(job.id,"log","! go / $message")
+                    failed.push("go")
+                    continue
+                }
+            }
+            if pack.release.is_empty() { post(job.id,"log","Skipped go"); continue }
+        }
+        queue.push(move pack)
+    }
+    let next = 0u64
+    let count = 0u64
+    while next < queue.len() {
+        let group: Vec<Install> = []
+        while next < queue.len() && group.len() < 3 {
+            group.push(queue[next].clone())
+            next += 1
+        }
+        let results = std.tasks.par_map<Install,str>(group,|item| { install_one(job,item) })
+        for i in 0..results.len() {
+            if results[i].is_empty() { count += 1; continue }
+            if results[i] == "Cancelled" || plan.len() == 1 { fail JobError {message:results[i].clone()} }
+            failed.push(group[i].name.clone())
+        }
+    }
+    let summary = "Installed $count/${plan.len()}"
+    if !failed.is_empty() { fail JobError {message:"$summary / failed ${std.text.join(failed,", ")}"} }
+    if plan.len() > 1 { post(job.id,"log",summary) }
+}
+
+pub fn update_lock(job: Job) -> std.os.Fd from {} needs {std.sys.Fs} fails {JobError} {
+    std.sys.Fs.make_dir_all(job.data) ?? fail JobError {message:"Cannot create updates folder"}
+    let lock = std.sys.Fs.open("${job.data}/updates.lock",.ReadWriteCreateNoFollow) ?? fail JobError {message:"Cannot open updates.lock"}
+    std.sys.Fs.lock(lock,.ExclusiveNonBlocking) ?? {
+        std.sys.Fs.close(move lock) ?? ()
+        fail JobError {message:"Another installation is running"}
+    }
+    move lock
+}
+
+pub fn run_library(job: Job,req: Request,with_editor: bool = false) needs {std.sys.Host,std.tasks.Tasks,JobInput} fails {JobError} {
+    let file = "${job.root}/extensions/catalog.json"
+    let raw = std.sys.Fs.read_text(file) ?? fail JobError {message:"Cannot read extension catalog"}
+    let catalog = std.json.decode<Map<str,Pack>>(raw) ?? fail JobError {message:"Invalid extension catalog"}
+    let keys = catalog.keys()
+    let all = req.op == ":update" && req.arg == "extensions"
+    let browse = req.op == ":library"
+    let remove = req.op == ":uninstall"
+    if !(all || browse || remove || req.op == ":install" || req.op == ":update") { fail JobError {message:"Unknown worker operation"} }
+    let names: Vec<str> = []
+    if all || browse { names = keys.clone() }
+    else {
+        for part in req.arg.split(" ") {
+            if part.is_empty() { continue }
+            let name = part.clone()
+            for key in keys {
+                let entry = catalog.get(key) ?? continue
+                if entry.aliases.contains(part) { name = key.clone(); break }
+            }
+            if !names.contains(name) { names.push(move name) }
+        }
+        if names.is_empty() || (req.op != ":install" && names.len() != 1) { fail JobError {message:"Choose a package with :library"} }
+    }
+    let plan: Vec<Install> = []
+    let lines: Vec<str> = []
+    for name in names {
+        let pack = catalog.get(name) ?? fail JobError {message:"Choose a package with :library"}
+        let item = plan_pack(job,name,pack)?
+        if browse { show_pack(job,item); continue }
+        if item.old.is_empty() && req.op != ":install" {
+            if all { continue }
+            fail JobError {message:"Use :install $name first"}
+        }
+        if remove {
+            item.action = "Remove"
+            item.release = item.old.split("-")[0].clone()
+        } else if item.action == "Installed" {
+            if !all { post(job.id,"log","$name ${item.release} already installed") }
+            continue
+        }
+        lines.push(describe_pack(item))
+        plan.push(move item)
+    }
+    if plan.is_empty() {
+        if all { post(job.id,"log","Managed extensions up to date") }
+        return
+    }
+    // :update all already holds the update lock and approved the full scope.
+    if all && with_editor { install_all(job,plan)?; return }
+    if !confirm(job,"${std.text.join(lines," | ")}?")? { post(job.id,"log","No changes"); return }
+    let lock = update_lock(job)?
+    defer { std.sys.Fs.close(move lock) ?? () }
+    for item in plan {
+        if installed(item.dir)? != item.old { fail JobError {message:"Installation changed / reopen :library"} }
+    }
+    if remove {
+        std.sys.Fs.remove("${plan[0].dir}/current") ?? fail JobError {message:"Cannot remove package"}
+        post(job.id,"library_changed","")
+        post(job.id,"log","Removed ${plan[0].name} / files cached")
+    } else { install_all(job,plan)? }
+}

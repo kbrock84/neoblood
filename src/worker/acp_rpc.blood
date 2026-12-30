@@ -1,0 +1,136 @@
+namespace neoblood
+
+priv fn refresh_options(mut c: Acp,update: std.json.Value) needs {std.sys.Stdio} {
+    if string_field(update,"sessionUpdate") == "config_option_update" {
+        agent_options(mut c.settings,attr(update,"configOptions"))
+    } else { agent_skills(mut c.settings,attr(update,"availableCommands")) }
+    if c.chat { publish_choices(c.id,c.settings) }
+}
+
+pub fn acp_notice(mut c: Acp,msg: std.json.Value,prompting: bool) needs {std.sys.Stdio} fails {JobError} {
+    if string_field(msg,"method") != "session/update" { return }
+    let params = attr(msg,"params")
+    let update = attr(params,"update")
+    let kind = string_field(update,"sessionUpdate")
+    let options = kind == "available_commands_update" || kind == "config_option_update"
+    if c.sid.is_empty() {
+        if options && c.early.len() < 16 { c.early.push(msg.clone()) }
+        return
+    }
+    if string_field(params,"sessionId") != c.sid { return }
+    if options { refresh_options(mut c,update); return }
+    if c.designing {
+        let content = attr(update,"content")
+        if prompting && kind == "agent_message_chunk" && string_field(content,"type") == "text" {
+            design_feed(mut c.draft,c.id,string_field(content,"text"))?
+        }
+        return
+    }
+    if kind == "agent_message_chunk" {
+        let part = attr(update,"content")
+        if string_field(part,"type") != "text" { return }
+        let text = string_field(part,"text")
+        c.received += text.len()
+        if c.received > 524288 { fail JobError {message:"Task output limit"} }
+        if c.inspecting { c.streaming.push(text); return }
+        c.streaming.push(clean_text(text,text.len()*4))
+        acp_flush(mut c,false)?
+    } else if kind == "tool_call" || kind == "tool_call_update" {
+        acp_flush(mut c,true)?
+        if prompting {
+            let call = merge_call(mut c.calls,update,c.turn)
+            tool_card(c.id,call,update)
+        }
+    }
+}
+
+pub fn stage_snapshot(dir: str,text: str) needs {std.sys.Fs} fails {JobError} {
+    if text.len() > 65536 { fail JobError {message:"Staged file exceeds 64 KiB"} }
+    let tmp = private_dir(dir,"stage")?
+    defer { std.sys.Fs.remove_tree(tmp) ?? () }
+    let bytes = std.bytes.Bytes.new()
+    bytes.push_str(text)
+    std.sys.Fs.write("$tmp/value",std.bytes.Bytes.into_vec(move bytes)) ?? fail JobError {message:"Cannot stage snapshot"}
+    std.sys.Fs.rename("$tmp/value","$dir/buffer.txt") ?? fail JobError {message:"Cannot stage snapshot"}
+}
+
+pub fn read_snapshot(dir: str) -> str needs {std.sys.Fs} fails {JobError} {
+    let fd = std.sys.Fs.open("$dir/buffer.txt",.ReadNonBlockNoFollow) ?? fail JobError {message:"Invalid staged file"}
+    defer { std.sys.Fs.close(move fd) ?? () }
+    let info = std.sys.Fs.stat_fd(fd) ?? fail JobError {message:"Invalid staged file"}
+    if info.kind != .File || info.len > 65536 || info.nlink != 1 { fail JobError {message:"Invalid staged file"} }
+    let bytes = std.bytes.Bytes.new()
+    let _ = std.sys.Fs.read_at(fd,0,65537,mut bytes) ?? fail JobError {message:"Cannot read staged file"}
+    if bytes.len() > 65536 { fail JobError {message:"Staged file exceeds 64 KiB"} }
+    bytes.to_str() ?? fail JobError {message:"Invalid staged file"}
+}
+
+priv fn reverse_call(mut c: Acp,mut proc: std.sys.IoChild,msg: std.json.Value,prompting: bool)
+    needs {std.sys.Host,JobInput} fails {JobError} {
+    let id = std.json.encode(attr(msg,"id"))
+    let p = attr(msg,"params")
+    let method = string_field(msg,"method")
+    let valid = !c.sid.is_empty() && string_field(p,"sessionId") == c.sid
+    let path = string_field(p,"path")
+    if valid && method == "session/request_permission" {
+        acp_flush(mut c,true)?
+        answer_tool(mut c,mut proc,id,p,prompting && !c.designing)?
+    } else if valid && c.context && path == "${c.dir}/buffer.txt" && method == "fs/write_text_file" {
+        stage_snapshot(c.dir,attr(p,"content").as_str() ?? fail JobError {message:"Missing snapshot"})?
+        acp_write(mut proc,"\"id\":$id,\"result\":{}")?
+    } else if valid && c.context && path == "${c.dir}/buffer.txt" && method == "fs/read_text_file" {
+        let text = read_snapshot(c.dir)?
+        acp_write(mut proc,"\"id\":$id,\"result\":{\"content\":${json_str(text)}}")?
+    } else if valid && c.chat && method == "_neoblood/worktree" {
+        let accepted = known_worktree(path)
+        if accepted { post(c.id,"tree_request","Worktree request / $path / Space a w",0,path) }
+        acp_write(mut proc,"\"id\":$id,\"result\":{\"requested\":$accepted}")?
+    } else { acp_write(mut proc,"\"id\":$id,\"error\":{\"code\":-32601,\"message\":\"Not granted\"}")? }
+}
+
+pub fn acp_rpc(mut c: Acp,mut proc: std.sys.IoChild,method: str,params: str)
+    -> std.json.Value needs {std.sys.Host,JobInput} fails {JobError} {
+    c.seq += 1
+    let prompting = method == "session/prompt"
+    let idle = method.is_empty()
+    if !idle { acp_write(mut proc,"\"method\":${json_str(method)},\"id\":${c.seq},\"params\":$params")? }
+    let deadline = std.perf.now_ns()+60000000000
+    loop {
+        if !idle && !prompting && std.perf.now_ns() > deadline { fail JobError {message:"Timed out"} }
+        if next_control(mut c,0)? is .Some(control) {
+            if control.op == ":cancel" {
+                if prompting { acp_write(mut proc,"\"method\":\"session/cancel\",\"params\":{\"sessionId\":${json_str(c.sid)}}") ?? () }
+                fail JobError {message:"Cancelled"}
+            }
+            if idle && (control.op == ":say" || control.op == ":effort" || control.op == ":model") {
+                c.follow = .Some(control)
+                return .Null
+            }
+        }
+        let msg = next_message(mut c,mut proc)?
+        if msg.is_null() { continue }
+        let id = attr(msg,"id")
+        if attr(msg,"method").is_str() {
+            if id.is_null() { acp_notice(mut c,msg,prompting)? }
+            else { reverse_call(mut c,mut proc,msg,prompting)? }
+            continue
+        }
+        if idle || (id.as_u64() ?? 0) != c.seq { continue }
+        let error = attr(msg,"error")
+        if !error.is_null() {
+            let code = std.json.encode(attr(error,"code"))
+            if code == "-32000" {
+                if c.name == "cursor" { fail JobError {message:"Run cursor-agent login in a terminal, then reconnect"} }
+                fail JobError {message:"Authenticate in the provider CLI, then reconnect"}
+            }
+            if code == "-32600" && c.name == "cursor" && (method == "session/new" || method == "session/load") &&
+                std.text.lower(std.json.encode(error)).contains("workspace trust required") {
+                if c.project { fail JobError {message:"Cursor workspace trust required / open Cursor CLI in this checkout to review"} }
+                fail JobError {message:"Cursor workspace trust required / check agents.cursor in tools.json"}
+            }
+            let number = if code.len() <= 16 && attr(error,"code") is .Number {..} { code } else { "error" }
+            fail JobError {message:"$method failed / RPC $number"}
+        }
+        return attr(msg,"result")
+    }
+}

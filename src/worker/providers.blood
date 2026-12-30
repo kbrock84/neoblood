@@ -1,0 +1,100 @@
+namespace neoblood
+
+pub fn attr(v: std.json.Value,key: str) -> std.json.Value { v.get(key) ?? .Null }
+pub fn string_field(v: std.json.Value,key: str) -> str { attr(v,key).as_str() ?? "" }
+pub fn json_str(value: str) -> str { std.json.encode(value) }
+
+pub fn clean_text(text: str,limit: u64) -> str {
+    let bytes = std.bytes.Bytes.new()
+    for c in text.chars() {
+        if bytes.len() >= limit { break }
+        if c == '\t' { bytes.push_str("    ") }
+        else if c == '\n' || (c >= 32 && c < 127) { bytes.push_byte(c.to_u8()) }
+        else if c >= 160 { bytes.push_str(std.text.from_scalar(c)) }
+    }
+    bytes.to_str() ?? ""
+}
+
+pub fn provider_label(value: str) -> str {
+    std.text.replace(clean_text(value,144),"\n"," ").trim().clone()
+}
+
+pub fn valid_key(value: str) -> bool {
+    !value.is_empty() && value.len() <= 256 && is_text(value) && !value.contains("\n") && !value.contains("\t")
+}
+
+pub struct Provider {
+    name: str
+    args: Vec<str>
+    probe: bool
+    preset: bool
+}
+
+pub fn client_path(job: Job) -> str {
+    let base = "${job.home}/.local/share/neoblood/clients-v1"
+    let platform = if std.os.target() is .MacOs { "darwin-arm64" } else { "linux-x64" }
+    "${job.path}:$base/bin:$base/node_modules/@opencode/cli-$platform/bin:$base/node_modules/.bin"
+}
+
+pub fn find_client(path: str,name: str) -> str needs {std.sys.Fs} {
+    if name.contains("/") { return if name.starts_with("/") && regular(name,true) { name.clone() } else { "" } }
+    for dir in path.split(":") {
+        if dir.starts_with("/") && regular("$dir/$name",true) { return "$dir/$name" }
+    }
+    ""
+}
+
+priv fn grok_alias(file: str,path: str) -> bool needs {std.sys.Fs} {
+    let grok = find_client(path,"grok")
+    if grok.is_empty() { return false }
+    let a = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(file)) ?? return false
+    let b = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(grok)) ?? return false
+    a.dev == b.dev && a.inode == b.inode
+}
+
+pub fn clients(job: Job) -> Vec<Provider> needs {std.sys.Fs} fails {JobError} {
+    let path = client_path(job)
+    let config = "${job.home}/.config/neoblood/tools.json"
+    let agents: std.json.Value = .Null
+    if std.sys.Fs.exists(config) ?? false {
+        let raw = std.sys.Fs.read_text(config) ?? fail JobError {message:"Cannot open tools.json"}
+        let root = std.json.decode_value_bytes(raw,64) ?? fail JobError {message:"Invalid tools.json"}
+        agents = attr(root,"agents")
+    }
+    let names: Vec<str> = ["opencode","codex","claude","cursor","grok"]
+    if agents is .Object {keys,..} {
+        for i in 0..keys.len() { let name = keys[i]; if !names.contains(name) { names.push(name.clone()) } }
+    }
+    let results: Vec<Provider> = []
+    for name in names {
+        if !valid_key(name) || name.len() > 96 || name.contains("@") || name.contains(" ") { continue }
+        let args: Vec<str> = []
+        let preset = true
+        if (try agents.get(name)) is .Ok(value) {
+            preset = false
+            if !value.is_array() { continue }
+            for i in 0..value.len() {
+                let part = (value.at(i) ?? .Null).as_str() ?? ""
+                if part.is_empty() || part.contains("\x00") { args.clear(); break }
+                args.push(move part)
+            }
+        } else {
+            args = match name {
+                "opencode" => ["opencode","acp"]
+                "codex" => ["codex-acp"]
+                "claude" => ["claude-agent-acp"]
+                "cursor" => ["cursor-agent","acp"]
+                "grok" => ["grok","agent","stdio"]
+                _ => []
+            }
+        }
+        if args.is_empty() { continue }
+        let exe = find_client(path,args[0])
+        if exe.is_empty() { continue }
+        let probe = name == "cursor" && args.len() == 2 && args[0] == "cursor-agent" && args[1] == "acp"
+        if probe && grok_alias(exe,path) { continue }
+        args[0] = exe
+        results.push(.{name:name.clone(),args,probe,preset})
+    }
+    results
+}

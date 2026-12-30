@@ -1,0 +1,135 @@
+namespace neoblood
+
+pub struct MediaFrame {
+    box: Placement = Placement {}
+    generation: u64 = 0
+    revision: u64 = 0
+    rows: Vec<ChatLine> = []
+    error: str = ""
+}
+
+pub fn previewing(m: Media) -> bool { !m.source && !m.format.is_empty() }
+
+pub fn file_divider(v: Viewer,w: u64) -> u64 {
+    if w < 76 || v.layout == 2 { w } else if v.layout == 1 { w/2 } else { std.num.min(w/3,46u64) }
+}
+
+pub fn file_picker_area(w: u64,h: u64) -> Placement {
+    let width = std.num.min(134u64,w-w/6)
+    let rows = std.num.min(16u64,h-h/3-5)
+    .{x:(w-width)/2+width/2,y:(h-rows-5)/2+2,w:width-width/2,h:rows}
+}
+
+// A preview takes exactly the visible document rectangle. Menus always
+// displace terminal images before a new selection is drawn.
+pub fn media_box(ws: Workspace,e: Editor,w: u64,h: u64,peer: bool) -> Placement {
+    if w < 36 || h < 10 || ws.desk.full || ws.desk.pull.open || e.review.detail || ws.desk.diff.open { return .{} }
+    if ws.viewer.open {
+        let left = file_divider(ws.viewer,w)
+        if left == w || !previewing(ws.viewer.media) { return .{} }
+        return .{x:left,y:1,w:w-left,h:h-3}
+    }
+    if !ws.picker.mode.is_empty() {
+        if w >= 88 && ws.picker.mode == "FIND FILES" && ws.picker.index < ws.picker.matches.len() &&
+            previewing(ws.picker.media) { return file_picker_area(w,h) }
+        return .{}
+    }
+    if (!peer && !previewing(e.file.media)) || chat_zoomed(ws.desk) || e.sub.confirming { return .{} }
+    if divide_windows(ws,w,h) {
+        let rows = split_rows(ws,h)
+        let lower = if peer { !ws.win.lower } else { ws.win.lower }
+        let a = pane_area(ws.win,w,rows,lower)
+        let right = lower && !ws.win.horizontal
+        let bottom = lower && ws.win.horizontal
+        return .{x:if right { w-a.code } else { 0u64 },y:if bottom { h-2-a.body } else { 1+h-rows },w:a.code,h:a.body}
+    }
+    if ws.desk.show {
+        if w >= 94 { return .{y:1,w:w-chat_width(ws.desk,w),h:h-3} }
+        let top = chat_origin(ws.desk,w,h)
+        if top <= 1 { return .{} }
+        return .{y:1,w:w,h:top-1}
+    }
+    let a = arrange(w,h,editor_view(e))
+    .{y:1,w:a.code+a.rail,h:a.body}
+}
+
+// The raster presenter owns a single image. Keep it visible when a source
+// pane receives focus; if both panes want it, prioritize the focused one.
+pub fn peer_preview(ws: Workspace,e: Editor,w: u64,h: u64) -> bool {
+    !ws.viewer.open && ws.picker.mode.is_empty() && divide_windows(ws,w,h) && !ws.win.mirror &&
+        ws.win.peer < ws.tabs.len() && !previewing(e.file.media) && previewing(ws.tabs[ws.win.peer].file.media)
+}
+
+pub fn media_limit(mut m: Media,rows: u64,height: u64) {
+    let bottom = m.limit > 0 && m.first == m.limit
+    m.limit = rows-std.num.min(rows,height)
+    m.first = if bottom { m.limit } else { std.num.min(m.first,m.limit) }
+}
+
+priv fn preview_width(w: u64) -> u64 {
+    std.num.min(100u64,w-4)
+}
+
+// Decode once per source change or grid resize. Retain a single canvas across
+// all documents, never one copy of decoded pixels per parked tab.
+pub fn Pictures.media_frame(mut layer: Pictures,p: Placement,m: Media,e: Editor,editor: bool,
+    method: ui.tokens.WidthMethod) -> bool {
+    let revision = if editor { e.doc.rev() } else { 0u64 }
+    if layer.media.box == p && layer.media.generation == m.generation && layer.media.revision == revision { return false }
+    layer.media = MediaFrame {box:p,generation:m.generation,revision}
+    if m.format == "md" {
+        let text = if editor { e.doc.to_str() } else { m.bytes.to_str() ?? "" }
+        if text.is_empty() && m.bytes.view_of().len > 0 { layer.media.error = "Invalid Markdown / switch to source" }
+        else { layer.media.rows = document_rows(text,preview_width(p.w),method) }
+        return true
+    }
+    layer.place = Placement {}
+    layer.canvas.animate = false
+    let width = p.w*p.cell.w
+    let height = p.h*p.cell.h
+    let scale = (width*height).to_f64().sqrt()/2048.0
+    let ratio = scale.max(width.to_f64()/8192.0).max(height.to_f64()/8192.0).max(1.0)
+    let w = std.num.max(1u64,(width.to_f64()/ratio).to_u64())
+    let h = std.num.max(1u64,(height.to_f64()/ratio).to_u64())
+    layer.canvas = render.blood.Canvas.create(w,h,w.to_f64())
+    let ok = if editor && m.format == "svg" {
+        image_preview(e.doc.to_str(),m.format,mut layer.canvas)
+    } else { image_preview(m.bytes.view_of(),m.format,mut layer.canvas) }
+    if ok { layer.place = p }
+    else { layer.media.error = "Image unavailable / switch to source" }
+    true
+}
+
+pub fn paint_media(mut g: terminal.Grid,layer: Pictures,m: Media,display: Display) {
+    let box = layer.media.box
+    if box.w == 0 { return }
+    fill(mut g,box.x,box.y,box.w,box.h,BASE)
+    if !layer.media.error.is_empty() {
+        label(mut g,box.x+2,box.y+box.h/2,box.w-3,layer.media.error,GOLD,BASE)
+        return
+    }
+    if m.format == "md" {
+        let width = preview_width(box.w)
+        let x = box.x+(box.w-width)/2
+        let start = std.num.min(m.first,layer.media.rows.len())
+        for i in start..std.num.min(start+box.h,layer.media.rows.len()) {
+            let line = layer.media.rows[i]
+            let col = x
+            let y = box.y+i-start
+            let bg = if line.block == "code" || line.block == "label" { PANEL } else { BASE }
+            if bg == PANEL { fill(mut g,x-1,y,width+2,1,PANEL) }
+            for part in line.parts {
+                if col >= x+width { break }
+                col = terminal.put_str_clipped(mut g,col,y,x+width-col,part.text,fragment_style(part.tone,bg))
+            }
+        }
+    } else if display != .Pixels {
+        for y in 0..box.h {
+            for x in 0..box.w {
+                let a = half_color(layer.canvas,x,y*2)
+                let b = half_color(layer.canvas,x,y*2+1)
+                label(mut g,box.x+x,box.y+y,1,"▀",a,b)
+            }
+        }
+    }
+}

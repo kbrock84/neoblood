@@ -21,10 +21,11 @@ def run(root, live):
     env = f"HOME={quote(str(root))}"
     calls = root / "calls"
     if not live:
-        # Force the fallback scan and record the complete argument list.
-        cli = root / "braki"
+        # Both the plan and foreground review must honor the same fixed argv.
+        cli = root / "my runner"
         cli.write_text("""#!/usr/bin/python3
 import json, os, sys
+assert sys.argv.pop(1) == "fixed arg"
 with open('calls','a') as log:
     print(json.dumps(sys.argv[1:]),file=log)
 if '--plan' in sys.argv:
@@ -35,6 +36,10 @@ else:
     sys.exit(0 if os.read(0,1) == b'q' else 2)
 """)
         cli.chmod(0o755)
+        config = root / ".config/neoblood"
+        config.mkdir(parents=True)
+        (config / "tools.json").write_text(json.dumps({"commands": {
+            "braki": [str(cli), "fixed arg"], "search": [str(repo / ".blood/bin/bgrep")]}}))
         env += f" NEOBLOOD_SYSTEM_TOOLS=1 PATH={quote(str(root))}"
     tm("new-session", "-d", "-x", "116", "-y", "26",
        f"{env} {quote(str(repo / 'neoblood'))} home.txt; echo CLOSED; sleep 3")

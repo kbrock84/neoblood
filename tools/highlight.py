@@ -70,7 +70,8 @@ def run(root):
         (root / "00-notes.MD").write_text(
             "\n# Pulse\n\nA **Check** and `x`\n```c\nstatic int calc(int x) { return x; }\n```\n")
         send("C-p", "00-notes")
-        expect("FIND FILES")
+        expect("FIND FILES", "▍ Pulse", "int calc", absent="**Check**")
+        send("C-r")
         markdown()
         send("Enter")
         expect("NORMAL", "00-notes.MD", absent="FIND FILES")
@@ -78,6 +79,8 @@ def run(root):
         send("Space", "e")
         expect("FILES", "PREVIEW")
         send("/00-notes", "Enter")
+        expect("▍ Pulse", "int calc", absent="**Check**")
+        send("P")
         markdown()
         send("q")
         expect("NORMAL", absent="PREVIEW")

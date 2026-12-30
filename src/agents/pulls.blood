@@ -5,13 +5,26 @@ pub struct ReviewHop { path:str, line:u64, side:str, label:str, origin:u64 }
 
 @derive(std.Json)
 pub struct ReviewCard {
-    key:str, kind:str, title:str, detail:str, body:str, path:str
-    side:str, line:u64, links:Vec<ReviewHop>, added:u64, removed:u64, outdated:bool
+    key:str, kind:str, title:str, detail:str="", body:str="", path:str=""
+    side:str="RIGHT", line:u64=0, links:Vec<ReviewHop> = [], added:u64=0, removed:u64=0, outdated:bool=false
+    patch:str="", oversized:bool=false
+}
+
+// The editor owns the current snapshot. A subsequent diff or walkthrough uses
+// only what was displayed, even after a force push, and never needs another GET.
+@derive(std.Json)
+pub struct ReviewPatch { path:str, patch:str, links:Vec<ReviewHop> }
+@derive(std.Json)
+pub struct ReviewEvidence { path:str, line:u64, side:str, outdated:bool, body:str }
+@derive(std.Json)
+pub struct ReviewBrief {
+    title:str="", files:Vec<ReviewPatch> = [], comments:Vec<ReviewEvidence> = []
 }
 
 @derive(std.Json)
 pub struct ReviewQuery {
     ref:str="", head:str="", body:str="", path:str="", line:u64=0, side:str="RIGHT"
+    hide:bool=false, evidence:ReviewBrief=ReviewBrief {}
 }
 
 @derive(std.Default)
@@ -52,8 +65,24 @@ pub fn pull_reply(mut p:Pull,r:Reply) {
         p.loading.cards.push(move item)
     } else if r.tag=="pr_end" {
         let previous=p.index
-        p.data=std.mem.take(mut p.loading)
-        p.data.status=r.text.clone()
+        if p.op=="load" {
+            p.data=std.mem.take(mut p.loading)
+            p.data.status=r.text.clone()
+        } else if p.op=="toggle" {
+            for item in mut p.data.cards {
+                if (item.kind=="Inbox" || item.kind=="Hidden") && item.key==r.before {item.kind=r.after.clone()}
+            }
+        } else {
+            if p.op=="agent" {
+                let i=0u64
+                while i<p.data.cards.len() {
+                    if p.data.cards[i].kind=="Tour" {let _=p.data.cards.remove(i) ?? return}
+                    else {i+=1}
+                }
+            }
+            for item in p.loading.cards {p.data.cards.push(item.clone())}
+            p.loading=ReviewSet {}
+        }
         let kind=if p.data.head.is_empty() {"Open"} else if p.op=="agent" {"Tour"}
             else if p.op=="note" {"Drafts"} else if p.op=="toggle" {p.mode.clone()} else {"Map"}
         pull_section(mut p,kind)
@@ -87,7 +116,31 @@ priv fn request_pull(mut d:Desk,op:str,move q:ReviewQuery) needs {Adapter} {
     if d.pull.request!=0 {return}
     q.ref=d.pull.data.ref.clone()
     q.head=d.pull.data.head.clone()
-    if !connect_worker(mut d) || d.pending.len()>1048576 {d.pull.status="Review unavailable";return}
+    if op=="agent" {
+        q.evidence.title=d.pull.data.title.clone()
+        let size=0u64
+        for c in d.pull.data.cards {
+            if c.kind=="Map" {
+                size+=c.patch.len()+c.path.len()
+                if c.oversized || size>131072 {d.pull.status="PR over 128 KiB / use chat on one change instead";return}
+                q.evidence.files.push(.{path:c.path.clone(),patch:c.patch.clone(),links:c.links.clone()})
+            } else if c.kind=="Inbox" || c.kind=="Hidden" {
+                size+=c.body.len()+c.path.len()
+                if size>131072 {d.pull.status="PR over 128 KiB / use chat on one change instead";return}
+                q.evidence.comments.push(.{path:c.path.clone(),line:c.line,side:c.side.clone(),outdated:c.outdated,body:c.body.clone()})
+            }
+        }
+        if std.json.encode(q.evidence).len()>131072 {d.pull.status="PR over 128 KiB / use chat on one change instead";return}
+    } else if op=="diff" {
+        for c in d.pull.data.cards {
+            if c.kind=="Map" && c.path==q.path {
+                if c.oversized {d.pull.status="Patch exceeds the local diff viewer limit";return}
+                q.body=c.patch.clone()
+                break
+            }
+        }
+    }
+    if !connect_worker(mut d) || backlog(d)>1048576 {d.pull.status="Review unavailable";return}
     let id=d.next
     d.next+=1
     d.pull.request=id
@@ -226,7 +279,7 @@ pub fn pull_key(mut ws:Workspace,k:u32) needs {Adapter} {
     if n==0 {return}
     let item=p.data.cards[p.rows[p.index]]
     if k=='d' && (p.mode=="Inbox" || p.mode=="Hidden") {
-        request_pull(mut ws.desk,"toggle",.{body:item.key.clone()})
+        request_pull(mut ws.desk,"toggle",.{body:item.key.clone(),hide:p.mode=="Inbox"})
     } else if k==ENTER && p.mode=="Open" {
         request_pull(mut ws.desk,"load",.{body:item.key.clone()})
     } else if (k=='o' || (p.mode=="Areas" && k==ENTER)) && !item.links.is_empty() {

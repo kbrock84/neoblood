@@ -11,7 +11,15 @@ pub fn execute(mut e: Editor, command: str) -> bool needs { std.sys.Fs, std.os.L
         search(mut e,term,e.modal.reverse_search,count)
         return true
     }
-    if substitute(mut e,command) { return true }
+    if raster(e.file.media.format) && command != ":q" && command != ":q!" && command != ":e!" {
+        e.note = "Read-only image"
+        return true
+    }
+    if substitute(mut e,command) {
+        // Confirmation highlights a source range, never a rendered row.
+        if e.sub.confirming { e.file.media.source = true }
+        return true
+    }
     if command == ":recover" { recover(mut e); return true }
     if command == ":forget!" { forget(mut e); return true }
     if command == ":undo" || command == ":redo" { return press(mut e, if command == ":undo" { 'u' } else { 18u32 }) }
@@ -25,7 +33,7 @@ pub fn execute(mut e: Editor, command: str) -> bool needs { std.sys.Fs, std.os.L
         return true
     }
     if command == ":e!" && !is_scratch(e) {
-        let disk = open_file(e.file.path) ?? { e.note = "Reload failed"; return true }
+        let disk = open_in_directory(e.file.path,"") ?? { e.note = "Reload failed"; return true }
         if !disk.exists { e.note = "Disk file missing"; return true }
         forget(mut e)
         unlock(mut e)
@@ -37,6 +45,7 @@ pub fn execute(mut e: Editor, command: str) -> bool needs { std.sys.Fs, std.os.L
         let copy = FileBuffer { path: command[3..command.len()].clone(), baseline: "", exists:false }
         save_file(mut copy,e.doc.to_str()) ?? { e.note = "Cannot create copy"; return true }
         if is_scratch(e) && !is_demo(e) && !e.tutorial {
+            copy.media = text_media(media_format(copy.path),true)
             e.file = move copy
             e.dirty = false
             e.note = "Saved"

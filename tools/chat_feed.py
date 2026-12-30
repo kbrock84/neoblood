@@ -68,69 +68,6 @@ if len(sys.argv) > 1:
 import extensions as editor
 from extensions import expect, send, tm, repo
 
-sys.path.insert(0, str(repo / "adapters"))
-from transcript import render, tool_event
-from history import archived
-from unittest.mock import patch
-from contextlib import nullcontext
-from importlib.util import find_spec
-
-# Rich blocks remain usable in the isolated system interpreter on macOS.
-table = "| File | Count | State |\n|:---|---:|:---:|\n| a \\| b | | **OK** |"
-
-def wide_table(name, count):
-    def row(prefix):
-        return "|".join(f"{prefix}{i}" for i in range(20)) + "\n"
-    return row(name) + "|".join(["---"] * 20) + "\n" + row(name[0]) * count
-
-
-for optional in (True, False):
-    with patch("transcript.parser", side_effect=ImportError) if not optional else nullcontext():
-        rows = json.loads(render(table))
-        assert [row["block"] for row in rows] == ["table_head", "table"]
-        assert [p["tone"] for p in rows[1]["parts"] if p["tone"].startswith("cell:")] == [
-            "cell:left", "cell:right", "cell:center"]
-        assert "a | b" in str(rows) and "**" not in str(rows)
-        assert "table_head" not in render("```txt\n" + table + "\n```")
-        assert "heading" in render("## heading")
-        assert "## heading" not in render("## heading")
-        long = "| Column | Total |\n|---|---:|\n" + "".join(f"| {j} | x |\n" for j in range(280))
-        clipped = json.loads(render(long))
-        assert len(clipped) == 192 and clipped[0]["block"] == "table_head"
-        assert clipped[1]["parts"][1]["text"] == "89" and clipped[-1]["parts"][1]["text"] == "279"
-
-        packet = render(wide_table("First", 1) + "\n" + wide_table("Second", 180))
-        retained = json.loads(packet)
-        assert len(packet.encode()) <= 190000 and retained[0]["parts"][1]["text"] == "Second0"
-        assert retained[1]["parts"][1]["text"] == "S0"
-        for text in ["2 * 3 * 4 = 24", "Review *.c and *.h", r"Literal \*text\*"]:
-            assert text.replace("\\", "") in render(text)
-        for text, needle in [("START " + "`x` " * 3900, "START"),
-                             ("```python\nDATA = [" + "1," * 3800 + "]\nprint(len(DATA))\n```", "DATA = [")]:
-            heavy = json.loads(render(text + "\nDone."))
-            plain = "".join(p["text"] for row in heavy for p in row["parts"])
-            assert needle in plain and "Done." in plain
-        for marker in ("1.", "1)", ">", "-", "##"):
-            assert "CRITICAL" in render(table + "\n" + marker + ("A" if marker == ">" else " A") + " | B | CRITICAL")
-        blocks = json.loads(render(table + "\n## A | B | CRITICAL\n\n- note\n\n> quote\n\n`value`"))
-        history = list(archived({"feed": {"lines": blocks}}))
-        for label in ["CRITICAL", "note", "quote", "value"]:
-            assert any(who == "Assistant" and label in value for who, value in history), history
-
-if find_spec("markdown_it") and find_spec("pygments"):
-    assert "https://example.org/2" in render("[the PR](https://example.org/2)")
-    for lang, code in [("blood", "pub fn main() {}"), ("braki", "diagram[Hello]"), ("python", "def f(): return True"), ("js", "let x = 2;"), ("rust", "let x = true;")]:
-        sample = json.loads(render(f"```{lang}\n{code}\n```"))
-        assert any(part["tone"] == "key" for row in sample for part in row["parts"])
-assert "\033" not in render("\033[31mhello")
-
-raw = dict(toolCallId="output", rawOutput={"stdout": "one\n", "stderr": "two", "env": "hidden"})
-detail = json.loads(tool_event(raw, "sample", {}))["detail"]
-assert "one" in detail and "two" in detail and "hidden" not in detail
-for block in (dict(type="terminal", terminalId="T5"), dict(type="content", content=dict(type="text", text=""))):
-    assert "one" in json.loads(tool_event(dict(raw, content=[block]), "sample", {}))["detail"]
-assert "truncated" in json.loads(tool_event(dict(raw, rawOutput="a"*2500), "sample", {}))["detail"]
-
 with TemporaryDirectory(prefix="nb-feed-") as tmp:
     editor.root = root = Path(tmp)
     cfg = root / ".config/neoblood"

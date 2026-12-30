@@ -73,9 +73,11 @@ priv fn customize(mut r: Registry, data: str) -> bool {
         register(mut r,"User",item.keys,item.title,cmd)
     }
     let group_bound = false
+    let preview_bound = false
     for n in 0..settings.bindings.len() {
         let item = settings.bindings[n]
         if item.command == ":toolgroup" { group_bound = true }
+        if item.command == ":preview" { preview_bound = true }
         for prior in 0..n {
             if settings.bindings[prior].command == item.command { return false }
         }
@@ -92,21 +94,23 @@ priv fn customize(mut r: Registry, data: str) -> bool {
         if !found && !item.command.starts_with(":extension ") { return false }
     }
     r.custom_keys = !settings.bindings.is_empty()
-    // Existing shortcuts may already own av or a longer sequence. Yield
-    // only the new default, never silently override an explicit binding.
-    if !group_bound {
-        let taken = false
-        for action in r.actions {
-            if action.command != ":toolgroup" && action.keys.starts_with("av") { taken = true }
-        }
-        if taken {
-            for action in mut r.actions {
-                if action.command == ":toolgroup" { action.keys.clear() }
-            }
-            r.custom_keys = true
-        }
-    }
+    // Never let a new default disable an existing user keymap.
+    if !group_bound { yield_binding(mut r,":toolgroup","av") }
+    if !preview_bound { yield_binding(mut r,":preview","fp") }
     validate(r)
+}
+
+priv fn yield_binding(mut r: Registry,command: str,keys: str) {
+    let taken = false
+    for action in r.actions {
+        if action.command != command && action.keys.starts_with(keys) { taken = true }
+    }
+    if taken {
+        for action in mut r.actions {
+            if action.command == command { action.keys.clear() }
+        }
+        r.custom_keys = true
+    }
 }
 
 // Session overrides change the same registry the menus read. Only known

@@ -137,8 +137,8 @@ priv fn submit_builder(mut d: Desk,mut e: Editor) needs { Adapter } {
     let text = d.tasks[i].draft.doc.to_str().trim().clone()
     if text.is_empty() { e.note = "Describe the workflow first"; return }
     if text.len() > 4096 { e.note = "Request exceeds 4 KiB"; return }
-    if d.pending.len() > 1048576 || running(d) >= 8 { e.note = "Task queue full"; return }
-    if !connect_worker(mut d) { e.note = "Missing adapters / Python 3"; return }
+    if backlog(d) > 1048576 || running(d) >= 8 { e.note = "Task queue full"; return }
+    if !connect_worker(mut d) { e.note = "Workspace unavailable"; return }
     let provider = d.tasks[i].provider.clone()
     if d.tasks[i].state != "new" {
         let config = builder_context(d.tasks[i],true)

@@ -1,256 +1,187 @@
-"""Exercise the same installation paths without network or real user settings."""
-import asyncio
+"""Offline installer and language checks through the compiled Blood worker."""
+import fcntl
+import json
 import os
 from pathlib import Path
+import signal
 import sys
 import tempfile
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "adapters"))
-import library
-import standalone
-import language
-from main import argv
+from adapter_contract import EDITOR, worker
 
 
-for name in [".zshrc", ".bashrc", ".basic", ".profile", ".envrc", ".env.local", "script.zsh"]:
-    assert language.language_for(Path("home") / name) == "shellscript"
-assert language.language_for(Path(".gitconfig")) != "blood"
-assert language.language_for(Path(".babelrc")) == "json"
+def fixture_server():
+    """Return the language ID the editor actually sent, including Vue's TS bridge."""
+    def receive():
+        line = sys.stdin.buffer.readline()
+        assert line.startswith(b"Content-Length: ") and sys.stdin.buffer.readline() == b"\r\n"
+        return json.loads(sys.stdin.buffer.read(int(line.split(b":")[1])))
+
+    def send(**value):
+        body = json.dumps(value).encode()
+        sys.stdout.buffer.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
+        sys.stdout.buffer.flush()
+
+    if any(arg.endswith("/tsserver.js") for arg in sys.argv):
+        for line in sys.stdin:
+            command = json.loads(line)
+            send(type="response", request_seq=command["seq"], body=dict(command=command["command"]))
+        return
+    assert receive()["method"] == "initialize"
+    send(id=1, result=dict(capabilities=dict(hoverProvider=True)))
+    assert receive()["method"] == "initialized"
+    language = receive()["params"]["textDocument"]["languageId"]
+    assert receive()["method"] == "textDocument/hover"
+    if language == "ruby":
+        assert "/extensions/ruby/" in os.environ["GEM_PATH"]
+    if language == "vue":
+        send(method="tsserver/request", params=[[7, "_vue:test", {}]])
+        assert receive()["params"] == [[7, {"command": "_vue:test"}]]
+    send(id=2, result=dict(contents=language))
+    assert receive()["method"] == "shutdown"
+    send(id=3, result=None)
+    assert receive()["method"] == "exit"
 
 
-class Probe:
-    def __init__(self, op, arg):
-        self.req = dict(op=op, arg=arg)
-        self.events = []
-
-    async def ask(self, msg):
-        return True
-
-    def emit(self, *args):
-        self.events.append(args)
+def stub(name, script):
+    file = Path.home() / "bin" / name
+    file.write_text("#!/bin/sh\nset -eu\n" + script)
+    file.chmod(0o755)
 
 
-async def go_installer():
-    module = "golang.org/x/tools/gopls"
-    pinned = "v" + library.catalog()["go"]["version"]
-    alt = "v0.23.0"
-    missing = library.CommandError("go", b"reading " + b"x" * 150 + b": 404 Not Found")
-    commands = []
-
-    async def execute(job, args, cwd, *, env=None):
-        commands.append(args)
-        if args[0] == "go":
-            assert env["GOWORK"] == "off" and env["GOPROXY"] == "https://proxy.invalid"
-        if args[1] == "mod":
-            if args[-1] == module + "@" + pinned:
-                raise missing
-            assert args == ["go", "mod", "download", module + "@" + alt]
-        elif args[1] == "list":
-            assert args[-1] == module + "@latest" and "-m" in args
-            return alt
-        elif args[1] == "install":
-            assert args == ["go", "install", module + "@" + alt]
-            assert env["GOBIN"] == str(cwd)
-            (cwd / "gopls").touch(mode=0o755)
-        else:
-            assert args == [str(cwd / "gopls"), "version"]
-            return f"{module} {alt}"
-
-    with patch.dict(os.environ, GOPROXY="https://proxy.invalid"), patch.object(library, "run", execute):
-        job = Probe(":install", "go")
-        job.ask = AsyncMock(side_effect=[True, False])
-        await library.manage(job)
-        assert alt in job.ask.await_args.args[0] and len(commands) == 2
-        assert library.current("go") is None
-        job.ask = AsyncMock(side_effect=[True, True])
-        await library.manage(job)
-        active = library.current("go")
-        assert library.version(active) == alt[1:]
-        assert language.preset("go") == [str(active / "gopls")]
-        job = Probe(":update", "go")
-        job.ask = AsyncMock(side_effect=[True])
-        await library.manage(job)
-        assert "Keeping gopls" in job.events[-1][0] and library.current("go") == active
-
-    for failure in (library.CommandError("go", b"verifying module checksum: 404 Not Found"), library.CommandError("go", b"403 Forbidden")):
-        with patch.object(library, "run", side_effect=failure) as run:
-            try:
-                await library.manage(Probe(":update", "go"))
-            except library.CommandError as error:
-                assert error is failure
-            else:
-                raise AssertionError("unexpected fallback")
-            assert run.await_count == 1
-
-    with patch.object(library, "run", side_effect=["", "", f"{module} {alt}"]) as run:
-        try:
-            await library.manage(Probe(":update", "go"))
-        except ValueError as error:
-            assert "Unexpected gopls version" in str(error)
-        else:
-            raise AssertionError("wrong gopls activated")
-        assert run.await_args_list[0].args[1] == ["go", "mod", "download", module + "@" + pinned]
-        assert run.await_args_list[1].args[1] == ["go", "install", module + "@" + pinned]
-    assert library.current("go") == active
-
-    # An approved proxy fallback may be ahead of the bundled pin. Repair
-    # exactly that release for both individual and bulk updates.
-    alt = "v0.25.0"
-    newer = active.parent / "0.25.0-previous"
-    library.activate(active.parent / "current", newer.name)
-    with patch.dict(os.environ, GOPROXY="https://proxy.invalid"), patch.object(library, "run", execute):
-        for name in ("go", "extensions"):
-            commands.clear()
-            job = Probe(":update", name)
-            job.ask = AsyncMock(return_value=True)
-            await library.manage(job)
-            if name == "go":
-                assert alt[1:] in job.ask.await_args.args[0]
-            assert commands[0][-1] == module + "@" + alt
-            current = library.current("go")
-            assert library.version(current) == alt[1:] and not library.needs_update(current, library.catalog()["go"])
+def check_go(packages):
+    stub("go", r"""
+test "$GOWORK" = off
+test "$GOPROXY" = https://proxy.invalid
+echo "$*" >> "$HOME/commands"
+case "$1" in
+  mod)
+    case "$3" in
+      golang.org/x/tools/gopls@v0.0.1|golang.org/x/tools/gopls@v99.0.0) exit 0 ;;
+    esac
+    test "$FAIL" = none && exit 0
+    echo "$FAIL" >&2; exit 1 ;;
+  list) test "$2" = -m; echo v0.0.1 ;;
+  install)
+    test "$GOBIN" = "$PWD"
+    printf '#!/bin/sh\necho golang.org/x/tools/gopls %s\n' "${2##*@}" > "$GOBIN/gopls"
+    if test "$FAIL" = none; then printf '#!/bin/sh\necho incorrect\n' > "$GOBIN/gopls"; fi
+    chmod +x "$GOBIN/gopls" ;;
+  *) exit 1 ;;
+esac
+""")
+    current = packages / "go/current"
+    commands = Path.home() / "commands"
+    with patch.dict(os.environ, GOPROXY="https://proxy.invalid", FAIL="404 Not Found"):
+        rows = worker(":install", "go", answers=[True, False])
+        assert any("v0.0.1" in r["text"] for r in rows if r["tag"] == "ask")
+        assert len(commands.read_text().splitlines()) == 2 and not current.is_symlink()
+        worker(":install", "go", answers=[True, True])
+        previous = current.resolve(strict=True)
+        assert previous.name.startswith("0.0.1-")
+        rows = worker(":update", "go", answers=[True])
+        assert any("Keeping current gopls" in r["text"] for r in rows)
+        for failure in ("verifying module checksum: 404 Not Found", "403 Forbidden"):
+            os.environ["FAIL"] = failure
+            commands.write_text("")
+            worker(":update", "go", answers=[True], expected="error")
+            assert len(commands.read_text().splitlines()) == 1
+        os.environ["FAIL"] = "none"
+        rows = worker(":update", "go", answers=[True], expected="error")
+        assert "Unexpected gopls version" in rows[-1]["text"]
+        assert current.resolve(strict=True) == previous
+        # A proxy-approved newer release must be repaired at its own version.
+        os.environ["FAIL"] = "404 Not Found"
+        current.unlink()
+        current.symlink_to("99.0.0-cache")
+        for scope in ("go", "extensions"):
+            commands.write_text("")
+            worker(":update", scope, answers=[True])
+            assert commands.read_text().splitlines()[0].endswith("gopls@v99.0.0")
+            assert current.resolve(strict=True).name.startswith("99.0.0-")
             (current / "gopls").unlink()
 
 
-async def language_packs():
-    items = library.catalog()
-    for ext, lang in {"rb": "ruby", "gemspec": "ruby", "exs": "elixir", "heex": "heex",
-                      "kts": "kotlin", "vue": "vue", "svelte": "svelte"}.items():
-        assert language.LANGUAGE[ext] == lang
-    for name in ("kotlin", "elixir"):
-        item = items[name]
-        for os_name, arch in (("darwin", "arm64"), ("linux", "x86_64")):
-            url, digest = standalone.artifact(item, os_name, arch)
-            assert item["version"] in url and len(bytes.fromhex(digest)) == 32
-        if name == "kotlin":
-            assert url.endswith(".tar.gz")
-            assert standalone.artifact(item, "darwin", "arm64")[0].endswith("-aarch64.sit")
-
-    async def fake_run(job, args, cwd):
-        if args[0] == "curl":
-            (cwd / "download").write_bytes(b"not the signed-off artifact")
-        elif args[0] == "gem":
-            assert args[1:3] == ["install", "ruby-lsp"] and args[-1] == str(cwd / "bin")
-            (cwd / "bin").mkdir()
-            (cwd / "bin/ruby-lsp").touch(mode=0o755)
-        else:
-            raise AssertionError(args)
-
-    with patch.object(library, "run", fake_run):
-        # Failing to remove the link staging directory must never invalidate
-        # a successful swap, including on the macOS system Python.
-        with patch("os.rmdir", side_effect=OSError("busy")) as cleanup:
-            await library.manage(Probe(":install", "ruby"))
-            cleanup.assert_called()
-        active = library.current("ruby")
-        assert (active / "bin/ruby-lsp").is_file()
-        args = language.preset("ruby")
-        assert args[-1] == str(active / "bin/ruby-lsp") and f"GEM_PATH={active}:" in args[1]
-        old = library.package("elixir") / "0.0.1-test"
-        old.mkdir(parents=True)
-        library.activate(old.parent / "current", old.name)
-        try:
-            await library.manage(Probe(":update", "elixir"))
-        except ValueError as error:
-            assert "checksum" in str(error)
-        else:
-            raise AssertionError("corrupt binary accepted")
-        assert library.current("elixir") == old and language.preset("heex")[0] == str(old / "expert")
-    with patch.object(library, "install", AsyncMock()) as install:
-        await library.manage(Probe(":install", "css"))
-        assert install.await_args.args[2:] == ("json", items["json"])
-    for name, files in {"json": [], "vue": ["typescript/lib/tsserver.js", "@vue/typescript-plugin/package.json"],
-                        "svelte": []}.items():
-        stage = library.package(name) / "0.0.1-test"
-        (stage / "bin").mkdir(parents=True)
-        (stage / "bin/node").touch(mode=0o755)
-        library.activate(stage.parent / "current", stage.name)
-        for lang in items[name]["languages"]:
-            server = stage / "node_modules/.bin" / library.NODE_SERVERS[lang]
-            server.parent.mkdir(parents=True, exist_ok=True)
-            server.touch()
-            assert language.preset(lang)[1:] == [str(server), "--stdio"]
-        for file in files:
-            assert not library.healthy(stage, items[name])
-            path = stage / "node_modules" / file
-            path.parent.mkdir(parents=True)
-            path.touch()
-        assert library.healthy(stage, items[name])
-    job = Probe(":uninstall", "scss")
-    job.ask = AsyncMock(return_value=False)
-    await library.manage(job)
-    assert "JSON" in job.ask.await_args.args[0] and "CSS" in job.ask.await_args.args[0]
-    assert library.current("json") == library.server("css")
-
-
-async def check():
-    # Existing command-line presets still work in an older installation.
-    with patch.object(library, "catalog", side_effect=FileNotFoundError):
-        assert library.server("typescript") is None
+def check_packs(packages):
+    catalog = json.loads((EDITOR.parent / "extensions/catalog.json").read_text())
     for name in ("../other", "/tmp", "foo bar", "node@latest"):
-        try:
-            await library.manage(Probe(":install", name))
-        except ValueError:
-            continue
-        raise AssertionError(name)
-    with library.exclusive():
-        try:
-            with library.exclusive():
-                raise AssertionError("duplicate manager")
-        except ValueError:
-            pass
+        worker(":install", name, expected="error")
+    packages.mkdir(parents=True, exist_ok=True)
+    with (packages.parent / "updates.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        rows = worker(":install", "ruby", answers=[True], expected="error")
+        assert "Another installation" in rows[-1]["text"]
 
-    def fake(name, version):
-        stage = library.package(name) / (version + "-cache")
-        stage.mkdir(parents=True)
-        library.activate(stage.parent / "current", stage.name)
-        return stage
+    stub("curl", 'printf "%s\\n" "$@" > "$HOME/url"; echo corrupt > download')
+    for name in ("kotlin", "elixir"):
+        item = catalog[name]
+        for host in ("darwin_arm64", "linux_amd64"):
+            assert len(bytes.fromhex(item["sha256"][host])) == 32
+        prev = packages / name / "0.0.1-cache"
+        prev.mkdir(parents=True)
+        link = prev.parent / "current"
+        link.symlink_to(prev.name)
+        rows = worker(":update", name, expected="error", answers=[True])
+        assert "checksum mismatch" in rows[-1]["text"], rows
+        url = (Path.home() / "url").read_text().splitlines()[-1]
+        assert item["version"] in url and url.startswith("https://")
+        if name == "kotlin":
+            assert url.endswith(".sit" if sys.platform == "darwin" else ".tar.gz")
+        assert link.resolve() == prev and sorted(prev.parent.iterdir()) == [prev, link]
+    stub("gem", r"""
+test "$1 $2" = "install ruby-lsp"
+test "$7" = "$PWD" && test "$9" = "$PWD/bin"
+mkdir bin
+printf '#!/bin/sh\nexec "$FIXTURE_PYTHON" "$FIXTURE" --lsp\n' > bin/ruby-lsp
+chmod +x bin/ruby-lsp
+""")
+    worker(":install", "ruby", answers=[True])
+    assert (packages / "ruby/current/bin/ruby-lsp").is_file()
 
-    ts = fake("typescript", library.catalog()["typescript"]["version"])
-    assert library.needs_update(ts, library.catalog()["typescript"])
-    for ext in ("ts", "js", "jsx", "tsx"):
-        assert library.server(language.LANGUAGE[ext]) == ts
-    cfg = Path.home() / ".config/neoblood/tools.json"
-    cfg.parent.mkdir(parents=True)
-    cfg.write_text('{"servers":{"go":["my-gopls"]}}')
-    old = fake("go", "0.0.1")
-    assert argv("servers", "go", language.preset("go")) == ["my-gopls"]
+    # An incomplete Vue installation first lacks both TS files, then just the plugin.
+    active = packages / "vue" / (catalog["vue"]["version"] + "-cache")
+    (active / "bin").mkdir(parents=True)
+    (active.parent / "current").symlink_to(active.name)
+    node = active / "bin/node"
+    node.write_text('#!/bin/sh\nexec "$FIXTURE_PYTHON" "$FIXTURE" --lsp "$@"\n')
+    node.chmod(0o755)
+    modules = active / "node_modules"
+    (modules / ".bin").mkdir(parents=True)
+    (modules / ".bin/vue-language-server").touch()
+    for extra in ("typescript/lib/tsserver.js", "@vue/typescript-plugin/package.json"):
+        rows = worker(":install", "vue", answers=[False])
+        assert "Repair vue" in rows[0]["text"], rows
+        file = modules / extra
+        file.parent.mkdir(parents=True)
+        file.touch()
+    worker(":install", "vue")
 
-    # A failed replacement leaves the previous version selected and does
-    # not prevent unrelated upgrades from being tried.
-    attempted = []
-
-    async def replace(job, root, name, item):
-        attempted.append(name)
-        if name == "go":
-            raise OSError("missing go")
-
-    with patch.object(library, "install", replace):
-        try:
-            await library.manage(Probe(":update", "extensions"))
-        except ValueError as error:
-            assert "go" in str(error)
-        else:
-            raise AssertionError("failure was not reported")
-    assert attempted == ["go", "typescript"] and library.current("go") == old
-
-    with patch.object(library, "run", side_effect=OSError("failed build")):
-        try:
-            await library.manage(Probe(":update", "go"))
-        except OSError:
-            pass
-        else:
-            raise AssertionError("accepted failed build")
-    assert library.current("go") == old
-    assert sorted(p.name for p in old.parent.iterdir()) == [old.name, "current"]
+    command = [sys.executable, str(Path(__file__).resolve()), "--lsp"]
+    config = Path.home() / ".config/neoblood/tools.json"
+    config.parent.mkdir(parents=True)
+    cases = {"a.go": "go", "a.ts": "typescript", "a.js": "javascript",
+             "a.jsx": "javascriptreact", "a.tsx": "typescriptreact", "a.exs": "elixir",
+             "a.heex": "heex", "a.kts": "kotlin", "a.svelte": "svelte", ".babelrc": "json"}
+    for name in (".zshrc", ".bashrc", ".basic", ".profile", ".envrc", ".env.local", "a.zsh"):
+        cases[name] = "shellscript"
+    config.write_text(json.dumps({"servers": {lang: command for lang in cases.values()}}))
+    cases.update({"a.rb": "ruby", "a.gemspec": "ruby", "a.vue": "vue"})
+    for name, language in cases.items():
+        rows = worker(":hover", path=name)
+        assert any(r["tag"] == "hover" and r["text"] == language for r in rows), (name, rows)
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, HOME=home):
-        asyncio.run(check())
-    with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, HOME=home):
-        asyncio.run(go_installer())
-    with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, HOME=home):
-        asyncio.run(language_packs())
-    print("Library overrides, isolation, repair, language packs, failed updates and locks passed.")
+    if "--lsp" in sys.argv:
+        fixture_server()
+    else:
+        signal.alarm(60)
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(
+                os.environ, HOME=str(Path(tmp).resolve()), PATH=f"{Path(tmp).resolve()}/bin:/usr/bin:/bin",
+                FIXTURE_PYTHON=sys.executable, FIXTURE=str(Path(__file__).resolve())):
+            (Path.home() / "bin").mkdir()
+            packs = Path.home() / ".local/share/neoblood/extensions"
+            check_go(packs)
+            check_packs(packs)
+        print("Native gopls fallback, pack integrity, language overrides, Vue bridge and locks passed.")

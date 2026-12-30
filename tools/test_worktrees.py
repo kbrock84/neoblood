@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 from shlex import quote
 import subprocess
+import sqlite3
 import sys
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -49,8 +50,36 @@ if len(sys.argv) > 1:
 
 import extensions as editor
 from extensions import expect, send, tm, repo
-sys.path.insert(0, str(repo / "adapters"))
-import worktrees
+
+
+def identity(path):
+    st = path.stat()
+    return f"{st.st_dev}:{st.st_ino}"
+
+
+def worker(op, params):
+    frame = dict(id=5, op=op, arg=json.dumps(params), path="", at=0, rev=1, source="")
+    with subprocess.Popen([repo / "neoblood", "--adapter-job"], cwd=root, text=True,
+                          stdin=-1, stdout=-1, start_new_session=True) as process:
+        process.stdin.write(json.dumps(frame) + "\n")
+        process.stdin.flush()
+        replies = [json.loads(line) for line in process.stdout]
+        assert replies and replies[-1]["id"] == 5, replies
+        if process.wait(timeout=5) or replies[-1]["tag"] != "done":
+            raise ValueError(replies[-1]["text"])
+        return replies[:-1]
+
+
+def listing(params):
+    rows = []
+    limited = False
+    for row in worker(":worktrees", dict({"pin": ""}, **params)):
+        if row["tag"] == "tree":
+            rows.append((row["text"], row["before"], *row["after"].split("\n"),
+                         bool(row["at"] & 1), bool(row["at"] & 2)))
+        elif row["tag"] == "log":
+            limited |= row["text"].startswith("Scan limit")
+    return rows, limited
 
 
 def git(root, *args):
@@ -72,19 +101,19 @@ def step(want, *keys):
 def removal_checks():
     old = root / "deep/old checkout"
     git(a, "worktree", "add", "-qb", "old", str(old))
-    worktrees.listing(dict(base=str(root), global_view=True, refresh=True))
-    selected = dict(path=str(old), identity=worktrees.identity(old), branch="old", open_paths=[])
+    listing(dict(base=str(root), global_view=True, refresh=True))
+    selected = dict(path=str(old), identity=identity(old), branch="old", open_paths=[])
 
     def refuse(message, **args):
         try:
-            worktrees.remove_discovered(dict(selected, **args))
+            worker(":worktree-remove", dict(selected, **args))
         except ValueError as error:
             assert message in str(error), error
         else:
             raise AssertionError("Unexpected removal")
         assert old.exists() and a.exists()
 
-    refuse("linked", path=str(a), identity=worktrees.identity(a), branch="main")
+    refuse("linked", path=str(a), identity=identity(a), branch="main")
     refuse("Selection changed", identity="stale")
     refuse("Close", open_paths=[str(old / "scratch")])
     git(a, "worktree", "lock", "--reason", "busy", str(old))
@@ -121,15 +150,15 @@ def removal_checks():
     refuse("changed")
     old.unlink()
     (home / "moved").rename(old)
-    worktrees.remove_discovered(selected)
+    worker(":worktree-remove", selected)
     assert not old.exists() and git(a, "branch", "--list", "old").strip() == "old"
     git(a, "worktree", "add", "--detach", "-q", str(old))
     git(old, "commit", "-q", "--allow-empty", "-m", "keep this commit")
-    worktrees.listing(dict(base=str(root), global_view=True, refresh=True))
-    selected.update(identity=worktrees.identity(old), branch="@" + git(old, "rev-parse", "HEAD")[:8])
+    listing(dict(base=str(root), global_view=True, refresh=True))
+    selected.update(identity=identity(old), branch="@" + git(old, "rev-parse", "HEAD")[:8])
     refuse("Detached commit")
     git(old, "branch", "rescued")
-    worktrees.remove_discovered(selected)
+    worker(":worktree-remove", selected)
     assert not old.exists()
 
 
@@ -375,13 +404,19 @@ with TemporaryDirectory(prefix="nb-tree-") as tmp:
     (cfg / "tools.json").write_text(json.dumps({"agents": {"probe": [sys.executable, str(Path(__file__).resolve()), "--peer"]}}))
     with patch.dict(os.environ, HOME=str(home)):
         query = dict(base=str(root), global_view=False, refresh=True)
-        rows, limited = worktrees.listing(query)
+        rows, limited = listing(query)
         assert not limited and len(rows) == 3 and any(r[2:4] == ("feature/back", "1 changed") for r in rows)
-        with patch.object(worktrees, "scan", side_effect=AssertionError("unexpected rescan")):
-            warm, _ = worktrees.listing(dict(query, refresh=False))
+        # A linked worktree outside the scan root now has a warm global entry.
+        # Opening a second checkout inside the cache interval must not rescan.
+        hidden = root / "uncached"
+        git(root, "init", "-qb", "uncached", str(hidden))
+        with sqlite3.connect(home / ".local/share/neoblood/worktrees.db") as db:
+            assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+            warm, _ = listing(dict(query, refresh=False))
             assert warm == rows
-            rows, _ = worktrees.listing(dict(query, global_view=True, refresh=False, pin=str(b)))
+            rows, _ = listing(dict(query, global_view=True, refresh=False, pin=str(b)))
             assert rows[0][6] and rows[0][1] == str(b) and any(r[2] == "elsewhere" for r in rows)
+        hidden.rename(home / "outside-cache")
     terminals()
     files()
     sessions()

@@ -4,7 +4,7 @@ A modal terminal editor written in [Blood](https://blood-lang.org/). Browse a pr
 
 ## Install
 
-For a full build, install Git, curl, tar, shasum, Node.js 22.12+ and Python 3.11+.
+For a full build, install Git, curl, tar, shasum and Node.js 22.12+.
 
 - **[Apple Silicon macOS 15+](#apple-silicon-macos)** — Run `xcode-select --install` for the Xcode Command Line Tools. Use Apple's built-in Make.
 - **[Linux x86-64 or Ubuntu in WSL](#start-on-linux-or-ubuntu-in-wsl)** — Install Make, Clang 16+ and LLD. In WSL, clone under your Linux home directory.
@@ -16,9 +16,9 @@ make
 ./neoblood
 ```
 
-`make` sets up [Blood](#build-neoblood) and builds Neoblood, Braki and Drip. For the editor alone, use `make build` without Node.js or Python.
+`make` sets up [Blood](#build-neoblood) and builds Neoblood, Braki and Drip. For the editor alone, use `make build` without Node.js. Python is only needed for optional development tools and test suites.
 
-To launch `neoblood` from any project, press `q` on the welcome screen to quit, then run `make install-user` with Python 3 installed. This links `~/.local/bin/neoblood` to the checkout. It leaves any other launcher at that path untouched. Add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile if needed. Rerun `make` after switching branches.
+To launch `neoblood` from any project, press `q` on the welcome screen to quit, then run `make install-user`. This links `~/.local/bin/neoblood` to the checkout. It leaves any other launcher at that path untouched. Add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile if needed. Rerun `make` after switching branches.
 
 **Updates**  Press `Space x u` or run `:update`. Choose All and approve with `:yes` to build the latest GitHub `main` and update your installed library extensions. Reopen with `~/.local/bin/neoblood`. The original checkout stays untouched. [How updates work](docs/extensions.md#update-neoblood).
 
@@ -58,7 +58,7 @@ Use **Space ag** to follow a chat across workspaces or **Space aw** to move it a
 
 ## Blood Hunt
 
-Press `t` on the welcome screen, `Space t` from a buffer or run `:Tutor`. In Blood Hunt the monsters move on a clock. Press `P` to pause or `?` for a guide you can page through with `h` and `l`. Follow the mint glow with `w` and `e` across INK. Type `fx` to jump to the little x, then `x` to kill the bat. Pack a flask with `f+`, move down with `4j`, then use `f>` and Enter to descend. Press `p` to drink when wounded.
+Press `t` on the welcome screen, `Space t` from a buffer or run `:Tutor`. Each floor opens on a paused lesson. Read the moves and press `Space` to begin. Use `L` to revisit the lesson. Monsters move on a clock. Press `P` to pause or `?` for a guide you can page through with `h` and `l`. Follow the mint glow with `w` and `e` across INK. Type `fx` to jump to the little x, then `x` to kill the bat. Pack a flask with `f+`, move down with `4j`, then use `f>` and Enter to descend. Press `p` to drink when wounded.
 
 ![The first floor of a Blood Hunt run with a full map](docs/dungeon.png)
 
@@ -148,7 +148,7 @@ Try it from this checkout. Type `quick` in the picker and press Enter. [Quick ch
 
 Use trusted projects only. Braki's TUI approval covers the entire run, including branches, retries and substituted arguments. Save the selected workflow and finish active tasks first. Other unsaved edits stay in memory. The editor pauses while Braki owns the terminal. It runs `braki run ./PATH --tui --agent gpt` from the project root. Workflows can change files on disk. Neoblood checks for external changes on save.
 
-Discovery needs Python 3.11+. Use `make with-braki` or put a Braki build with `run --tui` on PATH. To test the real terminal handoff, run `python3 tools/quick_runner.py --live`.
+Use `make with-braki` or put a Braki build with `run --tui` on PATH. To test the real terminal handoff, run `python3 tools/quick_runner.py --live`.
 
 ## Build Neoblood
 
@@ -160,7 +160,7 @@ Use `./.blood/bin/blood` for direct commands in this checkout, for example `./.b
 
 Use a native arm64 terminal. Check that `clang --version` reports Clang 16 or newer, then follow the [install steps](#install).
 
-Run `./neoblood --demo`. Press `Space af` then `r` for a local parallel run. Use `make demo-languages` to configure the language servers and `make demo-clients` for the private ACP tools. Each provider needs its own login to send prompts. The editor finds Homebrew Python under `/opt/homebrew/bin`. For another installation, set `export NEOBLOOD_PYTHON="$(command -v python3)"`.
+Run `./neoblood --demo`. Press `Space af` then `r` for a local parallel run. Use `make demo-languages` to configure the language servers and `make demo-clients` for the private ACP tools. Each provider needs its own login to send prompts.
 
 ### Start on Linux or Ubuntu in WSL
 
@@ -250,7 +250,7 @@ make build           # editor only
 [Build diagram](docs/diagrams/build.braki.svg) · [Pinned sources and compilers](tools/build-tool.sh)
 
 The workflow targets fetch exact Git commits and reuse matching binaries in `.blood/bin`.
-Braki shares the editor compiler. Drip uses a separate cached version. Both use the same [verified toolchain setup](tools/toolchain.sh).
+Neoblood, Braki and Drip each use the Blood version pinned for their source. The [toolchain setup](tools/toolchain.sh) verifies downloads and caches each compiler separately.
 Node generates Braki's embedded assets during the build. The bundled Braki
 recognizes `opencode()` steps. Running them requires a separate OpenCode v2 installation.
 
@@ -313,7 +313,7 @@ Run `./neoblood` for the welcome screen. Press `n` for a memory-only scratch buf
 
 ## Extensions and shortcuts
 
-Press **Space x i** or type `:library`. Filter by name, press Enter to manage a package, choose Install and confirm with `:yes`. For Go use `:install go` with Go on PATH. With Node.js 22+ and npm, install `typescript` for TS, TSX, JS and JSX, `yaml`, `vue`, `svelte` or `css` (shared with HTML and JSON). Use `:install ruby` for Ruby LSP, `:install elixir` for Expert or `:install kotlin` for JetBrains Kotlin LSP. Run `:symbols` or `:lsp` in a source file. See the [language pack requirements](docs/extensions.md#install-from-the-library).
+Press **Space x i** or type `:library`. Mark packages with **Space** or **Tab**, press **Enter** to review and **y** to install in the background. With no marks, Enter opens actions for the selected package. The command line also accepts `:install go yaml typescript`. For Go use `:install go` with Go on PATH. With Node.js 22+ and npm, install `typescript` for TS, TSX, JS and JSX, `yaml`, `vue`, `svelte` or `css` (shared with HTML and JSON). Use `:install ruby` for Ruby LSP, `:install elixir` for Expert or `:install kotlin` for JetBrains Kotlin LSP. Run `:symbols` or `:lsp` in a source file. See the [language pack requirements](docs/extensions.md#install-from-the-library).
 
 Try `:install stats` and then `:extension stats` on a buffer. [Install, update and write extensions](docs/extensions.md).
 
@@ -331,7 +331,35 @@ From normal mode use `Ctrl-P` or `Space ff` for fuzzy file search, `Space fg` fo
 
 ![Project file picker](docs/finder.png)
 
-Project search needs Python 3.11+. Install ripgrep (`rg`) for fast results and full ignore-file syntax. A built-in scanner handles common glob exclusions when ripgrep is unavailable. Negation rules are ignored by that fallback. The root is the directory where you launch Neoblood. Searches include dotfiles and hidden directories on disk, honor ignore rules and skip symlinks, `.git`, `.blood`, `.neoblood-recovery`, `.cache`, `.venv` and `node_modules`. Grep uses smart case and a 1 MiB file limit. Results are capped at 120 and file discovery examines at most 50,000 paths. Buffer switching works offline without either tool.
+Project search runs in a Blood worker using [bgrep](https://github.com/anomalyco/blood/tree/v0.0.27/apps/bgrep). The build downloads the pinned binary and verifies its checksum. To supply an existing compatible executable at build time use `make BGREP=/absolute/path/to/rg`. The root is the directory where you launch Neoblood. Searches include dotfiles and hidden directories on disk, honor ignore rules and skip symlinks, `.git`, `.blood`, `.neoblood-recovery`, `.cache`, `.venv` and `node_modules`. Grep uses smart case and a 1 MiB file limit. Results are capped at 120 and file discovery examines at most 50,000 paths. Buffer switching works offline without either tool.
+
+### Change tools at runtime
+
+Add a `commands` object to `~/.config/neoblood/tools.json`. Each command is an executable and arguments, passed directly. Changes apply on the next invocation.
+
+```json
+{
+  "commands": {
+    "search": ["rg"],
+    "diff": ["diff"],
+    "git": ["git"],
+    "braki": ["/opt/tools/braki"],
+    "cloud.codex": ["codex"]
+  }
+}
+```
+
+Use `search` for a ripgrep-compatible executable. For a different search engine set `commands.finder` to an argv array instead. The worker appends the operation (`:find`, `:braki` or `:grep`) and literal query, runs in the active workspace, and reads one JSON object per line. Return `{"path":"src/main.blood"}` for files or `{"path":"src/main.blood","line":42,"text":"match"}` for grep. Paths are relative and lines start at one. Typing a new query cancels the previous process group.
+
+| Setting inside `commands` | Used for |
+| --- | --- |
+| `braki` | Planning, builder verification, attached runs, foreground review and PR maps |
+| `diff` | Compare HEAD with an unsaved buffer. [bdiff](https://github.com/anomalyco/blood/tree/v0.0.27/apps/bdiff) is bundled by default. Replacements receive `-u old new` in a temporary directory and emit unified patches. Use `make BDIFF=/absolute/path/to/diff` to override the download. |
+| `git`, `gh` | Git operations, GitHub review and Git in the editor updater |
+| `cloud.codex`, `cloud.claude`, `cloud.grok` | Provider CLI sign-in and cloud handoffs |
+| `go`, `npm`, `gem`, `curl`, `tar`, `make` | Extension setup or editor builds |
+
+The command must speak the expected protocol. Use an absolute executable path to select a particular installation, even when a bundled tool has the same name. Arguments after the executable are fixed, including spaces. Use the top-level `agents`, `servers` and `extensions` sections for individual chat providers, language servers and extension commands. For example, `servers.braki` controls the language server independently from `commands.braki`. Reopen an active session to start its replacement. Only your user configuration supplies these commands.
 
 ## Move between panes
 
@@ -402,10 +430,19 @@ Press `\` for commands. Use `:split` to open an editable second view. Narrow win
 | `/`, `.`, `s`, `-` | Fuzzy filter, toggle hidden entries, reverse sort or set an ignore substring |
 | `Space`, `o`, `b`, `B` | Mark entries, open marked files, bookmark a directory or return |
 | `J K`, `R`, `Esc` | Scroll the read-only preview, refresh disk state or cancel |
+| `P` | Toggle rendered preview and source or hex |
 | `a m c D` | Create, move or rename, copy, or trash a regular file. Confirm the target with `y`. |
 | `L i t S` | Cycle layouts, toggle icons, switch accent or save workspace preferences |
 
-Trash moves a file to a `.trash-` sibling. Move it back to restore it. Close a file before moving it. Destinations are relative to the displayed directory. Operations refuse existing targets and symlink parents. Preview reads at most 8 KiB, binary mode shows up to 512 bytes, and copies are limited to 8 MiB. The workspace holds up to 25 editors.
+Trash moves a file to a `.trash-` sibling. Move it back to restore it. Close a file before moving it. Destinations are relative to the displayed directory. Operations refuse existing targets and symlink parents. The source preview reads up to 8 KiB. Hex view shows the first 512 bytes. Copies are limited to 8 MiB. The workspace holds up to 25 editors.
+
+### Preview images and Markdown
+
+Select an SVG, PNG, JPEG or Markdown file in `Space e` to see it in the preview pane. Press `P` to switch views. In `Space ff`, use `Ctrl-R` to toggle the preview. Files shows a preview at 76 columns and the finder at 88.
+
+Open `docs/diagrams/previews.braki.svg` to try the [image renderer](docs/diagrams/previews.braki.svg), or open `README.md` and press `Space fp`. The same shortcut or `:preview` toggles the current buffer. SVG opens rendered and Markdown opens in source mode. Files and the finder also preview unsaved Markdown and SVG changes. In a split, moving to a source pane keeps the preview visible. When both panes request a preview, the focused pane gets it. In the rendered view, `j` and `k` scroll, `Ctrl-D` and `Ctrl-U` move by half a page, `g` and `G` jump to the ends, `Enter` or `Esc` returns to source, and `i` resumes editing.
+
+PNG and JPEG open read-only. Chat attachments are text-only, so the editor never sends the hex preview as file contents. Press `Enter` to switch between the image and hex. The decoder accepts up to 16 MiB and 24 million pixels. SVG and Markdown follow the 1 MiB editor limit. Images use Kitty or SIXEL when available, with a colored half-block fallback. SVG supports common shapes and horizontal labels such as Braki diagrams. Rotated text, external stylesheets and embedded media are unsupported. Markdown uses local GFM rendering with formatted tables, task lists and highlighted code fences. Links and images in documents do not trigger network requests.
 
 ## Try the language servers
 
@@ -427,7 +464,11 @@ Open a Blood package, position the cursor, then use `:lsp` for diagnostics, `:ho
 
 Try `:extension` in `--demo` to run the [Blood width guard](examples/guard.blood) in a temporary working directory. Review the patch and use `:accept` or `:reject`. Acceptance requires the entire diff to fit on screen, the original buffer and an unchanged revision. Press `u` to undo. The ordinary demo keys work with the dock hidden.
 
-Use Python 3.11+ for the full toolset. On macOS, the worker uses an absolute `NEOBLOOD_PYTHON` path first, then `/opt/homebrew/bin/python3`, then `/usr/bin/python3`. The library and Cursor ACP also work with the Python 3.9 fallback. Linux uses `/usr/bin/python3`. Keep the `adapters` and `examples` directories beside the binary. Offline editing has no Python dependency. In `~/.config/neoblood/tools.json`, configure trusted tools with argument arrays. A process has the user's filesystem privileges. The protocol limits editor operations, not OS access. The bundled guard uses the snapshot and response types in its source. External extensions have 12 seconds to return a UTF-8 JSON line. Their messages remain text and edits require approval.
+Neoblood runs its [workers](src/worker/) in Blood. Each request has a job ID and its own process. Chat sessions keep the same worker for follow-ups. The editor owns focus, buffers and approvals. [See the worker diagram](docs/diagrams/workers.braki.svg).
+
+Search, Git and GitHub review, worktree indexing, history, the extension library, updates, language servers, ACP, Braki and cloud handoffs share the installed editor binary. The native workers call the selected tools directly. Keep `.blood/bin`, `extensions`, `examples` and `workflows` beside it. Existing worktree and review databases stay in place.
+
+In `~/.config/neoblood/tools.json`, configure trusted tools with argument arrays. A process has the user's filesystem privileges. The protocol limits editor operations, not OS access. The bundled guard uses the snapshot and response types in its source. External extensions have 12 seconds to return a UTF-8 JSON line. Their messages remain text and edits require approval.
 
 ```json
 {
@@ -499,7 +540,7 @@ Neoblood selects the provider's [one-time ACP approval](https://agentclientproto
 
 **Read the response.** Streamed Markdown supports headings, emphasis, lists, quotes, inline code and highlighted code blocks. Tables align by terminal cell width, wrap long values and switch to labeled records in narrow panes. Press `Ctrl-G` in chat to see the table full width.
 
-Core formatting works with the system Python. For broader Markdown and code language coverage on Ubuntu, install `python3-markdown-it` and `python3-pygments`. The terminal never executes embedded links, HTML or control codes.
+Direct chats use the Blood Markdown renderer and the editor's own syntax highlighting for fenced code blocks. The terminal never executes embedded links, HTML or control codes.
 
 [![Agent transcript](docs/diagrams/transcript.braki.svg)](docs/diagrams/transcript.braki)
 
@@ -563,7 +604,7 @@ Prompts only include the text you type by default. For a single edit turn type `
 
 On Linux x86-64 or Apple Silicon, run `make demo-clients` once with Node.js 22+ and npm, then `make demo`. This installs optional clients in `~/.local/share/neoblood/clients-v1`. It leaves shell startup files untouched. ACP checks your PATH first, then the private clients, even when you launch `./neoblood` directly.
 
-Sign in through each provider CLI in the same user account. Check `codex login status` and `claude auth status`. Run `python3 tools/live_acp.py codex claude` to test both connections without sending a prompt. Omit the names to include OpenCode. A connection check does not verify model access.
+Sign in through each provider CLI in the same user account. Check `codex login status` and `claude auth status`. After building Neoblood, run `python3 tools/live_acp.py codex claude` to test both connections without sending a prompt. Omit the names to include OpenCode. A connection check does not verify model access.
 
 To connect an existing ChatGPT subscription with OpenCode v2 in WSL, run `opencode auth login openai --method chatgpt-token-sharing` and complete the browser approval. Check `opencode auth list`, then use `:opencode` to inspect model IDs and `:chat opencode@MODEL` to choose one. In `tools.json`, optional `"agents": {"local": ["/path/to/client", "acp"]}` entries add named providers. Use trusted executables only. Each one runs as you, in a fresh temporary directory. This isolates session state and staged edits, but is not an OS sandbox.
 
@@ -660,7 +701,7 @@ The sample extension is compiled in. The ACP pane starts offline. Use `Ctrl+L` t
 | [Terminal](src/terminal/) | Input decoding, responsive layout, syntax highlighting and frame rendering |
 | [Extensions](src/extensions/) | Example Blood command that proposes a guarded edit |
 | [Agents](src/agents/) | Task queue, revision checks, visible decisions and live ACP sessions |
-| [Adapters](adapters/) | Optional stdio protocols, isolated snapshots and Braki event relay |
+| [Blood workers](src/worker/) | Search, chat, workflow relay, local history, Git, review, extensions and updates |
 | [Demo](src/demo/) | Scratch buffer and measurement probe |
 
 The [deferred Neovim compatibility layer](docs/feasibility.md#deferred-neovim-compatibility) would run selected plugin commands in headless Neovim and return proposed edits for review. The editor runs independently of Neovim.
@@ -718,7 +759,7 @@ and then **r**. Review the request and press **y**, then **Enter**. Three inspec
 in parallel. Braki applies the guard in a temporary project and checks four
 terminal sizes concurrently. Approve `blood test` separately. Press **e** to
 inspect the proposed edit in the dock. Use `:accept` or `:reject`, then `u` to
-undo an accepted change. The demo needs Python 3, Blood, grep, wc and sed.
+undo an accepted change. The demo needs Blood, grep, wc and sed.
 It uses no model account.
 
 | Key | In the workspace |
