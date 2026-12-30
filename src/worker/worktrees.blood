@@ -1,0 +1,332 @@
+namespace neoblood
+
+pub fn worktree_operation(op: str) -> bool {
+    op == ":worktrees" || op == ":worktree" || op == ":worktree-remove"
+}
+
+pub fn tree_id(path: str) -> str needs {std.sys.Fs} {
+    if !path.starts_with("/") || path.len() >= 4096 || !is_text(path) || path.contains("\n") || path.contains("\t") { return "" }
+    let root = std.sys.Fs.lstat(path) ?? return ""
+    if root.kind != .Dir { return "" }
+    let marker = std.sys.Fs.lstat("$path/.git") ?? return ""
+    if marker.kind != .File && marker.kind != .Dir { return "" }
+    "${root.dev}:${root.inode}"
+}
+
+// Preserve the existing SQLite index and pins across upgrades.
+priv fn open_index(data: str) -> bsqlite.Database from {} needs {std.sys.Fs} fails {JobError} {
+    let file = "$data/worktrees.db"
+    std.sys.Fs.make_dir_all(data) ?? fail JobError {message:"Cannot create worktrees folder"}
+    // Blood creates databases lazily with the process umask. Keep a private
+    // index even on systems where new files default to group/world readable.
+    let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(file),.ReadWriteCreateNoFollow,384) ?? fail JobError {message:"Cannot open worktree index"}
+    std.sys.Fs.close(move fd) ?? fail JobError {message:"Cannot create worktree index"}
+    let db = bsqlite.Database.open_rw(file) ?? fail JobError {message:"Cannot open worktree index"}
+    let schema = "CREATE TABLE IF NOT EXISTS trees(path TEXT PRIMARY KEY,identity TEXT,branch TEXT,state TEXT,stamp INTEGER,seen INTEGER,pinned INTEGER DEFAULT 0); CREATE TABLE IF NOT EXISTS scans(base TEXT PRIMARY KEY,seen INTEGER,limited INTEGER,paths TEXT)"
+    let _ = db.exec(schema) ?? {
+        bsqlite.Database.close(move db)
+        fail JobError {message:"Cannot initialize worktree index"}
+    }
+    move db
+}
+
+priv fn tree_query(mut db: bsqlite.Database,sql: str,params: Vec<bsqlite.OwnedVal>) -> bsqlite.RowSet needs {std.sys.Fs} fails {JobError} {
+    db.query_params(sql,params.view_of()) ?? fail JobError {message:"Cannot read worktree index"}
+}
+
+priv fn tree_exec(mut db: bsqlite.Database,sql: str,params: Vec<bsqlite.OwnedVal>) needs {std.sys.Fs} fails {JobError} {
+    let _ = db.exec_params(sql,params.view_of()) ?? fail JobError {message:"Cannot write worktree index"}
+}
+
+pub fn known_worktree(path: str) -> bool needs {std.sys.Fs,std.sys.Env} {
+    let key = tree_id(path)
+    if key.is_empty() { return false }
+    let home = std.sys.Env.var("HOME") ?? return false
+    let db = bsqlite.Database.open("$home/.local/share/neoblood/worktrees.db") ?? return false
+    defer { bsqlite.Database.close(move db) }
+    let rows = tree_query(mut db,"SELECT 1 FROM trees WHERE path=? AND identity=?",[bsqlite.OwnedVal.text(path),bsqlite.OwnedVal.text(key)]) ?? return false
+    !rows.is_empty()
+}
+
+priv fn cell_text(rows: bsqlite.RowSet,i: u64,j: u64) -> str {
+    let v = rows.cell(i,j) ?? return ""
+    v.as_str() ?? ""
+}
+
+priv fn cell_int(rows: bsqlite.RowSet,i: u64,j: u64) -> i64 {
+    let v = rows.cell(i,j) ?? return 0
+    v.as_i64() ?? 0
+}
+
+pub struct TreeGit { args: Vec<str>, env: Vec<str> }
+
+priv fn git_client(job: Job) -> TreeGit needs {std.sys.Fs,std.sys.Env} fails {JobError} {
+    let env: Vec<str> = []
+    for (key,value) in std.sys.Env.vars() {
+        if !key.starts_with("GIT_") { env.push("$key=$value") }
+    }
+    let args = configured_tool(job,"git",["git"])?
+    for arg in ["--no-optional-locks","-c","core.fsmonitor=false","-c","core.hooksPath=/dev/null"] { args.push(arg.clone()) }
+    TreeGit {args,env}
+}
+
+pub fn tree_git(path: str,args: Vec<str>,git: TreeGit,seconds: u64 = 4) -> str
+    needs {std.sys.Process,JobInput} fails {JobError} {
+    let cmd = git.args.clone()
+    for arg in args { cmd.push(arg.clone()) }
+    // Keep stderr separate. Any incomplete machine-readable response,
+    // including an oversized one, is a failed check, never a clean tree.
+    tool(cmd,path,"",seconds,false,.Some(git.env.clone()))?
+}
+
+priv fn tree_age(now: i64,stamp: i64) -> str {
+    if stamp <= 0 { return "new" }
+    let elapsed = now-stamp
+    if elapsed >= 86400 { return "${elapsed/86400}d ago" }
+    if elapsed >= 3600 { return "${elapsed/3600}h ago" }
+    if elapsed >= 60 { return "${elapsed/60}m ago" }
+    "now"
+}
+
+priv struct Checkout {
+    path: str
+    identity: str
+    branch: str
+    state: str
+    stamp: i64
+    seen: i64
+    pinned: bool
+}
+
+priv fn inspect_checkout(path: str,git: TreeGit,now: i64) -> Option<Checkout> needs {std.sys.Fs,std.sys.Process,JobInput} {
+    let key = tree_id(path)
+    if key.is_empty() { return .None }
+    let raw = tree_git(path,["status","--porcelain=v2","--branch","-z","-unormal","--no-renames","--ignore-submodules=all"],git) ?? return .None
+    if !raw.starts_with("# branch.oid ") { return .None }
+    let branch = ""
+    let counts = ""
+    let changed = 0u64
+    let conflicts = 0u64
+    let stamp = std.num.parse_i64(tree_git(path,["log","-1","--format=%ct"],git) ?? "0") ?? 0
+    for field in raw.split("\x00") {
+        if field.starts_with("# branch.head ") { branch = field[14..field.len()].clone() }
+        else if field.starts_with("# branch.ab ") {
+            for count in field[12..field.len()].clone().split(" ") {
+                if count != "+0" && count != "-0" { counts.push(" $count") }
+            }
+        } else if !field.is_empty() && !field.starts_with("#") {
+            changed += 1
+            if field.starts_with("u ") { conflicts += 1 }
+            if changed > 128 { continue }
+            let spaces = if field.starts_with("u ") { 10u64 } else if field.starts_with("1 ") { 8u64 } else { 1u64 }
+            for i in 0..field.len() {
+                if field.byte(i) != 32 { continue }
+                spaces -= 1
+                if spaces == 0 {
+                    let file = field[i+1..field.len()]
+                    if (try std.sys.Fs.lstat("$path/$file")) is .Ok(st) {
+                        stamp = std.num.max(stamp,st.modified.ns/1000000000)
+                    }
+                    break
+                }
+            }
+        }
+    }
+    if branch == "(detached)" && raw.len() >= 21 { branch = "@${raw[13..21]}" }
+    if !valid_key(branch) || tree_id(path) != key { return .None }
+    let state = if conflicts > 0 { "$conflicts conflict" } else if changed > 0 { "$changed changed" } else { "clean" }
+    .Some(Checkout {path:path.clone(),identity:key,branch,state:"$state$counts",stamp,seen:now,pinned:false})
+}
+
+priv fn skip_folder(name: str) -> bool {
+    match name {
+        ".git"|".blood"|".neoblood-recovery"|"node_modules"|".venv"|"__pycache__"|".cache"|"target"|
+        "vendor"|".next"|".npm"|".cargo"|".rustup"|".local"|"Library" => true
+        _ => false
+    }
+}
+
+pub fn below_tree(path: str,base: str) -> bool {
+    path == base || (if base == "/" { path.starts_with("/") } else { path.starts_with("$base/") })
+}
+
+priv fn scan_tree_paths(base: str,mut found: Vec<str>) -> bool needs {std.sys.Fs,JobInput} fails {JobError} {
+    let pending: Vec<str> = [base.clone()]
+    let visited = 0u64
+    let limited = false
+    while !pending.is_empty() && found.len() < 512 && visited < 30000 {
+        if JobInput.ready(0) != 0 { fail JobError {message:"Cancelled"} }
+        let path = pending.pop() ?? break
+        visited += 1
+        let entries = std.sys.Fs.list(path) ?? continue
+        for ent in entries {
+            if ent.name == ".git" && (ent.kind == .File || ent.kind == .Dir) {
+                if !tree_id(path).is_empty() { found.push(path.clone()) }
+            } else if ent.kind == .Dir && !skip_folder(ent.name) {
+                if visited+pending.len() >= 30000 { limited = true; continue }
+                pending.push(if path == "/" { "/${ent.name}" } else { "$path/${ent.name}" })
+            }
+        }
+    }
+    limited || !pending.is_empty()
+}
+
+// Include registered siblings in the global index even when a local scan
+// starts in a linked checkout. Reuse the resulting membership for 20 s.
+priv fn candidates(mut db: bsqlite.Database,base: str,p: TreeQuery,now: i64,git: TreeGit,mut limited: bool)
+    -> Map<str,bool> needs {std.sys.Fs,std.sys.Process,JobInput} fails {JobError} {
+    let previous = tree_query(mut db,"SELECT seen,limited,paths FROM scans WHERE base=?",[bsqlite.OwnedVal.text(base)])?
+    let seen = cell_int(previous,0,0)
+    let result = Map.new<str,bool>()
+    if !p.refresh && seen <= now && now-seen < 20 {
+        if (try std.json.decode<Vec<str>>(cell_text(previous,0,2))) is .Ok(paths) {
+            for path in paths { result.insert(path.clone(),true) }
+            limited = cell_int(previous,0,1) != 0
+            return result
+        }
+    }
+    let found: Vec<str> = []
+    limited = scan_tree_paths(base,mut found)?
+    for path in found {
+        if result.contains(path) { continue }
+        result.insert(path.clone(),true)
+        let related = tree_git(path,["worktree","list","--porcelain","-z"],git) ?? continue
+        for line in related.split("\x00") {
+            if !line.starts_with("worktree /") { continue }
+            let other = line[9..line.len()].clone()
+            if !is_text(other) || other.contains("\n") || other.contains("\t") { continue }
+            if result.len() >= 4096 { limited = true; break }
+            result.insert(other.clone(),below_tree(other,base))
+        }
+    }
+    let local: Vec<str> = []
+    for path in result.keys_view() { if result.get(path) ?? false { local.push(path.clone()) } }
+    tree_exec(mut db,"INSERT OR REPLACE INTO scans VALUES (?,?,?,?)",[bsqlite.OwnedVal.text(base),.Int(now),bsqlite.OwnedVal.bool(limited),bsqlite.OwnedVal.text(std.json.encode(local))])?
+    result
+}
+
+priv fn read_checkouts(mut db: bsqlite.Database) -> Map<str,Checkout> needs {std.sys.Fs} fails {JobError} {
+    let rows = tree_query(mut db,"SELECT path,identity,branch,state,stamp,seen,pinned FROM trees ORDER BY pinned DESC,stamp DESC LIMIT 4096",[])?
+    let known = Map.new<str,Checkout>()
+    for i in 0..rows.len() {
+        let path = cell_text(rows,i,0)
+        known.insert(path.clone(),Checkout {path,identity:cell_text(rows,i,1),branch:cell_text(rows,i,2),state:cell_text(rows,i,3),
+            stamp:cell_int(rows,i,4),seen:cell_int(rows,i,5),pinned:cell_int(rows,i,6) != 0})
+    }
+    known
+}
+
+priv fn priority(path: str,here: str,known: Map<str,Checkout>,paths: Map<str,bool>) -> u64 {
+    if path == here { return 0 }
+    if known.get_view(path) is .Some(row) && row.pinned { return 1 }
+    if paths.get(path) ?? false { 2 } else { 3 }
+}
+
+priv fn recent(a: Checkout,b: Checkout) -> std.Ordering {
+    if a.pinned != b.pinned { return if a.pinned { .Less } else { .Greater } }
+    if a.stamp != b.stamp { return if a.stamp > b.stamp { .Less } else { .Greater } }
+    std.text.cmp(a.path,b.path)
+}
+
+priv fn browse_trees(job: Job,p: TreeQuery,git: TreeGit,here: str) needs {std.sys.Host,std.tasks.Tasks,JobInput} fails {JobError} {
+    let dir = if p.base == "~" { job.home.clone() } else if p.base.starts_with("~/") { "${job.home}${p.base[1..p.base.len()]}" } else { p.base.clone() }
+    let base = std.sys.Fs.resolve(dir) ?? fail JobError {message:"Cannot open worktree root"}
+    let db = open_index(job.data)?
+    defer { bsqlite.Database.close(move db) }
+    let now = std.sys.Clock.wall().ns/1000000000
+    if !p.pin.is_empty() {
+        tree_exec(mut db,"UPDATE trees SET pinned=1-pinned WHERE path=?",[bsqlite.OwnedVal.text(p.pin)])?
+    }
+    let known = read_checkouts(mut db)?
+    let limited = false
+    let paths = candidates(mut db,base,p,now,git,mut limited)?
+    if p.global_view {
+        for path in known.keys_view() {
+            if !paths.contains(path) { paths.insert(path.clone(),false) }
+        }
+    }
+    let ordered = paths.keys()
+    ordered.sort_by(|a,b| {
+        let x = priority(a,here,known,paths)
+        let y = priority(b,here,known,paths)
+        if x != y { if x < y { .Less } else { .Greater } } else { std.text.cmp(a,b) }
+    })
+    if ordered.len() > 512 { ordered.truncate(512); limited = true }
+    let rows: Vec<Checkout> = []
+    let need: Vec<str> = []
+    for path in ordered {
+        if !p.refresh && known.lookup(path) is .Some(old) && old.seen <= now && now-old.seen < 20 && tree_id(path) == old.identity {
+            rows.push(move old)
+        } else { need.push(path.clone()) }
+    }
+    if !need.is_empty() {
+        let first = rows.len()
+        let start = 0u64
+        while start < need.len() {
+            if JobInput.ready(0) != 0 { fail JobError {message:"Cancelled"} }
+            let group: Vec<str> = []
+            while start < need.len() && group.len() < 6 { group.push(need[start].clone()); start += 1 }
+            let inspected = std.tasks.par_map<str,Option<Checkout>>(group,|path| { inspect_checkout(path,git,now) })
+            for item in inspected {
+                let row = item.clone() ?? continue
+                if known.get_view(row.path) is .Some(old) { row.pinned = old.pinned }
+                rows.push(move row)
+            }
+        }
+        // Do not hold an index write lock while waiting for Git.
+        tree_exec(mut db,"BEGIN",[])?
+        for i in first..rows.len() {
+            let row = rows[i]
+            tree_exec(mut db,"INSERT OR REPLACE INTO trees VALUES (?,?,?,?,?,?,?)",[bsqlite.OwnedVal.text(row.path),bsqlite.OwnedVal.text(row.identity),
+                bsqlite.OwnedVal.text(row.branch),bsqlite.OwnedVal.text(row.state),.Int(row.stamp),.Int(now),bsqlite.OwnedVal.bool(row.pinned)])?
+        }
+        tree_exec(mut db,"COMMIT",[])?
+    }
+    rows.sort_by(recent)
+    for row in rows {
+        let local = below_tree(row.path,base)
+        if !local && !p.global_view { continue }
+        let title = if local && row.path != base { row.path[if base == "/" {1u64} else {base.len()+1}..row.path.len()].clone() } else { row.path.clone() }
+        let flags = (if row.pinned {1u64} else {0u64}) + (if row.path == here {2u64} else {0u64})
+        post(job.id,"tree",title,flags,row.path,"${row.branch}\n${row.state}\n${tree_age(now,row.stamp)}\n${row.identity}")
+    }
+    if limited { post(job.id,"log","Scan limit reached / choose a smaller root with :worktrees PATH") }
+}
+
+priv fn invalidate_scans(job: Job,removed: Option<TreeRemoval>) needs {std.sys.Fs} fails {JobError} {
+    let db = open_index(job.data)?
+    defer { bsqlite.Database.close(move db) }
+    if removed is .Some(target) {
+        tree_exec(mut db,"DELETE FROM trees WHERE path=? AND identity=? AND branch=?",
+            [bsqlite.OwnedVal.text(target.path),bsqlite.OwnedVal.text(target.identity),bsqlite.OwnedVal.text(target.branch)])?
+    }
+    tree_exec(mut db,"DELETE FROM scans",[])?
+}
+
+priv fn check_selection(job: Job,target: TreeRemoval) needs {std.sys.Fs} fails {JobError} {
+    let db = open_index(job.data)?
+    defer { bsqlite.Database.close(move db) }
+    let rows = tree_query(mut db,"SELECT 1 FROM trees WHERE path=? AND identity=? AND branch=?",
+        [bsqlite.OwnedVal.text(target.path),bsqlite.OwnedVal.text(target.identity),bsqlite.OwnedVal.text(target.branch)])?
+    if rows.is_empty() { fail JobError {message:"Selection changed / Ctrl-R refresh"} }
+}
+
+pub fn run_worktrees(job: Job,req: Request) needs {std.sys.Host,std.tasks.Tasks,JobInput} fails {JobError} {
+    let git = git_client(job)?
+    let here = std.sys.Fs.resolve(".") ?? fail JobError {message:"Missing workspace"}
+    if req.op == ":worktree" {
+        if create_checkout(job,req.arg,git,here)? {
+            invalidate_scans(job,.None)?
+        }
+        return
+    }
+    if req.op == ":worktree-remove" {
+        let target = std.json.decode<TreeRemoval>(req.arg) ?? fail JobError {message:"Invalid worktree removal"}
+        check_selection(job,target)?
+        remove_checkout(job,target,git,here)?
+        invalidate_scans(job,.Some(target))?
+        return
+    }
+    let query = std.json.decode<TreeQuery>(req.arg) ?? fail JobError {message:"Invalid worktree query"}
+    browse_trees(job,query,git,here)?
+}

@@ -74,10 +74,7 @@ priv fn reverse_call(mut c: Acp,mut proc: std.sys.IoChild,msg: std.json.Value,pr
         let text = read_snapshot(c.dir)?
         acp_write(mut proc,"\"id\":$id,\"result\":{\"content\":${json_str(text)}}")?
     } else if valid && c.chat && method == "_neoblood/worktree" {
-        // The worktree adapter owns the discovery index and identity check.
-        let root = std.path.parent(std.sys.Process.self_path() ?? "") ?? ""
-        let accepted = path.starts_with("/") && is_text(path) && path.len() < 4096 && !path.contains("\n") &&
-            (tool(["/usr/bin/python3","-I","$root/adapters/worktrees.py","--known",path.clone()],c.dir,"",4) ?? "") == "known"
+        let accepted = known_worktree(path)
         if accepted { post(c.id,"tree_request","Worktree request / $path / Space a w",0,path) }
         acp_write(mut proc,"\"id\":$id,\"result\":{\"requested\":$accepted}")?
     } else { acp_write(mut proc,"\"id\":$id,\"error\":{\"code\":-32601,\"message\":\"Not granted\"}")? }
