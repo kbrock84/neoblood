@@ -16,6 +16,7 @@ pub extern service Adapter {
 
 @derive(std.Json)
 pub struct Request {
+    context: Invocation = Invocation {}
     builder: BuilderConfig = BuilderConfig {}
     id: u64
     auto_approve: bool = false
@@ -266,7 +267,7 @@ pub fn chat_control(mut d: Desk,cmd: str,from_chat: bool) -> bool {
     true
 }
 
-pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str,workflow: str = "") needs { Adapter } {
+pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str,workflow: str = "",context: Invocation = Invocation {}) needs { Adapter } {
     let provider = if op == ":acp" || op == ":chat" { arg.split(" ")[0].clone() }
         else if op == ":opencode" { "opencode" } else { "" }
     let staged = if op == ":opencode" { arg.starts_with("@buffer ") }
@@ -317,8 +318,9 @@ pub fn launch(mut d: Desk,mut e: Editor,op: str,arg: str,workflow: str = "") nee
     // Snapshot grants last one turn. Do not offer them as a chat to reopen.
     let chat = op == ":chat" && !staged
     d.tasks.push(.{id,owner:e.identity,rev:e.doc.rev(),title,path:path.clone(),provider,chat})
+    let snapshot = if op == ":extension" && context.capability.is_empty() { invocation(e) } else { context.clone() }
     let source = if op == ":plan" || (op == ":parallel" && !arg.is_empty()) { "" } else { e.doc.to_str() }
-    enqueue(mut d,.{id,op:op.clone(),arg:arg.clone(),path,source,rev:e.doc.rev(),at:cursor_at(e)})
+    enqueue(mut d,.{id,op:op.clone(),arg:arg.clone(),path,source,context:snapshot,rev:e.doc.rev(),at:cursor_at(e)})
 }
 
 priv fn decide(mut t: Task,mut e: Editor,accept: bool) {

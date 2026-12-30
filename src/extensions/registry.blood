@@ -10,6 +10,7 @@ pub struct Action {
 }
 
 pub struct Registry {
+    providers: Map<str,str> = Map.new<str,str>()
     actions: Vec<Action> = []
     config: str = ""
     library: str = ""
@@ -25,8 +26,9 @@ struct ToolCommand { name: str, title: str, keys: str }
 
 @derive(std.Json)
 struct Customizations {
-    bindings: Vec<Shortcut>
-    extensions: Vec<ToolCommand>
+    bindings: Vec<Shortcut> = []
+    extensions: Vec<ToolCommand> = []
+    providers: Map<str,str> = Map.new<str,str>()
 }
 
 pub fn register(mut r: Registry, group: str, keys: str, title: str, command: str) {
@@ -71,6 +73,9 @@ priv fn customize(mut r: Registry, data: str) -> bool {
             }
         }
         register(mut r,"User",item.keys,item.title,cmd)
+    }
+    for cap in settings.providers.keys() {
+        if !provide_action(mut r,cap,settings.providers.get(cap) ?? return false) { return false }
     }
     let group_bound = false
     let preview_bound = false

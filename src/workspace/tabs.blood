@@ -336,7 +336,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
     if !e.insert && !ws.win.dock && e.command.is_empty() && ws.picker.mode.is_empty() {
         if e.modal.prefix == "gc" {
             e.modal.prefix.clear()
-            if k == 'c' { let _ = edit_extension(mut e,":comment") }
+            if k == 'c' { if !dispatch_provider(mut ws,mut e,":comment") { let _ = edit_extension(mut e,":comment") } }
             return true
         }
         if e.modal.prefix == "g" && (k == 'f' || k == 'F') {
@@ -349,9 +349,11 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             e.modal.prefix.clear()
             e.modal.count = 0
             if k == 'c' {
-                if e.modal.visual { let _ = edit_extension(mut e,":comment") }
+                if e.modal.visual { if !dispatch_provider(mut ws,mut e,":comment") { let _ = edit_extension(mut e,":comment") } }
                 else { e.modal.prefix = "gc"; e.note = "gcc  toggle comment" }
-            } else if k == 'd' { let _ = task_command(mut ws.desk,mut e,":definition") }
+            } else if k == 'd' {
+                if !dispatch_provider(mut ws,mut e,":definition") { let _ = task_command(mut ws.desk,mut e,":definition") }
+            }
             else { let _ = window_command(mut ws,mut e,if k == 't' { ":bn" } else { ":bp" }) }
             return true
         }
@@ -361,7 +363,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
                 return window_command(mut ws,mut e,if k == 'H' { ":bp" } else { ":bn" })
             }
             if (previewing(e.file.media) || raster(e.file.media.format)) && media_key(mut e,k,window_page(ws,e)) { return true }
-            if k == 'K' { return finder(mut ws,e,":hover") }
+            if k == 'K' { return dispatch_provider(mut ws,mut e,":hover") || finder(mut ws,e,":hover") }
             if k == 4 || k == 21 || k == 6 || k == 2 {
                 let page = window_page(ws,e)
                 let amount = if k == 4 || k == 21 { page/2 } else { page-1 }
@@ -489,7 +491,7 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             else if k == 'n' { let _ = task_command(mut ws.desk,mut e,":next") }
             return true
         }
-        if k == 16 { return finder(mut ws,e,":find") }
+        if k == 16 { return dispatch_provider(mut ws,mut e,":find") || finder(mut ws,e,":find") }
         if k == 7 && !e.modal.visual { // Ctrl-G
             if ws.desk.show && !ws.desk.tasks.is_empty() && ws.desk.tasks[ws.desk.selected].state == "ready" {
                 e.command = ":say "
@@ -511,6 +513,11 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
     }
     if e.command.starts_with(":") && (k == ENTER || activate) {
         let cmd = home_argument(std.mem.take(mut e.command))
+        if cmd == ":capabilities" || cmd == ":provide" || cmd.starts_with(":provide ") {
+            e.note = choose_provider(mut ws,cmd)
+            return true
+        }
+        if dispatch_provider(mut ws,mut e,cmd) { return true }
         if cmd == ":inspect-tools" || cmd == ":profile" { inspect_picker(mut ws,e.file.path); return true }
         if cmd.starts_with(":profile ") {
             e.note = switch_profile(mut ws,std.sys.Env.var("HOME") ?? "",cmd[9..cmd.len()].trim())
