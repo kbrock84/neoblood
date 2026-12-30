@@ -75,7 +75,7 @@ The dungeon gives Vim commands game effects. For hands-on editing with the real 
 
 ## Five-minute tour
 
-Run `make demo` from the repository root. A 120 × 28 terminal gives the editing and review panes room to sit together. In a small window, the dock moves below the code. Use `./neoblood` for the animated startup and press `d` to enter the same demo.
+Run `make demo` from the repository root. A 120 × 28 terminal gives the editing and review panes room to sit together. In a small window, the dock moves below the code. To start the demo directly, run `./neoblood --demo`.
 
 1. Press `W` to run [repair.braki](examples/repair.braki) in a temporary Blood project. The standard build includes Braki. The initial sample runs entirely offline.
 2. Read each request and type `:yes` or `:no`. Braki runs the approved steps, inspects the sample, asks about the change and tests the fix. Try `:log`, `:tasks` and `:cancel`. Typing still edits the buffer while work proceeds.
@@ -311,7 +311,7 @@ Search for "surround" in the command palette or bind `:surround`, `:change-surro
 
 ## Try the welcome screen
 
-Run `./neoblood` for the welcome screen. Press `n` for a memory-only scratch buffer, `d` for the review demo, `?` for the key guide or `q` to quit. Press Esc to leave the guide. A modified scratch buffer requires `:q!` to discard it. Start with a filename when you want to save your work.
+Run `./neoblood` for the welcome screen. Press `a` for the agent workspace (`Space af` from the editor), `n` for a memory-only scratch buffer, `?` for the key guide or `q` to quit. Press Esc to leave the guide. A modified scratch buffer requires `:q!` to discard it. Start with a filename when you want to save your work.
 
 [render.blood](https://github.com/kbrock84/render.blood) draws the pixel logo and the sample workflow diagram. On text terminals the same scratch and drips animate in ASCII. Neoblood keeps the keyboard, caret, menus and messages in the terminal grid. [Watch the startup animation](docs/neoblood-drip.png). A scratch cuts across the underside of the wordmark. Blood drips from the cut and settles after 4.4 seconds. You can press a key at any time.
 

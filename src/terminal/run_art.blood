@@ -1,8 +1,9 @@
 namespace neoblood
 
 // Keep the output pane, approval prompt and keyboard hints outside the image.
-pub fn run_picture(d: Desk,w: u64,h: u64) -> Placement {
+pub fn run_picture(d: Desk,w: u64,h: u64,demo: bool = false) -> Placement {
     if w < 108 || h < 28 || d.chart { return .{} }
+    if d.tasks.is_empty() && !demo { return .{} }
     if !d.tasks.is_empty() && d.tasks[d.selected].branches.is_empty() { return .{} }
     if builder_selected(d) {
         if h < 32 || !builder_split(d,w) { return .{} }

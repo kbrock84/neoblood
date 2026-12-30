@@ -132,8 +132,22 @@ pub fn draw_run(mut g: terminal.Grid,d: Desk,e: Editor,art: bool = false) {
     let bar = h-2
     fill(mut g,0,bar,w,1,LINE)
     if builder_selected(d) { draw_builder(mut g,d,e,art); return }
+    // Restored conversations have a chat transcript but no workflow log.
+    let draft = !d.tasks.is_empty() && d.tasks[d.selected].chat && d.tasks[d.selected].state == "draft"
+    if !is_demo(e) && (d.tasks.is_empty() || draft) {
+        let title = if draft { d.tasks[d.selected].title.clone() } else { "No attached runs" }
+        label(mut g,2,3,w-4,title,GOLD,PANEL)
+        label(mut g,2,4,w-4,"b   Build a workflow",ROSE,PANEL)
+        label(mut g,2,5,w-4,if e.file.path.ends_with(".braki") { "w   Run this workflow" } else { "Esc then :braki   Pick workflow" },TEXT,PANEL)
+        label(mut g,2,6,w-4,"Esc then Ctrl-L   Chat",TEXT,PANEL)
+        label(mut g,1,bar,w-2,e.note,ROSE,LINE)
+        let keys = if d.tasks.len() > 1 { "b build   Esc editor   n next" } else { "b build   Esc editor" }
+        label(mut g,1,h-1,w-2,keys,SOFT,PANEL)
+        return
+    }
     if w >= 65 { label(mut g,w-34,0,34,"g Graph    t Timeline    e Editor",SOFT,LINE) }
-    label(mut g,1,h-1,w-2,"b build   Esc editor  n next  r demo  t time  x cancel  hjkl select  w run saved .braki",SOFT,PANEL)
+    let demo_key = if is_demo(e) { "  r demo" } else { "" }
+    label(mut g,1,h-1,w-2,"b build   Esc editor  n next$demo_key  t time  x cancel  hjkl select  w run saved .braki",SOFT,PANEL)
     if d.tasks.is_empty() {
         let title = if art { "No attached runs    /    Demo preview" } else { "No attached runs" }
         label(mut g,2,3,w-4,title,GOLD,PANEL)

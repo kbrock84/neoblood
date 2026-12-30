@@ -20,8 +20,9 @@ def entry_frame(fd, title):
     return [a for a, _ in frames(data) if a["f"] == "24"]
 
 
-with session() as fd:
+with session(NEOBLOOD_HISTORY="0") as fd:
     data = wait_for(fd, b"f=24,")
+    assert b"Agent workspace" in data and b"Review demo" not in data
     # Flood input while the drop is splitting. Input wakes cannot set the frame rate.
     for _ in range(36):
         os.write(fd, b"j")
@@ -42,8 +43,19 @@ with session() as fd:
     assert images[0][1] != images[-1][1] and images[-1][0]["f"] == "24"
     assert not read(fd, 0.15), "writes after animation"
     os.write(fd, b"d")
+    assert not read(fd, .15), "the old demo key left the welcome screen"
+    os.write(fd, b"a")
+    data = wait_for(fd, b"Build a workflow") + read(fd, .1)
+    assert b"a=d,d=I" in data and b"AGENTS  /  BRAKI" in data
+    assert b"demo" not in data.lower() and not list(frames(data))
+    os.write(fd, b"\x1b")
+    data = wait_for(fd, b"NORMAL")
+    assert b"scratch" in data.lower() and b"viewport.blood" not in data
+
+
+with session(args=("--demo",)) as fd:
     data = wait_for(fd, b"f=24,") + read(fd, 0.06)
-    assert b"a=d,d=I" in data and b":tasks" in data
+    assert b":tasks" in data
     (flow, _), = frames(data)
     assert flow["r"] == "4"
     os.write(fd, b"j")
@@ -357,6 +369,16 @@ with session(36, 10, quit_keys=b":q!\r") as fd:
     wait_for(fd, b"NORMAL")
     os.write(fd, b"q")
     wait_for(fd, b"Unsaved!")
+
+
+# The compact ASCII welcome uses the same shortcut and accepts it mid-animation.
+with session(36, 10, NEOBLOOD_GRAPHICS="0", NEOBLOOD_HISTORY="0", quit_keys=b"eq") as fd:
+    data = wait_for(fd, b"Key guide")
+    assert b"Agent workspace" in data
+    os.write(fd, b"a")
+    data = wait_for(fd, b"Build a workflow")
+    assert b"AGENTS  /  BRAKI" in data and b"demo" not in data.lower()
+    assert not read(fd, .25), "splash kept painting over the workspace"
 
 
 # On Windows Terminal, the graphic and its native labels must agree on the

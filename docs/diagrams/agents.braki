@@ -7,7 +7,7 @@ chat = group[ACP    /    direct chat](column gap 40 red) {
   {pane} <> {acp} <> {answer}
 }
 run = group[Braki    /    attached](column gap 40 purple) {
-  desk = [Workflow workspace | Timeline and decisions](round purple 224x72)
+  desk = [Agent workspace | a at startup or Space af](round purple 224x72)
   relay = [Blood relay | Braki over standard I/O](round purple 224x72)
   cancel = [Disconnect | Cancel attached work](round purple 224x72)
   {desk} <> {relay} > {cancel}
