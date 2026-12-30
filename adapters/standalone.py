@@ -23,8 +23,11 @@ def artifact(item, system=sys.platform, machine=None):
 
 
 def checksum(target):
+    digest = hashlib.sha256()
     with target.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
+        while chunk := f.read(256 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 async def install_binary(job, stage, item, run):

@@ -149,6 +149,18 @@ class Job:
         self.proc = await asyncio.create_subprocess_exec(*args, **(settings | kwargs))
         return self.proc
 
+    def failure(self, error):
+        # Keep exception text (which can contain prompts or environment data)
+        # private. Identify the worker runtime and the last adapter call site.
+        location = ""
+        trace = error.__traceback__
+        while trace:
+            path = Path(trace.tb_frame.f_code.co_filename)
+            if path.parent == Path(__file__).parent:
+                location = f" / {path.name}:{trace.tb_lineno}"
+            trace = trace.tb_next
+        return f"Adapter failed / {type(error).__name__}{location} / Python {sys.version.split()[0]}"
+
     async def run(self):
         try:
             op = self.req["op"]
@@ -173,7 +185,7 @@ class Job:
         except ValueError as e:
             self.emit(f"! {e}", "error")
         except Exception as e:
-            self.emit("! Adapter failed / " + type(e).__name__, "error")
+            self.emit("! " + self.failure(e), "error")
         finally:
             await self.stop()
 

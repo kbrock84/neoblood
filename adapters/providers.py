@@ -70,14 +70,17 @@ async def check_cursor(job, executable, directory, env):
     if not grok_alias(shutil.which(executable, path=path), path):
         probe = await job.start([executable, "help", "acp"], cwd=directory, env=env,
                                 stdin=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.STDOUT)
-        supported = False
-        async with asyncio.timeout(10):
+
+        async def read_help():
+            supported = False
             async for line in probe.stdout:
                 if re.match(rb"Usage: (?:cursor-)?agent acp(?:\s|$)", line):
                     supported = True
-            status = await probe.wait()
+            return await probe.wait() == 0 and supported
+
+        supported = await asyncio.wait_for(read_help(), 10)
         job.proc = None
-        if status == 0 and supported:
+        if supported:
             return
     raise ValueError("Cursor ACP unavailable / set agents.cursor to the legacy Cursor CLI in tools.json")
 

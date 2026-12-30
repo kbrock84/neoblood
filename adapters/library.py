@@ -147,7 +147,7 @@ def exclusive():
 
 def activate(link, target):
     # Rename in the same directory only after the replacement works.
-    with tempfile.TemporaryDirectory(dir=link.parent, ignore_cleanup_errors=True) as folder:
+    with tempfile.TemporaryDirectory(dir=link.parent) as folder:
         pending = Path(folder) / "new"
         pending.symlink_to(target)
         pending.replace(link)

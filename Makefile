@@ -69,6 +69,11 @@ check: test
 	$(BLOOD) lint
 
 smoke: build
+ifeq ($(shell uname -s),Darwin)
+	# Exercise the worker fallback even when the build uses Homebrew Python.
+	/usr/bin/python3 tools/adapter_contract.py
+	/usr/bin/python3 tools/test_library.py
+endif
 	$(PYTHON) tools/adapter_contract.py
 	$(PYTHON) tools/test_permissions.py
 	$(PYTHON) tools/test_chat_controls.py
