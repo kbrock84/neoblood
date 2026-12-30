@@ -15,7 +15,7 @@ Start with `t` on the welcome screen, `Space t` from a buffer or `:Tutor`. Break
 | 7 · Mirror Wraith | `Ctrl-W v` raises a twin. `Ctrl-W w` swaps positions. |
 | 8 · The Red King | `u` undoes one beat, once on this floor. |
 
-The first three lessons practice motions available from the start. Defeating each guardian unlocks the next rank. After the Red King, the lesson switches to survival tips and each kill heals one life.
+The first three lessons practice motions available from the start. Defeating each guardian unlocks the next rank. After the Red King, the lesson switches to survival tips and defeating a guardian heals one life. Prowlers grant no healing.
 
 **Press `P` to pause.** Enemies advance when you act and when you stand still. On normal difficulty you have 1.5 seconds between beats on floor one and 1.25 seconds after that. A warning targeting you adds half a second. Hit the attacker, dodge off the red tiles or type `a3` to raise a shield. Pressing Enter away from an object or open stairs takes the next beat immediately.
 
@@ -122,4 +122,4 @@ After the first kill, type `:1` and press Enter. You can also walk three tiles u
 
 Rats (`r`) and wisps (`o`) patrol ordinary rooms. Strike with `x`, cut their row, or land on them. A red warning marks their attack on the next turn. They remain after the guardian dies, so keep watching your path to the stairs.
 
-Use `:set difficulty=story` for harmless enemies and a slower clock, `:set difficulty=normal` for a prowler attack every fourth beat, or `:set difficulty=nightmare` for a 0.9 second clock and attacks every other beat. Difficulty lasts until the end of the run.
+Choose the pace on the paused lesson card or during play. Use `:set difficulty=story` for harmless enemies and a slower clock, `:set difficulty=normal` for a prowler attack every fourth beat, or `:set difficulty=nightmare` for a 0.9 second clock and attacks every other beat. Difficulty lasts until the end of the run.

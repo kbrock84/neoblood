@@ -37,7 +37,7 @@ priv fn floor_lesson(depth: u64) -> FloorLesson {
             opening:"Try l then u. One rewind only!"},
         _ => .{title:"ENDLESS HUNT",keys:["m","a","vly"],
             effects:["Find the next target","Choose an ally","Yank ink for mana"],
-            opening:"Each kill heals one life"}
+            opening:"Guardian kills heal one life"}
     }
 }
 
@@ -62,9 +62,11 @@ pub fn floor_card(mut g: terminal.Grid,d: Dungeon,layer: Pictures,display: Displ
     let s = d.state
     let page = floor_lesson(d.depth)
     fill(mut g,0,0,w,1,LINE)
-    label(mut g,0,0,12," BLOOD HUNT ",BASE,CRIMSON)
-    label(mut g,14,0,w-22,"FLOOR ${d.depth}",TEXT,LINE)
-    label(mut g,w-8,0,8,"PAUSED",GOLD,LINE)
+    let title = "FLOOR ${d.depth} ${d.difficulty}"
+    let heading = if title.len() <= w-18 { title } else { "F${d.depth} ${d.difficulty}" }
+    label(mut g,0,0,10,"BLOOD HUNT",BASE,CRIMSON)
+    label(mut g,11,0,w-18,heading,TEXT,LINE)
+    label(mut g,w-6,0,6,"PAUSED",GOLD,LINE)
     label(mut g,x,y,width,"${d.name}   HP ${s.hp}   SEALS ${shields(s)}",TEXT,PANEL)
     label(mut g,x,y+1+gap,width,"LESSON   /   ${page.title}",ROSE,PANEL)
     let top = y+2+2*gap
@@ -91,6 +93,7 @@ pub fn floor_card(mut g: terminal.Grid,d: Dungeon,layer: Pictures,display: Displ
 }
 
 test "the lesson for every guardian fits a 36 by 10 terminal" {
+    assert floor_lesson(9).opening == "Guardian kills heal one life"
     let names = ["h j k l","w","fA","dd","/hex Enter","V","Ctrl-W v","u","m"]
     for i in 0..names.len() {
         let page = floor_lesson(i+1)
