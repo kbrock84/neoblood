@@ -211,14 +211,16 @@ async def session(job, path, lang, args, cwd=None, ts=None):
                 job.emit(f"L{span['start']['line']+1}   " +
                          str(item.get("name") or loc.get("uri") or loc.get("targetUri")))
     # Give a healthy server time to flush its state. Job.run reaps a hung child.
+    async def shutdown():
+        await send(id=3, method="shutdown", params=None)
+        await result(3)
+        await send(method="exit", params=None)
+        p.stdin.close()
+        await p.wait()
+
     try:
-        async with asyncio.timeout(2):
-            await send(id=3, method="shutdown", params=None)
-            await result(3)
-            await send(method="exit", params=None)
-            p.stdin.close()
-            await p.wait()
-    except (TimeoutError, EOFError, ConnectionError):
+        await asyncio.wait_for(shutdown(), 2)
+    except (asyncio.TimeoutError, EOFError, ConnectionError):
         job.emit("Language server ended without a clean shutdown")
 
 
@@ -234,11 +236,14 @@ async def extension(job):
         proc = await job.start(args, cwd=cwd)
         frame = dict(command=name, text=r["source"], revision=r["rev"], cursor=r["at"],
                      capabilities=["message", "propose"])
-        async with asyncio.timeout(EXTENSION_SECONDS):
+
+        async def request():
             proc.stdin.write(json.dumps(frame, ensure_ascii=False).encode()+b"\n")
             await proc.stdin.drain()
             proc.stdin.close()
-            line = await proc.stdout.readline()
+            return await proc.stdout.readline()
+
+        line = await asyncio.wait_for(request(), EXTENSION_SECONDS)
         if not line:
             raise ValueError("Extension did not return a response")
         reply = json.loads(line)

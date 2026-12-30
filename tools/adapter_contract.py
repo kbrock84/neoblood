@@ -221,6 +221,15 @@ async def check_chat_feed():
 
 
 async def check():
+    # Surface a useful location and version without logging exception arguments.
+    broken = Job(dict(id=1, op=":library"), None)
+    broken.emit = Mock()
+    with patch("library.catalog", side_effect=TypeError("private data")):
+        await broken.run()
+    message, tag = broken.emit.call_args.args
+    assert tag == "error" and "TypeError / library.py:" in message
+    assert sys.version.split()[0] in message and "private data" not in message
+
     await check_chat_feed()
     await check_auto_approval()
     await check_permission_cancel()
@@ -375,15 +384,17 @@ async def check():
         await asyncio.Event().wait()
 
     proc.stdin.drain.side_effect = blocked
-    with patch.object(language, "EXTENSION_SECONDS", .03):
+
+    async def expect_timeout():
         try:
-            async with asyncio.timeout(1) as outer:
-                await language.extension(job)
-        except TimeoutError:
+            await language.extension(job)
+        except asyncio.TimeoutError:
             assert not proc.stdout.readline.called
-            assert not outer.expired()
         else:
             raise AssertionError("Unresponsive extension must time out")
+
+    with patch.object(language, "EXTENSION_SECONDS", .03):
+        await asyncio.wait_for(expect_timeout(), 1)
 
 
 if __name__ == "__main__":

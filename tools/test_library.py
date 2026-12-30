@@ -138,8 +138,13 @@ async def language_packs():
             raise AssertionError(args)
 
     with patch.object(library, "run", fake_run):
-        await library.manage(Probe(":install", "ruby"))
+        # Failing to remove the link staging directory must never invalidate
+        # a successful swap, including on the macOS system Python.
+        with patch("os.rmdir", side_effect=OSError("busy")) as cleanup:
+            await library.manage(Probe(":install", "ruby"))
+            cleanup.assert_called()
         active = library.current("ruby")
+        assert (active / "bin/ruby-lsp").is_file()
         args = language.preset("ruby")
         assert args[-1] == str(active / "bin/ruby-lsp") and f"GEM_PATH={active}:" in args[1]
         old = library.package("elixir") / "0.0.1-test"
