@@ -1,7 +1,7 @@
 Package {
     name: "probe"
     entry: "probe.main"
-    toolchain: "0.0.28"
+    toolchain: "0.0.30"
     grants: [Grant { via: ["sql.sqlite", "bsqlite"], source: .Blood, caps: [.Clock, .Fs, .Random, .Stdio] }]
     deps: [
         Dep { name: "sql", source: .Blood, caps: [.Clock] }

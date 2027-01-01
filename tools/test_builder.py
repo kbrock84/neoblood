@@ -594,6 +594,12 @@ def sessions(root):
         expect("Turn 3", "Plan ready", "Record result")
         send("n")
         expect("another workflow", "i CHAT", absent="Record result")
+        # Let the editor finish saving and release the history lock before
+        # replacing the archive for the full-workspace case below.
+        send("C-h", "Escape")
+        expect("private buffer")
+        send(":qa!", "Enter")
+        expect("CLOSED")
     finally:
         tm("kill-server")
     # Even a full set of archived conversations must have a way to make room.

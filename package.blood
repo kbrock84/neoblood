@@ -2,14 +2,14 @@ Package {
     name: "neoblood"
     version: "0.1.11-dev"
     entry: "neoblood.main"
-    toolchain: "0.0.28"
+    toolchain: "0.0.30"
     ffi: .Some { value: Ffi { symbols: ["nb_*"], common: Link { c_sources: ["linux.c", "channel.c", "pty.c"] } } }
     deps: [
         Dep { name: "terminal", source: .Blood, caps: [.Env], allow_ffi: true }
         Dep { name: "ui.tokens", source: .Blood }
         Dep { name: "ui.doc", source: .Blood }
         Dep { name: "syntax", source: .Blood }
-        Dep { name: "render.blood", source: .Git { url: "https://github.com/kbrock84/render.blood.git", tag: "v0.1.2-dev" }, caps: [.Env, .Stdio, .Tty], allow_ffi: true }
+        Dep { name: "render.blood", source: .Git { url: "https://github.com/kbrock84/render.blood.git", tag: "v0.1.3-dev" }, caps: [.Env, .Stdio, .Tty], allow_ffi: true }
         Dep { name: "md", source: .Blood }
         Dep { name: "image", source: .Blood }
         Dep { name: "svg", source: .Blood }
