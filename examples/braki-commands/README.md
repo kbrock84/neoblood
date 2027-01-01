@@ -10,7 +10,6 @@ From the Neoblood repository root on Blood 0.0.30, build the editor and the exam
 
 ```sh
 make
-(cd examples/braki-commands && ../../.blood/bin/blood --frozen build -o ../../.blood/bin/change-summary)
 ./neoblood README.md
 ```
 
