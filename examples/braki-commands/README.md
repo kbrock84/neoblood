@@ -29,7 +29,7 @@ Add the following `workflows` array to `~/.config/neoblood/extensions.json`, pre
 }
 ```
 
-Use `:reload`, then `:braki summary`, `Space wg` or `:commands` and search for the title. Inspect the plan before approving. Git reports changed paths. The Blood step counts tracked changes and untracked entries. Braki shows the counts for review. Close Braki with `q` to return to the same editor session.
+Use `:reload`, then `:braki summary`, `Space wg` or `:commands` and search for the title. Inspect the plan and press `y` then Enter to approve. Git reports changed paths. The Blood step counts tracked changes and untracked entries. Braki shows the counts for review. Choose `1` then Enter to continue. At DONE, press `q` to return to the same editor session.
 
 ## Bring your own workflow
 

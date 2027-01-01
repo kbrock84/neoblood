@@ -356,6 +356,26 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
         if ready > 0 && std.sys.Stdio.read_in(mut input)? == 0 { break }
         scr.keys_from_start()
         loop {
+            // Both the command line and pickers can request a foreground review.
+            if !ws.workflow.is_empty() {
+                // Braki owns the terminal until the user closes its run view.
+                // Recreate the decoder and grid so no old input or diff survives.
+                if layer.stream.current != 0 { std.sys.Stdio.write_out(layer.stream.erase())? }
+                std.sys.Stdio.write_out("\x1b[0m\x1b[?1004l\x1b[?2004l\x1b[?25h\x1b[?1049l")?
+                let status = Adapter.braki(ws.workflow)
+                ws.workflow.clear()
+                // Reset mouse, synchronized updates and wrap even if Braki crashed.
+                std.sys.Stdio.write_out("\x1b[?2026l\x1b[0m\x1b[?1006l\x1b[?1002l\x1b[?7h\x1b[?1049l")?
+                let _ = std.sys.Tty.raw_mode(fd)?
+                std.sys.Stdio.write_out("\x1b[?1049h\x1b[2J\x1b[H\x1b[?25l\x1b[?2004h\x1b[?1004h")?
+                scr = terminal.Screen.from_caps(caps,.Dark,w,h)
+                layer.place = Placement {}
+                querying = false
+                e.note = if status == 0 { "Braki closed" } else if status == 127 { "Install braki on PATH" }
+                    else { "Braki stopped / exit $status" }
+                dirty = true
+                break
+            }
             let ev = scr.read_event(input.view_of())
             if ev is .None { break }
             if probing && ev is .DeviceAttrs {
@@ -529,25 +549,6 @@ pub fn interactive(move e: Editor, start: bool,directory: bool,attached: bool) n
                         if ws.picker.mode == "AGENT WORKTREE" && key == ENTER &&
                             ws.picker.index != 0 && !assignment_fits(scr.grid,ws.picker) { continue }
                         if !hub_key(mut hub,mut ws,mut e,key) { return }
-                        if !ws.workflow.is_empty() {
-                            // Braki owns the terminal until the user closes its run view.
-                            // Recreate the decoder and grid so no old input or diff survives.
-                            if layer.stream.current != 0 { std.sys.Stdio.write_out(layer.stream.erase())? }
-                            std.sys.Stdio.write_out("\x1b[0m\x1b[?1004l\x1b[?2004l\x1b[?25h\x1b[?1049l")?
-                            let status = Adapter.braki(ws.workflow)
-                            ws.workflow.clear()
-                            // Reset mouse, synchronized updates and wrap even if Braki crashed.
-                            std.sys.Stdio.write_out("\x1b[?2026l\x1b[0m\x1b[?1006l\x1b[?1002l\x1b[?7h\x1b[?1049l")?
-                            let _ = std.sys.Tty.raw_mode(fd)?
-                            std.sys.Stdio.write_out("\x1b[?1049h\x1b[2J\x1b[H\x1b[?25l\x1b[?2004h\x1b[?1004h")?
-                            scr = terminal.Screen.from_caps(caps,.Dark,w,h)
-                            layer.place = Placement {}
-                            querying = false
-                            e.note = if status == 0 { "Braki closed" } else if status == 127 { "Install braki on PATH" }
-                                else { "Braki stopped / exit $status" }
-                            dirty = true
-                            break
-                        }
                     } else if code == ESC {
                         if tree_picker(ws.picker) && ws.picker.review && ws.picker.request != 0 { continue }
                         ws.desk.composing = ws.picker.from_chat

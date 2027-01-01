@@ -95,16 +95,16 @@ else:
         expect("Expected a regular file")
         send(":braki bogus", "Enter")
         expect("Unknown Braki command")
-        send("Space", "wg")
-        if live:
-            expect("REVIEW", "Quick check")
-        else:
-            expect("REVIEW STUB")
-        if live:
-            send("n")
-            expect("q close")
-        send("q")
-        expect("NORMAL", "live home", "Braki stopped" if live else "Braki closed")
+        for keys in [(":braki quick", "Enter"), ("Space", "wg"), (":commands", "Enter", "Check now", "Enter")]:
+            send(*keys)
+            if live:
+                expect("REVIEW", "Quick check")
+                send("n")
+                expect("q close")
+            else:
+                expect("REVIEW STUB")
+            send("q")
+            expect("NORMAL", "live home", "Braki stopped" if live else "Braki closed")
         send("u")
         expect("home", absent="live home")
         send("Space", "ww")
@@ -126,7 +126,7 @@ else:
         send("C-o")
         expect("Save this workflow first")
         if not live:
-            assert len(calls.read_text().splitlines()) == 3
+            assert len(calls.read_text().splitlines()) == 5
             send("Escape")
             expect("NORMAL", absent="BRAKI")
             send("C-w", "h", "u", "C-w", "o", "Space", "ww")
