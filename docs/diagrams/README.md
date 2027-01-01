@@ -155,3 +155,9 @@ done
 [![Candidate builds test the next patch. Only a successful build of the current main commit can update the version and tag.](dev-release.braki.svg)](dev-release.braki)
 
 [Full-size SVG](dev-release.braki.svg)
+
+## Custom Braki commands
+
+[![Register a workflow, review its plan and run a custom step.](commands.braki.svg)](commands.braki)
+
+[Full-size SVG](commands.braki.svg)

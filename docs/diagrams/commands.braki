@@ -1,0 +1,12 @@
+diagram[Neoblood   /   Named Braki commands](down dark)
+config = file[User configuration | extensions.json](round purple 232x72)
+menu = [Palette and Space keys | :braki summary](round red 248x72)
+check = [Workspace checks | Saved local workflow](round orange 236x72)
+run = terminal[Braki review | User approves the plan](round teal 248x72)
+tool = function[Project command | Blood SDK or any executable](round purple 265x72)
+reply = [Step result | Fields and decisions](round teal 248x72)
+grid(gap 70x84) {
+  {config}, {menu}, {check}
+  {reply}, {tool}, {run}
+}
+{config} > {menu} > {check} > {run} > {tool} > {reply}

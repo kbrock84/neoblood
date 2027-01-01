@@ -1,0 +1,13 @@
+Lock {
+  deps: [
+    LockedDep {
+      name: "braki_sdk"
+      url: "https://github.com/kbrock84/braki.git"
+      version: "0.1.4-dev"
+      commit: "38f66f8f41cd57fb52b55db4437224713d5d9b5f"
+      hash: "blake3:f070d952972c015379e5a5c1a1afe31aea69b8cf69d9a3f6a45644d6f31610cc"
+      path: "blood/sdk"
+      caps: [.Stdio]
+    }
+  ]
+}

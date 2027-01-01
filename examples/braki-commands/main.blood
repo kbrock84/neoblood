@@ -1,0 +1,31 @@
+namespace change_summary
+
+@derive(std.Json)
+struct Changes { changes: str }
+
+@derive(std.Json)
+struct Summary { summary: str, tracked: u64, untracked: u64 }
+
+priv fn summarize(status: str) -> Summary {
+    let tracked = 0u64
+    let untracked = 0u64
+    for line in status.split("\n") {
+        if line.is_empty() { continue }
+        if line.starts_with("?? ") { untracked += 1 }
+        else { tracked += 1 }
+    }
+    Summary { summary:"Tracked changes  $tracked   /   Untracked  $untracked", tracked, untracked }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let input = braki_sdk.read<Changes>() ?? return braki_sdk.error_exit("Expected Git status from the changes step")
+        braki_sdk.result(summarize(input.changes))
+    }
+}
+
+test "count paths without interpreting names as commands" {
+    let report = summarize(" M a.txt\nR  one -> two\n?? dir/\n")
+    assert report.tracked == 2 && report.untracked == 1
+    assert summarize("").tracked == 0
+}
