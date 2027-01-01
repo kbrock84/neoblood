@@ -20,6 +20,11 @@ def run(root, live):
     (root / "ignored.braki").touch()
     env = f"HOME={quote(str(root))}"
     calls = root / "calls"
+    config = root / ".config/neoblood"
+    config.mkdir(parents=True)
+    (config / "extensions.json").write_text(json.dumps({"workflows": [
+        {"name": "quick", "title": "Check now", "keys": "wg", "path": name},
+        {"name": "linked", "title": "Linked", "path": "linked.braki"}]}))
     if not live:
         # Both the plan and foreground review must honor the same fixed argv.
         cli = root / "my runner"
@@ -36,8 +41,6 @@ else:
     sys.exit(0 if os.read(0,1) == b'q' else 2)
 """)
         cli.chmod(0o755)
-        config = root / ".config/neoblood"
-        config.mkdir(parents=True)
         (config / "tools.json").write_text(json.dumps({"commands": {
             "braki": [str(cli), "fixed arg"], "search": [str(repo / ".blood/bin/bgrep")]}}))
         env += f" NEOBLOOD_SYSTEM_TOOLS=1 PATH={quote(str(root))}"
@@ -88,6 +91,20 @@ else:
         tm("resize-window", "-x", "98", "-y", "24")
         send("q")
         expect("NORMAL", "live home", "Braki closed")
+        send(":braki linked", "Enter")
+        expect("Expected a regular file")
+        send(":braki bogus", "Enter")
+        expect("Unknown Braki command")
+        send("Space", "wg")
+        if live:
+            expect("REVIEW", "Quick check")
+        else:
+            expect("REVIEW STUB")
+        if live:
+            send("n")
+            expect("q close")
+        send("q")
+        expect("NORMAL", "live home", "Braki stopped" if live else "Braki closed")
         send("u")
         expect("home", absent="live home")
         send("Space", "ww")
@@ -96,6 +113,8 @@ else:
         expect("EDIT", "VIEW", "Quick check")
         send("ix", "Escape")
         expect("NORMAL", "xdiagram")
+        send(":braki quick", "Enter")
+        expect("Save this workflow first")
         send("Space", "ww")
         expect("BRAKI", name, "Ctrl-O")
         send("Enter")
@@ -107,7 +126,7 @@ else:
         send("C-o")
         expect("Save this workflow first")
         if not live:
-            assert len(calls.read_text().splitlines()) == 2
+            assert len(calls.read_text().splitlines()) == 3
             send("Escape")
             expect("NORMAL", absent="BRAKI")
             send("C-w", "h", "u", "C-w", "o", "Space", "ww")

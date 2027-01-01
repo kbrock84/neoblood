@@ -639,6 +639,12 @@ priv fn route_key(mut ws: Workspace,mut e: Editor,k: u32) -> bool needs { std.sy
             return true
         }
         if cmd == ":focus" { e.command.clear(); e.focus = !e.focus; return true }
+        if cmd.starts_with(":braki ") {
+            e.command.clear()
+            e.modal.count = 0
+            named_workflow(mut ws,mut e,cmd[7..cmd.len()])
+            return true
+        }
         if finder(mut ws,e,cmd) { e.command.clear(); e.modal.count = 0; return true }
         if edit_extension(mut e,cmd) { e.command.clear(); return true }
         if (cmd == ":permission" || cmd == ":yes") && open_permission(mut ws,mut e,cmd,false) { return true }

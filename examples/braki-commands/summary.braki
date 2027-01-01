@@ -1,0 +1,5 @@
+diagram[Working tree summary](down dark)
+changes = run("Read Git status", "git --no-optional-locks status --porcelain=v1")
+report = run("Summarize paths", "./.blood/bin/change-summary")
+review = ask("Continue?", "${report.summary}")
+{changes} > {report} > {review}

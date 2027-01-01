@@ -103,20 +103,35 @@ pub fn search_reply(mut p: Picker,reply: Reply) {
 }
 
 // Hand off a saved graph, never a display label or the current buffer.
-priv fn workflow_select(mut ws: Workspace,mut e: Editor,path: str,plan: bool) needs { std.sys.Fs, Adapter } {
-    if !path.ends_with(".braki") { ws.picker.hint = "Expected a .braki file"; return }
-    if e.dirty && same_file(e.file.path,path) { ws.picker.hint = "Save this workflow first"; return }
+priv fn workflow_problem(ws: Workspace,e: Editor,path: str,plan: bool) -> str needs { std.sys.Fs } {
+    if !path.ends_with(".braki") { return "Expected a .braki file" }
+    if e.dirty && same_file(e.file.path,path) { return "Save this workflow first" }
     for tab in ws.tabs {
-        if tab.dirty && same_file(tab.file.path,path) { ws.picker.hint = "Save this workflow first"; return }
+        if tab.dirty && same_file(tab.file.path,path) { return "Save this workflow first" }
     }
     if !plan {
         for task in ws.desk.tasks {
             if !task.done && task.state != "ready" {
-                ws.picker.hint = "Finish active tasks first"
-                return
+                return "Finish active tasks first"
             }
         }
     }
+    ""
+}
+
+pub fn named_workflow(mut ws: Workspace,mut e: Editor,name: str) needs { std.sys.Fs } {
+    let path = ws.registry.workflows.get(name) ?? { e.note = "Unknown Braki command"; return }
+    if !project_path(path) { e.note = "Parent moved or linked"; return }
+    let st = std.sys.Fs.lstat(path) ?? { e.note = "Workflow unavailable"; return }
+    if st.kind != .File { e.note = "Expected a regular file"; return }
+    let problem = workflow_problem(ws,e,path,false)
+    if !problem.is_empty() { e.note = problem; return }
+    ws.workflow = path.clone()
+}
+
+priv fn workflow_select(mut ws: Workspace,mut e: Editor,path: str,plan: bool) needs { std.sys.Fs, Adapter } {
+    let problem = workflow_problem(ws,e,path,plan)
+    if !problem.is_empty() { ws.picker.hint = problem; return }
     cancel_search(mut ws.desk,ws.picker.request)
     ws.picker = Picker {}
     if plan { launch(mut ws.desk,mut e,":plan",path) }

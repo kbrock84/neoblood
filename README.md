@@ -108,6 +108,10 @@ Press Ctrl+C in the waiting bridge terminal to end the connection.
 
 [Studio diagram](docs/diagrams/studio.braki.svg) · [Editable source](docs/diagrams/studio.braki)
 
+## Custom Braki commands
+
+[Add a workflow to the command palette](examples/braki-commands/README.md) and run it with `:braki summary` or your own Space shortcut. Use the Blood step SDK to turn earlier results into structured data for the next step.
+
 ## Build a workflow with an agent
 
 **From any ACP chat**, press Esc then **Space wf** (`:workflow`) to turn on [workflow-first chat](docs/builder.md#workflow-first-chat). Send a task with Enter in Normal mode. Watch the graph form, review approvals, then press **i** after the run to continue in the same conversation. Follow-ups can get a direct answer or a new plan. **Space wf** again returns to ordinary chat.

@@ -10,6 +10,7 @@ pub struct Action {
 }
 
 pub struct Registry {
+    workflows: Map<str,str> = Map.new<str,str>()
     providers: Map<str,str> = Map.new<str,str>()
     actions: Vec<Action> = []
     config: str = ""
@@ -25,7 +26,11 @@ struct Shortcut { command: str, keys: str }
 struct ToolCommand { name: str, title: str, keys: str }
 
 @derive(std.Json)
+struct WorkflowCommand { name: str, title: str, path: str, keys: str = "" }
+
+@derive(std.Json)
 struct Customizations {
+    workflows: Vec<WorkflowCommand> = []
     bindings: Vec<Shortcut> = []
     extensions: Vec<ToolCommand> = []
     providers: Map<str,str> = Map.new<str,str>()
@@ -56,15 +61,28 @@ priv fn validate(r: Registry) -> bool {
     true
 }
 
+priv fn command_label(name: str,title: str) -> bool {
+    if name.is_empty() || name.len() > 48 || title.is_empty() || title.len() > 80 ||
+        !is_text(title) || title.contains("\n") || title.contains("\t") { return false }
+    for c in name.chars() {
+        if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-') { return false }
+    }
+    true
+}
+
+priv fn workflow_path(path: str) -> bool {
+    if path.len() > 4093 || !path.ends_with(".braki") || !is_text(path) || path.contains("\n") || path.contains("\t") { return false }
+    for part in path.split("/") {
+        if part.is_empty() || part == "." || part == ".." { return false }
+    }
+    true
+}
+
 priv fn customize(mut r: Registry, data: str) -> bool {
     let settings = std.json.decode<Customizations>(data) ?? return false
-    if settings.extensions.len() > 80 || settings.bindings.len() > 160 { return false }
+    if settings.extensions.len() + settings.workflows.len() > 80 || settings.bindings.len() > 160 { return false }
     for item in settings.extensions {
-        if item.name.is_empty() || item.name.len() > 48 || item.title.is_empty() || item.title.len() > 80 ||
-            !is_text(item.title) || item.title.contains("\n") || item.title.contains("\t") { return false }
-        for c in item.name.chars() {
-            if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-') { return false }
-        }
+        if !command_label(item.name,item.title) { return false }
         let cmd = ":extension ${item.name}"
         for j in 0..r.actions.len() {
             if r.actions[j].group == "Library" && r.actions[j].command == cmd {
@@ -73,6 +91,11 @@ priv fn customize(mut r: Registry, data: str) -> bool {
             }
         }
         register(mut r,"User",item.keys,item.title,cmd)
+    }
+    for item in settings.workflows {
+        if !command_label(item.name,item.title) || !workflow_path(item.path) { return false }
+        r.workflows.insert(item.name.clone(),item.path.clone())
+        register(mut r,"Braki",item.keys,item.title,":braki ${item.name}")
     }
     for cap in settings.providers.keys() {
         if !provide_action(mut r,cap,settings.providers.get(cap) ?? return false) { return false }
@@ -207,4 +230,15 @@ test "new chat shortcuts yield to earlier user extensions" {
     }
     let r = defaults()
     assert !customize(mut r,"{\"bindings\":[{\"command\":\":toolgroup\",\"keys\":\"av\"},{\"command\":\":files\",\"keys\":\"av\"}],\"extensions\":[]}")
+}
+
+test "named workflows use project paths and share the command registry" {
+    let r = defaults()
+    let item = "{\"name\":\"review\",\"title\":\"Review PR\",\"path\":\"flows/my review.braki\",\"keys\":\"wg\"}"
+    assert customize(mut r,"{\"workflows\":[$item]}")
+    assert (r.workflows.get("review") ?? "") == "flows/my review.braki"
+    assert !customize(mut r,"{\"workflows\":[$item,$item]}")
+    for bad in ["/foo.braki","../foo.braki","a/../foo.braki","a//b.braki","foo.txt","a\nb.braki"] {
+        assert !workflow_path(bad)
+    }
 }

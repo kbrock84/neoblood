@@ -1,0 +1,7 @@
+Package {
+    name: "change_summary"
+    version: "0.1.0-dev"
+    toolchain: "0.0.30"
+    entry: "change_summary.main"
+    deps: [Dep { name: "braki_sdk", source: .Git { url: "https://github.com/kbrock84/braki.git", rev: "38f66f8f41cd57fb52b55db4437224713d5d9b5f", path: "blood/sdk" }, caps: [.Stdio] }]
+}
