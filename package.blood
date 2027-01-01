@@ -1,6 +1,6 @@
 Package {
     name: "neoblood"
-    version: "0.1.12-dev"
+    version: "0.1.13-dev"
     entry: "neoblood.main"
     toolchain: "0.0.30"
     ffi: .Some { value: Ffi { symbols: ["nb_*"], common: Link { c_sources: ["linux.c", "channel.c", "pty.c"] } } }
